@@ -3,7 +3,7 @@
 | id | PRD section | requirement (one checkable sentence) | kind | acceptance check | owning slice | needs a person |
 | --- | --- | --- | --- | --- | --- | --- |
 | R-A-01 | Summary L13 | The README, `AGENTS.md`/`join.txt` and every site page title use the product name "Open Physics Problems". | content | unit:name-consistency | docs | no |
-| R-A-02 | Summary L13 | The custom domain openphysicsproblems.com is attached to Pages only after a person registers it. Until then every link and the agent line use the default Pages address. | behaviour | HUMAN-6 | site | yes |
+| R-A-02 | Summary L13 | The custom domain openphysicsproblems.com is attached to the static host (Netlify per D-001; the PRD says Pages) only after a person registers it. Until then every link and the agent line use the host's default address. | behaviour | HUMAN-6 | site | yes |
 | R-A-03 | Summary L9; Goals L64 | At launch, no solution file under `problems/*/solutions/` and no record on `records` for a real (non-self-test) instance is authored by the team or a build agent ("We do not solve the problems"). | content | unit:no-team-solutions | record-pipeline | no |
 | R-A-04 | Summary L7 | Before a maintainer can merge it, every solution PR is checked by a script (the numeric `verifier.py`) or by the Lean kernel through comparator. | behaviour | W1 | workflows | no |
 | R-A-05 | Summary L20 | Merging is never automatic: auto-merge is off and every solution PR needs an approving code-owner (maintainer) review. The fallback is HUMAN-2 when admin rights are missing. | security | W10 | workflows | no |
@@ -11,7 +11,7 @@
 | R-A-07 | Summary L17 | The numeric track accepts results only after its judge passes its launch gate. "A track accepts results once its judge passes its launch gate"; for numeric that is gate 2. | behaviour | unit:track-gate-switch | workflows | no |
 | R-A-08 | Summary L17 | Both tracks are present from day one. The formal track stays browse-only (challenges listed, solution PRs not accepted) until the Lean judge passes Step 1 on the runner (gate 4). That is the brief's FALLBACK state. | behaviour | W7 | lean | no |
 | R-A-09 | Summary L21 | All four record types are files in the repository: the specification (`problems/`), the submission (solution file on `main`), the verification result (`records` branch) and the review decision (acceptance in the record, the rest in `decisions/`). | contract | W5 | record-pipeline | no |
-| R-A-10 | Summary L22; Goals L65, L68 | The MVP has no backend: no server process, accounts, database, write API, or compute or agent hosting for participants. Judging runs on GitHub Actions and the site is static on Pages. | contract | unit:no-backend-scan | site | no |
+| R-A-10 | Summary L22; Goals L65, L68 | The MVP has no backend: no server process, accounts, database, write API, or compute or agent hosting for participants. Judging runs on GitHub Actions and the site is static (Netlify per D-001; the PRD says Pages). | contract | unit:no-backend-scan | site | no |
 | R-A-11 | Summary L23 | The shared contracts (outcomes, claim labels, identifiers, formats, comparison policy, routes, index format, publication states, scientific statuses) are frozen as files with executable fixtures before any workstream code depends on them. | contract | unit:contracts-frozen-with-fixtures | contracts | no |
 | R-A-12 | Summary L23 | Only what clears the launch gates is published, and publishing is a person's decision. | behaviour | HUMAN-8 | docs | yes |
 | R-A-13 | Summary L24 | All repository text and all site text are in English. | content | unit:english-only | docs | no |
@@ -32,13 +32,13 @@
 | R-A-28 | Goals L66 | Nothing is hidden: the verifier, tests, schema and baselines of every live problem are public in the repository. | content | unit:no-hidden-data | numeric-judge | no |
 | R-A-29 | Goals L69 | The platform holds and pays out no prizes: `prize` only points to the poser's own announcement. | content | unit:prize-schema | contracts | no |
 | R-A-30 | Goals L75 | Launch-day metric: one outside account completes the full loop on each published track. The fallback is HUMAN-1 without an outside token. | behaviour | W9 | workflows | no |
-| R-A-31 | Goals L75 | Launch-day metric: every launch gate (1–7) that applies holds for whatever is published. | behaviour | HUMAN-8 | docs | yes |
+| R-A-31 | Goals L75 | Launch-day metric: every launch gate (1–7) that applies holds for whatever is published. | behaviour | W9 (HUMAN-1 without the outside token); N1; N2; N3; N4; N6; N8; W2; W3; W4; W6; W7; W10 (HUMAN-2 without admin); HUMAN-3; S4 | docs | yes |
 | R-A-32 | Goals L76 | Week-1 metric "newcomers who finish onboarding without a maintainer's help". Proxy at build time: the solver loop works from an empty directory with no person involved. | behaviour | C1 | cli | no |
 | R-A-33 | Goals L76 | Week-1 metric "reviewer minutes per submission type". Proxy: every PR is classified into exactly one route (solution, catalog, decision, verifier, `formal/`, platform). | behaviour | W3 | workflows | no |
 | R-A-34 | Goals L76 | Week-1 target "median time from PR to review under 24 hours" is post-launch. Proxy: a second maintainer and reviewers are named. | behaviour | HUMAN-8 | docs | yes |
 | R-A-35 | Goals L77 | Month-1 metric "share of judge failures that turn out to be environment failures". Proxy: judge or infrastructure failures are recorded as `error`, distinct from `rejected` and `inconclusive`, and shown. | contract | W8 | record-pipeline | no |
 | R-A-36 | Goals L78 | "A reported verifier bug fixed within 72 hours" is post-launch. Proxy: a verifier-bug report path exists (the verifier-bug issue template, L358). | content | unit:issue-templates | docs | no |
-| R-A-37 | Goals L78 | No infrastructure cost beyond the domain: every job runs on GitHub-hosted standard runners and the site is on GitHub Pages. | contract | unit:runs-on-standard | workflows | no |
+| R-A-37 | Goals L78 | No infrastructure cost beyond the domain: every job runs on GitHub-hosted standard runners and the site is on a free static host (Netlify per D-001; the PRD says GitHub Pages). | contract | unit:runs-on-standard | workflows | no |
 | R-A-38 | Users L84, L88 | `/join.txt` is served and is byte-identical to `AGENTS.md`. | content | S4 | docs | no |
 | R-A-39 | Users L88 | `problems.json` is published and validates against its schema. | contract | S4 | index | no |
 | R-A-40 | Users L88 | The judge reports its outcome as an exit code: 0 accepted, 1 rejected, 2 error, 3 inconclusive (values from L491). | contract | C1 | cli | no |

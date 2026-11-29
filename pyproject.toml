@@ -25,4 +25,35 @@ default-groups = ["dev"]
 testpaths = ["tests", "problems"]
 python_files = ["test_*.py"]
 addopts = "-q --import-mode=importlib"
-markers = ["req(*ids): requirement ids (docs/build/REQUIREMENTS.md) this test covers"]
+markers = [
+    "req(*ids): requirement ids (docs/build/REQUIREMENTS.md) this test covers",
+    "N1: test evidence for acceptance check N1 (docs/BUILD_BRIEF.md section 6)",
+    "N2: test evidence for acceptance check N2 (docs/BUILD_BRIEF.md section 6)",
+    "N3: test evidence for acceptance check N3 (docs/BUILD_BRIEF.md section 6)",
+    "N4: test evidence for acceptance check N4 (docs/BUILD_BRIEF.md section 6)",
+    "N5: test evidence for acceptance check N5 (docs/BUILD_BRIEF.md section 6)",
+    "N6: test evidence for acceptance check N6 (docs/BUILD_BRIEF.md section 6)",
+    "N7: test evidence for acceptance check N7 (docs/BUILD_BRIEF.md section 6)",
+    "N8: test evidence for acceptance check N8 (docs/BUILD_BRIEF.md section 6)",
+    "C1: test evidence for acceptance check C1 (docs/BUILD_BRIEF.md section 6)",
+    "C2: test evidence for acceptance check C2 (docs/BUILD_BRIEF.md section 6)",
+    "W1: test evidence for acceptance check W1 (docs/BUILD_BRIEF.md section 6)",
+    "W2: test evidence for acceptance check W2 (docs/BUILD_BRIEF.md section 6)",
+    "W3: test evidence for acceptance check W3 (docs/BUILD_BRIEF.md section 6)",
+    "W4: test evidence for acceptance check W4 (docs/BUILD_BRIEF.md section 6)",
+    "W5: test evidence for acceptance check W5 (docs/BUILD_BRIEF.md section 6)",
+    "W6: test evidence for acceptance check W6 (docs/BUILD_BRIEF.md section 6)",
+    "W7: test evidence for acceptance check W7 (docs/BUILD_BRIEF.md section 6)",
+    "W8: test evidence for acceptance check W8 (docs/BUILD_BRIEF.md section 6)",
+    "W9: test evidence for acceptance check W9 (docs/BUILD_BRIEF.md section 6)",
+    "W10: test evidence for acceptance check W10 (docs/BUILD_BRIEF.md section 6)",
+    "I1: test evidence for acceptance check I1 (docs/BUILD_BRIEF.md section 6)",
+    "I2: test evidence for acceptance check I2 (docs/BUILD_BRIEF.md section 6)",
+    "I3: test evidence for acceptance check I3 (docs/BUILD_BRIEF.md section 6)",
+    "I4: test evidence for acceptance check I4 (docs/BUILD_BRIEF.md section 6)",
+    "S1: test evidence for acceptance check S1 (docs/BUILD_BRIEF.md section 6)",
+    "S2: test evidence for acceptance check S2 (docs/BUILD_BRIEF.md section 6)",
+    "S3: test evidence for acceptance check S3 (docs/BUILD_BRIEF.md section 6)",
+    "S4: test evidence for acceptance check S4 (docs/BUILD_BRIEF.md section 6)",
+    "S5: test evidence for acceptance check S5 (docs/BUILD_BRIEF.md section 6)",
+]

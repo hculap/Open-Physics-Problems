@@ -20,7 +20,7 @@
 | R-B-16 | Architecture table L273 | The read API consists of static `problems.json`, `leaderboard.json` and `feed.xml`, and each file validates. | contract | S4 | index | no |
 | R-B-17 | Architecture table L273, D-001 | The deployed Netlify site serves `problems.json`, `leaderboard.json` and `feed.xml`. | behaviour | S5 | site | no |
 | R-B-18 | Architecture table L274, D-001 | `build-deploy` publishes the site as static files to Netlify (GitHub Pages in the PRD, Netlify per D-001; blocked until the Netlify token secret exists). | behaviour | S5 | site | no |
-| R-B-19 | Architecture table L274, D-001 | The custom domain serves the Netlify site (the PRD's custom domain on Pages, Netlify per D-001). | behaviour | HUMAN-6 | site | yes |
+| R-B-19 | Architecture table L274, D-001 | The custom domain serves the Netlify site (the PRD's custom domain on Pages, Netlify per D-001). | behaviour | HUMAN-6 (domain and DNS; DECISIONS D-013 reads gate 6's Pages setup as the Netlify site and deploy token) | site | yes |
 | R-B-20 | Architecture table L275, D-001 | CI builds ZIP bundles, they are deployed with the site on Netlify, and every bundle link resolves. | behaviour | S4 | site | no |
 | R-B-21 | Architecture table L275 | The site's raw-file download links point at the file's path in the repository (they need authentication while the repository is private, D-002). | behaviour | unit:site raw links | site | no |
 | R-B-22 | Architecture L261, L303 | The numeric judge has no GitHub-specific logic: it gives the same result with every `GITHUB_*` variable unset and makes no GitHub API call. | design | unit:numeric-judge runs outside Actions | numeric-judge | no |
@@ -63,7 +63,7 @@
 | R-B-59 | Repo structure L321 | Trusted automation writes the acceptance into the record at merge. | contract | W5 | record-pipeline | no |
 | R-B-60 | Repo structure L321, L520 | Claims that need a person, attribution, corrections and revocations are YAML files in `decisions/` on `main`, merged by reviewed PR. | contract | W3 | contracts | no |
 | R-B-61 | Layout L348 | `decisions/` holds one YAML per submission (a resolved-problem decision has no submission; strict reading: per-submission files keyed by hash plus per-problem files keyed by problem id, fixed in Step 0). | contract | unit:schema-decision layout | contracts | no |
-| R-B-62 | Layout L325–328 | The root of `main` contains `README.md`, `AGENTS.md`, `CONTRIBUTING.md` and `CODEOWNERS`. | docs | unit:layout root | docs | no |
+| R-B-62 | Layout L325–328 | The root of `main` contains `README.md`, `AGENTS.md`, `CONTRIBUTING.md` and `CODEOWNERS`. | content | unit:layout root | docs | no |
 | R-B-63 | Layout L326 | `AGENTS.md` is byte-identical to the deployed `/join.txt`. | content | S4 | docs | no |
 | R-B-64 | Layout L328 | `CODEOWNERS` has a rule that gives the maintainers ownership of every path. | security | unit:codeowners catch-all | workflows | no |
 | R-B-65 | Layout L328 | A person chooses the owners named in `CODEOWNERS`. | security | HUMAN-2 | workflows | yes |
@@ -83,7 +83,7 @@
 | R-B-79 | Layout L353 | `tools/build_site.py` renders static HTML from the templates in `site/`. | contract | S1 | site | no |
 | R-B-80 | Layout L354 | Site JavaScript is limited to table filters, with the landing canvas of BUILD_BRIEF §7 aside, so lists and tables are complete without it ("a little JS for table filters"). | design | unit:site js scope | site | no |
 | R-B-81 | Layout L356 | `.github/workflows/` contains `check-pr`, `record`, `build-deploy` and `audit`. | contract | unit:layout workflows | workflows | no |
-| R-B-82 | Layout L357–358 | `.github/` holds `PULL_REQUEST_TEMPLATE.md`, plus `ISSUE_TEMPLATE/` with a problem-proposal template and a verifier-bug template. | docs | unit:layout templates | docs | no |
+| R-B-82 | Layout L357–358 | `.github/` holds `PULL_REQUEST_TEMPLATE.md`, plus `ISSUE_TEMPLATE/` with a problem-proposal template and a verifier-bug template. | content | unit:layout templates | docs | no |
 | R-B-83 | Layout L361 | Each manifest lives at `specs/<spec_id>.json` on `records`. | contract | I3 | record-pipeline | no |
 | R-B-84 | Layout L362 | Each record lives at `records/<family>/<instance>/<submission sha256>/<spec_id>.<run_id>.json` on `records` (the record stores `sha256:<hash>`, and a colon in a path segment breaks Windows checkouts and ZIPs; strict reading: one canonical form fixed in Step 0). | contract | W5 | record-pipeline | no |
 | R-B-85 | Layout L362 | The family, instance, submission hash, `spec_id` and `run_id` in a record's path equal the fields inside the file. | contract | unit:record path-content | record-pipeline | no |
@@ -144,7 +144,7 @@
 | R-B-140 | problem.yaml L390 | `source` is a string naming the source (e.g. `ccd`). | contract | unit:schema-problem-yaml | contracts | no |
 | R-B-141 | problem.yaml L391 | `difficulty` is an integer from 1 to 5, set by the curator. | contract | unit:schema-problem-yaml | contracts | yes |
 | R-B-142 | problem.yaml L392 | `state` is one of `draft`, `published`, `reviewed`. | contract | unit:schema-problem-yaml | contracts | no |
-| R-B-143 | problem.yaml L392 | A problem is moved to `published` or `reviewed` only by a person, after its verifier or statement has been read. | content | HUMAN-3 | contracts | yes |
+| R-B-143 | problem.yaml L392 | A problem is moved to `published` only by a person, after its verifier or statement has been read (gate 3) and the publish decision is taken (gate 8). No agent ever moves a problem to `published` or `reviewed`; the scientific `reviewed` move is not on the closed list and is named in the handover. | content | HUMAN-3; HUMAN-8; unit:no-agent-reviewed | contracts | yes |
 | R-B-144 | problem.yaml L393 | `version` is an integer and is the statement version that enters the `spec_id` manifest. | contract | unit:schema-problem-yaml | contracts | no |
 | R-B-145 | problem.yaml L395 | `verifier.entry` names a file that exists in the family folder. | contract | unit:schema-problem-yaml | contracts | no |
 | R-B-146 | problem.yaml L396 | `verifier.time_limit_s` is an integer number of seconds, at most 300 on the numeric track. | contract | unit:schema-problem-yaml | contracts | no |

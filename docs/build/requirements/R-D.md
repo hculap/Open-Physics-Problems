@@ -7,7 +7,7 @@
 | R-D-03 | Pages L700, L734; D-001 | The `deploy` job of `build-deploy` publishes the built site to Netlify, which D-001 puts in place of "hosted on GitHub Pages", and the deployed site answers. | contract | S5 | workflows | no |
 | R-D-04 | Pages L734; D-001 | The `deploy` job receives only the built site artifact, holds the only publish credential (the Netlify token secret) and runs no submission code. | security | W6 | workflows | no |
 | R-D-05 | Pages L734; D-001 | If the custom domain's DNS is not ready, the site is served at the Netlify default address. The PRD says "the default Pages address is used", read under D-001. The strict reading is that every absolute URL the build writes (agent lines, `/join.txt`, feed, link-preview tags) uses the address actually deployed. | behaviour | unit:base-url-config | site | no |
-| R-D-06 | Pages L734; D-001 | A person registers the custom domain, sets its DNS and attaches it to the host. Brief gate 6 names Pages, so creating the Netlify site and its token is not literally on the closed list; flag this gap in the handover. | contract | HUMAN-6 | workflows | yes |
+| R-D-06 | Pages L734; D-001 | A person registers the custom domain, sets its DNS and attaches it to the host. Brief gate 6 names Pages, so creating the Netlify site and its token is not literally on the closed list; flag this gap in the handover. | contract | HUMAN-6 (DECISIONS D-013) | workflows | yes |
 | R-D-07 | Pages L704 | `/` serves the landing page. | contract | S5 | landing | no |
 | R-D-08 | Pages L705 | `/problems/` serves the full list of published problems, with drafts and the self-test family absent. | contract | S5 | site | no |
 | R-D-09 | Pages L705 | `/problems/` has a group filter over the six groups. | behaviour | unit:list-filters | site | no |
@@ -150,12 +150,12 @@
 | R-D-146 | Lean support L766 | The Lean track page lists the banned constructs. | content | unit:lean-track-page | docs | no |
 | R-D-147 | Lean support L766 | The Lean track page lists common judge errors. | content | unit:lean-track-page | docs | no |
 | R-D-148 | Lean support L768 | On Linux, `opp verify` on a Lean file runs inside the sandbox natively. | security | C2 | lean | no |
-| R-D-149 | Lean support L768 | On Windows, the sandboxed route runs inside WSL2. W9's scripted loop does not exercise it; per L768, "The outside-account test confirms these routes". | behaviour | HUMAN-1 | lean | yes |
-| R-D-150 | Lean support L768 | On macOS, the sandboxed route runs inside a Linux virtual machine. Only the outside-account test confirms it. | behaviour | HUMAN-1 | lean | yes |
+| R-D-149 | Lean support L768 | On Windows, the sandboxed route runs inside WSL2. W9's scripted loop does not exercise it; per L768, "The outside-account test confirms these routes". | behaviour | HUMAN-1 (PRD L768: the outside-account test confirms these routes); unit:no-unverified-wsl2-promise | lean | yes |
+| R-D-150 | Lean support L768 | On macOS, the sandboxed route runs inside a Linux virtual machine. Only the outside-account test confirms it. | behaviour | HUMAN-1 (PRD L768: the outside-account test confirms these routes); unit:no-unverified-wsl2-promise | lean | yes |
 | R-D-151 | Lean support L768 | Where the sandbox cannot start, `opp verify` stops without running the file and says what is missing. | security | C2 | lean | no |
 | R-D-152 | Lean support L768 | `check-pr` has a manual trigger whose run includes `lean-judge`, so it can be started by hand in a solver's fork. | contract | unit:workflow-triggers | workflows | no |
 | R-D-153 | Lean support L768 | A solver without Linux can enable Actions in their fork and start `check-pr` there by hand, on a GitHub runner under their own account. | behaviour | HUMAN-1 | workflows | yes |
-| R-D-154 | Lean support L768 | The Lean track page promises the WSL2, macOS-VM and fork routes only after the outside-account test confirms them. | content | HUMAN-1 | docs | yes |
+| R-D-154 | Lean support L768 | The Lean track page promises the WSL2, macOS-VM and fork routes only after the outside-account test confirms them. | content | HUMAN-1 (PRD L768: the outside-account test confirms these routes); unit:no-unverified-wsl2-promise | docs | yes |
 | R-D-155 | Lean support L770 | `opp verify --unsandboxed` passes `--inadvisably-no-sandbox` to Comparator. | contract | unit:opp-unsandboxed | lean | no |
 | R-D-156 | Lean support L770 | A receipt from `opp verify --unsandboxed` is labeled unsandboxed. | security | C2 | lean | no |
 | R-D-157 | Lean support L770 | The CLI never picks the unsandboxed mode by itself ("the explicit choice"): no default, environment variable or fallback after a sandbox failure enables it. | security | C2 | lean | no |

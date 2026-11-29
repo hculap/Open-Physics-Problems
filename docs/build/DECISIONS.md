@@ -61,3 +61,12 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
 - **Decision:** workflows pin `actions/checkout` v7.0.1 `3d3c42e5aac5ba805825da76410c181273ba90b1`, `actions/upload-artifact` v7.0.2 `cf430e030ddbb5b0abf93d22962f4752f3646cd9`, `actions/download-artifact` v8.0.2 `9000827ccba6bdab643e8b6fd33ac0654aef8333`, `astral-sh/setup-uv` v10.4.0 `1db35dd8eee11c5894872e0b383ae6c406cf738d`, `actions/cache` v6.1.0 `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` (resolved from each repository's latest release tag through the API on 2026-11-29). `setup-uv` runs with `enable-cache: false` in every PR-triggered job, so no PR run writes a cache.
 - **Reason:** brief W6 requires SHA pinning; the PRD requires caches written only by trusted workflows on `main`.
 - **PRD section:** Keeping the Lean judge from eating that capacity; brief section 6 W6.
+
+## D-013 Requirement mappings settled at the Phase 1 exit
+- **Decision:**
+  - (a) Gate 6 ("the custom domain on Pages; enabling Pages if you cannot") is read, under D-001, as the domain and DNS plus creating the Netlify site and its deploy token. The user replaced Pages with Netlify, and the handover flags this reading.
+  - (b) Row R-F-03, which says to load a `frontend-design` skill if one is available, is not applicable: this build has no such skill. The landing slice follows brief section 7 directly.
+  - (c) No agent moves a problem to `reviewed` (scientific review). That move is not on the closed list, so the handover names it, and a unit check shows no agent made it.
+  - (d) Asking EinsteinArena about the shared format is not a gate 5 data-source permission. The handover lists it as an open contact.
+- **Reason:** the Phase 1 coverage check found six HUMAN or n/a mappings whose subject did not match the closed list (brief section 8). Each is fixed in its row, and no acceptance check moves to HUMAN.
+- **PRD section:** Launch gates; Open decisions; Pages.

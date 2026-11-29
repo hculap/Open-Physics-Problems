@@ -18,10 +18,19 @@ GitHub runs recorded under docs/build/evidence/<id>/runs.json through the API
 every time: the run concluded as required, on the expected commit, and the
 files it exercised have not changed since that commit.
 
-Each run writes, per check, docs/build/evidence/<id>/latest.log (command, exit
-code, UTC time, commit, trimmed output; git-ignored), and writes
-docs/build/ACCEPTANCE.md, whose content depends only on the statuses so that a
-repeated run on the same commit leaves the tree clean.
+Each run writes, per check:
+- docs/build/evidence/<id>/result.md (committed): status, detail, every command
+  executed with its exit code, the check's evidence lines and the GitHub run
+  URLs it validated. It holds no clock, duration, commit id or temp path, so a
+  rerun on the same tree reproduces it byte for byte (the tree it describes is
+  the containing commit's, minus docs/build/evidence and ACCEPTANCE.md).
+- docs/build/evidence/<id>/latest.log (git-ignored): the raw log with times,
+  commit and trimmed output, for debugging.
+and writes docs/build/ACCEPTANCE.md, whose content depends only on the statuses.
+
+A PASS with no executed command and no validated GitHub run URL is turned into
+FAIL ("PASS without evidence"). A HUMAN or FALLBACK outside the closed lists is
+turned into FAIL.
 """
 from __future__ import annotations
 
@@ -29,7 +38,9 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import shlex
+import tempfile
 import subprocess
 import sys
 import time
@@ -56,6 +67,8 @@ class Outcome:
     status: str
     detail: str
     log: list[str] = field(default_factory=list)
+    evidence: list[str] = field(default_factory=list)   # deterministic lines for result.md
+    runs: list[str] = field(default_factory=list)       # GitHub run URLs validated by this check
 
 
 @dataclass
@@ -70,6 +83,7 @@ class Check:
 class Ctx:
     commit: str
     log: list[str] = field(default_factory=list)
+    commands: list[tuple[str, int]] = field(default_factory=list)
 
     def sh(self, cmd: list[str], timeout: int = 900, env: dict | None = None, cwd: Path | None = None,
            input_bytes: bytes | None = None) -> subprocess.CompletedProcess:
@@ -89,7 +103,17 @@ class Ctx:
         err = (p.stderr or b"").decode("utf-8", "replace")
         self.log.append(f"$ {shlex.join(cmd)}\nexit: {p.returncode} ({time.monotonic() - t0:.1f}s)\n"
                         f"{_trim(out)}{_trim(err, 'stderr')}")
+        self.commands.append((normalise(shlex.join(cmd)), p.returncode))
         return p
+
+
+_TMP_RE = re.compile(r"(?:/private)?(?:/tmp|/var/folders|" + re.escape(tempfile.gettempdir()) + r")/[^\s'\"]*")
+
+
+def normalise(text: str) -> str:
+    """Strip what differs between runs on the same tree: the checkout path and temp paths."""
+    text = text.replace(str(REPO), ".")
+    return _TMP_RE.sub("<tmp>", text)
 
 
 def _trim(text: str, label: str = "stdout", limit: int = 6000) -> str:
@@ -166,7 +190,10 @@ def _git_commit() -> str:
         return "unknown"
 
 
-def _enforce_closed_lists(check: Check, out: Outcome) -> Outcome:
+def _enforce_closed_lists(check: Check, out: Outcome, ctx: Ctx) -> Outcome:
+    if out.status == PASS and not ctx.commands and not out.runs:
+        return Outcome(FAIL, f"PASS without evidence (no command executed, no run URL); was: {out.detail}",
+                       out.log, out.evidence, out.runs)
     if out.status == HUMAN and check.id not in HUMAN_ALLOWED:
         return Outcome(FAIL, f"HUMAN is not allowed for {check.id} (not on the closed list); was: {out.detail}", out.log)
     if out.status == FALLBACK and check.id not in FALLBACK_ALLOWED:
@@ -187,14 +214,30 @@ def _write_log(check: Check, ctx: Ctx, out: Outcome, started: str, seconds: floa
     return p
 
 
+def _write_result(check: Check, ctx: Ctx, out: Outcome) -> Path:
+    d = EVIDENCE / check.id
+    d.mkdir(parents=True, exist_ok=True)
+    p = d / "result.md"
+    lines = [f"# {check.id}: {check.title}", "",
+             f"- status: **{out.status}**", f"- detail: {normalise(out.detail)}", f"- where: {check.where}", "",
+             "## Commands", ""]
+    lines += [f"- `{c}` → exit {code}" for c, code in ctx.commands] or ["- none"]
+    lines += ["", "## GitHub runs", ""]
+    lines += [f"- {u}" for u in out.runs] or ["- none"]
+    lines += ["", "## Evidence", ""]
+    lines += [f"    {normalise(e)}" for e in out.evidence] or ["- none"]
+    p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return p
+
+
 def _write_acceptance_md(results: list[tuple[Check, Outcome]], final: str) -> None:
     lines = ["# Acceptance", "",
-             "Written by `uv run tools/dev/accept.py`. This file depends only on the statuses; the per-run logs with",
-             "commands, exit codes, times and commit ids are `docs/build/evidence/<id>/latest.log` (not committed);",
-             "committed evidence snapshots are under `docs/build/evidence/<id>/`.", "",
+             "Written by `uv run tools/dev/accept.py`. This file depends only on the statuses. Per check, the committed",
+             "evidence (commands, exit codes, evidence lines, GitHub run URLs) is `docs/build/evidence/<id>/result.md`;",
+             "the raw per-run log with times and commit id is `docs/build/evidence/<id>/latest.log` (not committed).", "",
              "| id | check | where | status | evidence |", "| --- | --- | --- | --- | --- |"]
     for c, o in results:
-        lines.append(f"| {c.id} | {c.title} | {c.where} | {o.status} | `docs/build/evidence/{c.id}/` |")
+        lines.append(f"| {c.id} | {c.title} | {c.where} | {o.status} | [result](evidence/{c.id}/result.md) |")
     lines += ["", f"`ACCEPTANCE: {final}`", ""]
     ACCEPTANCE_MD.write_text("\n".join(lines), encoding="utf-8")
 
@@ -231,10 +274,11 @@ def main(argv: list[str] | None = None) -> int:
             out = c.run(ctx)
         except Exception as exc:  # a crashing check is a failing check
             out = Outcome(FAIL, f"check crashed: {type(exc).__name__}: {str(exc)[:300]}")
-        out = _enforce_closed_lists(c, out)
+        out = _enforce_closed_lists(c, out, ctx)
         secs = time.monotonic() - t0
         if not args.no_write:
             _write_log(c, ctx, out, started, secs)
+            _write_result(c, ctx, out)
         print(f"{c.id:<4} {out.status:<8} {c.title} — {out.detail}", flush=True)
         results.append((c, out))
 

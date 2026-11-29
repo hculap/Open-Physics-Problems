@@ -2,11 +2,11 @@
 
 Total requirement rows: 1220.
 
-One row per testable requirement, merged from six parallel analysts (Phase 1). Each slice file keeps its table and its list of untested assumptions; this file concatenates them so every row has one place. Columns: id, PRD section, requirement, kind, acceptance check (a brief check id N1–S5, `unit:<test>` for a unit-level test, or `HUMAN-<gate>` for the closed list), owning slice, needs a person.
+One row per testable requirement, merged from six parallel analysts (Phase 1). Each slice file keeps its table and its list of untested assumptions; this file concatenates them (regenerate with `uv run tools/dev/merge_requirements.py`). Columns: id, PRD section, requirement, kind, acceptance check (a brief check id N1–S5, `unit:<test>` for a unit-level test bound by `@pytest.mark.req`, or `HUMAN-<gate>` for the closed list), owning slice, needs a person.
 
 Slices: [R-A](requirements/R-A.md), [R-B](requirements/R-B.md), [R-C](requirements/R-C.md), [R-D](requirements/R-D.md), [R-E](requirements/R-E.md), [R-F](requirements/R-F.md)
 
-Decisions that settle ambiguities found here: DECISIONS D-007 to D-012 and contracts/RULES.md.
+Ambiguities found here are settled in DECISIONS (D-007 onward) and contracts/RULES.md. Phase 1 exit: coverage confirmed by a fresh-context analyst; its six mapping findings are fixed per DECISIONS D-013.
 
 <!-- begin R-A.md -->
 ## Requirements slice A: summary, list, claims, verification model
@@ -14,7 +14,7 @@ Decisions that settle ambiguities found here: DECISIONS D-007 to D-012 and contr
 | id | PRD section | requirement (one checkable sentence) | kind | acceptance check | owning slice | needs a person |
 | --- | --- | --- | --- | --- | --- | --- |
 | R-A-01 | Summary L13 | The README, `AGENTS.md`/`join.txt` and every site page title use the product name "Open Physics Problems". | content | unit:name-consistency | docs | no |
-| R-A-02 | Summary L13 | The custom domain openphysicsproblems.com is attached to Pages only after a person registers it. Until then every link and the agent line use the default Pages address. | behaviour | HUMAN-6 | site | yes |
+| R-A-02 | Summary L13 | The custom domain openphysicsproblems.com is attached to the static host (Netlify per D-001; the PRD says Pages) only after a person registers it. Until then every link and the agent line use the host's default address. | behaviour | HUMAN-6 | site | yes |
 | R-A-03 | Summary L9; Goals L64 | At launch, no solution file under `problems/*/solutions/` and no record on `records` for a real (non-self-test) instance is authored by the team or a build agent ("We do not solve the problems"). | content | unit:no-team-solutions | record-pipeline | no |
 | R-A-04 | Summary L7 | Before a maintainer can merge it, every solution PR is checked by a script (the numeric `verifier.py`) or by the Lean kernel through comparator. | behaviour | W1 | workflows | no |
 | R-A-05 | Summary L20 | Merging is never automatic: auto-merge is off and every solution PR needs an approving code-owner (maintainer) review. The fallback is HUMAN-2 when admin rights are missing. | security | W10 | workflows | no |
@@ -22,7 +22,7 @@ Decisions that settle ambiguities found here: DECISIONS D-007 to D-012 and contr
 | R-A-07 | Summary L17 | The numeric track accepts results only after its judge passes its launch gate. "A track accepts results once its judge passes its launch gate"; for numeric that is gate 2. | behaviour | unit:track-gate-switch | workflows | no |
 | R-A-08 | Summary L17 | Both tracks are present from day one. The formal track stays browse-only (challenges listed, solution PRs not accepted) until the Lean judge passes Step 1 on the runner (gate 4). That is the brief's FALLBACK state. | behaviour | W7 | lean | no |
 | R-A-09 | Summary L21 | All four record types are files in the repository: the specification (`problems/`), the submission (solution file on `main`), the verification result (`records` branch) and the review decision (acceptance in the record, the rest in `decisions/`). | contract | W5 | record-pipeline | no |
-| R-A-10 | Summary L22; Goals L65, L68 | The MVP has no backend: no server process, accounts, database, write API, or compute or agent hosting for participants. Judging runs on GitHub Actions and the site is static on Pages. | contract | unit:no-backend-scan | site | no |
+| R-A-10 | Summary L22; Goals L65, L68 | The MVP has no backend: no server process, accounts, database, write API, or compute or agent hosting for participants. Judging runs on GitHub Actions and the site is static (Netlify per D-001; the PRD says Pages). | contract | unit:no-backend-scan | site | no |
 | R-A-11 | Summary L23 | The shared contracts (outcomes, claim labels, identifiers, formats, comparison policy, routes, index format, publication states, scientific statuses) are frozen as files with executable fixtures before any workstream code depends on them. | contract | unit:contracts-frozen-with-fixtures | contracts | no |
 | R-A-12 | Summary L23 | Only what clears the launch gates is published, and publishing is a person's decision. | behaviour | HUMAN-8 | docs | yes |
 | R-A-13 | Summary L24 | All repository text and all site text are in English. | content | unit:english-only | docs | no |
@@ -43,13 +43,13 @@ Decisions that settle ambiguities found here: DECISIONS D-007 to D-012 and contr
 | R-A-28 | Goals L66 | Nothing is hidden: the verifier, tests, schema and baselines of every live problem are public in the repository. | content | unit:no-hidden-data | numeric-judge | no |
 | R-A-29 | Goals L69 | The platform holds and pays out no prizes: `prize` only points to the poser's own announcement. | content | unit:prize-schema | contracts | no |
 | R-A-30 | Goals L75 | Launch-day metric: one outside account completes the full loop on each published track. The fallback is HUMAN-1 without an outside token. | behaviour | W9 | workflows | no |
-| R-A-31 | Goals L75 | Launch-day metric: every launch gate (1–7) that applies holds for whatever is published. | behaviour | HUMAN-8 | docs | yes |
+| R-A-31 | Goals L75 | Launch-day metric: every launch gate (1–7) that applies holds for whatever is published. | behaviour | W9 (HUMAN-1 without the outside token); N1; N2; N3; N4; N6; N8; W2; W3; W4; W6; W7; W10 (HUMAN-2 without admin); HUMAN-3; S4 | docs | yes |
 | R-A-32 | Goals L76 | Week-1 metric "newcomers who finish onboarding without a maintainer's help". Proxy at build time: the solver loop works from an empty directory with no person involved. | behaviour | C1 | cli | no |
 | R-A-33 | Goals L76 | Week-1 metric "reviewer minutes per submission type". Proxy: every PR is classified into exactly one route (solution, catalog, decision, verifier, `formal/`, platform). | behaviour | W3 | workflows | no |
 | R-A-34 | Goals L76 | Week-1 target "median time from PR to review under 24 hours" is post-launch. Proxy: a second maintainer and reviewers are named. | behaviour | HUMAN-8 | docs | yes |
 | R-A-35 | Goals L77 | Month-1 metric "share of judge failures that turn out to be environment failures". Proxy: judge or infrastructure failures are recorded as `error`, distinct from `rejected` and `inconclusive`, and shown. | contract | W8 | record-pipeline | no |
 | R-A-36 | Goals L78 | "A reported verifier bug fixed within 72 hours" is post-launch. Proxy: a verifier-bug report path exists (the verifier-bug issue template, L358). | content | unit:issue-templates | docs | no |
-| R-A-37 | Goals L78 | No infrastructure cost beyond the domain: every job runs on GitHub-hosted standard runners and the site is on GitHub Pages. | contract | unit:runs-on-standard | workflows | no |
+| R-A-37 | Goals L78 | No infrastructure cost beyond the domain: every job runs on GitHub-hosted standard runners and the site is on a free static host (Netlify per D-001; the PRD says GitHub Pages). | contract | unit:runs-on-standard | workflows | no |
 | R-A-38 | Users L84, L88 | `/join.txt` is served and is byte-identical to `AGENTS.md`. | content | S4 | docs | no |
 | R-A-39 | Users L88 | `problems.json` is published and validates against its schema. | contract | S4 | index | no |
 | R-A-40 | Users L88 | The judge reports its outcome as an exit code: 0 accepted, 1 rejected, 2 error, 3 inconclusive (values from L491). | contract | C1 | cli | no |
@@ -224,7 +224,6 @@ Decisions that settle ambiguities found here: DECISIONS D-007 to D-012 and contr
    - Spike: the gate 3 fork tests: W2 (verdict voided and label re-applied per revision), W4, W10 (HUMAN-2 without admin) and W9 (HUMAN-1 without an outside token).
 6. **The Actions API gives the creation time of a fork PR's first `check-pr` run** (L1021, L1043, "from general knowledge"), including for a first-time contributor whose run awaits approval. This decides the replay order behind the platform record. Rows: R-A-91, R-A-162.
    - Spike: the Phase 3 GitHub-plumbing spike, proven by W5 (`first_seen` equals the API timestamp) and I2.
-
 <!-- end R-A.md -->
 
 <!-- begin R-B.md -->
@@ -250,7 +249,7 @@ Decisions that settle ambiguities found here: DECISIONS D-007 to D-012 and contr
 | R-B-16 | Architecture table L273 | The read API consists of static `problems.json`, `leaderboard.json` and `feed.xml`, and each file validates. | contract | S4 | index | no |
 | R-B-17 | Architecture table L273, D-001 | The deployed Netlify site serves `problems.json`, `leaderboard.json` and `feed.xml`. | behaviour | S5 | site | no |
 | R-B-18 | Architecture table L274, D-001 | `build-deploy` publishes the site as static files to Netlify (GitHub Pages in the PRD, Netlify per D-001; blocked until the Netlify token secret exists). | behaviour | S5 | site | no |
-| R-B-19 | Architecture table L274, D-001 | The custom domain serves the Netlify site (the PRD's custom domain on Pages, Netlify per D-001). | behaviour | HUMAN-6 | site | yes |
+| R-B-19 | Architecture table L274, D-001 | The custom domain serves the Netlify site (the PRD's custom domain on Pages, Netlify per D-001). | behaviour | HUMAN-6 (domain and DNS; DECISIONS D-013 reads gate 6's Pages setup as the Netlify site and deploy token) | site | yes |
 | R-B-20 | Architecture table L275, D-001 | CI builds ZIP bundles, they are deployed with the site on Netlify, and every bundle link resolves. | behaviour | S4 | site | no |
 | R-B-21 | Architecture table L275 | The site's raw-file download links point at the file's path in the repository (they need authentication while the repository is private, D-002). | behaviour | unit:site raw links | site | no |
 | R-B-22 | Architecture L261, L303 | The numeric judge has no GitHub-specific logic: it gives the same result with every `GITHUB_*` variable unset and makes no GitHub API call. | design | unit:numeric-judge runs outside Actions | numeric-judge | no |
@@ -293,7 +292,7 @@ Decisions that settle ambiguities found here: DECISIONS D-007 to D-012 and contr
 | R-B-59 | Repo structure L321 | Trusted automation writes the acceptance into the record at merge. | contract | W5 | record-pipeline | no |
 | R-B-60 | Repo structure L321, L520 | Claims that need a person, attribution, corrections and revocations are YAML files in `decisions/` on `main`, merged by reviewed PR. | contract | W3 | contracts | no |
 | R-B-61 | Layout L348 | `decisions/` holds one YAML per submission (a resolved-problem decision has no submission; strict reading: per-submission files keyed by hash plus per-problem files keyed by problem id, fixed in Step 0). | contract | unit:schema-decision layout | contracts | no |
-| R-B-62 | Layout L325–328 | The root of `main` contains `README.md`, `AGENTS.md`, `CONTRIBUTING.md` and `CODEOWNERS`. | docs | unit:layout root | docs | no |
+| R-B-62 | Layout L325–328 | The root of `main` contains `README.md`, `AGENTS.md`, `CONTRIBUTING.md` and `CODEOWNERS`. | content | unit:layout root | docs | no |
 | R-B-63 | Layout L326 | `AGENTS.md` is byte-identical to the deployed `/join.txt`. | content | S4 | docs | no |
 | R-B-64 | Layout L328 | `CODEOWNERS` has a rule that gives the maintainers ownership of every path. | security | unit:codeowners catch-all | workflows | no |
 | R-B-65 | Layout L328 | A person chooses the owners named in `CODEOWNERS`. | security | HUMAN-2 | workflows | yes |
@@ -313,7 +312,7 @@ Decisions that settle ambiguities found here: DECISIONS D-007 to D-012 and contr
 | R-B-79 | Layout L353 | `tools/build_site.py` renders static HTML from the templates in `site/`. | contract | S1 | site | no |
 | R-B-80 | Layout L354 | Site JavaScript is limited to table filters, with the landing canvas of BUILD_BRIEF §7 aside, so lists and tables are complete without it ("a little JS for table filters"). | design | unit:site js scope | site | no |
 | R-B-81 | Layout L356 | `.github/workflows/` contains `check-pr`, `record`, `build-deploy` and `audit`. | contract | unit:layout workflows | workflows | no |
-| R-B-82 | Layout L357–358 | `.github/` holds `PULL_REQUEST_TEMPLATE.md`, plus `ISSUE_TEMPLATE/` with a problem-proposal template and a verifier-bug template. | docs | unit:layout templates | docs | no |
+| R-B-82 | Layout L357–358 | `.github/` holds `PULL_REQUEST_TEMPLATE.md`, plus `ISSUE_TEMPLATE/` with a problem-proposal template and a verifier-bug template. | content | unit:layout templates | docs | no |
 | R-B-83 | Layout L361 | Each manifest lives at `specs/<spec_id>.json` on `records`. | contract | I3 | record-pipeline | no |
 | R-B-84 | Layout L362 | Each record lives at `records/<family>/<instance>/<submission sha256>/<spec_id>.<run_id>.json` on `records` (the record stores `sha256:<hash>`, and a colon in a path segment breaks Windows checkouts and ZIPs; strict reading: one canonical form fixed in Step 0). | contract | W5 | record-pipeline | no |
 | R-B-85 | Layout L362 | The family, instance, submission hash, `spec_id` and `run_id` in a record's path equal the fields inside the file. | contract | unit:record path-content | record-pipeline | no |
@@ -374,7 +373,7 @@ Decisions that settle ambiguities found here: DECISIONS D-007 to D-012 and contr
 | R-B-140 | problem.yaml L390 | `source` is a string naming the source (e.g. `ccd`). | contract | unit:schema-problem-yaml | contracts | no |
 | R-B-141 | problem.yaml L391 | `difficulty` is an integer from 1 to 5, set by the curator. | contract | unit:schema-problem-yaml | contracts | yes |
 | R-B-142 | problem.yaml L392 | `state` is one of `draft`, `published`, `reviewed`. | contract | unit:schema-problem-yaml | contracts | no |
-| R-B-143 | problem.yaml L392 | A problem is moved to `published` or `reviewed` only by a person, after its verifier or statement has been read. | content | HUMAN-3 | contracts | yes |
+| R-B-143 | problem.yaml L392 | A problem is moved to `published` only by a person, after its verifier or statement has been read (gate 3) and the publish decision is taken (gate 8). No agent ever moves a problem to `published` or `reviewed`; the scientific `reviewed` move is not on the closed list and is named in the handover. | content | HUMAN-3; HUMAN-8; unit:no-agent-reviewed | contracts | yes |
 | R-B-144 | problem.yaml L393 | `version` is an integer and is the statement version that enters the `spec_id` manifest. | contract | unit:schema-problem-yaml | contracts | no |
 | R-B-145 | problem.yaml L395 | `verifier.entry` names a file that exists in the family folder. | contract | unit:schema-problem-yaml | contracts | no |
 | R-B-146 | problem.yaml L396 | `verifier.time_limit_s` is an integer number of seconds, at most 300 on the numeric track. | contract | unit:schema-problem-yaml | contracts | no |
@@ -519,7 +518,6 @@ Not marked by the PRD, but this slice depends on them (my additions):
 Open decision with no spike, for a person to decide:
 
 - **Migration triggers** (L301: median queue wait above 15 min for a day, more than 200 Lean checks a day, a change in GitHub's rules). Open decisions L1020 calls these numbers proposals. Nothing at launch implements or measures them, so they have no table row.
-
 <!-- end R-B.md -->
 
 <!-- begin R-C.md -->
@@ -717,7 +715,6 @@ Group 2: not marked by the PRD. These are consequences of D-001 and D-002, and t
 10. **D-002, first-run approval** (L631). The approval policy for fork PR workflows works differently in private repositories, so the "brake on spam" can only be observed after the move to a public repository: W9 or HUMAN-1.
 11. **D-002, a single personal account.** A required code-owner review cannot come from the PR author, so after the Phase 7 lock-down every PR needs a second account or an admin bypass. The settings are checked by W10 in Phase 7; naming the second maintainer is HUMAN-8, and the CODEOWNERS team is HUMAN-2.
 12. **D-001, the Netlify deploy.** `deploy` needs the Netlify token. A reusable `build-deploy` called from `record` receives secrets only if the caller passes them, and the Netlify CLI has to deploy from the downloaded artifact with no checkout (R-C-32 to R-C-34). Settle it by extending the Phase 3 GitHub-plumbing spike through a real Netlify deploy on the spike branch (W5, S5 evidence), with a static scan confirming that only `deploy` references the secret.
-
 <!-- end R-C.md -->
 
 <!-- begin R-D.md -->
@@ -730,7 +727,7 @@ Group 2: not marked by the PRD. These are consequences of D-001 and D-002, and t
 | R-D-03 | Pages L700, L734; D-001 | The `deploy` job of `build-deploy` publishes the built site to Netlify, which D-001 puts in place of "hosted on GitHub Pages", and the deployed site answers. | contract | S5 | workflows | no |
 | R-D-04 | Pages L734; D-001 | The `deploy` job receives only the built site artifact, holds the only publish credential (the Netlify token secret) and runs no submission code. | security | W6 | workflows | no |
 | R-D-05 | Pages L734; D-001 | If the custom domain's DNS is not ready, the site is served at the Netlify default address. The PRD says "the default Pages address is used", read under D-001. The strict reading is that every absolute URL the build writes (agent lines, `/join.txt`, feed, link-preview tags) uses the address actually deployed. | behaviour | unit:base-url-config | site | no |
-| R-D-06 | Pages L734; D-001 | A person registers the custom domain, sets its DNS and attaches it to the host. Brief gate 6 names Pages, so creating the Netlify site and its token is not literally on the closed list; flag this gap in the handover. | contract | HUMAN-6 | workflows | yes |
+| R-D-06 | Pages L734; D-001 | A person registers the custom domain, sets its DNS and attaches it to the host. Brief gate 6 names Pages, so creating the Netlify site and its token is not literally on the closed list; flag this gap in the handover. | contract | HUMAN-6 (DECISIONS D-013) | workflows | yes |
 | R-D-07 | Pages L704 | `/` serves the landing page. | contract | S5 | landing | no |
 | R-D-08 | Pages L705 | `/problems/` serves the full list of published problems, with drafts and the self-test family absent. | contract | S5 | site | no |
 | R-D-09 | Pages L705 | `/problems/` has a group filter over the six groups. | behaviour | unit:list-filters | site | no |
@@ -873,12 +870,12 @@ Group 2: not marked by the PRD. These are consequences of D-001 and D-002, and t
 | R-D-146 | Lean support L766 | The Lean track page lists the banned constructs. | content | unit:lean-track-page | docs | no |
 | R-D-147 | Lean support L766 | The Lean track page lists common judge errors. | content | unit:lean-track-page | docs | no |
 | R-D-148 | Lean support L768 | On Linux, `opp verify` on a Lean file runs inside the sandbox natively. | security | C2 | lean | no |
-| R-D-149 | Lean support L768 | On Windows, the sandboxed route runs inside WSL2. W9's scripted loop does not exercise it; per L768, "The outside-account test confirms these routes". | behaviour | HUMAN-1 | lean | yes |
-| R-D-150 | Lean support L768 | On macOS, the sandboxed route runs inside a Linux virtual machine. Only the outside-account test confirms it. | behaviour | HUMAN-1 | lean | yes |
+| R-D-149 | Lean support L768 | On Windows, the sandboxed route runs inside WSL2. W9's scripted loop does not exercise it; per L768, "The outside-account test confirms these routes". | behaviour | HUMAN-1 (PRD L768: the outside-account test confirms these routes); unit:no-unverified-wsl2-promise | lean | yes |
+| R-D-150 | Lean support L768 | On macOS, the sandboxed route runs inside a Linux virtual machine. Only the outside-account test confirms it. | behaviour | HUMAN-1 (PRD L768: the outside-account test confirms these routes); unit:no-unverified-wsl2-promise | lean | yes |
 | R-D-151 | Lean support L768 | Where the sandbox cannot start, `opp verify` stops without running the file and says what is missing. | security | C2 | lean | no |
 | R-D-152 | Lean support L768 | `check-pr` has a manual trigger whose run includes `lean-judge`, so it can be started by hand in a solver's fork. | contract | unit:workflow-triggers | workflows | no |
 | R-D-153 | Lean support L768 | A solver without Linux can enable Actions in their fork and start `check-pr` there by hand, on a GitHub runner under their own account. | behaviour | HUMAN-1 | workflows | yes |
-| R-D-154 | Lean support L768 | The Lean track page promises the WSL2, macOS-VM and fork routes only after the outside-account test confirms them. | content | HUMAN-1 | docs | yes |
+| R-D-154 | Lean support L768 | The Lean track page promises the WSL2, macOS-VM and fork routes only after the outside-account test confirms them. | content | HUMAN-1 (PRD L768: the outside-account test confirms these routes); unit:no-unverified-wsl2-promise | docs | yes |
 | R-D-155 | Lean support L770 | `opp verify --unsandboxed` passes `--inadvisably-no-sandbox` to Comparator. | contract | unit:opp-unsandboxed | lean | no |
 | R-D-156 | Lean support L770 | A receipt from `opp verify --unsandboxed` is labeled unsandboxed. | security | C2 | lean | no |
 | R-D-157 | Lean support L770 | The CLI never picks the unsandboxed mode by itself ("the explicit choice"): no default, environment variable or fallback after a sandbox failure enables it. | security | C2 | lean | no |
@@ -1239,7 +1236,7 @@ Group 2: not marked by the PRD. These are consequences of D-001 and D-002, and t
 | R-E-196 | Open decisions: GitHub organization | The repository lives in an organization, and CODEOWNERS names a team. | security | unit:repo-owner-is-organization; HUMAN-2 | workflows | yes |
 | R-E-197 | Open decisions: second maintainer and physicist reviewer | A second maintainer and a physicist reviewer are named. | behaviour | HUMAN-8 | docs | yes |
 | R-E-198 | Open decisions: contact with the sources | The CCD Thomson coordinate files stay out of the repository until its maintainers agree. | content | unit:no-external-coordinate-files | numeric-judge | no |
-| R-E-199 | Open decisions: contact with the sources | Physlib is asked about its to-do list as challenges, and EinsteinArena about the shared format. | content | HUMAN-5 | docs | yes |
+| R-E-199 | Open decisions: contact with the sources | Physlib is asked about its to-do list as challenges (gate 5, a data-source permission). Asking EinsteinArena about the shared format is not on the closed list: the handover names it as an open contact. | content | HUMAN-5; unit:handover-open-contacts | docs | yes |
 | R-E-200 | Open decisions: Thomson instances for launch | Between 5 and 10 sizes are live, chosen by the launch criteria. | content | unit:live-thomson-count-5-to-10; HUMAN-4 | numeric-judge | yes |
 | R-E-201 | Open decisions: interval library | The interval library (Arb through python-flint, or mpmath's interval context kept to basic operations) is decided in Step 0 and recorded. | contract | unit:interval-library-decision-recorded; N7 | numeric-judge | no |
 | R-E-202 | Open decisions: where records live | Machine-written records live on the `records` branch, which only trusted automation writes. The alternative, a bot identity committing to `main`, is still open. | security | W5; I4; unit:records-branch-write-restriction (HUMAN-2 without admin) | record-pipeline | no |
@@ -1275,7 +1272,6 @@ Group 2: not marked by the PRD. These are consequences of D-001 and D-002, and t
    - C2's refusal path covers the containerized local case.
 8. **Lean setup time is "unmeasured"** (architecture section, line 289, which promises no throughput before validation; settled by this slice's Step 1).
    - Spike: W7 records the setup time from a clean start and names how prebuilt dependencies are supplied (R-E-62, R-E-63).
-
 <!-- end R-E.md -->
 
 <!-- begin R-F.md -->
@@ -1285,7 +1281,7 @@ Group 2: not marked by the PRD. These are consequences of D-001 and D-002, and t
 | --- | --- | --- | --- | --- | --- | --- |
 | R-F-01 | Brief §7 intro (l.226) | At each S2 viewport the whole hero (headline, supporting line, agent chip, counters) is visible without scrolling. This is the measurable stand-in for "understands the offer in five seconds"; the judgement itself goes into the critic ranking (R-F-55). | design | S2 | landing | no |
 | R-F-02 | Brief §7 intro; PRD Stack "Look" (l.733) | By default every page renders the light theme: body background computes to `--paper` and body text to `--ink`. No dark theme is needed at launch ("a dark theme can follow after launch"). | design | S2 | landing | no |
-| R-F-03 | Brief §7 intro (l.228) | If a `frontend-design` skill is available to the builder, it is loaded before landing design starts. This is a process instruction and nothing on the product can show it. | design | n/a (process only, no product check) | landing | no |
+| R-F-03 | Brief §7 intro (l.228) | If a `frontend-design` skill is available to the builder, it is loaded before landing design starts. This is a process instruction and nothing on the product can show it. | design | DECISIONS D-013 (condition not met: no `frontend-design` skill is available in this build) | landing | no |
 | R-F-04 | Brief §7 Look | The single site CSS file defines the six tokens on `:root`: `--paper #FAFAF7`, `--ink #0E1116`, `--muted #5B6470`, `--line #E4E2DC`, `--accent #2B4BFF`, `--energy #FF4D2E`. | design | unit:css-tokens | landing | no |
 | R-F-05 | Brief §7 Look ("adjust only if contrast stays at AA") | A token that differs from its start value still gives ≥4.5:1 for every text/background pair it is used in, and the change is recorded in DECISIONS.md. Margins are thin: I computed WCAG 2.x ratios from the start hex values on flat colour (not rendered pages) and got accent on line 4.56:1 and muted on line 4.63:1. | design | unit:token-contrast | landing | no |
 | R-F-06 | Brief §6 S2 ("text contrast at AA"); §7 Look | Every visible text node on the landing has WCAG contrast ≥4.5:1 against its rendered background, or ≥3:1 for large text (≥24 px, or ≥18.66 px bold). | design | S2 | landing | no |
@@ -1409,5 +1405,4 @@ The PRD marks no assumption in this slice as untested or "from general knowledge
 - **A-07 Record-history chart (R-F-87).** The chart could be a `<canvas>`, which would break "no canvas" on problem pages. Open item: build it as SVG or HTML.
 - **A-08 Checks the brief's S2 and S3 rows do not name.** DPR cap, particle scaling, load shedding, off-screen pause, aria-hidden, CLS, seed/freeze determinism, the token and energy scans, the font-family limit and no canvas off the landing are mapped to `unit:` rows here. The lead should run them as unit tests, or widen S2 and S3 with a DECISIONS.md entry and a reviewer.
 - **A-09 Not given R-F rows.** These PRD items in l.698–738 were cross-referenced and left alone: the URL table, the `/problems/` filters, problem-page content and its four actions, per-page titles and descriptions, KaTeX, the roughly 100-line table JS, and Pages hosting. The lead should confirm another analyst owns them.
-
 <!-- end R-F.md -->
