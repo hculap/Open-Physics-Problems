@@ -1,0 +1,352 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.opp.invalid/leaderboard.schema.json",
+  "title": "leaderboard.json (derived output; never read back as input)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract",
+    "generated",
+    "main_sha",
+    "records_sha",
+    "people",
+    "agents",
+    "instances",
+    "events"
+  ],
+  "properties": {
+    "contract": {
+      "const": "opp-index/1"
+    },
+    "generated": {
+      "type": "string",
+      "description": "commit time of records_sha (UTC)"
+    },
+    "main_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "records_sha": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "pending_snapshot": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "sha256 of the pending.json snapshot used, or null"
+    },
+    "people": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "login",
+          "records_held",
+          "records_set",
+          "formalized",
+          "open_resolved",
+          "problems",
+          "verifiers",
+          "statements",
+          "bugs"
+        ],
+        "properties": {
+          "login": {
+            "type": "string"
+          },
+          "records_held": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "records_set": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "formalized": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "open_resolved": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "problems": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "verifiers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "statements": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bugs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "catalog": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "agents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agent",
+          "model",
+          "records_held",
+          "formalized",
+          "self_reported"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "records_held": {
+            "type": "integer"
+          },
+          "records_set": {
+            "type": "integer"
+          },
+          "formalized": {
+            "type": "integer"
+          },
+          "self_reported": {
+            "const": true
+          }
+        }
+      }
+    },
+    "instances": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/instance"
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "id",
+          "date"
+        ],
+        "properties": {
+          "type": {
+            "enum": [
+              "record",
+              "result",
+              "formalized",
+              "resolved",
+              "new-problem",
+              "revoked",
+              "audit",
+              "pending-review"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "login": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date": {
+            "type": "string"
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "score": {
+      "type": "object",
+      "required": [
+        "lo",
+        "hi"
+      ],
+      "properties": {
+        "lo": {
+          "type": "string"
+        },
+        "hi": {
+          "type": "string"
+        }
+      }
+    },
+    "instance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "family",
+        "kind",
+        "spec_id",
+        "policy_id",
+        "baseline",
+        "record",
+        "history",
+        "pending",
+        "pending_reverification"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "family": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "record",
+            "object",
+            "theorem",
+            "formalize",
+            "warmup"
+          ]
+        },
+        "spec_id": {
+          "type": "string"
+        },
+        "policy_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "selftest": {
+          "type": "boolean"
+        },
+        "baseline": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "record": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "score",
+                "login",
+                "first_seen",
+                "provisional",
+                "claims",
+                "submission_sha256"
+              ],
+              "properties": {
+                "score": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/score"
+                    }
+                  ]
+                },
+                "login": {
+                  "type": "string"
+                },
+                "first_seen": {
+                  "type": "string"
+                },
+                "provisional": {
+                  "type": "boolean"
+                },
+                "submission_sha256": {
+                  "type": "string"
+                },
+                "claims": {
+                  "type": "object",
+                  "required": [
+                    "platform_record",
+                    "literature"
+                  ],
+                  "properties": {
+                    "platform_record": {
+                      "type": "boolean"
+                    },
+                    "literature": {
+                      "type": "string"
+                    },
+                    "valid": {
+                      "type": "boolean"
+                    },
+                    "formalized": {
+                      "type": "string"
+                    },
+                    "resolved": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "pending": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "pending_reverification": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "awaiting_record": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}

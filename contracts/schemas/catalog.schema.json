@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.opp.invalid/catalog.schema.json",
+  "title": "catalog entry (catalog/<id>.yaml)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "title",
+    "kind",
+    "fields",
+    "state",
+    "status",
+    "summary",
+    "sources",
+    "verifiable_slice",
+    "status_checked",
+    "added_by"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,80}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 200
+    },
+    "kind": {
+      "const": "unverifiable"
+    },
+    "fields": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "problem.schema.json#/$defs/field"
+      }
+    },
+    "source_kind": {
+      "enum": [
+        "ccd",
+        "physlib",
+        "published-list",
+        "community"
+      ]
+    },
+    "state": {
+      "enum": [
+        "draft",
+        "published",
+        "reviewed"
+      ]
+    },
+    "status": {
+      "enum": [
+        "open",
+        "claimed-resolution",
+        "resolved",
+        "needs-refresh"
+      ]
+    },
+    "status_note": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 1200
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "pattern": "^https://[^\\s]+$"
+      }
+    },
+    "verifiable_slice": {
+      "type": "string",
+      "minLength": 10
+    },
+    "status_checked": {
+      "type": "string",
+      "format": "date"
+    },
+    "added_by": {
+      "type": "string"
+    },
+    "prize": {
+      "type": [
+        "null",
+        "object"
+      ]
+    }
+  }
+}

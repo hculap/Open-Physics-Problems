@@ -1,0 +1,229 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.opp.invalid/problems-index.schema.json",
+  "title": "problems.json (derived output: the grouped list for agents and the site)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract",
+    "generated",
+    "main_sha",
+    "records_sha",
+    "counts",
+    "groups",
+    "problems",
+    "catalog"
+  ],
+  "properties": {
+    "contract": {
+      "const": "opp-problems/1"
+    },
+    "generated": {
+      "type": "string"
+    },
+    "main_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "records_sha": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "families",
+        "instances",
+        "catalog_published"
+      ],
+      "properties": {
+        "families": {
+          "type": "integer"
+        },
+        "instances": {
+          "type": "integer"
+        },
+        "catalog_published": {
+          "type": "integer"
+        },
+        "drafts": {
+          "type": "integer",
+          "description": "shown only on the draft queue page"
+        }
+      }
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "families",
+          "instances",
+          "accepts_submissions"
+        ],
+        "properties": {
+          "id": {
+            "enum": [
+              "open-record",
+              "open-object",
+              "open-theorem",
+              "known-formalize",
+              "open-unverifiable",
+              "warmup"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "families": {
+            "type": "integer"
+          },
+          "instances": {
+            "type": "integer"
+          },
+          "accepts_submissions": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "family",
+          "title",
+          "group",
+          "kind",
+          "track",
+          "fields",
+          "source",
+          "difficulty",
+          "state",
+          "scientific_status",
+          "activity",
+          "spec_id",
+          "accepts_submissions",
+          "url"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "track": {
+            "enum": [
+              "numeric",
+              "formal"
+            ]
+          },
+          "fields": {
+            "type": "array"
+          },
+          "source": {
+            "type": "string"
+          },
+          "difficulty": {
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "published",
+              "reviewed"
+            ]
+          },
+          "scientific_status": {
+            "enum": [
+              "open",
+              "claimed-resolution",
+              "resolved",
+              "needs-refresh"
+            ]
+          },
+          "activity": {
+            "enum": [
+              "untouched",
+              "attempted",
+              "pending-review",
+              "has-results"
+            ]
+          },
+          "prize": {
+            "type": "boolean"
+          },
+          "spec_id": {
+            "type": "string"
+          },
+          "policy_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accepts_submissions": {
+            "type": "boolean"
+          },
+          "statement_review": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "record": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "baseline": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "bundle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "catalog": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "state",
+          "status",
+          "fields",
+          "url"
+        ]
+      }
+    }
+  }
+}

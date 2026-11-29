@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.opp.invalid/manifest.schema.json",
+  "title": "stored specification manifest on the records branch: specs/<spec hex>.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract",
+    "problem",
+    "track",
+    "statement_version",
+    "params",
+    "judge",
+    "inputs",
+    "env_id",
+    "env",
+    "spec_id",
+    "main_sha"
+  ],
+  "properties": {
+    "contract": {
+      "const": "opp-spec/1"
+    },
+    "problem": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"
+    },
+    "track": {
+      "enum": [
+        "numeric",
+        "formal"
+      ]
+    },
+    "statement_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "params": {
+      "type": "object"
+    },
+    "judge": {
+      "type": "object"
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^sha256:[0-9a-f]{64}$"
+      }
+    },
+    "env_id": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "env": {
+      "type": "object",
+      "description": "the env_id preimage, stored so a fresh clone can rebuild it (hashed into env_id, not separately into spec_id)"
+    },
+    "spec_id": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "not hashed"
+    },
+    "main_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "not hashed: the main commit the judge ran from"
+    }
+  }
+}

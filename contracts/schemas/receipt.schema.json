@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.opp.invalid/receipt.schema.json",
+  "title": "local diagnostic receipt printed by opp verify (never authoritative)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract",
+    "diagnostic",
+    "problem",
+    "submission_sha256",
+    "spec_id",
+    "env_id",
+    "outcome",
+    "sandbox",
+    "seconds"
+  ],
+  "properties": {
+    "contract": {
+      "const": "opp-receipt/1"
+    },
+    "diagnostic": {
+      "const": true
+    },
+    "notice": {
+      "type": "string"
+    },
+    "problem": {
+      "type": "string"
+    },
+    "submission_sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "spec_id": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "env_id": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "outcome": {
+      "enum": [
+        "accepted",
+        "rejected",
+        "inconclusive",
+        "error"
+      ]
+    },
+    "code": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "score": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "record.schema.json#/$defs/score"
+        }
+      ]
+    },
+    "summary": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "sandbox": {
+      "enum": [
+        "not-applicable",
+        "sandboxed",
+        "unsandboxed"
+      ]
+    },
+    "seconds": {
+      "type": "number"
+    },
+    "host": {
+      "type": "object"
+    }
+  }
+}

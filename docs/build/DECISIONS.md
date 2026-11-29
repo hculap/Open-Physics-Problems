@@ -26,3 +26,8 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
 - **Decision:** every workflow job uses `runs-on: ubuntu-24.04` (x86_64). The local build machine is aarch64; local runs are diagnostics only, as the PRD says.
 - **Reason:** reproducibility of `env_id`; the authoritative judge runs on the pinned runner image.
 - **PRD section:** Verification model (Authoritative and diagnostic runs); Identifiers (`env_id`).
+
+## D-006 Interval libraries: Arb (python-flint) primary, mpmath `iv` as the independent cross-check
+- **Decision:** the launch Thomson verifier computes its certified enclosures with Arb ball arithmetic through `python-flint==0.7.1`. N7's second library is mpmath's interval context (`mpmath==1.3.0`, `iv`), restricted to addition, multiplication, division and square roots, run over every fixture; the two enclosures must overlap and each must contain the independently computed exact value where one exists.
+- **Reason:** the PRD leaves this open for Step 0 ("Arb through python-flint, or mpmath's interval context kept to basic operations"). Arb is designed for rigorous error bounds; mpmath's interval context is documented as experimental, so it serves best as the independent second opinion. Both install from wheels on x86_64 and aarch64 (probe run on the build machine: `python-flint 0.7.1 sqrt3 = [1.732050807568877293527446341505872366943 +/- 1.95e-40]`, `mpmath 1.3.0` interval `sqrt(3)` enclosing the same value).
+- **PRD section:** Open decisions (Interval library); Verifier ("cross-checked against a second library such as Arb").

@@ -1,0 +1,27 @@
+[project]
+name = "open-physics-problems-dev"
+version = "0"
+description = "Development environment for the Open Physics Problems repository (not a package)"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "pytest==8.3.4",
+  "pyyaml==6.0.2",
+  "jsonschema==4.23.0",
+  "referencing==0.35.1",
+  "python-flint==0.7.1",
+  "mpmath==1.3.0",
+  "jinja2==3.1.5",
+  "markdown-it-py==3.0.0",
+]
+
+[tool.uv]
+package = false
+default-groups = ["dev"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "problems"]
+python_files = ["test_*.py"]
+addopts = "-q --import-mode=importlib"

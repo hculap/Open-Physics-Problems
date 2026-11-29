@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.opp.invalid/judge-output.schema.json",
+  "title": "judge output: what an isolated judge job hands to a writing job (treated as data)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract",
+    "problem",
+    "path",
+    "submission_sha256",
+    "spec_id",
+    "env_id",
+    "main_sha",
+    "kind",
+    "outcome",
+    "seconds"
+  ],
+  "properties": {
+    "contract": {
+      "const": "opp-judge-output/1"
+    },
+    "problem": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"
+    },
+    "path": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "submission_sha256": {
+      "$ref": "#/$defs/sha"
+    },
+    "spec_id": {
+      "$ref": "#/$defs/sha"
+    },
+    "env_id": {
+      "$ref": "#/$defs/sha"
+    },
+    "main_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "head_sha": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "kind": {
+      "enum": [
+        "pr-check",
+        "record",
+        "reverify",
+        "audit"
+      ]
+    },
+    "outcome": {
+      "enum": [
+        "accepted",
+        "rejected",
+        "inconclusive",
+        "error"
+      ]
+    },
+    "code": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 40
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 200
+    },
+    "score": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "record.schema.json#/$defs/score"
+        }
+      ]
+    },
+    "summary": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "family-specific summary numbers for the reviewer (e.g. min pair distance enclosure)",
+      "maxProperties": 20
+    },
+    "seconds": {
+      "type": "number",
+      "minimum": 0
+    },
+    "budget_s": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "$defs": {
+    "sha": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}

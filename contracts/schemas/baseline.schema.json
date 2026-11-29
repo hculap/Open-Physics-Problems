@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.opp.invalid/baseline.schema.json",
+  "title": "baseline file (problems/<family>/baselines/<instance>.yaml)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "published",
+    "recomputed",
+    "discrepancy_note",
+    "version"
+  ],
+  "properties": {
+    "published": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "value",
+            "decimals",
+            "uncertainty",
+            "source",
+            "url",
+            "retrieved"
+          ],
+          "properties": {
+            "value": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+            },
+            "decimals": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 60
+            },
+            "uncertainty": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "basis",
+                "half_width"
+              ],
+              "properties": {
+                "basis": {
+                  "enum": [
+                    "stated",
+                    "assumed-rounding",
+                    "assumed-truncation"
+                  ]
+                },
+                "half_width": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][-+]?[0-9]{1,3})?$"
+                }
+              }
+            },
+            "source": {
+              "type": "string",
+              "minLength": 3
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^https://"
+            },
+            "retrieved": {
+              "type": "string",
+              "format": "date"
+            },
+            "quote": {
+              "type": "string",
+              "description": "the exact text the value was read from"
+            }
+          }
+        }
+      ]
+    },
+    "recomputed": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "lo",
+            "hi",
+            "config_sha256",
+            "redistributed",
+            "spec_id"
+          ],
+          "properties": {
+            "lo": {
+              "type": "string"
+            },
+            "hi": {
+              "type": "string"
+            },
+            "config_sha256": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "config_source": {
+              "type": "string"
+            },
+            "redistributed": {
+              "type": "boolean"
+            },
+            "config_path": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "repository path when redistributed is true"
+            },
+            "spec_id": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "run": {
+              "type": "string",
+              "description": "how it was computed: command and environment"
+            }
+          }
+        }
+      ]
+    },
+    "discrepancy_note": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "notes": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}
