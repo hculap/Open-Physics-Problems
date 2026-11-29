@@ -15,7 +15,7 @@ DPS_LADDER = (80, 160, 320)   # about the verifier's 256, 512 and 1024 bits
 
 def _to_fraction(raw: tuple) -> Fraction:
     """Exact value of a finite mpmath raw float (sign, mantissa, exponent, bitcount)."""
-    sign, man, exp, bc = raw
+    sign, man, exp, _bitcount = raw
     if man == 0 and raw != (0, 0, 0, 0):
         raise ValueError("interval endpoint is not finite")
     man, exp = int(man), int(exp)
