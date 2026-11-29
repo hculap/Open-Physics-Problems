@@ -1,0 +1,18 @@
+# Phase 3 spike: a pull_request run whose creation time the API must report (first_seen).
+name: spike-pr
+on:
+  pull_request:
+    branches: ["spike/base"]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          echo "head_sha=$HEAD_SHA"
+          nproc; free -g; df -h / | tail -1
