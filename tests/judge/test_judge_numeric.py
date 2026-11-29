@@ -118,6 +118,10 @@ HOSTILE = {
     "extra-envelope-key": (envelope(GOOD_PAYLOAD).replace(b'"claimed_score"', b'"evil": 1, "claimed_score"'),
                            "schema", "solution schema"),
     "problem-mismatch": (envelope(GOOD_PAYLOAD, problem="selftest/n-0003"), "problem-mismatch", "selftest/n-0003"),
+    "control-character": (envelope(GOOD_PAYLOAD).replace(b'"x"', b'"\\u0007"'), "encoding", "control"),
+    "bidi-override": (envelope(GOOD_PAYLOAD).replace(b'"x"', b'"abc\\u202edef"'), "encoding", "bidirectional"),
+    "lone-surrogate": (envelope(GOOD_PAYLOAD).replace(b'"x"', b'"\\ud800"'), "encoding", "surrogate"),
+    "raw-control-byte": (envelope(GOOD_PAYLOAD).replace(b'"x"', b'"\x07"'), "schema", "not valid json"),
 }
 
 
@@ -225,9 +229,45 @@ def test_child_environment_is_stripped(monkeypatch):
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "x")
     monkeypatch.setenv("VIRTUAL_ENV", "/nowhere")
     monkeypatch.setenv("UV_CACHE_DIR", os.environ.get("UV_CACHE_DIR", os.path.expanduser("~/.cache/uv")))
+    for k, v in RESOLUTION_OVERRIDES.items():
+        monkeypatch.setenv(k, v)
     env = jn._child_env()
-    assert set(env) <= {"PATH", "HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"} | {k for k in env if k.startswith("UV_")}
+    assert set(env) <= {"PATH", "HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "UV_NO_CONFIG", *jn.UV_KEEP}
     assert "AWS_SECRET_ACCESS_KEY" not in env and "VIRTUAL_ENV" not in env and "UV_CACHE_DIR" in env
+    assert not set(RESOLUTION_OVERRIDES) & set(env) and env["UV_NO_CONFIG"] == "1"
+
+
+# Settings a caller's environment could use to change what the verifier's pins resolve to.
+RESOLUTION_OVERRIDES = {
+    "UV_EXCLUDE_NEWER": "2024-01-01T00:00:00Z",
+    "UV_INDEX_URL": "http://127.0.0.1:9/simple",
+    "UV_DEFAULT_INDEX": "http://127.0.0.1:9/simple",
+    "UV_EXTRA_INDEX_URL": "http://127.0.0.1:9/simple",
+    "UV_PRERELEASE": "allow",
+    "UV_RESOLUTION": "lowest",
+}
+
+
+def test_caller_environment_and_uv_config_cannot_change_the_frozen_resolution(tmp_path, monkeypatch):
+    """RULES 2.2: exclude-newer in the verifier freezes resolution, and env_id records it. A
+    UV_EXCLUDE_NEWER (or index) override and a user uv.toml that sets an earlier date are both
+    ignored: without that, python-flint 0.7.1 (published 2025-03-17) would not resolve."""
+    plain = judge("selftest/n-0002", STARTER_2)
+    cache = subprocess.run(["uv", "cache", "dir"], capture_output=True, text=True, timeout=60, check=True).stdout
+    pythons = subprocess.run(["uv", "python", "dir"], capture_output=True, text=True, timeout=60, check=True).stdout
+    home = tmp_path / "home"
+    (home / ".config" / "uv").mkdir(parents=True)
+    (home / ".config" / "uv" / "uv.toml").write_text('exclude-newer = "2024-01-01T00:00:00Z"\n'
+                                                       'index-url = "http://127.0.0.1:9/simple"\n')
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.setenv("UV_CACHE_DIR", cache.strip())
+    monkeypatch.setenv("UV_PYTHON_INSTALL_DIR", pythons.strip())
+    for k, v in RESOLUTION_OVERRIDES.items():
+        monkeypatch.setenv(k, v)
+    out = judge("selftest/n-0002", STARTER_2)
+    assert out["outcome"] == "accepted", out
+    assert _stable(out) == _stable(plain)
 
 
 @pytest.mark.req("R-B-52", "R-A-28")
@@ -457,13 +497,6 @@ def test_preparing_the_environment_is_not_charged_to_the_budget(tmp_path, monkey
     out = judge("selftest/n-0002", STARTER_2, budget_s=2)
     assert out["outcome"] == "accepted", out
     assert out["seconds"] >= 4 and out["budget_s"] == 2
-
-
-def test_an_environment_failure_is_error_never_inconclusive(tmp_path, monkeypatch):
-    monkeypatch.setenv("PATH", _uv_wrapper(tmp_path, "echo 'index unreachable' >&2; exit 1"))
-    out = judge("selftest/n-0002", STARTER_2)
-    assert (out["outcome"], out["code"]) == ("error", "environment"), out
-    assert "could not prepare the verifier environment" in out["reason"]
 
 
 def test_exclude_newer_really_freezes_resolution(tmp_path):

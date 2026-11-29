@@ -34,6 +34,12 @@ def test_family_layout(family):
     Draft202012Validator.check_schema(schema)
     assert (d / prob["verifier"]["entry"]).is_file()
     assert list((d / "tests").glob("test_*.py")), "the family has no tests"
+    # RULES 6 (problem route): nothing else at the family root, in particular no other .py
+    # module the verifier could import
+    allowed = {"problem.yaml", "statement.md", "verifier.py", "schema.json", "README.md",
+               "baselines", "tests", "starter", "solutions"}
+    extra = sorted(p.name for p in d.iterdir() if p.name not in allowed and p.name != "__pycache__")
+    assert not extra, f"unexpected files at the family root: {extra}"
 
 
 @pytest.mark.req("R-A-28")
