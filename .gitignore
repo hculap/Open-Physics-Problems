@@ -1,0 +1,21 @@
+# Claude Code subagent worktrees
+.claude/worktrees/
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Build output (the site is built in CI; never committed)
+_site/
+dist/
+.opp/
+
+# Lean build state (never reused across untrusted runs)
+.lake/
+formal/**/.lake/
+
+# Local acceptance scratch
+docs/build/ACCEPTANCE.local.md

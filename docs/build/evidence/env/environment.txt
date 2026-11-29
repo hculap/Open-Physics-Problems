@@ -1,0 +1,78 @@
+# Environment report (Phase 0)
+timestamp_utc: 2026-11-29T22:34:22Z
+commit: 464f52dcb501e12d9690d85372dd1a188a32af7d
+
+## Tools
+$ claude --version
+2.1.332 (Claude Code)
+$ git --version
+git version 2.43.0
+$ uv --version
+uv 0.13.4 (aarch64-unknown-linux-gnu)
+$ gh --version
+gh version 2.93.0 (2026-05-27)
+$ python3 --version
+Python 3.12.3
+$ netlify --version
+netlify-cli/26.0.2 linux-arm64 node-v22.23.4
+
+## Local OS
+$ uname -srm
+Linux 6.8.0-147-generic aarch64
+$ grep PRETTY_NAME /etc/os-release
+PRETTY_NAME="Ubuntu 24.04.4 LTS"
+cpus: 8  mem_total_gb: 15  disk_free: 45G
+
+## GitHub auth
+$ gh auth status (token redacted)
+github.com
+  ✓ Logged in to github.com account hculap (<gh hosts file>)
+  - Active account: true
+  - Git operations protocol: https
+  - Token: gho_<redacted>
+  - Token scopes: 'gist', 'project', 'read:org', 'read:packages', 'repo', 'workflow'
+
+## Repository
+$ gh repo view hculap/Open-Physics-Problems --json visibility,viewerPermission,isInOrganization,defaultBranchRef
+{"defaultBranchRef":{"name":"main"},"isInOrganization":false,"viewerPermission":"ADMIN","visibility":"PRIVATE"}
+
+$ gh api repos/hculap/Open-Physics-Problems --jq '{allow_auto_merge, allow_squash_merge, allow_merge_commit, allow_rebase_merge, has_pages}'
+{"allow_auto_merge":false,"allow_merge_commit":true,"allow_rebase_merge":true,"allow_squash_merge":true,"has_pages":false}
+$ gh api repos/hculap/Open-Physics-Problems/actions/permissions
+{"enabled":true,"allowed_actions":"all","sha_pinning_required":false}
+$ gh api repos/hculap/Open-Physics-Problems/actions/permissions/workflow
+{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}
+$ gh api repos/hculap/Open-Physics-Problems/actions/permissions/fork-pr-contributor-approval
+{"message":"Validation Failed","errors":"Fork PR approval is not allowed for private repositories.","documentation_url":"https://docs.github.com/rest/actions/permissions#get-fork-pr-contributor-approval-permissions-for-a-repository","status":"422"}gh: Fork PR approval is not allowed for private repositories. (Validation Failed)
+
+$ gh api repos/hculap/Open-Physics-Problems/pages
+{"message":"Not Found","documentation_url":"https://docs.github.com/rest/pages/pages#get-a-apiname-pages-site","status":"404"}gh: Not Found (HTTP 404)
+
+
+## Branch protection probe (throwaway branch probe-protection, created and deleted at 2026-11-29 ~22:33Z)
+PUT protection with required check 'verdict', code-owner reviews, dismiss stale reviews, enforce_admins -> accepted; read back:
+{"admins":true,"checks":[{"app_id":null,"context":"verdict"}],"codeowner":true,"dismiss":true}
+protection removed; branch deleted
+
+## Second account token
+OPP_E2E_OUTSIDE_TOKEN: not set
+
+## Bubblewrap (local)
+$ bwrap --version
+bubblewrap 0.9.0
+$ sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone
+kernel.apparmor_restrict_unprivileged_userns = 1
+kernel.unprivileged_userns_clone = 1
+$ bwrap --ro-bind / / --dev /dev --proc /proc --unshare-all --die-with-parent true
+exit: 0
+AppArmor profile for bwrap present: 1
+
+## Lean (local)
+$ which elan lean lake
+elan not found
+lean not found
+lake not found
+(none installed)
+
+## Playwright browsers cached
+chromium-1228 chromium-1234 chromium-1243 chromium_headless_shell-1208 chromium_headless_shell-1234 chromium_headless_shell-1243 ffmpeg-1011 ffmpeg-1013 
