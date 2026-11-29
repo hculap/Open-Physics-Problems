@@ -27,8 +27,10 @@ does the time_limit_s (or budget_s) clock start, for
 
     uv run --offline --no-project --python <verifier.python> --script <tmp>/verifier.py
 
-with the request on stdin, that directory as cwd, an environment stripped to PATH, HOME, UV_*
-and the XDG cache/data variables, RLIMIT_AS of 2 GiB and its own process group. Afterwards the
+with the request on stdin, that directory as cwd, an environment stripped to PATH, HOME, the
+XDG cache/data variables and the uv location settings in UV_KEEP (plus UV_NO_CONFIG=1, so no
+uv.toml and no UV_EXCLUDE_NEWER or index override can change what resolves), RLIMIT_AS of
+2 GiB and its own process group. Afterwards the
 process group is killed and the script environment uv created for that path is removed. The
 runner has no GitHub-specific logic and makes no network call itself.
 """
@@ -62,6 +64,12 @@ MAX_REASON = 200
 MAX_PATH = 300
 VERIFIER_KEYS = frozenset({"outcome", "code", "reason", "score", "summary"})
 ENV_KEEP = ("PATH", "HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME")
+# uv settings that only say where files live or how to fetch them. Anything that can change what
+# resolves (UV_EXCLUDE_NEWER, UV_INDEX_URL, UV_PRERELEASE, ...) is dropped, and UV_NO_CONFIG=1
+# stops uv.toml files from doing the same: the verifier's own PEP 723 block decides.
+UV_KEEP = ("UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR", "UV_PYTHON_CACHE_DIR", "UV_OFFLINE", "UV_NO_PROGRESS",
+           "UV_LINK_MODE", "UV_HTTP_TIMEOUT", "UV_HTTP_RETRIES", "UV_CONCURRENT_DOWNLOADS",
+           "UV_CONCURRENT_INSTALLS", "UV_NATIVE_TLS")
 ZERO_SHA = "0" * 40
 
 
@@ -166,6 +174,8 @@ def _check_input(data: bytes | None, size: int, max_bytes: int, problem_id: str,
         msg = str(exc)
         if "non-finite" in msg:
             code = "non-finite"
+        elif "control, bidirectional-override or surrogate" in msg:
+            code = "encoding"
         elif "number literal" in msg:
             code = "number-format"
         else:
@@ -188,8 +198,8 @@ def _check_input(data: bytes | None, size: int, max_bytes: int, problem_id: str,
 
 
 def _child_env() -> dict:
-    env = {k: os.environ[k] for k in ENV_KEEP if k in os.environ}
-    env.update({k: v for k, v in os.environ.items() if k.startswith("UV_")})
+    env = {k: os.environ[k] for k in ENV_KEEP + UV_KEEP if k in os.environ}
+    env["UV_NO_CONFIG"] = "1"
     return env
 
 
