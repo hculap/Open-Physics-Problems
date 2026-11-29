@@ -13,7 +13,6 @@ Frozen interfaces these tests rely on (docs/build/PLAN.md, Interfaces):
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 import sys
 from fractions import Fraction
@@ -90,39 +89,103 @@ def test_f3_platform_record_without_literature_claim():
     assert o.literature_claim("minimize", cand.score, baseline, Fraction(0), confirmed=False) == "none"
 
 
-# F4: one submission evaluated under two specification versions -> both kept and retrievable
-def test_f4_two_spec_versions_both_kept():
+# F4, F5, F6, F8 and F10 build the index over real git repositories that
+# tests/fixtures/step0/repos.py replays from the frozen fixture trees (review P2-12;
+# tests/fixtures/step0/README.md). Their commit ids and submission hashes are real.
+
+def _step0():
+    """tests/fixtures/step0/repos.py (standard library only): make_repos, fresh_clone, SUB_*."""
+    path = str(FIX / "step0")
+    if path not in sys.path:
+        sys.path.insert(0, path)
+    import repos
+
+    return repos
+
+
+def _pending() -> dict:
+    """The frozen pending.json snapshot (open PR 3 on selftest/n-0004)."""
+    return json.loads((FIX / "step0" / "pending.json").read_bytes())
+
+
+def _build(main_dir: Path, records_dir: Path) -> dict:
     import build_index
 
-    out = build_index.build(FIX / "step0" / "main", FIX / "step0" / "records", include_selftest=True)
+    return build_index.build(main_dir, records_dir, pending=_pending(), include_selftest=True)
+
+
+def _leaderboard(out: dict, main_sha: str, records_sha: str) -> dict:
     lb = json.loads(out["leaderboard.json"])
-    inst = next(i for i in lb["instances"] if i["id"] == "selftest/n-0002")
-    evals = [e for r in inst["results"] if r["submission_sha256"] == FIXTURE_SUB_F4 for e in r["evaluations"]]
-    assert len({e["spec_id"] for e in evals}) == 2
+    assert (lb["main_sha"], lb["records_sha"]) == (main_sha, records_sha)
+    return lb
+
+
+def _instance(lb: dict, problem_id: str) -> dict:
+    return next(i for i in lb["instances"] if i["id"] == problem_id)
+
+
+def _result(inst: dict, submission: str) -> dict:
+    return next(r for r in inst["results"] if r["submission_sha256"] == submission)
+
+
+def _record_score(records_dir: Path, problem_id: str, submission: str, spec: str, kind: str) -> o.Enclosure:
+    """Score of the submission's record file of `kind` under `spec`, read from the records checkout
+    (records/<family>/<instance>/<submission hex>/<spec hex>.<run_id>.json, RULES 3.2)."""
+    folder = records_dir / "records" / problem_id / o.bare_hex(submission)
+    recs = [json.loads(p.read_bytes()) for p in sorted(folder.glob(o.bare_hex(spec) + ".*.json"))]
+    (rec,) = [r for r in recs if r["run"]["kind"] == kind]
+    return o.Enclosure.of(rec["result"]["score"])
+
+
+# F4: one submission evaluated under two specification versions -> both kept and retrievable
+@pytest.mark.req("R-E-38")
+@pytest.mark.I3
+def test_f4_two_spec_versions_both_kept(tmp_path):
+    s = _step0()
+    main_dir, records_dir, main_sha, records_sha = s.make_repos(tmp_path, version="v2")
+    pid = "selftest/n-0002"
+    v1, v2 = o.spec_id(FIX / "step0" / "main", pid), o.spec_id(main_dir, pid)
+    assert v1 != v2
+    lb = _leaderboard(_build(main_dir, records_dir), main_sha, records_sha)
+    inst = _instance(lb, pid)
+    assert inst["spec_id"] == v2
+    r = _result(inst, s.SUB_F4)
+    assert r["in_effect"] is True
+    assert {e["spec_id"] for e in r["evaluations"]} == {v1, v2}
+    assert {(e["spec_id"], e["kind"], e["outcome"], e["current_spec"]) for e in r["evaluations"]} == \
+        {(v1, "record", "accepted", False), (v2, "reverify", "accepted", True)}
+    for e in r["evaluations"]:  # each retrievable by submission hash, spec_id and run_id
+        assert (records_dir / o.record_path(pid, s.SUB_F4, e["spec_id"], e["run_id"])).is_file()
 
 
 # F5: accepted result whose later audit ends as error -> acceptance still counts, audit error shown
-def test_f5_audit_error_keeps_acceptance():
-    import build_index
-
-    out = build_index.build(FIX / "step0" / "main", FIX / "step0" / "records", include_selftest=True)
-    lb = json.loads(out["leaderboard.json"])
-    inst = next(i for i in lb["instances"] if i["id"] == "selftest/n-0004")
-    r = next(r for r in inst["results"] if r["submission_sha256"] == FIXTURE_SUB_F5)
-    assert r["in_effect"] is True
+@pytest.mark.req("R-E-39")
+@pytest.mark.W8
+def test_f5_audit_error_keeps_acceptance(tmp_path):
+    s = _step0()
+    main_dir, records_dir, main_sha, records_sha = s.make_repos(tmp_path)
+    pid = "selftest/n-0004"
+    lb = _leaderboard(_build(main_dir, records_dir), main_sha, records_sha)
+    r = _result(_instance(lb, pid), s.SUB_F5)
+    assert r["in_effect"] is True and r["claims"]["valid"] is True
+    assert o.Enclosure.of(r["score"]) == _record_score(records_dir, pid, s.SUB_F5, o.spec_id(main_dir, pid), "record")
     assert any(e["kind"] == "audit" and e["outcome"] == "error" for e in r["evaluations"])
+    assert r["audit_flag"] == "audit-error"
 
 
 # F6: accepted result whose later audit ends as inconclusive -> acceptance counts, open audit shown
-def test_f6_audit_inconclusive_keeps_acceptance():
-    import build_index
-
-    out = build_index.build(FIX / "step0" / "main", FIX / "step0" / "records", include_selftest=True)
-    lb = json.loads(out["leaderboard.json"])
-    inst = next(i for i in lb["instances"] if i["id"] == "selftest/n-0004")
-    r = next(r for r in inst["results"] if r["submission_sha256"] == FIXTURE_SUB_F6)
-    assert r["in_effect"] is True
+@pytest.mark.req("R-E-41")
+@pytest.mark.W8
+def test_f6_audit_inconclusive_keeps_acceptance(tmp_path):
+    s = _step0()
+    main_dir, records_dir, main_sha, records_sha = s.make_repos(tmp_path)
+    pid = "selftest/n-0004"
+    lb = _leaderboard(_build(main_dir, records_dir), main_sha, records_sha)
+    r = _result(_instance(lb, pid), s.SUB_F6)
+    assert r["in_effect"] is True and r["claims"]["valid"] is True
+    assert o.Enclosure.of(r["score"]) == _record_score(records_dir, pid, s.SUB_F6, o.spec_id(main_dir, pid), "record")
     assert any(e["kind"] == "audit" and e["outcome"] == "inconclusive" for e in r["evaluations"])
+    assert r["audit_flag"] == "audit-inconclusive"
 
 
 # F7: a commit that changes only site/ -> every spec_id stays the same
@@ -142,22 +205,25 @@ def test_f7_site_only_change_keeps_every_spec_id(tmp_path):
     assert before == after
 
 
-# F8: an earlier-submitted result accepted after a later one -> the same credit on every rebuild
-def test_f8_review_order_does_not_change_credit():
-    E = o.Enclosure
-    ref = E(Fraction(100), Fraction(100))
-    early = o.Result("early", "sha256:" + "1" * 64, "2026-12-01T00:00:00Z", 7, E(Fraction(98), Fraction(98)))
-    late = o.Result("late", "sha256:" + "2" * 64, "2026-12-02T00:00:00Z", 5, E(Fraction(99), Fraction(99)))
-    for order in ([early, late], [late, early]):
-        steps, holder = o.replay("minimize", order, ref, Fraction(0))
-        assert holder is early
-        assert [(s.result.login if s.result else "literature", s.sets_record) for s in steps] == \
-            [("literature", False), ("early", True), ("late", False)]
-    import build_index
-
-    a = build_index.build(FIX / "step0" / "main", FIX / "step0" / "records", include_selftest=True)
-    b = build_index.build(FIX / "step0" / "main", FIX / "step0" / "records", include_selftest=True)
-    assert a["leaderboard.json"] == b["leaderboard.json"]
+# F8: an earlier-submitted result accepted after a later one -> the same credit on every rebuild.
+# On selftest/n-0002 early has the earlier first_seen, the higher PR number and the later record
+# run; late is better than ada by the margin but within the margin of early, so review order would
+# credit late (tests/fixtures/step0/test_fixture_data.py shows this under oppcore.replay).
+@pytest.mark.req("R-E-44")
+@pytest.mark.I2
+def test_f8_review_order_does_not_change_credit(tmp_path):
+    s = _step0()
+    main_dir, records_dir, main_sha, records_sha = s.make_repos(tmp_path)
+    a = _build(main_dir, records_dir)
+    b = _build(main_dir, records_dir)
+    for name in ("problems.json", "leaderboard.json", "feed.xml"):
+        assert a[name] == b[name], name
+    inst = _instance(_leaderboard(a, main_sha, records_sha), "selftest/n-0002")
+    early, late = _result(inst, s.SUB_F8_EARLY), _result(inst, s.SUB_F8_LATE)
+    assert inst["record"]["submission_sha256"] == s.SUB_F8_EARLY
+    assert inst["record"]["first_seen"] == early["first_seen"] == s.ROLES["F8_EARLY"].first_seen
+    assert early["sets_record"] is True and early["holds_record"] is True
+    assert late["in_effect"] is True and late["sets_record"] is False and late["holds_record"] is False
 
 
 # F9: a catalog or decision PR with no solution -> its own route satisfies verdict
@@ -184,19 +250,17 @@ def test_f9_catalog_and_decision_routes(path, route):
 
 
 # F10: an index rebuilt from scratch names its main and records commits and reproduces the same tables
+@pytest.mark.req("R-E-47", "R-E-48")
+@pytest.mark.I1
 def test_f10_index_names_commits_and_is_reproducible(tmp_path):
-    import build_index
-
-    a = build_index.build(FIX / "step0" / "main", FIX / "step0" / "records", include_selftest=True)
-    shutil.copytree(FIX / "step0", tmp_path / "copy")
-    b = build_index.build(tmp_path / "copy" / "main", tmp_path / "copy" / "records", include_selftest=True)
+    s = _step0()
+    main_dir, records_dir, main_sha, records_sha = s.make_repos(tmp_path / "made")
+    main_clone = s.fresh_clone(main_dir, tmp_path / "clone" / "main")
+    records_clone = s.fresh_clone(records_dir, tmp_path / "clone" / "records")
+    a = _build(main_dir, records_dir)
+    b = _build(main_clone, records_clone)
     for name in ("problems.json", "leaderboard.json", "feed.xml"):
         assert a[name] == b[name], name
-    lb = json.loads(a["leaderboard.json"])
-    assert lb["main_sha"] and lb["records_sha"]
-
-
-# Submission hashes used by the records fixtures (tests/fixtures/step0/records); set by the index slice.
-FIXTURE_SUB_F4 = "sha256:" + "4" * 64
-FIXTURE_SUB_F5 = "sha256:" + "5" * 64
-FIXTURE_SUB_F6 = "sha256:" + "6" * 64
+    _leaderboard(a, main_sha, records_sha)
+    problems = json.loads(a["problems.json"])
+    assert (problems["main_sha"], problems["records_sha"]) == (main_sha, records_sha)
