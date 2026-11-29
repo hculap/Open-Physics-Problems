@@ -12,7 +12,7 @@
   "properties": {
     "problem": {
       "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}$"
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}(?![\\s\\S])"
     },
     "payload": {
       "type": "object"
@@ -37,11 +37,13 @@
       "properties": {
         "agent": {
           "type": "string",
-          "maxLength": 100
+          "maxLength": 100,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f\\u202a-\\u202e\\u2066-\\u2069]*(?![\\s\\S])"
         },
         "model": {
           "type": "string",
-          "maxLength": 100
+          "maxLength": 100,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f\\u202a-\\u202e\\u2066-\\u2069]*(?![\\s\\S])"
         },
         "human_role": {
           "enum": [
@@ -53,14 +55,17 @@
         },
         "method": {
           "type": "string",
-          "maxLength": 1000
+          "maxLength": 1000,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f\\u202a-\\u202e\\u2066-\\u2069]*(?![\\s\\S])"
         },
         "derived_from": {
           "type": [
             "string",
             "null"
           ],
-          "pattern": "^[a-z0-9-]+/[a-z0-9-]+/[0-9a-f]{64}$"
+          "maxLength": 200,
+          "pattern": "^([a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}/[0-9a-f]{64}|literature:[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62})(?![\\s\\S])",
+          "description": "<family>/<instance>/<submission hex> for another submission, or literature:<family>/<instance> for the published configuration of that instance's baseline"
         },
         "notes": {
           "type": [

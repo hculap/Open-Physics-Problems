@@ -144,3 +144,13 @@ def test_workflow_run_and_write_all_rejected():
     assert "R1" in rules(GOOD_RECORD.replace("permissions: {}\njobs", "permissions: write-all\njobs"))
     assert "R5" in rules(GOOD.replace("    permissions: {}\n    steps:\n      - run: uv run tools/ci.py verdict",
                                       "    permissions:\n      pull-requests: write\n    steps:\n      - run: uv run tools/ci.py verdict"))
+
+
+@pytest.mark.W6
+def test_push_judge_job_may_not_use_cache():
+    cached = GOOD_RECORD.replace("      - run: uv run tools/judge_numeric.py x y",
+                                 "      - uses: actions/cache/restore@" + SHA + "\n      - run: uv run tools/judge_numeric.py x y")
+    assert "R11" in rules(cached)
+    uv = GOOD_RECORD.replace("      - run: uv run tools/judge_numeric.py x y",
+                             "      - uses: astral-sh/setup-uv@" + UV + "\n      - run: uv run tools/judge_numeric.py x y")
+    assert "R11" in rules(uv)

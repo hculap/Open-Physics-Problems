@@ -23,7 +23,7 @@
     },
     "main_sha": {
       "type": "string",
-      "pattern": "^[0-9a-f]{40}$"
+      "pattern": "^[0-9a-f]{40}(?![\\s\\S])"
     },
     "records_sha": {
       "type": [
@@ -111,7 +111,8 @@
           "activity",
           "spec_id",
           "accepts_submissions",
-          "url"
+          "url",
+          "report_url"
         ],
         "properties": {
           "id": {
@@ -136,7 +137,10 @@
             ]
           },
           "fields": {
-            "type": "array"
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "source": {
             "type": "string"
@@ -188,15 +192,58 @@
             ]
           },
           "record": {
-            "type": [
-              "object",
-              "null"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "login",
+                  "score",
+                  "provisional",
+                  "first_seen"
+                ],
+                "properties": {
+                  "login": {
+                    "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/login"
+                  },
+                  "score": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/score"
+                      }
+                    ]
+                  },
+                  "provisional": {
+                    "type": "boolean"
+                  },
+                  "first_seen": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/utc"
+                      }
+                    ]
+                  }
+                }
+              }
             ]
           },
           "baseline": {
-            "type": [
-              "object",
-              "null"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "https://contracts.opp.invalid/leaderboard.schema.json#/$defs/baseline"
+              }
             ]
           },
           "url": {
@@ -207,22 +254,73 @@
               "string",
               "null"
             ]
+          },
+          "report_url": {
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       }
     },
     "catalog": {
       "type": "array",
       "items": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "id",
           "title",
           "state",
           "status",
+          "status_checked",
           "fields",
-          "url"
-        ]
+          "sources",
+          "url",
+          "report_url"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "published",
+              "reviewed"
+            ]
+          },
+          "status": {
+            "enum": [
+              "open",
+              "claimed-resolution",
+              "resolved",
+              "needs-refresh"
+            ]
+          },
+          "status_checked": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "url": {
+            "type": "string"
+          },
+          "report_url": {
+            "type": "string"
+          }
+        }
       }
     }
   }

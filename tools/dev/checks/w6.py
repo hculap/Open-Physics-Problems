@@ -23,6 +23,8 @@ Rules (brief section 6 W6, plus the PRD and DECISIONS rules a static scan can se
   R9  every `lake comparator` call passes `--paranoid`; `--inadvisably-no-sandbox` never appears.
   R10 a pull_request-triggered workflow saves no cache: `astral-sh/setup-uv` sets `enable-cache: false`,
       and `actions/cache` (save) is not used (only `actions/cache/restore`).
+  R11 a job that executes submission code (R5) neither saves nor restores any cache, whatever its
+      trigger: no `actions/cache*`, and `astral-sh/setup-uv` sets `enable-cache: false` (RULES 12).
 """
 from __future__ import annotations
 
@@ -171,6 +173,13 @@ def scan_text(text: str, name: str) -> list[Violation]:
                 v.append(Violation(name, jid, "R5", "job executes submission code but requests an id-token"))
             if "uses" in job and str(job.get("secrets", "")) == "inherit":
                 v.append(Violation(name, jid, "R5", "reusable call passes `secrets: inherit` from a submission-executing context"))
+            for st in _steps(job):
+                u = str(st.get("uses", ""))
+                if u.startswith("actions/cache"):
+                    v.append(Violation(name, jid, "R11", "a job that executes submission code must not use a cache"))
+                if u.startswith("astral-sh/setup-uv@") and \
+                        str((st.get("with") or {}).get("enable-cache", "")).lower() != "false":
+                    v.append(Violation(name, jid, "R11", "setup-uv in a submission-executing job needs `enable-cache: false`"))
         if writes and EXEC_RE.search(runs):
             v.append(Violation(name, jid, "R6", "a job with write permission runs a judge, verifier or Lean"))
         # R7

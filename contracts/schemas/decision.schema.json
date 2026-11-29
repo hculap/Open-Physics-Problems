@@ -12,14 +12,14 @@
   "properties": {
     "problem": {
       "type": "string",
-      "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"
+      "pattern": "^[a-z0-9-]+/[a-z0-9-]+(?![\\s\\S])"
     },
     "submission_sha256": {
       "type": [
         "string",
         "null"
       ],
-      "pattern": "^sha256:[0-9a-f]{64}$",
+      "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])",
       "description": "null for instance.yaml decisions"
     },
     "entries": {
@@ -64,7 +64,7 @@
               "string",
               "null"
             ],
-            "pattern": "^sha256:[0-9a-f]{64}$"
+            "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])"
           },
           "derived_from": {
             "type": [

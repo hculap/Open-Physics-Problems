@@ -28,6 +28,9 @@ import yaml
 CONTRACTS_DIR = Path(__file__).resolve().parent.parent / "contracts"
 SCHEMA_BASE = "https://contracts.opp.invalid/"
 PRIORITY_RULE = "opp-priority/1"
+# Runner ids (RULES 2.3): bumped on any change to judge code that can change an outcome.
+RUNNER_NUMERIC = "opp-judge-numeric/1"
+RUNNER_LEAN = "opp-judge-lean/1"
 
 OUTCOMES = ("accepted", "rejected", "error", "inconclusive")
 EXIT_CODES = {"accepted": 0, "rejected": 1, "error": 2, "inconclusive": 3}
@@ -154,6 +157,27 @@ def _float(literal: str) -> Decimal:
     return Decimal(literal)
 
 
+_BAD_CHARS = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069"
+                        "\ud800-\udfff]")
+
+
+def _check_strings(obj: Any) -> None:
+    """Reject control characters (other than tab, newline, carriage return),
+    bidirectional overrides and lone surrogates anywhere in keys or values."""
+    stack = [obj]
+    while stack:
+        x = stack.pop()
+        if isinstance(x, str):
+            if _BAD_CHARS.search(x):
+                raise ContractError("text contains a control, bidirectional-override or surrogate character")
+        elif isinstance(x, dict):
+            for k, v in x.items():
+                stack.append(k)
+                stack.append(v)
+        elif isinstance(x, list):
+            stack.extend(x)
+
+
 def load_untrusted_json(data: bytes, max_bytes: int) -> Any:
     """Parse hostile JSON: size cap first, strict UTF-8, no BOM, no NaN/Infinity,
     no duplicate keys, bounded depth, bounded number literals. Integers come back
@@ -168,7 +192,7 @@ def load_untrusted_json(data: bytes, max_bytes: int) -> Any:
         raise ContractError("file is not valid UTF-8") from None
     _depth_ok(raw, MAX_JSON_DEPTH)
     try:
-        return json.loads(
+        doc = json.loads(
             raw,
             parse_constant=_reject_constant,
             object_pairs_hook=_no_duplicates,
@@ -179,18 +203,20 @@ def load_untrusted_json(data: bytes, max_bytes: int) -> Any:
         raise
     except (json.JSONDecodeError, RecursionError) as exc:
         raise ContractError(f"not valid JSON ({type(exc).__name__})") from None
+    _check_strings(doc)
+    return doc
 
 
 # ---------------------------------------------------------------------------
 # Exact decimals (RULES 5.1)
 # ---------------------------------------------------------------------------
 
-_DEC = re.compile(r"^[-+]?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]{1,3})?$")
+_DEC = re.compile(r"-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]{1,3})?")   # used with fullmatch (RULES 3.4)
 
 
 def dec(text: str) -> Fraction:
     """Exact rational value of a decimal string. Rejects anything else."""
-    if not isinstance(text, str) or len(text) > MAX_NUMBER_LITERAL or not _DEC.match(text):
+    if not isinstance(text, str) or len(text) > MAX_NUMBER_LITERAL or not _DEC.fullmatch(text):
         raise ContractError(f"not a decimal number: {str(text)[:40]!r}")
     return Fraction(text)
 
@@ -225,12 +251,41 @@ def _normalize_yaml(obj: Any) -> Any:
     return obj
 
 
+class _StrictLoader(yaml.SafeLoader):
+    """SafeLoader that rejects duplicate keys, anchors and aliases."""
+
+    def compose_node(self, parent, index):  # type: ignore[override]
+        if self.check_event(yaml.AliasEvent):
+            raise ContractError("YAML aliases are not allowed")
+        ev = self.peek_event()
+        if getattr(ev, "anchor", None):
+            raise ContractError("YAML anchors are not allowed")
+        return super().compose_node(parent, index)
+
+    def construct_mapping(self, node, deep=False):  # type: ignore[override]
+        seen = set()
+        for k, _ in node.value:
+            key = self.construct_object(k, deep=True)
+            if key in seen:
+                raise ContractError(f"duplicate YAML key {str(key)[:40]!r}")
+            seen.add(key)
+        return super().construct_mapping(node, deep)
+
+
+def load_yaml_text(text: str, name: str = "<yaml>") -> Any:
+    if len(text) > 2_000_000:
+        raise ContractError(f"{name}: YAML file too large")
+    if _BAD_CHARS.search(text):
+        raise ContractError(f"{name}: control, bidirectional-override or surrogate character")
+    return _normalize_yaml(yaml.load(text, Loader=_StrictLoader))  # noqa: S506 (strict SafeLoader subclass)
+
+
 def load_yaml(path: Path) -> Any:
     with open(path, "rb") as fh:
         data = fh.read()
     if len(data) > 2_000_000:
         raise ContractError(f"{path}: YAML file too large")
-    return _normalize_yaml(yaml.safe_load(data.decode("utf-8")))
+    return load_yaml_text(data.decode("utf-8"), str(path))
 
 
 _REGISTRY = None
@@ -367,8 +422,12 @@ def numeric_env(repo: Path, family: str, prob: dict | None = None) -> dict:
     for dep in deps:
         if not _PIN.match(dep.replace(" ", "")):
             raise ContractError(f"verifier dependency {dep!r} is not pinned with ==")
+    exclude_newer = ((meta.get("tool") or {}).get("uv") or {}).get("exclude-newer")
+    if not isinstance(exclude_newer, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z",
+                                                              exclude_newer):
+        raise ContractError("verifier metadata needs [tool.uv] exclude-newer = \"YYYY-MM-DDTHH:MM:SSZ\" (RULES 2.2)")
     return {"contract": "opp-env/1", "track": "numeric", "python": prob["verifier"]["python"],
-            "dependencies": sorted(d.replace(" ", "") for d in deps)}
+            "dependencies": sorted(d.replace(" ", "") for d in deps), "exclude_newer": exclude_newer}
 
 
 FORMAL_ENV_FILES = ("formal/lean-toolchain", "formal/lake-manifest.json", "formal/lakefile.toml", "formal/comparator.json")
@@ -401,7 +460,7 @@ def spec_manifest(repo: Path, problem_id: str) -> tuple[dict, dict]:
     if prob["track"] == "numeric":
         env = numeric_env(repo, fam, prob)
         v = prob["verifier"]
-        judge = {"entry": v["entry"], "time_limit_s": v["time_limit_s"],
+        judge = {"runner": RUNNER_NUMERIC, "entry": v["entry"], "time_limit_s": v["time_limit_s"],
                  "max_solution_bytes": v["max_solution_bytes"], "python": v["python"]}
         inputs = {f"{base}/schema.json": file_sha256_id(Path(repo) / base / "schema.json"),
                   f"{base}/{v['entry']}": file_sha256_id(Path(repo) / base / v["entry"])}
@@ -410,7 +469,7 @@ def spec_manifest(repo: Path, problem_id: str) -> tuple[dict, dict]:
     else:
         env = formal_env(repo)
         f = prob["formal"]
-        judge = {"theorem": f["theorem"], "time_limit_s": f["time_limit_s"],
+        judge = {"runner": RUNNER_LEAN, "theorem": f["theorem"], "time_limit_s": f["time_limit_s"],
                  "max_solution_bytes": f["max_solution_bytes"],
                  "permitted_axioms": sorted(f["permitted_axioms"])}
         inputs = {f"{base}/Challenge.lean": file_sha256_id(Path(repo) / base / "Challenge.lean")}
@@ -505,15 +564,35 @@ def beats(objective: str, cand: Enclosure, inc: Enclosure, delta: Fraction) -> b
     raise ContractError(f"objective {objective!r} has no ordering")
 
 
-def published_interval(published: dict, objective: str) -> Enclosure:
+def printed_decimals(value: str) -> int:
+    dec(value)
+    if "e" in value.lower():
+        raise ContractError("a published value is written without an exponent, as printed")
+    return len(value.split(".", 1)[1]) if "." in value else 0
+
+
+def published_interval(published: dict, objective: str | None = None) -> Enclosure:
+    """RULES 5.3. The interval depends on the basis and, for truncation toward
+    zero, on the sign of the printed value; never on the objective."""
     v = dec(published["value"])
     basis = published["uncertainty"]["basis"]
     hw = dec(published["uncertainty"]["half_width"])
-    if basis in ("stated", "assumed-rounding"):
+    d = published["decimals"]
+    if printed_decimals(published["value"]) != d:
+        raise ContractError(f"decimals {d} does not match the digits printed in {published['value']!r}")
+    unit = Fraction(1, 10 ** d)
+    if basis == "stated":
+        if hw <= 0:
+            raise ContractError("a stated uncertainty must be positive")
         return Enclosure(v - hw, v + hw)
-    unit = Fraction(1, 10 ** published["decimals"])
+    if basis == "assumed-rounding":
+        if hw != unit / 2:
+            raise ContractError(f"assumed-rounding needs half_width = 5e-{d + 1}")
+        return Enclosure(v - hw, v + hw)
     if basis == "assumed-truncation":
-        return Enclosure(v, v + unit) if objective == "minimize" else Enclosure(v - unit, v)
+        if hw != unit:
+            raise ContractError(f"assumed-truncation needs half_width = 1e-{d}")
+        return Enclosure(v, v + unit) if v >= 0 else Enclosure(v - unit, v)
     raise ContractError(f"unknown uncertainty basis {basis!r}")
 
 
@@ -523,17 +602,30 @@ def overlaps(a: Enclosure, b: Enclosure) -> bool:
 
 def literature_claim(objective: str, score: Enclosure, baseline: dict | None, delta: Fraction,
                      confirmed: bool) -> str:
+    """RULES 5.5. `confirmed` is True when a literature-confirmed decision exists
+    for the submission. A discrepancy blocks the claim even with a decision."""
     if not baseline or not baseline.get("published") or not baseline.get("recomputed"):
-        return "none"
+        return "below-literature" if confirmed else "none"
     pub = published_interval(baseline["published"], objective)
     rec = Enclosure.of(baseline["recomputed"])
     if not (beats(objective, score, pub, delta) and beats(objective, score, rec, delta)):
-        return "none"
-    if confirmed:
-        return "confirmed"
+        return "below-literature" if confirmed else "none"
     if not overlaps(pub, rec) and not baseline.get("discrepancy_note"):
         return "blocked-discrepancy"
+    if confirmed:
+        return "confirmed"
     return "eligible-pending-review"
+
+
+def reference_state(baseline: dict | None, current_spec: str) -> tuple[Enclosure | None, str]:
+    """RULES 5.4.2. The recomputed reference anchors the replay only if it was
+    produced under the instance's current spec_id."""
+    if not baseline or not baseline.get("recomputed"):
+        return None, "none"
+    rec = baseline["recomputed"]
+    if rec.get("spec_id") != current_spec:
+        return None, "stale"
+    return Enclosure.of(rec), "current"
 
 
 @dataclass
@@ -548,7 +640,52 @@ class Result:
 
 
 def priority_key(r: Result) -> tuple:
-    return (r.first_seen, r.pr if r.pr is not None else 10 ** 12, r.submission_sha256)
+    """RULES 5.4.1: first_seen, then PR number (no PR last), then sha256, then path."""
+    return (r.first_seen, r.pr if r.pr is not None else 10 ** 12, r.submission_sha256,
+            (r.meta or {}).get("path", ""))
+
+
+def first_wins(results: Iterable[Result]) -> tuple[list[Result], Result | None]:
+    """RULES 5.7 (formal track and `satisfy`): ordered by priority, the first
+    valid result holds the credit; later ones are valid and not counted."""
+    ordered = sorted(results, key=priority_key)
+    return ordered, (ordered[0] if ordered else None)
+
+
+def run_order(run_id: str) -> tuple[int, int]:
+    m = re.fullmatch(r"gh-([0-9]{1,20})-([0-9]{1,6})", run_id)
+    if not m:
+        raise ContractError(f"bad run_id {run_id!r}")
+    return int(m.group(1)), int(m.group(2))
+
+
+def reconcile(evaluations: list[dict], current_spec: str) -> dict:
+    """RULES 4. From one submission's evaluations (record-file dicts), under the
+    current spec: the deciding evaluation is the earliest decisive (accepted or
+    rejected) `record`/`reverify` one by run order; later evaluations never replace
+    it. A later decisive evaluation of any kind that disagrees (other outcome, or an
+    accepted enclosure disjoint from the deciding one) flags `contradicted`."""
+    cur = [e for e in evaluations if e["spec_id"] == current_spec]
+    cur.sort(key=lambda e: run_order(e["run"]["run_id"]))
+    deciding = next((e for e in cur if e["kind"] in ("record", "reverify")
+                     and e["outcome"] in ("accepted", "rejected")), None)
+    flag = None
+    if deciding is not None:
+        d_score = Enclosure.of(deciding["score"]) if deciding.get("score") else None
+        for e in cur:
+            if e is deciding or e["outcome"] not in ("accepted", "rejected"):
+                continue
+            if e["outcome"] != deciding["outcome"]:
+                flag = "contradicted"
+            elif e["outcome"] == "accepted" and d_score and e.get("score") and \
+                    not overlaps(d_score, Enclosure.of(e["score"])):
+                flag = "contradicted"
+    if flag is None:
+        later_audits = [e for e in cur if e["kind"] == "audit" and e["outcome"] in ("error", "inconclusive")]
+        if later_audits:
+            flag = "audit-error" if later_audits[-1]["outcome"] == "error" else "audit-inconclusive"
+    failed = [e for e in cur if e["kind"] in ("record", "reverify") and e["outcome"] in ("error", "inconclusive")]
+    return {"deciding": deciding, "audit_flag": flag, "failed_attempts": len(failed) if deciding is None else 0}
 
 
 @dataclass
@@ -607,6 +744,21 @@ def replay(objective: str, results: Iterable[Result], reference: Enclosure | Non
     return steps, holder
 
 
+RUNNER_FILES = {
+    RUNNER_NUMERIC: ("tools/judge_numeric.py", "tools/oppcore.py", "contracts/schemas/solution.schema.json"),
+    RUNNER_LEAN: ("tools/judge_lean.py", "tools/oppcore.py", "contracts/schemas/solution.schema.json"),
+}
+
+
+def runner_fingerprint(repo: Path, runner: str) -> str:
+    """RULES 11: sha256 over (path, file hash) of the files a runner id names."""
+    h = hashlib.sha256()
+    for rel in sorted(RUNNER_FILES[runner]):
+        fp = Path(repo) / rel
+        h.update(rel.encode() + b"\0" + (hashlib.sha256(fp.read_bytes()).digest() if fp.is_file() else b"<absent>"))
+    return "sha256:" + h.hexdigest()
+
+
 # ---------------------------------------------------------------------------
 # Paths and routes (RULES 3.1, 6)
 # ---------------------------------------------------------------------------
@@ -639,7 +791,9 @@ def _hygienic(path: str, policy: dict) -> bool:
     if not path.isascii() or "\\" in path or path.startswith("/"):
         return False
     parts = path.split("/")
-    return all(p and p not in (".", "..") and not p.startswith(".") for p in parts) or path.startswith(".github/")
+    if parts[0] == ".github" and len(parts) > 1:
+        parts = parts[1:]          # the one allowed dot-directory, at the root only
+    return all(p and p not in (".", "..") and not p.startswith(".") for p in parts)
 
 
 def parse_solution_path(path: str, policy: dict) -> dict | None:
@@ -720,9 +874,15 @@ def solution_name_ok(path: str, data: bytes) -> bool:
     return bool(m) and sha256_hex(data).startswith(m.group(1))
 
 
+_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+
+
 def record_path(problem_id: str, submission_sha: str, spec: str, run_id: str) -> str:
-    family, inst = problem_id.split("/")
-    if not re.fullmatch(r"gh-[0-9]+-[0-9]+", run_id):
+    parts = problem_id.split("/")
+    if len(parts) != 2 or not all(_ID.fullmatch(x) for x in parts):
+        raise ContractError(f"bad problem id {problem_id[:80]!r}")
+    family, inst = parts
+    if not re.fullmatch(r"gh-[0-9]{1,20}-[0-9]{1,6}", run_id):
         raise ContractError(f"bad run_id {run_id!r}")
     return f"records/{family}/{inst}/{bare_hex(submission_sha)}/{bare_hex(spec)}.{run_id}.json"
 
@@ -742,16 +902,36 @@ def problem_group(prob: dict, instance_kind: str | None = None) -> str:
 LEAN_HEADER = re.compile(
     r"\A/- open-physics-problems\n"
     r"problem: (?P<family>[a-z0-9][a-z0-9-]{0,62})@(?P<version>[1-9][0-9]{0,3})\n"
-    r"agent: (?P<agent>[^\n]{1,100})\n"
-    r"model: (?P<model>[^\n]{1,100})\n"
+    r"agent: (?P<agent>(?:(?!-/)[\x20-\x7e]){1,100})\n"
+    r"model: (?P<model>(?:(?!-/)[\x20-\x7e]){1,100})\n"
     r"human_role: (?P<human_role>none|prompt-only|guided|co-author)\n"
-    r"derived_from: (?P<derived_from>none|[a-z0-9-]+/[a-z0-9-]+/[0-9a-f]{64})\n"
+    r"derived_from: (?P<derived_from>none|[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}/[0-9a-f]{64}"
+    r"|literature:[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62})\n"
     r"-/\n"
 )
 
 
-def parse_lean_header(text: str) -> dict:
+def parse_lean_header(text: str, family: str | None = None, version: str | None = None) -> dict:
+    """Parse the header; with family/version (from the solution path) also require that they match."""
     m = LEAN_HEADER.match(text)
     if not m:
         raise ContractError("the file must start with the open-physics-problems metadata header (see CONTRIBUTING.md)")
-    return m.groupdict()
+    d = m.groupdict()
+    if family is not None and (d["family"] != family or d["version"] != str(version)):
+        raise ContractError(f"the header names {d['family']}@{d['version']}, the path names {family}@{version}")
+    return d
+
+
+def same_content_paths(repo: Path, problem_id: str, data: bytes, exclude: str | None = None) -> list[str]:
+    """RULES 2.1: solution files under the instance on this checkout whose bytes equal `data`."""
+    inst = get_instance(repo, problem_id)
+    folder = problem_dir(repo, inst.family) / "solutions" / inst.id
+    want = sha256_hex(data)
+    out = []
+    if folder.is_dir():
+        for f in sorted(folder.rglob("*")):
+            if f.is_file() and not f.is_symlink() and sha256_hex(f.read_bytes()) == want:
+                rel = str(f.relative_to(repo))
+                if rel != exclude:
+                    out.append(rel)
+    return out

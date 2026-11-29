@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.opp.invalid/pending.schema.json",
+  "title": "pending.json: snapshot of open solution PRs, fetched from the GitHub API by a read-only job and published with the site",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract",
+    "repo",
+    "fetched_at",
+    "prs"
+  ],
+  "properties": {
+    "contract": {
+      "const": "opp-pending/1"
+    },
+    "repo": {
+      "type": "string",
+      "maxLength": 140
+    },
+    "fetched_at": {
+      "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/utc"
+    },
+    "prs": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "number",
+          "author",
+          "head_sha",
+          "created_at",
+          "draft",
+          "judge_label",
+          "files"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "author": {
+            "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/login"
+          },
+          "head_sha": {
+            "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/git_sha"
+          },
+          "created_at": {
+            "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/utc"
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "judge_label": {
+            "type": "boolean"
+          },
+          "files": {
+            "type": "array",
+            "maxItems": 300,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "status",
+                "sha256",
+                "problem",
+                "earliest_run"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "status": {
+                  "enum": [
+                    "A",
+                    "M",
+                    "D",
+                    "R",
+                    "T"
+                  ]
+                },
+                "sha256": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/sha"
+                    }
+                  ]
+                },
+                "problem": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/problem_id"
+                    }
+                  ]
+                },
+                "earliest_run": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/utc"
+                    }
+                  ],
+                  "description": "created_at of the earliest check-pr run on a commit still in the PR whose tree has this path with this sha256 (RULES 5.6)"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
