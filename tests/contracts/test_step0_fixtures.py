@@ -7,7 +7,8 @@ the "right reason" until the owning slice lands. They are never skipped.
 Frozen interfaces these tests rely on (docs/build/PLAN.md, Interfaces):
   tools/judge_numeric.py : run_numeric(repo, problem_id, solution_path, kind) -> judge-output dict
   tools/build_index.py   : build(main_dir, records_dir, pending=None, include_selftest=False) -> dict[name, bytes]
-  tools/ci.py            : verdict_decision(route, jobs, head_sha, gate_file_sha256) -> (ok: bool, message: str)
+  tools/ci.py            : verdict_decision(routes, jobs, head_sha, gate_file_sha256) -> (ok: bool, message: str);
+                         a requirement missing from `jobs` fails closed
 """
 from __future__ import annotations
 
@@ -155,9 +156,17 @@ def test_f9_catalog_and_decision_routes(path, route):
     assert r.ok and r.route == route
     import ci
 
-    ok, msg = ci.verdict_decision(r.routes, {route: "success"}, "0" * 40, None)
+    ok, msg = ci.verdict_decision(r.routes, {"gate": "success", route: "success"}, "0" * 40, None)
     assert ok, msg
-    ok, _ = ci.verdict_decision(r.routes, {route: "skipped"}, "0" * 40, None)
+    for bad in ("skipped", "cancelled", "failure"):
+        ok, _ = ci.verdict_decision(r.routes, {"gate": "success", route: bad}, "0" * 40, None)
+        assert not ok, bad
+    ok, _ = ci.verdict_decision(r.routes, {"gate": "skipped", route: "success"}, "0" * 40, None)
+    assert not ok
+    # a requirement that is absent from `jobs` fails closed, never counts as satisfied
+    ok, _ = ci.verdict_decision(r.routes, {route: "success"}, "0" * 40, None)
+    assert not ok
+    ok, _ = ci.verdict_decision(r.routes, {"gate": "success"}, "0" * 40, None)
     assert not ok
 
 

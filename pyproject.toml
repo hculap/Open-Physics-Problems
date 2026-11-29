@@ -25,3 +25,4 @@ default-groups = ["dev"]
 testpaths = ["tests", "problems"]
 python_files = ["test_*.py"]
 addopts = "-q --import-mode=importlib"
+markers = ["req(*ids): requirement ids (docs/build/REQUIREMENTS.md) this test covers"]

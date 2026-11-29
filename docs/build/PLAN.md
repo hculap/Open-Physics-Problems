@@ -75,3 +75,10 @@ Only the owner edits a path. The lead owns integration and anything not listed.
 - `problems/selftest/` (numeric): copy of the Thomson verifier, instances `n-0002`, `n-0003`, `n-0004`, `n-0006`, `selftest: true`, `state: draft`. Its own copy so I3's version bump never touches real Thomson.
 - `problems/selftest-lean/` (formal, after the lean spike): a trivial warm-up theorem, `selftest: true`, `state: draft`, `review: provisional`, for W2's label flow and W7.
 - Real Thomson instances get no results from the build.
+
+## 5. Requirement trace and evidence
+- A test that covers a requirement row carries `@pytest.mark.req("R-X-NN", ...)`. `uv run tools/dev/trace.py` reports, per owning slice, the rows whose acceptance column names a `unit:` test and whether a marked test exists (`--strict` fails on any gap; Phase 5 conformance runs it). Slice `record-pipeline` rows belong to the workflows slice.
+- Each implementer brief lists its slice's rows (`grep "| <slice> |" docs/build/requirements/*.md`); rows outside the slice's paths are reported back, not built.
+- Evidence: `accept.py` writes, per check, a committed `docs/build/evidence/<id>/result.md` with the commands, exit codes, normalised output (no durations, temp paths or clocks) and any GitHub run URLs, so a fresh clone carries the evidence and a rerun on the same commit reproduces it byte for byte. `latest.log` (raw, gitignored) stays for debugging.
+- Negative security assertions match the specific refusal (for example HTTP 403 / "Permission to … denied"), never "any error".
+- Self-test baselines have `recomputed: null`: the first result seeds the frontier without a record; Phase 6 submits a deliberately sub-optimal configuration, then a better one, to show a record being set.
