@@ -5,6 +5,7 @@
 """Numeric judge runner (docs/build/PLAN.md section 2.2).
 
     uv run tools/judge_numeric.py <problem_id> <solution> [--kind K] [--out FILE] [--budget S]
+                                  [--head-sha SHA]
 
 prints one judge-output JSON object (contracts/schemas/judge-output.schema.json). The exit
 code follows the outcome: 0 accepted, 1 rejected, 2 error, 3 inconclusive; a caller error
@@ -12,15 +13,24 @@ code follows the outcome: 0 accepted, 1 rejected, 2 error, 3 inconclusive; a cal
 
 Everything in the solution file is hostile input. The checks run in the contract order:
 size limit before parsing, oppcore.load_untrusted_json, solution.schema.json, the `problem`
-field, the family schema.json, then the family verifier in a subprocess:
+field, the family schema.json, then the family verifier in a subprocess.
 
-    uv run --no-project --python <verifier.python> --script problems/<family>/verifier.py
+The verifier file alone is copied into a fresh empty temporary directory (after checking that
+its bytes are the ones the spec manifest hashed), so no other file of the family folder can be
+imported (RULES 2.3). Its script environment is resolved first with
 
-with the request on stdin, an empty temporary directory as cwd, an environment stripped to
-PATH, HOME, UV_* and the XDG cache/data variables, RLIMIT_AS of 2 GiB, its own process group,
-and a wall-clock timeout of time_limit_s (or budget_s). Before the clock starts, the script
-environment is prepared once with `uv sync --script`, so a cold uv cache cannot turn into a
-budget outcome. The runner has no GitHub-specific logic and makes no network call itself.
+    uv sync --script <tmp>/verifier.py --python <verifier.python>
+
+under its own generous timeout (PREPARE_TIMEOUT_S); a failure there is `error` with code
+`environment`, so a slow or unreachable package index never becomes `inconclusive`. Only then
+does the time_limit_s (or budget_s) clock start, for
+
+    uv run --offline --no-project --python <verifier.python> --script <tmp>/verifier.py
+
+with the request on stdin, that directory as cwd, an environment stripped to PATH, HOME, UV_*
+and the XDG cache/data variables, RLIMIT_AS of 2 GiB and its own process group. Afterwards the
+process group is killed and the script environment uv created for that path is removed. The
+runner has no GitHub-specific logic and makes no network call itself.
 """
 from __future__ import annotations
 
@@ -70,14 +80,17 @@ def _clip(text: str | None, limit: int = MAX_REASON) -> str | None:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def _main_sha(repo: Path) -> str:
+GIT_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def _git_head(repo: Path) -> str | None:
     try:
         out = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True,
                              text=True, timeout=30, check=False)
     except (OSError, subprocess.SubprocessError):
-        return ZERO_SHA
+        return None
     sha = out.stdout.strip()
-    return sha if out.returncode == 0 and re.fullmatch(r"[0-9a-f]{40}", sha) else ZERO_SHA
+    return sha if out.returncode == 0 and GIT_SHA.fullmatch(sha) else None
 
 
 def _display_path(repo: Path, path: Path) -> str:
@@ -193,23 +206,42 @@ def _kill_group(proc: subprocess.Popen) -> None:
 
 
 def verifier_command(uv: str, python: str, verifier: Path) -> list[str]:
-    return [uv, "run", "--no-project", "--python", python, "--script", str(verifier)]
+    return [uv, "run", "--offline", "--no-project", "--python", python, "--script", str(verifier)]
 
 
-def _prepare(uv: str, python: str, verifier: Path, env: dict) -> None:
-    """Create or check the script environment before the clock starts."""
-    with tempfile.TemporaryDirectory(prefix="opp-prepare-") as cwd:
-        try:
-            r = subprocess.run([uv, "sync", "--script", str(verifier), "--python", python], cwd=cwd, env=env,
-                               stdin=subprocess.DEVNULL, capture_output=True, timeout=PREPARE_TIMEOUT_S,
-                               check=False)
-        except subprocess.TimeoutExpired:
-            raise _Finished("error", "environment", "preparing the verifier environment timed out") from None
-        except OSError as exc:
-            raise _Finished("error", "environment", f"cannot start uv: {exc.strerror}") from None
+def _prepare(uv: str, python: str, script: Path, env: dict, cwd: Path) -> Path | None:
+    """Resolve and install the script environment before the clock starts. Returns the
+    environment directory uv created for this script path (to remove afterwards), if found."""
+    try:
+        r = subprocess.run([uv, "sync", "--script", str(script), "--python", python], cwd=cwd, env=env,
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=PREPARE_TIMEOUT_S,
+                           check=False)
+    except subprocess.TimeoutExpired:
+        raise _Finished("error", "environment", "preparing the verifier environment timed out") from None
+    except OSError as exc:
+        raise _Finished("error", "environment", f"cannot start uv: {exc.strerror}") from None
     if r.returncode != 0:
         raise _Finished("error", "environment",
                         f"uv could not prepare the verifier environment (exit status {r.returncode})")
+    return _script_environment(uv, script, env, cwd)
+
+
+def _script_environment(uv: str, script: Path, env: dict, cwd: Path) -> Path | None:
+    """The directory of the script environment uv keeps for this script path, or None."""
+    try:
+        r = subprocess.run([uv, "python", "find", "--script", str(script)], cwd=cwd,
+                           env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120,
+                           check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    lines = r.stdout.strip().splitlines()
+    if r.returncode != 0 or len(lines) != 1:
+        return None
+    env_dir = Path(lines[0]).parent.parent
+    # remove only what uv made for this copy: <uv cache>/environments-v2/verifier-<hash>
+    if env_dir.parent.name == "environments-v2" and env_dir.name.startswith("verifier-") and env_dir.is_dir():
+        return env_dir
+    return None
 
 
 def _no_constant(name: str):
@@ -242,27 +274,26 @@ def crash_outcome(returncode: int, stdout: bytes, stderr: bytes) -> _Finished:
     return _Finished("error", "verifier", f"the verifier exited with status {returncode}{detail}")
 
 
-def _run_verifier(uv: str, python: str, verifier: Path, request: bytes, timeout_s: float,
-                  env: dict) -> dict:
-    with tempfile.TemporaryDirectory(prefix="opp-judge-") as cwd:
+def _run_verifier(uv: str, python: str, script: Path, request: bytes, timeout_s: float,
+                  env: dict, cwd: Path) -> dict:
+    try:
+        proc = subprocess.Popen(verifier_command(uv, python, script), stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd, env=env,
+                                preexec_fn=_limits, start_new_session=True)  # noqa: PLW1509 (single-threaded)
+    except OSError as exc:
+        raise _Finished("error", "environment", f"cannot start the verifier: {exc.strerror}") from None
+    try:
+        out, err = proc.communicate(request, timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        _kill_group(proc)
         try:
-            proc = subprocess.Popen(verifier_command(uv, python, verifier), stdin=subprocess.PIPE,
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd, env=env,
-                                    preexec_fn=_limits, start_new_session=True)  # noqa: PLW1509 (single-threaded)
-        except OSError as exc:
-            raise _Finished("error", "environment", f"cannot start the verifier: {exc.strerror}") from None
-        try:
-            out, err = proc.communicate(request, timeout=timeout_s)
+            proc.communicate(timeout=30)
         except subprocess.TimeoutExpired:
-            _kill_group(proc)
-            try:
-                proc.communicate(timeout=30)
-            except subprocess.TimeoutExpired:
-                pass
-            raise _Finished("inconclusive", "budget",
-                            f"the verifier did not finish within the {timeout_s:g} s budget") from None
-        finally:
-            _kill_group(proc)   # nothing the verifier started may outlive it
+            pass
+        raise _Finished("inconclusive", "budget",
+                        f"the verifier did not finish within the {timeout_s:g} s budget") from None
+    finally:
+        _kill_group(proc)   # nothing the verifier started may outlive it
     if proc.returncode != 0:
         raise crash_outcome(proc.returncode, out, err)
     if len(out) > MAX_VERIFIER_STDOUT:
@@ -306,17 +337,46 @@ def _check_verifier_result(result) -> dict:
     return {"outcome": outcome, "code": code, "reason": _clip(reason), "score": score, "summary": summary}
 
 
-def run_numeric(repo: Path, problem_id: str, solution_path: Path, kind: str, budget_s: int | None = None) -> dict:
+STAGE_PREFIX = "opp-judge-"
+
+
+def _judge_verifier(uv: str, python: str, verifier_bytes: bytes, request: bytes, budget: int,
+                    env: dict) -> dict:
+    """Copy the verifier alone into a fresh empty directory, resolve its environment (untimed),
+    run it under the wall-clock budget, then remove the environment uv made for that copy."""
+    with tempfile.TemporaryDirectory(prefix=STAGE_PREFIX) as work:
+        cwd = Path(work)
+        script = cwd / "verifier.py"
+        script.write_bytes(verifier_bytes)
+        script.chmod(0o444)
+        env_dir = None
+        try:
+            env_dir = _prepare(uv, python, script, env, cwd)
+            return _run_verifier(uv, python, script, request, budget, env, cwd)
+        finally:
+            if env_dir is not None:
+                shutil.rmtree(env_dir, ignore_errors=True)
+
+
+def run_numeric(repo: Path, problem_id: str, solution_path: Path, kind: str, budget_s: int | None = None, *,
+                head_sha: str | None = None) -> dict:
     """Judge one numeric solution file. Returns a judge-output dict that validates against
     contracts/schemas/judge-output.schema.json. Never raises on anything inside the solution
     file. Raises oppcore.ContractError (or ValueError) only for caller errors: an unknown or
-    malformed problem id, a broken problem definition, a missing solution file, a bad kind."""
+    malformed problem id, a broken problem definition, a missing solution file, a bad kind,
+    budget or head_sha.
+
+    head_sha names the commit whose tree is judged. For kind "pr-check" the output carries it,
+    or `git -C repo rev-parse HEAD` when it is None (a caller error if repo has no HEAD). For
+    the other kinds the output carries head_sha when given and null otherwise."""
     started = time.monotonic()
     repo, solution_path = Path(repo), Path(solution_path)
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {', '.join(KINDS)}")
     if budget_s is not None and (type(budget_s) is not int or budget_s < 1):
         raise ValueError("budget_s must be a positive integer number of seconds")
+    if head_sha is not None and not (isinstance(head_sha, str) and GIT_SHA.fullmatch(head_sha)):
+        raise ValueError("head_sha must be 40 lowercase hexadecimal characters")
     inst = o.get_instance(repo, problem_id)
     prob = inst.problem
     if prob["track"] != "numeric":
@@ -324,10 +384,16 @@ def run_numeric(repo: Path, problem_id: str, solution_path: Path, kind: str, bud
     manifest, env_pre = o.spec_manifest(repo, problem_id)
     vcfg = prob["verifier"]
     family_dir = o.problem_dir(repo, inst.family)
-    verifier = (family_dir / vcfg["entry"]).resolve()
+    verifier_rel = f"problems/{inst.family}/{vcfg['entry']}"
+    verifier_bytes = (family_dir / vcfg["entry"]).read_bytes()
     family_schema = json.loads((family_dir / "schema.json").read_text(encoding="utf-8"))
     budget = budget_s if budget_s is not None else vcfg["time_limit_s"]
     data, submission, size = _read_solution(solution_path, vcfg["max_solution_bytes"])
+    git_head = _git_head(repo)
+    if kind == "pr-check" and head_sha is None:
+        if git_head is None:
+            raise ValueError("a pr-check needs head_sha: pass it, or judge inside a git checkout")
+        head_sha = git_head
     out = {
         "contract": CONTRACT,
         "problem": problem_id,
@@ -335,21 +401,23 @@ def run_numeric(repo: Path, problem_id: str, solution_path: Path, kind: str, bud
         "submission_sha256": submission,
         "spec_id": o.sha256_id(o.canonical_json(manifest)),
         "env_id": o.env_id(env_pre),
-        "main_sha": _main_sha(repo),
-        "head_sha": None,
+        "main_sha": git_head or ZERO_SHA,
+        "head_sha": head_sha,
         "kind": kind,
         "budget_s": budget,
+        "runner": o.RUNNER_NUMERIC,
     }
     try:
         payload = _check_input(data, size, vcfg["max_solution_bytes"], problem_id, family_schema)
         uv = shutil.which("uv", path=os.environ.get("PATH"))
         if not uv:
             raise _Finished("error", "environment", "uv was not found on PATH")
-        env = _child_env()
-        _prepare(uv, vcfg["python"], verifier, env)
+        if o.sha256_id(verifier_bytes) != manifest["inputs"][verifier_rel]:
+            raise _Finished("error", "environment", "the verifier file changed while the judge was reading it")
         request = json.dumps({"params": inst.params, "payload": payload}, ensure_ascii=True,
                              allow_nan=False).encode("ascii")
-        verdict = _check_verifier_result(_run_verifier(uv, vcfg["python"], verifier, request, budget, env))
+        verdict = _check_verifier_result(
+            _judge_verifier(uv, vcfg["python"], verifier_bytes, request, budget, _child_env()))
     except _Finished as fin:
         verdict = {"outcome": fin.outcome, "code": fin.code, "reason": _clip(fin.reason), "score": None,
                    "summary": None}
@@ -372,10 +440,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--kind", default="pr-check", choices=KINDS)
     ap.add_argument("--out", type=Path, help="also write the judge output to this file")
     ap.add_argument("--budget", type=int, default=None, help="wall-clock budget in seconds (default: time_limit_s)")
+    ap.add_argument("--head-sha", default=None,
+                    help="the commit whose tree is judged (pr-check default: git HEAD of --repo)")
     ap.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent.parent)
     a = ap.parse_args(argv)
     try:
-        result = run_numeric(a.repo, a.problem_id, a.solution, a.kind, a.budget)
+        result = run_numeric(a.repo, a.problem_id, a.solution, a.kind, a.budget, head_sha=a.head_sha)
     except (o.ContractError, ValueError) as exc:
         print(f"judge_numeric: {exc}", file=sys.stderr)
         return 2
