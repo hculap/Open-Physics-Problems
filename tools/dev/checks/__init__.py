@@ -80,4 +80,31 @@ def check_w6(ctx):
     return Outcome(PASS, f"{len(present)} workflows scanned, 0 violations; scanner rules self-tested", evidence=evidence)
 
 
-IMPLEMENTATIONS = {"W6": check_w6}
+def check_i4(ctx):
+    """Records are append-only: across the whole history of `records`, no file under
+    records/ or specs/ was ever modified, deleted, renamed or had its type changed."""
+    Outcome, PASS, FAIL = _types()
+    f = ctx.sh(["git", "fetch", "-q", "origin", "+refs/heads/records:refs/remotes/origin/records"])
+    if f.returncode != 0:
+        return Outcome(FAIL, "the `records` branch does not exist on origin yet")
+    bad = ctx.sh(["git", "log", "--no-renames", "--diff-filter=MDTUXB", "--name-status", "--format=commit %H",
+                  "origin/records", "--", "records", "specs"])
+    added = ctx.sh(["git", "log", "--no-renames", "--diff-filter=A", "--name-only", "--format=",
+                    "origin/records", "--", "records", "specs"])
+    count = ctx.sh(["git", "rev-list", "--count", "origin/records"])
+    head = ctx.sh(["git", "rev-parse", "origin/records"])
+    bad_lines = [l for l in bad.stdout.decode().splitlines() if l.strip()]
+    adds = sorted({l for l in added.stdout.decode().splitlines() if l.strip()})
+    evidence = [f"records head {head.stdout.decode().strip()}, {count.stdout.decode().strip()} commits",
+                f"files ever added under records/ and specs/: {len(adds)}"] + [f"added {a}" for a in adds[:200]]
+    evidence += [f"NON-ADD {l}" for l in bad_lines]
+    if bad.returncode != 0 or added.returncode != 0:
+        return Outcome(FAIL, "git log failed", evidence=evidence)
+    if bad_lines:
+        return Outcome(FAIL, f"{len(bad_lines)} non-additive changes under records/ or specs/", evidence=evidence)
+    if not adds:
+        return Outcome(FAIL, "no record or spec file on `records` yet", evidence=evidence)
+    return Outcome(PASS, f"{len(adds)} files only ever added, none modified or deleted", evidence=evidence)
+
+
+IMPLEMENTATIONS = {"W6": check_w6, "I4": check_i4}
