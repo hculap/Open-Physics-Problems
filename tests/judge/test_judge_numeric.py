@@ -1,0 +1,333 @@
+"""tools/judge_numeric.py end to end: the real verifier in a real uv subprocess."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import threading
+import time
+from fractions import Fraction
+
+import judge_helpers as h
+import pytest
+from judge_helpers import REPO, jn, o, tc
+
+
+def judge(problem, path, kind="pr-check", repo=REPO, budget_s=None):
+    return h.check_output(jn.run_numeric(repo, problem, path, kind, budget_s))
+
+
+# ---------------------------------------------------------------------------
+# N1 and N2 through the runner
+# ---------------------------------------------------------------------------
+
+@pytest.mark.N1
+@pytest.mark.req("R-A-102", "R-A-113", "R-B-198", "R-D-99")
+@pytest.mark.parametrize("n", [2, 3, 4, 6])
+def test_starter_example_accepted_with_the_exact_energy(n):
+    path = REPO / "problems" / "selftest" / "starter" / f"n-{n:04d}.json"
+    out = judge(f"selftest/n-{n:04d}", path)
+    assert out["outcome"] == "accepted", out
+    assert o.EXIT_CODES[out["outcome"]] == 0
+    rational, terms = tc.EXACT[n][1]
+    lo, hi = tc.closed_form_bracket(rational, terms)
+    enc = o.Enclosure.of(out["score"])
+    assert enc.lo <= lo and hi <= enc.hi
+    assert out["path"] == f"problems/selftest/starter/n-{n:04d}.json"
+    assert out["submission_sha256"] == "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+    assert out["spec_id"] == o.spec_id(REPO, f"selftest/n-{n:04d}")
+    assert out["budget_s"] == 60 and out["seconds"] >= 0
+
+
+@pytest.mark.N2
+@pytest.mark.req("R-A-114", "R-A-126", "R-B-192", "R-B-193", "R-B-194", "R-E-33", "R-E-34")
+@pytest.mark.parametrize("problem,points,code,words", [
+    ("selftest/n-0003", [["1", "0", "0"], ["0", "1", "0"]], "wrong-count", "wrong number of points"),
+    ("selftest/n-0003", [["1", "0", "0"], ["0", "0", "0"], ["0", "1", "0"]], "zero-vector", "zero vector"),
+    ("selftest/n-0003", [["1", "0", "0"], ["1", "0", "0"], ["0", "1", "0"]], "duplicate-direction", "duplicate"),
+    ("selftest/n-0003", [["1", "0", "0"], ["2", "0", "0"], ["0", "1", "0"]], "duplicate-direction", "duplicate"),
+])
+def test_invalid_objects_rejected_through_the_runner(tmp_path, problem, points, code, words):
+    out = judge(problem, h.solution_file(tmp_path, problem, points))
+    assert (out["outcome"], out["code"]) == ("rejected", code), out
+    assert words in out["reason"].lower()
+    assert o.EXIT_CODES[out["outcome"]] == 1
+
+
+@pytest.mark.N3
+@pytest.mark.req("R-A-115", "R-A-148", "R-E-36")
+def test_f2_close_pair_inconclusive_through_the_runner(tmp_path):
+    points = tc.close_pair(tc.EPS_F2)
+    out = judge("selftest/n-0003", h.solution_file(tmp_path, "selftest/n-0003", points))
+    assert (out["outcome"], out["code"]) == ("inconclusive", "precision")
+    assert out["summary"]["precision_steps"] == 3 and out["score"] is None
+
+
+@pytest.mark.N3
+@pytest.mark.req("R-A-147", "R-E-35")
+def test_close_pair_accepted_at_a_higher_rung_through_the_runner(tmp_path):
+    out = judge("selftest/n-0003", h.solution_file(tmp_path, "selftest/n-0003", tc.close_pair(tc.EPS_RUNG2)))
+    assert out["outcome"] == "accepted" and out["summary"]["precision_steps"] == 2
+
+
+# ---------------------------------------------------------------------------
+# N4: hostile input is safe
+# ---------------------------------------------------------------------------
+
+def envelope(payload_json: str, problem: str = "selftest/n-0002") -> bytes:
+    meta = ('"meta": {"agent": "a", "model": "m", "human_role": "none", "method": "x", "derived_from": null, '
+            '"notes": null}')
+    return f'{{"problem": "{problem}", "payload": {payload_json}, "claimed_score": null, {meta}}}'.encode()
+
+
+GOOD_PAYLOAD = '{"points": [["0", "0", "1"], ["0", "0", "-1"]]}'
+HOSTILE = {
+    "oversized": (b"{" + b" " * 200_001 + b"}", "size", "limit"),
+    "oversized-valid-json": (envelope(GOOD_PAYLOAD).replace(b'"notes": null', b'"notes": "' + b"x" * 210_000 + b'"'),
+                             "size", "limit"),
+    "10000-digit-literal": (envelope('{"points": [[1' + "0" * 10_000 + ', "0", "1"], ["0", "0", "-1"]]}'),
+                            "number-format", "too long"),
+    "10000-digit-string": (envelope('{"points": [["1' + "0" * 10_000 + '", "0", "1"], ["0", "0", "-1"]]}'),
+                           "schema", "schema"),
+    "NaN": (envelope('{"points": [[NaN, "0", "1"], ["0", "0", "-1"]]}'), "non-finite", "nan"),
+    "Infinity": (envelope('{"points": [[Infinity, "0", "1"], ["0", "0", "-1"]]}'), "non-finite", "infinity"),
+    "-Infinity": (envelope('{"points": [[-Infinity, "0", "1"], ["0", "0", "-1"]]}'), "non-finite", "infinity"),
+    "deep-nesting": (envelope('{"points": ' + "[" * 40 + "]" * 40 + "}"), "schema", "nesting"),
+    "duplicate-keys": (envelope(GOOD_PAYLOAD).replace(b'"model": "m"', b'"model": "m", "model": "n"'),
+                       "schema", "duplicate key"),
+    "invalid-utf8": (envelope(GOOD_PAYLOAD).replace(b'"x"', b'"\xff\xfe"'), "encoding", "utf-8"),
+    "bom": (b"\xef\xbb\xbf" + envelope(GOOD_PAYLOAD), "encoding", "byte order mark"),
+    "bare-integers": (envelope('{"points": [[0, 0, 1], [0, 0, -1]]}'), "schema", "schema"),
+    "bare-floats": (envelope('{"points": [[0.0, 0.0, 1.0], ["0", "0", "-1"]]}'), "schema", "schema"),
+    "trailing-newline": (envelope('{"points": [["0", "0", "1\\n"], ["0", "0", "-1"]]}'), "schema", "schema"),
+    "not-json": (b"points: [[0, 0, 1]]", "schema", "not valid json"),
+    "empty-file": (b"", "schema", "not valid json"),
+    "top-level-array": (b"[1, 2, 3]", "schema", "solution schema"),
+    "extra-payload-key": (envelope('{"points": [["0", "0", "1"], ["0", "0", "-1"]], "x": "1"}'), "schema", "schema"),
+    "extra-envelope-key": (envelope(GOOD_PAYLOAD).replace(b'"claimed_score"', b'"evil": 1, "claimed_score"'),
+                           "schema", "solution schema"),
+    "problem-mismatch": (envelope(GOOD_PAYLOAD, problem="selftest/n-0003"), "problem-mismatch", "selftest/n-0003"),
+}
+
+
+@pytest.mark.N4
+@pytest.mark.req("R-A-132", "R-A-133", "R-A-134", "R-A-135", "R-B-147", "R-E-100", "R-E-138")
+@pytest.mark.parametrize("name", sorted(HOSTILE))
+def test_hostile_input_rejected_quickly_without_traceback(tmp_path, name):
+    data, code, words = HOSTILE[name]
+    path = h.raw_file(tmp_path, data)
+    started = time.monotonic()
+    out = judge("selftest/n-0002", path)
+    elapsed = time.monotonic() - started
+    assert (out["outcome"], out["code"]) == ("rejected", code), out
+    assert words in out["reason"].lower(), out["reason"]
+    assert elapsed < 2.0, elapsed
+    assert out["submission_sha256"] == "sha256:" + hashlib.sha256(data).hexdigest()
+    assert out["score"] is None and len(out["reason"]) <= 200
+
+
+@pytest.mark.N4
+def test_hostile_values_are_not_echoed_in_schema_reasons(tmp_path):
+    evil = "<script>alert(1)</script>"
+    path = h.raw_file(tmp_path, envelope(f'{{"points": [["{evil}", "0", "1"], ["0", "0", "-1"]]}}'))
+    out = judge("selftest/n-0002", path)
+    assert out["code"] == "schema" and evil not in out["reason"]
+
+
+@pytest.mark.N4
+def test_a_directory_or_missing_file_is_a_caller_error_not_a_crash(tmp_path):
+    with pytest.raises(o.ContractError):
+        jn.run_numeric(REPO, "selftest/n-0002", tmp_path, "pr-check")
+    with pytest.raises(o.ContractError):
+        jn.run_numeric(REPO, "selftest/n-0002", tmp_path / "missing.json", "pr-check")
+    with pytest.raises(o.ContractError):
+        jn.run_numeric(REPO, "selftest/n-9999", REPO / "problems/selftest/starter/n-0002.json", "pr-check")
+    with pytest.raises(ValueError):
+        jn.run_numeric(REPO, "selftest/n-0002", REPO / "problems/selftest/starter/n-0002.json", "deploy")
+
+
+# ---------------------------------------------------------------------------
+# Budget: the wall-clock limit ends inconclusive, and nothing outlives it
+# ---------------------------------------------------------------------------
+
+@pytest.mark.req("R-A-136", "R-B-29")
+def test_budget_ends_inconclusive_and_kills_the_verifier(tmp_path):
+    repo = h.make_family_repo(tmp_path / "repo", {"n-2000": 2000})
+    sol = h.solution_file(tmp_path, "selftest/n-2000", tc.lcg_points(2000))
+    assert sol.stat().st_size < 200_000
+    verifier = str((h.SELFTEST / "verifier.py").resolve())
+    assert h.live_processes_mentioning(verifier) == []
+    result: dict = {}
+    seen: list[int] = []
+    worker = threading.Thread(target=lambda: result.update(judge("selftest/n-2000", sol, repo=repo, budget_s=1)))
+    started = time.monotonic()
+    worker.start()
+    while worker.is_alive() and not seen:
+        seen = h.live_processes_mentioning(verifier)
+        time.sleep(0.02)
+    worker.join()
+    elapsed = time.monotonic() - started
+    out = result
+    assert seen, "the verifier process was never observed, so the orphan check below would be vacuous"
+    assert (out["outcome"], out["code"]) == ("inconclusive", "budget"), out
+    assert out["budget_s"] == 1 and o.EXIT_CODES[out["outcome"]] == 3
+    assert elapsed < 1 + 5, elapsed
+    assert h.wait_until_gone(verifier) == [], "a verifier process outlived the budget"
+
+
+@pytest.mark.req("R-A-136", "R-B-29")
+def test_time_limit_from_problem_yaml_applies_without_budget(tmp_path):
+    repo = h.make_family_repo(tmp_path / "repo", {"n-2000": 2000}, time_limit_s=1)
+    out = judge("selftest/n-2000", h.solution_file(tmp_path, "selftest/n-2000", tc.lcg_points(2000)), repo=repo)
+    assert (out["outcome"], out["code"], out["budget_s"]) == ("inconclusive", "budget", 1)
+    schema_errs = o.validate({**o.load_yaml(repo / "problems/selftest/problem.yaml"),
+                              "verifier": {"entry": "verifier.py", "time_limit_s": 301, "max_solution_bytes": 1,
+                                           "python": "3.12.15"}}, "problem")
+    assert any("time_limit_s" in e for e in schema_errs), "time_limit_s above 300 must fail the problem schema"
+
+
+# ---------------------------------------------------------------------------
+# No GitHub-specific logic; inputs; identities
+# ---------------------------------------------------------------------------
+
+def _stable(out: dict) -> dict:
+    return {k: v for k, v in out.items() if k != "seconds"}
+
+
+@pytest.mark.req("R-A-111", "R-B-22", "R-E-191")
+def test_same_result_with_and_without_github_variables(monkeypatch):
+    path = REPO / "problems" / "selftest" / "starter" / "n-0004.json"
+    for k in [k for k in os.environ if k.startswith("GITHUB_")]:
+        monkeypatch.delenv(k)
+    plain = judge("selftest/n-0004", path)
+    for k, v in {"GITHUB_ACTIONS": "true", "GITHUB_TOKEN": "ghs_not_a_real_token", "GITHUB_RUN_ID": "1",
+                 "GITHUB_API_URL": "https://api.github.invalid", "GITHUB_SHA": "f" * 40}.items():
+        monkeypatch.setenv(k, v)
+    in_ci = judge("selftest/n-0004", path)
+    assert _stable(plain) == _stable(in_ci)
+    assert not any(k.startswith("GITHUB_") for k in jn._child_env())
+    src = (REPO / "tools" / "judge_numeric.py").read_text(encoding="utf-8")
+    assert "GITHUB" not in src and "api.github" not in src and "urllib" not in src and "requests" not in src
+
+
+def test_child_environment_is_stripped(monkeypatch):
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "x")
+    monkeypatch.setenv("VIRTUAL_ENV", "/nowhere")
+    monkeypatch.setenv("UV_CACHE_DIR", os.environ.get("UV_CACHE_DIR", os.path.expanduser("~/.cache/uv")))
+    env = jn._child_env()
+    assert set(env) <= {"PATH", "HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"} | {k for k in env if k.startswith("UV_")}
+    assert "AWS_SECRET_ACCESS_KEY" not in env and "VIRTUAL_ENV" not in env and "UV_CACHE_DIR" in env
+
+
+@pytest.mark.req("R-B-52", "R-A-28")
+def test_judge_reads_only_problem_yaml_schema_and_verifier(tmp_path):
+    """A repository holding nothing but the three judge inputs gives the same judgment."""
+    repo = tmp_path / "bare"
+    fam = repo / "problems" / "selftest"
+    fam.mkdir(parents=True)
+    for name in ("problem.yaml", "schema.json"):
+        (fam / name).write_bytes((h.SELFTEST / name).read_bytes())
+    (fam / "verifier.py").symlink_to(h.SELFTEST / "verifier.py")
+    sol = tmp_path / "s.json"
+    sol.write_bytes((h.SELFTEST / "starter" / "n-0006.json").read_bytes())
+    full = judge("selftest/n-0006", sol)
+    bare = judge("selftest/n-0006", sol, repo=repo)
+    assert bare["main_sha"] == "0" * 40
+    for k in ("outcome", "score", "summary", "spec_id", "env_id", "submission_sha256"):
+        assert bare[k] == full[k], k
+
+
+@pytest.mark.req("R-B-106")
+def test_env_id_hashes_the_exact_python_and_pins():
+    out = judge("selftest/n-0002", REPO / "problems" / "selftest" / "starter" / "n-0002.json")
+    pre = {"contract": "opp-env/1", "dependencies": ["python-flint==0.7.1"], "python": "3.12.15", "track": "numeric"}
+    expected = "sha256:" + hashlib.sha256(json.dumps(pre, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    assert out["env_id"] == expected
+    cmd = jn.verifier_command("uv", "3.12.15", h.SELFTEST / "verifier.py")
+    assert cmd[:5] == ["uv", "run", "--no-project", "--python", "3.12.15"] and cmd[5] == "--script"
+    found = subprocess.run(["uv", "python", "find", "--script", str(h.SELFTEST / "verifier.py")], env=jn._child_env(),
+                           capture_output=True, text=True, timeout=120, check=True).stdout.strip()
+    version = subprocess.run([found, "-c", "import sys; print(sys.version.split()[0])"],
+                             capture_output=True, text=True, timeout=60, check=True).stdout.strip()
+    assert version == "3.12.15"
+
+
+@pytest.mark.req("R-B-107")
+def test_env_id_and_spec_id_change_with_python_or_a_pin(tmp_path):
+    base = h.make_family_repo(tmp_path / "a", {"n-0003": 3})
+    other_python = h.make_family_repo(tmp_path / "b", {"n-0003": 3}, python="3.12.14")
+    text = (h.SELFTEST / "verifier.py").read_text(encoding="utf-8")
+    other_pin = h.make_family_repo(tmp_path / "c", {"n-0003": 3},
+                                   verifier_text=text.replace("python-flint==0.7.1", "python-flint==0.7.0"))
+    ids = {}
+    for name, repo in (("base", base), ("python", other_python), ("pin", other_pin)):
+        _, env = o.spec_manifest(repo, "selftest/n-0003")
+        ids[name] = (o.env_id(env), o.spec_id(repo, "selftest/n-0003"))
+    assert len({v[0] for v in ids.values()}) == 3 and len({v[1] for v in ids.values()}) == 3
+    unpinned = h.make_family_repo(tmp_path / "d", {"n-0003": 3},
+                                  verifier_text=text.replace("python-flint==0.7.1", "python-flint>=0.7"))
+    with pytest.raises(o.ContractError, match="not pinned"):
+        o.spec_manifest(unpinned, "selftest/n-0003")
+
+
+# ---------------------------------------------------------------------------
+# Verifier misbehaviour is `error`, never a crash of the runner
+# ---------------------------------------------------------------------------
+
+BROKEN = {
+    "exits-1": ("import sys\nsys.exit(1)\n", "exited with status 1"),
+    "raises": ("raise ZeroDivisionError('boom')\n", "ZeroDivisionError"),
+    "extra-output": ("print('{}')\nprint('{}')\n", "exactly one JSON object"),
+    "not-json": ("print('accepted')\n", "exactly one JSON object"),
+    "wrong-fields": ("print('{\"outcome\": \"accepted\", \"extra\": 1}')\n", "wrong fields"),
+    "accept-without-score": ("print('{\"outcome\": \"accepted\"}')\n", "score"),
+    "bad-score": ("print('{\"outcome\": \"accepted\", \"score\": {\"lo\": \"2\", \"hi\": \"1\"}}')\n", "score"),
+    "reject-without-reason": ("print('{\"outcome\": \"rejected\"}')\n", "code and a reason"),
+    "float-summary": ("print('{\"outcome\": \"inconclusive\", \"summary\": {\"x\": 0.5}}')\n", "summary"),
+}
+HEADER = '# /// script\n# requires-python = ">=3.12"\n# dependencies = []\n# ///\n'
+
+
+@pytest.mark.req("R-A-117")
+@pytest.mark.parametrize("name", sorted(BROKEN))
+def test_broken_verifier_output_is_error(tmp_path, name):
+    body, words = BROKEN[name]
+    repo = h.make_family_repo(tmp_path / "repo", {"n-0002": 2}, verifier_text=HEADER + body)
+    sol = tmp_path / "s.json"
+    sol.write_bytes((h.SELFTEST / "starter" / "n-0002.json").read_bytes())
+    out = judge("selftest/n-0002", sol, repo=repo)
+    assert out["outcome"] == "error" and o.EXIT_CODES["error"] == 2, out
+    assert words in out["reason"], out["reason"]
+    assert out["score"] is None
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+def test_cli_prints_judge_output_and_exit_code_follows_outcome(tmp_path):
+    out_file = tmp_path / "out.json"
+    starter = REPO / "problems" / "selftest" / "starter" / "n-0003.json"
+    r = subprocess.run(["uv", "run", str(REPO / "tools" / "judge_numeric.py"), "selftest/n-0003", str(starter),
+                        "--kind", "record", "--out", str(out_file)], capture_output=True, text=True, timeout=300,
+                       check=False)
+    assert r.returncode == 0, r.stderr[-2000:]
+    printed = json.loads(r.stdout)
+    assert printed == json.loads(out_file.read_text()) and printed["kind"] == "record"
+    h.check_output(printed)
+    dup = h.solution_file(tmp_path, "selftest/n-0003", [["1", "0", "0"], ["2", "0", "0"], ["0", "1", "0"]])
+    r = subprocess.run(["uv", "run", str(REPO / "tools" / "judge_numeric.py"), "selftest/n-0003", str(dup)],
+                       capture_output=True, text=True, timeout=300, check=False)
+    assert r.returncode == 1 and json.loads(r.stdout)["code"] == "duplicate-direction"
+    r = subprocess.run(["uv", "run", str(REPO / "tools" / "judge_numeric.py"), "selftest/nope", str(dup)],
+                       capture_output=True, text=True, timeout=300, check=False)
+    assert r.returncode == 2 and "unknown instance" in r.stderr and "Traceback" not in r.stderr
+
+
+def test_score_enclosure_parses_as_contract_decimals_for_extreme_scales(tmp_path):
+    """A pair 1e-100 apart gives an energy near 1e100: still a contract decimal of <= 120 chars."""
+    out = judge("selftest/n-0003", h.solution_file(tmp_path, "selftest/n-0003", tc.close_pair("1e-100")))
+    enc = o.Enclosure.of(out["score"])
+    assert all(len(out["score"][k]) <= 120 for k in ("lo", "hi"))
+    assert enc.lo <= Fraction(10) ** 100 <= enc.hi * 2
