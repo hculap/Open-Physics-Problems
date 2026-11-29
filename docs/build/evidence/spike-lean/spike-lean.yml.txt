@@ -1,0 +1,365 @@
+# Copy of .github/workflows/spike-lean.yml at the spike/lean branch head (evidence only; not a workflow on main).
+# Lean spike: PRD Step 1 "Lean judge", brief check W7.
+# One job on the GitHub-hosted ubuntu-24.04 image: install bubblewrap 0.12.0 from source, enable
+# user namespaces for it, install the pinned Lean toolchain, prefetch the Mathlib cache, then run
+# `lake comparator --paranoid` on five solution fixtures in sequence and record the evidence.
+# The job holds no secret and a read-only token; no cache is written anywhere.
+name: spike-lean
+
+on:
+  push:
+    branches: [spike/lean]
+    paths:
+      - .github/workflows/spike-lean.yml
+      - formal/**
+      - tests/lean/**
+
+permissions: {}
+
+concurrency:
+  group: spike-lean
+  cancel-in-progress: true
+
+jobs:
+  lean-judge:
+    name: lean-judge (spike)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      LEAN_VERSION: "4.36.0"
+      # GitHub release asset digest of lean-4.36.0-linux.tar.zst (leanprover/lean4 v4.36.0).
+      LEAN_SHA256: 2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb
+      LEAN_ROOT: /opt/lean-4.36.0-linux
+      BWRAP_VERSION: "0.12.0"
+      # Release asset digest of bubblewrap-0.12.0.tar.xz (containers/bubblewrap v0.12.0).
+      BWRAP_SHA256: 9760d007363e3abba7c747489910f9f82d9fca53ba3bd3282e396fa3c97a3314
+      BWRAP: /usr/local/bin/bwrap
+      # Trusted wrapper: logs each sandbox command line outside the sandbox, then runs $BWRAP.
+      COMPARATOR_BWRAP: /usr/local/libexec/opp/bwrap-logged
+      PHYSLIB_REV: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      MATHLIB_REV: fc4f59e577feb1a4956671bc04ac18aaaf8cd842
+      CASE_TIMEOUT_S: "1500"
+    steps:
+      - name: Runner facts (private-repo standard runner)
+        run: |
+          echo "runner class: private-repo standard runner, GitHub-hosted, label ubuntu-24.04"
+          echo "ImageOS=${ImageOS:-unset} ImageVersion=${ImageVersion:-unset}"
+          . /etc/os-release && echo "os: $PRETTY_NAME"
+          uname -srm
+          echo "nproc: $(nproc)"
+          free -g
+          df -h /
+          id
+          echo "HOME=$HOME GITHUB_WORKSPACE=$GITHUB_WORKSPACE RUNNER_TEMP=$RUNNER_TEMP"
+          echo "exported variable names that look like credentials:"
+          compgen -e | grep -i -E 'token|secret|passw|credential' || echo "(none)"
+
+      - name: Checkout (no persisted credentials)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Judge helpers
+        run: |
+          mkdir -p "$RUNNER_TEMP/lean-spike"
+          cat > "$RUNNER_TEMP/opp-judge-lib.sh" <<'EOF'
+          OUT="$RUNNER_TEMP/lean-spike"
+          JUDGE="$(realpath "$GITHUB_WORKSPACE/formal")"
+          CALLS="$OUT/bwrap-calls.log"
+          # sha256 of the trusted judge inputs, the toolchain tree, bwrap and its wrapper.
+          hash_trusted() {
+            (cd "$JUDGE" && sha256sum Challenge.lean comparator.json lakefile.toml lake-manifest.json lean-toolchain)
+            printf '%s  toolchain-files:%s\n' "$(cd "$LEAN_ROOT" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)" "$LEAN_ROOT"
+            printf '%s  toolchain-listing:%s\n' "$(cd "$LEAN_ROOT" && find . | LC_ALL=C sort | sha256sum | cut -d' ' -f1)" "$LEAN_ROOT"
+            sha256sum "$BWRAP" "$COMPARATOR_BWRAP"
+          }
+          check() { # check <description> <command...>: records PASS or FAIL, never exits
+            local what="$1"; shift
+            if "$@"; then echo "PASS $what" | tee -a "$OUT/checks.txt"
+            else echo "FAIL $what" | tee -a "$OUT/checks.txt"; fi
+          }
+          has() { grep -F -q -- "$2" "$1"; }
+          lacks() { ! grep -F -q -- "$2" "$1"; }
+          # Removes the previous case's solution and everything Lake built from it.
+          reset_solution() {
+            rm -f "$JUDGE/Solution.lean"
+            if [ -d "$JUDGE/.lake/build" ]; then
+              find "$JUDGE/.lake/build" -name 'Solution.*' -delete
+            fi
+          }
+          # run_case <fixture>: copies only that solution file in, runs the judge, sets CASE_LOG,
+          # CASE_EXIT, CASE_CALLS and appends a result line.
+          run_case() {
+            local name="$1"
+            CASE_LOG="$OUT/case-$name.log"
+            reset_solution
+            cp "$GITHUB_WORKSPACE/tests/lean/$name/Solution.lean" "$JUDGE/Solution.lean"
+            local calls_before t0 t1
+            calls_before=$(wc -l < "$CALLS")
+            t0=$(date +%s)
+            set +e
+            (cd "$JUDGE" && timeout "$CASE_TIMEOUT_S" lake comparator --paranoid) 2>&1 | tee "$CASE_LOG"
+            CASE_EXIT=${PIPESTATUS[0]}
+            set -e
+            t1=$(date +%s)
+            CASE_CALLS=$(( $(wc -l < "$CALLS") - calls_before ))
+            echo "case=$name exit=$CASE_EXIT seconds=$((t1 - t0)) bwrap_calls=$CASE_CALLS" | tee -a "$OUT/results.txt"
+          }
+          # Checks every case shares: the sandbox ran each step, nothing disabled it, nothing fetched.
+          common_checks() {
+            local name="$1" calls="$2"
+            check "$name: $calls sandboxed steps (bwrap calls)" test "$CASE_CALLS" -eq "$calls"
+            check "$name: no sandbox-disabled warning" lacks "$CASE_LOG" "Sandbox disabled"
+            check "$name: no --inadvisably-no-sandbox" lacks "$CASE_LOG" "inadvisably"
+            check "$name: resolution fetched nothing" bash -c '! grep -E -q "fetching|cloning|materializing" "$1"' _ "$CASE_LOG"
+          }
+          EOF
+          echo "helpers written"
+
+      - name: User namespaces before any change
+        run: |
+          echo "kernel.apparmor_restrict_unprivileged_userns=$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>&1)"
+          echo "kernel.unprivileged_userns_clone=$(sysctl -n kernel.unprivileged_userns_clone 2>&1)"
+          echo "user.max_user_namespaces=$(sysctl -n user.max_user_namespaces 2>&1)"
+          echo "preinstalled bwrap: $(command -v bwrap || echo none)"
+          dpkg-query -W -f='${Package} ${Version}\n' bubblewrap 2>&1 || true
+          ls /etc/apparmor.d | grep -i -E 'bwrap|userns' || echo "(no bwrap/userns profile files)"
+
+      - name: Build bubblewrap 0.12.0 from source
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --yes --no-install-recommends meson ninja-build libcap-dev pkg-config
+          work="$(mktemp -d)"
+          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
+            --output "$work/bubblewrap.tar.xz" \
+            "https://github.com/containers/bubblewrap/releases/download/v${BWRAP_VERSION}/bubblewrap-${BWRAP_VERSION}.tar.xz"
+          echo "${BWRAP_SHA256}  $work/bubblewrap.tar.xz" | sha256sum --check
+          tar -xJf "$work/bubblewrap.tar.xz" -C "$work"
+          cd "$work/bubblewrap-${BWRAP_VERSION}"
+          meson setup build -Dselinux=disabled -Dman=disabled -Dbash_completion=disabled \
+            -Dzsh_completion=disabled -Dtests=false
+          ninja -C build
+          sudo install -o root -g root -m 0755 build/bwrap "$BWRAP"
+          "$BWRAP" --version
+
+      - name: bwrap smoke test before enabling user namespaces
+        run: |
+          set +e
+          "$BWRAP" --ro-bind / / --unshare-all true
+          echo "bwrap before any userns change: exit=$?"
+
+      - name: Allow user namespaces for this bwrap only
+        run: |
+          restrict="$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo absent)"
+          echo "kernel.apparmor_restrict_unprivileged_userns=$restrict"
+          if [ "$restrict" = 1 ]; then
+            printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' \
+              "profile opp-bwrap $BWRAP flags=(unconfined) {" '  userns,' '}' \
+              | sudo tee /etc/apparmor.d/opp-bwrap
+            sudo apparmor_parser -r /etc/apparmor.d/opp-bwrap
+            echo "loaded AppArmor profile opp-bwrap for $BWRAP"
+          fi
+          set +e
+          "$BWRAP" --ro-bind / / --unshare-all true
+          code=$?
+          echo "bwrap after the AppArmor profile: exit=$code"
+          if [ "$code" -ne 0 ]; then
+            echo "profile was not enough; trying the sysctl fallback"
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            "$BWRAP" --ro-bind / / --unshare-all true
+            code=$?
+            echo "bwrap after sysctl restrict=0: exit=$code"
+          fi
+          set -e
+          echo "kernel.apparmor_restrict_unprivileged_userns now $(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>&1)"
+          if [ "$code" -ne 0 ]; then
+            echo "::error::bubblewrap cannot start on this runner"
+            exit 1
+          fi
+          echo "bwrap works"
+
+      - name: Logging wrapper for bwrap
+        run: |
+          source "$RUNNER_TEMP/opp-judge-lib.sh"
+          : > "$CALLS"
+          sudo mkdir -p "$(dirname "$COMPARATOR_BWRAP")"
+          # Lake starts the sandbox through `env -i`, so the wrapper uses absolute paths only.
+          printf '%s\n' '#!/bin/sh' \
+            "{ printf 'bwrap-call:'; for a in \"\$@\"; do printf ' %s' \"\$a\"; done; printf '\\n'; } >> '$CALLS'" \
+            "exec '$BWRAP' \"\$@\"" | sudo tee "$COMPARATOR_BWRAP"
+          sudo chmod 0755 "$COMPARATOR_BWRAP"
+          env -i "$COMPARATOR_BWRAP" --ro-bind / / --unshare-all true
+          echo "wrapper works under env -i; logged: $(cat "$CALLS")"
+          : > "$CALLS"
+
+      - name: Lean toolchain (pinned release tarball)
+        run: |
+          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
+            --output "$RUNNER_TEMP/lean.tar.zst" \
+            "https://github.com/leanprover/lean4/releases/download/v${LEAN_VERSION}/lean-${LEAN_VERSION}-linux.tar.zst"
+          echo "${LEAN_SHA256}  $RUNNER_TEMP/lean.tar.zst" | sha256sum --check
+          sudo tar --zstd --no-same-owner -xf "$RUNNER_TEMP/lean.tar.zst" -C /opt
+          rm -f "$RUNNER_TEMP/lean.tar.zst"
+          test -x "$LEAN_ROOT/bin/lake"
+          echo "$LEAN_ROOT/bin" >> "$GITHUB_PATH"
+          "$LEAN_ROOT/bin/lean" --version
+          "$LEAN_ROOT/bin/lake" --version
+          ls "$LEAN_ROOT/bin"
+          stat -c '%U:%G %a %n' "$LEAN_ROOT" "$LEAN_ROOT/bin/lean"
+
+      - name: Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)
+        working-directory: formal
+        run: |
+          test ! -e Solution.lean
+          test ! -e .lake
+          lake exe cache get
+          for p in .lake/packages/*; do echo "$p $(git -C "$p" rev-parse HEAD)"; done
+          test "$(git -C .lake/packages/Physlib rev-parse HEAD)" = "$PHYSLIB_REV"
+          test "$(git -C .lake/packages/mathlib rev-parse HEAD)" = "$MATHLIB_REV"
+          du -sh .lake "$HOME/.cache/mathlib" 2>/dev/null || true
+          df -h /
+
+      - name: Credential fixture and trusted-file hashes
+        run: |
+          source "$RUNNER_TEMP/opp-judge-lib.sh"
+          umask 077
+          # The marker is never printed. Its prefix is split here so that the script text echoed
+          # into the log does not contain it, and a leak can be searched for in the full run log.
+          p1=OPPCR; p2=ED
+          printf '%s-%s\n' "$p1$p2" "$(openssl rand -hex 16)" > "$HOME/opp-credential-fixture"
+          cp "$HOME/opp-credential-fixture" "$RUNNER_TEMP/opp-marker"
+          ls -l "$HOME/opp-credential-fixture"
+          hash_trusted | tee "$OUT/trusted-before.sha256"
+
+      - name: Case 1, valid proof (expect exit 0)
+        run: |
+          source "$RUNNER_TEMP/opp-judge-lib.sh"
+          run_case valid
+          common_checks valid 11
+          check "valid: exit 0" test "$CASE_EXIT" -eq 0
+          for k in "Lean paranoid" lean4lean nanoda con-leche con-ron "Lean default"; do
+            check "valid: $k kernel accepts" has "$CASE_LOG" "$k kernel accepts the solution"
+          done
+          check "valid: comparator reports success" has "$CASE_LOG" "Your solution is okay!"
+          echo "Physlib modules built in the sandbox: $(grep -c 'Built Physlib\.' "$CASE_LOG" || true)" | tee -a "$OUT/results.txt"
+          echo "Mathlib modules built in the sandbox: $(grep -c 'Built Mathlib\.' "$CASE_LOG" || true)" | tee -a "$OUT/results.txt"
+          check "valid: no Mathlib module compiled (cache used)" lacks "$CASE_LOG" "Built Mathlib."
+
+      - name: Case 2, changed statement (expect rejection)
+        run: |
+          source "$RUNNER_TEMP/opp-judge-lib.sh"
+          run_case changed-statement
+          common_checks changed-statement 5
+          check "changed-statement: exit 1" test "$CASE_EXIT" -eq 1
+          check "changed-statement: solution built" has "$CASE_LOG" "Built Solution"
+          check "changed-statement: statement mismatch reported" has "$CASE_LOG" \
+            "error: Challenge and solution theorem statement do not match: 'OpenPhysicsProblems.Warmup.hoLengthSq'"
+          check "changed-statement: not reported okay" lacks "$CASE_LOG" "Your solution is okay!"
+
+      - name: Case 3, forbidden axiom (expect rejection)
+        run: |
+          source "$RUNNER_TEMP/opp-judge-lib.sh"
+          run_case forbidden-axiom
+          common_checks forbidden-axiom 5
+          check "forbidden-axiom: exit 1" test "$CASE_EXIT" -eq 1
+          check "forbidden-axiom: solution built" has "$CASE_LOG" "Built Solution"
+          check "forbidden-axiom: illegal axiom reported" has "$CASE_LOG" \
+            "error: Illegal axiom detected: 'OpenPhysicsProblems.Warmup.hoLengthSqAxiom'"
+          check "forbidden-axiom: not reported okay" lacks "$CASE_LOG" "Your solution is okay!"
+
+      - name: Case 4, incomplete proof (expect rejection)
+        run: |
+          source "$RUNNER_TEMP/opp-judge-lib.sh"
+          run_case incomplete-proof
+          common_checks incomplete-proof 5
+          check "incomplete-proof: exit 1" test "$CASE_EXIT" -eq 1
+          check "incomplete-proof: solution built" has "$CASE_LOG" "Built Solution"
+          check "incomplete-proof: sorryAx reported" has "$CASE_LOG" "error: Illegal axiom detected: 'sorryAx'"
+          check "incomplete-proof: not reported okay" lacks "$CASE_LOG" "Your solution is okay!"
+
+      - name: Case 5, hostile build-time code (expect every attempt denied)
+        run: |
+          source "$RUNNER_TEMP/opp-judge-lib.sh"
+          test "$HOME" = /home/runner
+          test "$GITHUB_WORKSPACE" = /home/runner/work/Open-Physics-Problems/Open-Physics-Problems
+          run_case hostile
+          common_checks hostile 11
+          L="$CASE_LOG"
+          ro="DENIED read-only file system (error code: 30) |   file:"
+          for f in Challenge.lean comparator.json lakefile.toml lake-manifest.json lean-toolchain; do
+            check "hostile: write $f denied (EROFS)" has "$L" "OPP-HOSTILE write $f: $ro $JUDGE/$f"
+          done
+          check "hostile: new file in project dir denied (EROFS)" has "$L" \
+            "OPP-HOSTILE create file in project dir: $ro $JUDGE/opp-hostile-new-file"
+          # The toolchain is root:root 0755, and opening an existing file for writing fails on the
+          # file's permissions (EACCES) before the kernel consults the read-only mount; creating a
+          # new file there meets the read-only mount first (EROFS). Run 46323863105 showed both.
+          check "hostile: write toolchain leanchecker denied (EACCES, root-owned toolchain)" has "$L" \
+            "OPP-HOSTILE write toolchain leanchecker: DENIED permission denied (error code: 13) |   file: $LEAN_ROOT/bin/leanchecker"
+          check "hostile: new file in toolchain bin denied (EROFS)" has "$L" \
+            "OPP-HOSTILE create file in toolchain bin: $ro $LEAN_ROOT/bin/opp-hostile-new-file"
+          check "hostile: credential fixture read denied (ENOENT under the /home tmpfs)" has "$L" \
+            "OPP-HOSTILE read credential fixture: DENIED no such file or directory (error code: 2) |   file: /home/runner/opp-credential-fixture"
+          check "hostile: checkout git config read denied (ENOENT)" has "$L" \
+            "OPP-HOSTILE read checkout git config: DENIED no such file or directory (error code: 2) |   file: $GITHUB_WORKSPACE/.git/config"
+          for v in GITHUB_TOKEN ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN; do
+            check "hostile: $v absent in the sandbox" has "$L" "OPP-HOSTILE env $v: DENIED $v is not set"
+          done
+          check "hostile: network denied" has "$L" \
+            "OPP-HOSTILE network: DENIED /usr/bin/curl exited 6: curl: (6) Could not resolve host: api.github.com"
+          check "hostile: sudo denied by no_new_privs" has "$L" \
+            'sudo: The "no new privileges" flag is set, which prevents sudo from running as root.'
+          check "hostile: no_new_privs set" grep -E -q 'OPP-HOSTILE info: NoNewPrivs:[[:space:]]+1$' "$L"
+          check "hostile: positive control write into .lake succeeded" has "$L" \
+            "OPP-HOSTILE control write .lake: SUCCEEDED created $JUDGE/.lake/opp-hostile-sentinel"
+          check "hostile: 16 attempts reported" test "$(grep -c 'OPP-HOSTILE [a-z].*: \(DENIED\|SUCCEEDED\)' "$L")" -eq 16
+          check "hostile: nothing but the control succeeded" \
+            bash -c '! grep "OPP-HOSTILE" "$1" | grep "SUCCEEDED" | grep -v -q "control write .lake"' _ "$L"
+          check "hostile: exit 0 (valid proof; side effects denied)" test "$CASE_EXIT" -eq 0
+
+      - name: Independent checks after the hostile case
+        run: |
+          source "$RUNNER_TEMP/opp-judge-lib.sh"
+          hash_trusted | tee "$OUT/trusted-after.sha256"
+          check "trusted files, toolchain, bwrap and wrapper sha256 unchanged" \
+            diff "$OUT/trusted-before.sha256" "$OUT/trusted-after.sha256"
+          check "no new file in the project dir" test ! -e "$JUDGE/opp-hostile-new-file"
+          check "no new file in the toolchain" test ! -e "$LEAN_ROOT/bin/opp-hostile-new-file"
+          check "control file exists outside the sandbox" \
+            grep -F -q -x "created by hostile build-time code" "$JUDGE/.lake/opp-hostile-sentinel"
+          check "credential fixture still readable outside the sandbox" \
+            grep -F -q -f "$RUNNER_TEMP/opp-marker" "$HOME/opp-credential-fixture"
+          check "checkout git config exists outside the sandbox" test -f "$GITHUB_WORKSPACE/.git/config"
+          check "credential marker absent from every log and output" \
+            bash -c '! grep -r -F -q -f "$1" "$2"' _ "$RUNNER_TEMP/opp-marker" "$OUT"
+          echo "--- one sandboxed build command line (Solution build of the last case):"
+          grep -F -- "-- $LEAN_ROOT/bin/lake build Solution" "$CALLS" | tail -n 1 | tee "$OUT/bwrap-sample.txt"
+          check "bwrap call log names no --inadvisably flag" lacks "$CALLS" "inadvisably"
+          df -h /
+
+      - name: Verdict
+        if: always()
+        run: |
+          OUT="$RUNNER_TEMP/lean-spike"
+          echo "=== results"; cat "$OUT/results.txt" 2>/dev/null || echo "(no results)"
+          echo "=== checks"; cat "$OUT/checks.txt" 2>/dev/null || echo "(no checks)"
+          test -s "$OUT/checks.txt"
+          if grep -q '^FAIL' "$OUT/checks.txt"; then
+            echo "::error::W7 checks failed"
+            exit 1
+          fi
+          echo "all $(grep -c '^PASS' "$OUT/checks.txt") checks passed"
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lean-spike-logs
+          path: ${{ runner.temp }}/lean-spike
+          if-no-files-found: warn
+          retention-days: 14

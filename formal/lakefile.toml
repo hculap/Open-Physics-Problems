@@ -1,0 +1,16 @@
+# Judge project for the formal track (draft, Lean spike W7).
+# Trusted files: this lakefile, lake-manifest.json, lean-toolchain, comparator.json and
+# Challenge.lean. Only Solution.lean comes from a submission, copied in at judge time.
+name = "OPPJudge"
+
+[[require]]
+name = "Physlib"
+git = "https://github.com/leanprover-community/physlib.git"
+# Physlib tag v4.36.0; its manifest pins Mathlib fc4f59e577feb1a4956671bc04ac18aaaf8cd842.
+rev = "7d983883c51c3b2519026b9fff4a1d9d6bc44ad2"
+
+[[lean_lib]]
+name = "Challenge"
+
+[[lean_lib]]
+name = "Solution"

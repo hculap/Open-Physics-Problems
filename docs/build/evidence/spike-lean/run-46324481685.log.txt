@@ -1,0 +1,816 @@
+# Trimmed log of https://github.com/hculap/Open-Physics-Problems/actions/runs/46324481685
+# job 141539991817, head 7c92eef33c3d26f1b4d5fdb4cca6b14c6db784d5, conclusion success.
+# Source: gh run view 46324481685 --log. Removed: echoed step scripts, apt and ninja noise, Mathlib cache
+# download progress, and Lake build lines other than Physlib, Challenge, Solution and cache.
+# Format: <step><TAB><timestamp> <line>.
+
+Set up job	﻿2026-11-29T23:39:22.8386937Z Current runner version: '2.338.2'
+Set up job	2026-11-29T23:39:22.8458098Z ##[group]Runner Image Provisioner
+Set up job	2026-11-29T23:39:22.8459510Z Hosted Compute Agent
+Set up job	2026-11-29T23:39:22.8460640Z Version: 20261111.635
+Set up job	2026-11-29T23:39:22.8461565Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+Set up job	2026-11-29T23:39:22.8462802Z Build Date: 2026-11-11T01:49:01Z
+Set up job	2026-11-29T23:39:22.8463842Z Worker ID: {0a33140f-eca6-4fe8-94ff-c1cba30e7654}
+Set up job	2026-11-29T23:39:22.8465006Z Region: westus3
+Set up job	2026-11-29T23:39:22.8465842Z Cloud: Azure
+Set up job	2026-11-29T23:39:22.8466603Z ##[endgroup]
+Set up job	2026-11-29T23:39:22.8468834Z ##[group]Operating System
+Set up job	2026-11-29T23:39:22.8469812Z Ubuntu
+Set up job	2026-11-29T23:39:22.8470774Z 24.04.5
+Set up job	2026-11-29T23:39:22.8471696Z LTS
+Set up job	2026-11-29T23:39:22.8472470Z ##[endgroup]
+Set up job	2026-11-29T23:39:22.8473417Z ##[group]Runner Image
+Set up job	2026-11-29T23:39:22.8474327Z Image: ubuntu-24.04
+Set up job	2026-11-29T23:39:22.8475209Z Version: 20261122.23.1
+Set up job	2026-11-29T23:39:22.8476922Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261122.23/images/ubuntu/Ubuntu2404-Readme.md
+Set up job	2026-11-29T23:39:22.8479608Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261122.23
+Set up job	2026-11-29T23:39:22.8481278Z ##[endgroup]
+Set up job	2026-11-29T23:39:22.8483019Z ##[group]GITHUB_TOKEN Permissions
+Set up job	2026-11-29T23:39:22.8485804Z Contents: read
+Set up job	2026-11-29T23:39:22.8486690Z Metadata: read
+Set up job	2026-11-29T23:39:22.8487651Z ##[endgroup]
+Set up job	2026-11-29T23:39:22.8490937Z Secret source: Actions
+Set up job	2026-11-29T23:39:22.8492482Z Cache mode: write
+Set up job	2026-11-29T23:39:22.8493545Z Prepare workflow directory
+Set up job	2026-11-29T23:39:22.9270781Z Prepare all required actions
+Set up job	2026-11-29T23:39:22.9427493Z Getting action download info
+Set up job	2026-11-29T23:39:23.3396588Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+Set up job	2026-11-29T23:39:23.4563126Z Download action repository 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' (SHA:cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+Set up job	2026-11-29T23:39:23.6163197Z Complete job name: lean-judge (spike)
+Runner facts (private-repo standard runner)	﻿2026-11-29T23:39:23.7049925Z ##[group]Run echo "runner class: private-repo standard runner, GitHub-hosted, label ubuntu-24.04"
+Runner facts (private-repo standard runner)	2026-11-29T23:39:23.7087559Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+Runner facts (private-repo standard runner)	2026-11-29T23:39:23.7088421Z env:
+Runner facts (private-repo standard runner)	2026-11-29T23:39:23.7094890Z ##[endgroup]
+Runner facts (private-repo standard runner)	2026-11-29T23:39:23.7238360Z runner class: private-repo standard runner, GitHub-hosted, label ubuntu-24.04
+Runner facts (private-repo standard runner)	2026-11-29T23:39:23.7241007Z ImageOS=ubuntu24 ImageVersion=20261122.23.1
+Runner facts (private-repo standard runner)	2026-11-29T23:39:23.7242034Z os: Ubuntu 24.04.5 LTS
+Runner facts (private-repo standard runner)	2026-11-29T23:39:23.7242795Z Linux 7.0.0-1020-azure x86_64
+Runner facts (private-repo standard runner)	2026-11-29T23:39:23.7322234Z nproc: 2
+Runner facts (private-repo standard runner)	2026-11-29T23:39:23.7335422Z                total        used        free      shared  buff/cache   available
+Runner facts (private-repo standard runner)	2026-11-29T23:39:23.7336923Z Mem:               7           0           6           0           0           6
+Runner facts (private-repo standard runner)	2026-11-29T23:39:23.7338457Z Swap:              2           0           2
+Runner facts (private-repo standard runner)	2026-11-29T23:39:23.7355469Z Filesystem      Size  Used Avail Use% Mounted on
+Runner facts (private-repo standard runner)	2026-11-29T23:39:23.7356863Z /dev/root        72G   60G   13G  84% /
+Runner facts (private-repo standard runner)	2026-11-29T23:39:23.7373376Z uid=1001(runner) gid=1001(runner) groups=1001(runner),4(adm),100(users),117(docker),999(systemd-journal)
+Runner facts (private-repo standard runner)	2026-11-29T23:39:23.7376171Z HOME=/home/runner GITHUB_WORKSPACE=/home/runner/work/Open-Physics-Problems/Open-Physics-Problems RUNNER_TEMP=/home/runner/work/_temp
+Runner facts (private-repo standard runner)	2026-11-29T23:39:23.7378627Z exported variable names that look like credentials:
+Runner facts (private-repo standard runner)	2026-11-29T23:39:23.7392508Z (none)
+Checkout (no persisted credentials)	﻿2026-11-29T23:39:23.7615068Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+Checkout (no persisted credentials)	2026-11-29T23:39:23.7615802Z with:
+Checkout (no persisted credentials)	2026-11-29T23:39:23.7616193Z   persist-credentials: false
+Checkout (no persisted credentials)	2026-11-29T23:39:23.7616700Z   repository: hculap/Open-Physics-Problems
+Checkout (no persisted credentials)	2026-11-29T23:39:23.7620096Z   token: ***
+Checkout (no persisted credentials)	2026-11-29T23:39:23.7620710Z   ssh-strict: true
+Checkout (no persisted credentials)	2026-11-29T23:39:23.7621087Z   ssh-user: git
+Checkout (no persisted credentials)	2026-11-29T23:39:23.7621459Z   clean: true
+Checkout (no persisted credentials)	2026-11-29T23:39:23.7621852Z   sparse-checkout-cone-mode: true
+Checkout (no persisted credentials)	2026-11-29T23:39:23.7622313Z   fetch-depth: 1
+Checkout (no persisted credentials)	2026-11-29T23:39:23.7622693Z   fetch-tags: false
+Checkout (no persisted credentials)	2026-11-29T23:39:23.7623082Z   show-progress: true
+Checkout (no persisted credentials)	2026-11-29T23:39:23.7623475Z   lfs: false
+Checkout (no persisted credentials)	2026-11-29T23:39:23.7623838Z   submodules: false
+Checkout (no persisted credentials)	2026-11-29T23:39:23.7624241Z   set-safe-directory: true
+Checkout (no persisted credentials)	2026-11-29T23:39:23.7624690Z   allow-unsafe-pr-checkout: false
+Checkout (no persisted credentials)	2026-11-29T23:39:23.7625129Z env:
+Checkout (no persisted credentials)	2026-11-29T23:39:23.7631360Z ##[endgroup]
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0384197Z Syncing repository: hculap/Open-Physics-Problems
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0386933Z ##[group]Getting Git version info
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0388418Z Working directory is '/home/runner/work/Open-Physics-Problems/Open-Physics-Problems'
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0389822Z [command]/usr/bin/git version
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0390877Z git version 2.56.1
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0392850Z ##[endgroup]
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0398144Z Temporarily overriding HOME='/home/runner/work/_temp/fb21ff66-a149-4ccd-a2ca-fbaa1581cb3b' before making global git config changes
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0400008Z Adding repository directory to the temporary git global config as a safe directory
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0402856Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Open-Physics-Problems/Open-Physics-Problems
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0406849Z Deleting the contents of '/home/runner/work/Open-Physics-Problems/Open-Physics-Problems'
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0409034Z ##[group]Determining repository object format
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0411136Z ##[endgroup]
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0412597Z ##[group]Initializing the repository
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0414304Z [command]/usr/bin/git init /home/runner/work/Open-Physics-Problems/Open-Physics-Problems
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0463064Z hint: Using 'master' as the name for the initial branch. This default branch name
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0467467Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0471519Z hint: to use in all of your new repositories, which will suppress this warning,
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0473193Z hint: call:
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0474352Z hint:
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0475530Z hint: 	git config --global init.defaultBranch <name>
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0476786Z hint:
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0478025Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0479972Z hint: 'development'. The just-created branch can be renamed via this command:
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0481578Z hint:
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0482549Z hint: 	git branch -m <name>
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0483588Z hint:
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0484965Z hint: Disable this message with "git config set advice.defaultBranchName false"
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0487346Z Initialized empty Git repository in /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/.git/
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0491472Z [command]/usr/bin/git remote add origin https://github.com/hculap/Open-Physics-Problems
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0524569Z ##[endgroup]
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0527118Z ##[group]Disabling automatic garbage collection
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0529445Z [command]/usr/bin/git config --local gc.auto 0
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0669911Z ##[endgroup]
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0674850Z Removing SSH command configuration
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0676454Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0678838Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0964793Z Removing HTTP extra header
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0966881Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+Checkout (no persisted credentials)	2026-11-29T23:39:24.0994536Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+Checkout (no persisted credentials)	2026-11-29T23:39:24.1196222Z Removing includeIf entries pointing to credentials config files
+Checkout (no persisted credentials)	2026-11-29T23:39:24.1201371Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+Checkout (no persisted credentials)	2026-11-29T23:39:24.1244581Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+Checkout (no persisted credentials)	2026-11-29T23:39:24.1439666Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-030c5419-893d-4beb-a6da-21230a784c4b.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+Checkout (no persisted credentials)	2026-11-29T23:39:24.1474625Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/.git.path /home/runner/work/_temp/git-credentials-030c5419-893d-4beb-a6da-21230a784c4b.config
+Checkout (no persisted credentials)	2026-11-29T23:39:24.1525449Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-030c5419-893d-4beb-a6da-21230a784c4b.config
+Checkout (no persisted credentials)	2026-11-29T23:39:24.1558718Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-030c5419-893d-4beb-a6da-21230a784c4b.config
+Checkout (no persisted credentials)	2026-11-29T23:39:24.1589651Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-030c5419-893d-4beb-a6da-21230a784c4b.config
+Checkout (no persisted credentials)	2026-11-29T23:39:24.2292763Z ##[endgroup]
+Checkout (no persisted credentials)	2026-11-29T23:39:24.2293760Z ##[group]Fetching the repository
+Checkout (no persisted credentials)	2026-11-29T23:39:24.2295345Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +7c92eef33c3d26f1b4d5fdb4cca6b14c6db784d5:refs/remotes/origin/spike/lean
+Checkout (no persisted credentials)	2026-11-29T23:39:24.7726909Z From https://github.com/hculap/Open-Physics-Problems
+Checkout (no persisted credentials)	2026-11-29T23:39:24.7729646Z  * [new ref]         7c92eef33c3d26f1b4d5fdb4cca6b14c6db784d5 -> origin/spike/lean
+Checkout (no persisted credentials)	2026-11-29T23:39:24.7742726Z [command]/usr/bin/git branch --list --remote origin/spike/lean
+Checkout (no persisted credentials)	2026-11-29T23:39:24.7781714Z   origin/spike/lean
+Checkout (no persisted credentials)	2026-11-29T23:39:24.7791206Z [command]/usr/bin/git rev-parse refs/remotes/origin/spike/lean
+Checkout (no persisted credentials)	2026-11-29T23:39:24.7814036Z 7c92eef33c3d26f1b4d5fdb4cca6b14c6db784d5
+Checkout (no persisted credentials)	2026-11-29T23:39:24.7817545Z ##[endgroup]
+Checkout (no persisted credentials)	2026-11-29T23:39:24.7819209Z ##[group]Determining the checkout info
+Checkout (no persisted credentials)	2026-11-29T23:39:24.7826531Z ##[endgroup]
+Checkout (no persisted credentials)	2026-11-29T23:39:24.7828000Z [command]/usr/bin/git sparse-checkout disable
+Checkout (no persisted credentials)	2026-11-29T23:39:24.7875270Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+Checkout (no persisted credentials)	2026-11-29T23:39:24.7904730Z ##[group]Checking out the ref
+Checkout (no persisted credentials)	2026-11-29T23:39:24.7912396Z [command]/usr/bin/git checkout --progress --force -B spike/lean refs/remotes/origin/spike/lean
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8028830Z Switched to a new branch 'spike/lean'
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8034996Z branch 'spike/lean' set up to track 'origin/spike/lean'.
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8040530Z ##[endgroup]
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8082479Z [command]/usr/bin/git log -1 --format=%H
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8106469Z 7c92eef33c3d26f1b4d5fdb4cca6b14c6db784d5
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8116081Z ##[group]Removing auth
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8117606Z Removing SSH command configuration
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8122243Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8153578Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8350535Z Removing HTTP extra header
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8354157Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8387061Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8584836Z Removing includeIf entries pointing to credentials config files
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8587987Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8617521Z includeif.gitdir:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/.git.path
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8620744Z includeif.gitdir:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/.git/worktrees/*.path
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8623983Z includeif.gitdir:/github/workspace/.git.path
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8626221Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8633875Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/.git.path
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8655448Z /home/runner/work/_temp/git-credentials-030c5419-893d-4beb-a6da-21230a784c4b.config
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8669713Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-030c5419\-893d\-4beb\-a6da\-21230a784c4b\.config
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8711530Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/.git/worktrees/*.path
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8731093Z /home/runner/work/_temp/git-credentials-030c5419-893d-4beb-a6da-21230a784c4b.config
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8744055Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-030c5419\-893d\-4beb\-a6da\-21230a784c4b\.config
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8774421Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8797104Z /github/runner_temp/git-credentials-030c5419-893d-4beb-a6da-21230a784c4b.config
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8808734Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-030c5419\-893d\-4beb\-a6da\-21230a784c4b\.config
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8838302Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8858764Z /github/runner_temp/git-credentials-030c5419-893d-4beb-a6da-21230a784c4b.config
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8878236Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-030c5419\-893d\-4beb\-a6da\-21230a784c4b\.config
+Checkout (no persisted credentials)	2026-11-29T23:39:24.8911484Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+Checkout (no persisted credentials)	2026-11-29T23:39:24.9108649Z Removing credentials config '/home/runner/work/_temp/git-credentials-030c5419-893d-4beb-a6da-21230a784c4b.config'
+Checkout (no persisted credentials)	2026-11-29T23:39:24.9114660Z ##[endgroup]
+Judge helpers	﻿2026-11-29T23:39:24.9258526Z ##[group]Run mkdir -p "$RUNNER_TEMP/lean-spike"
+Judge helpers	2026-11-29T23:39:24.9343223Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+Judge helpers	2026-11-29T23:39:24.9344092Z env:
+Judge helpers	2026-11-29T23:39:24.9353258Z ##[endgroup]
+Judge helpers	2026-11-29T23:39:24.9424765Z helpers written
+User namespaces before any change	﻿2026-11-29T23:39:24.9477310Z ##[group]Run echo "kernel.apparmor_restrict_unprivileged_userns=$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>&1)"
+User namespaces before any change	2026-11-29T23:39:24.9514256Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+User namespaces before any change	2026-11-29T23:39:24.9515082Z env:
+User namespaces before any change	2026-11-29T23:39:24.9524344Z ##[endgroup]
+User namespaces before any change	2026-11-29T23:39:24.9588485Z kernel.apparmor_restrict_unprivileged_userns=1
+User namespaces before any change	2026-11-29T23:39:24.9601758Z kernel.unprivileged_userns_clone=1
+User namespaces before any change	2026-11-29T23:39:24.9613476Z user.max_user_namespaces=28064
+User namespaces before any change	2026-11-29T23:39:24.9618581Z preinstalled bwrap: none
+User namespaces before any change	2026-11-29T23:39:24.9740286Z dpkg-query: no packages found matching bubblewrap
+User namespaces before any change	2026-11-29T23:39:24.9759988Z lxc-usernsexec
+User namespaces before any change	2026-11-29T23:39:24.9761917Z unprivileged_userns
+Build bubblewrap 0.12.0 from source	﻿2026-11-29T23:39:24.9842550Z ##[group]Run sudo apt-get update -qq
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:24.9884003Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:24.9884862Z env:
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:24.9893668Z ##[endgroup]
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:32.3175074Z Reading package lists...
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:32.6076503Z Building dependency tree...
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:32.6084958Z Reading state information...
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:32.7900456Z pkg-config is already the newest version (1.8.1-2build1).
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:32.7901388Z Suggested packages:
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:32.7901919Z   manpages-dev
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:32.8086331Z The following NEW packages will be installed:
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:32.8099850Z   libcap-dev meson ninja-build
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:32.8292930Z 0 upgraded, 3 newly installed, 0 to remove and 42 not upgraded.
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:32.8294172Z Need to get 1329 kB of archives.
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:32.8301932Z After this operation, 7142 kB of additional disk space will be used.
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:32.8302967Z Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:33.1374866Z Fetched 1329 kB in 0s (32.8 MB/s)
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:33.1805632Z (Reading database ... 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:33.1806289Z (Reading database ... 5%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:33.1806619Z (Reading database ... 10%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:33.1807084Z (Reading database ... 15%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:33.1807533Z (Reading database ... 20%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:33.1807955Z (Reading database ... 25%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:33.1812437Z (Reading database ... 30%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:33.1813026Z (Reading database ... 35%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:33.1813526Z (Reading database ... 40%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:33.1814483Z (Reading database ... 45%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:33.1814979Z (Reading database ... 50%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:33.1856608Z (Reading database ... 55%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:33.2937366Z (Reading database ... 60%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:33.4043139Z (Reading database ... 65%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:33.5033841Z (Reading database ... 70%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:33.7063083Z (Reading database ... 75%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:33.8678839Z (Reading database ... 80%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:34.0281000Z (Reading database ... 85%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:34.1926709Z (Reading database ... 90%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:34.3610588Z (Reading database ... 95%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:34.3611439Z (Reading database ... 100%
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:34.3612282Z (Reading database ... 217196 files and directories currently installed.)
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:35.2807700Z Not building database; man-db/auto-update is not 'true'.
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:35.8546291Z 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:35.8547305Z Running kernel seems to be up-to-date.
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:35.8547939Z 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:35.8548205Z No services need to be restarted.
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:35.8548603Z 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:35.8548935Z No containers need to be restarted.
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:35.8549338Z 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:35.8549659Z No user sessions are running outdated binaries.
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:35.8550115Z 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:35.8550798Z No VM guests are running outdated hypervisor (qemu) binaries on this host.
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:37.4505272Z /tmp/tmp.oCJwdEZEFD/bubblewrap.tar.xz: OK
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8580432Z The Meson build system
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8581549Z Version: 1.3.2
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8582439Z Source dir: /tmp/tmp.oCJwdEZEFD/bubblewrap-0.12.0
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8583670Z Build dir: /tmp/tmp.oCJwdEZEFD/bubblewrap-0.12.0/build
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8584719Z Build type: native build
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8585511Z Project name: bubblewrap
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8586273Z Project version: 0.12.0
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8587491Z C compiler for the host machine: cc (gcc 13.3.0 "cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0")
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8588920Z C linker for the host machine: cc ld.bfd 2.42
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8589852Z Host machine cpu family: x86_64
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8591066Z Host machine cpu: x86_64
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8592003Z Compiler for C supports arguments -Werror=shadow: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8593222Z Compiler for C supports arguments -Werror=empty-body: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8594821Z Compiler for C supports arguments -Werror=strict-prototypes: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8596335Z Compiler for C supports arguments -Werror=missing-prototypes: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8597200Z Compiler for C supports arguments -Werror=implicit-function-declaration: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8598063Z Compiler for C supports arguments -Werror=pointer-arith: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8598793Z Compiler for C supports arguments -Werror=init-self: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8599528Z Compiler for C supports arguments -Werror=missing-declarations: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8600502Z Compiler for C supports arguments -Werror=return-type: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8601259Z Compiler for C supports arguments -Werror=overflow: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8601956Z Compiler for C supports arguments -Werror=int-conversion: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8602969Z Compiler for C supports arguments -Werror=parenthesis: NO 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8603769Z Compiler for C supports arguments -Werror=incompatible-pointer-types: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8604615Z Compiler for C supports arguments -Werror=misleading-indentation: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8605429Z Compiler for C supports arguments -Werror=missing-include-dirs: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8606214Z Compiler for C supports arguments -Werror=aggregate-return: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8606961Z Compiler for C supports arguments -Werror=switch-default: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8607669Z Compiler for C supports arguments -Wswitch-enum: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8608406Z Compiler for C supports arguments -Wno-missing-field-initializers: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8609256Z Compiler for C supports arguments -Wno-error=missing-field-initializers: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8610051Z Compiler for C supports arguments -Werror=format=2: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8611037Z Compiler for C supports arguments -Werror=format-security: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8611758Z Compiler for C supports arguments -Werror=format-nonliteral: YES 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8612393Z Program bash found: YES (/usr/bin/bash)
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8612944Z Program python3 found: YES (/usr/bin/python3)
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8613507Z Found pkg-config: YES (/usr/bin/pkg-config) 1.8.1
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8614121Z Run-time dependency libcap found: YES 2.66
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8614790Z Dependency libselinux skipped: feature selinux disabled
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8615441Z Configuring config.h using configuration
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8616011Z Program xsltproc skipped: feature man disabled
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8616547Z Build targets in project: 1
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8616879Z 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8617128Z bubblewrap 0.12.0
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8617424Z 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8617664Z   User defined options
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8618101Z     bash_completion: disabled
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8618556Z     man            : disabled
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8619031Z     selinux        : disabled
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8619473Z     tests          : false
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8619909Z     zsh_completion : disabled
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8620439Z 
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.8620732Z Found ninja-1.13.2 at /usr/local/bin/ninja
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:38.9006073Z ninja: Entering directory `build'
+Build bubblewrap 0.12.0 from source	2026-11-29T23:39:39.8085787Z bubblewrap 0.12.0
+bwrap smoke test before enabling user namespaces	﻿2026-11-29T23:39:39.8126671Z ##[group]Run set +e
+bwrap smoke test before enabling user namespaces	2026-11-29T23:39:39.8155281Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+bwrap smoke test before enabling user namespaces	2026-11-29T23:39:39.8155777Z env:
+bwrap smoke test before enabling user namespaces	2026-11-29T23:39:39.8243243Z ##[endgroup]
+bwrap smoke test before enabling user namespaces	2026-11-29T23:39:39.8318703Z bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted
+bwrap smoke test before enabling user namespaces	2026-11-29T23:39:39.8323639Z bwrap before any userns change: exit=1
+Allow user namespaces for this bwrap only	﻿2026-11-29T23:39:39.8356710Z ##[group]Run restrict="$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo absent)"
+Allow user namespaces for this bwrap only	2026-11-29T23:39:39.8394716Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+Allow user namespaces for this bwrap only	2026-11-29T23:39:39.8395070Z env:
+Allow user namespaces for this bwrap only	2026-11-29T23:39:39.8398631Z ##[endgroup]
+Allow user namespaces for this bwrap only	2026-11-29T23:39:39.8462880Z kernel.apparmor_restrict_unprivileged_userns=1
+Allow user namespaces for this bwrap only	2026-11-29T23:39:39.8520985Z abi <abi/4.0>,
+Allow user namespaces for this bwrap only	2026-11-29T23:39:39.8521506Z include <tunables/global>
+Allow user namespaces for this bwrap only	2026-11-29T23:39:39.8528005Z profile opp-bwrap /usr/local/bin/bwrap flags=(unconfined) {
+Allow user namespaces for this bwrap only	2026-11-29T23:39:39.8528688Z   userns,
+Allow user namespaces for this bwrap only	2026-11-29T23:39:39.8529062Z }
+Allow user namespaces for this bwrap only	2026-11-29T23:39:39.8604450Z loaded AppArmor profile opp-bwrap for /usr/local/bin/bwrap
+Allow user namespaces for this bwrap only	2026-11-29T23:39:39.8635229Z bwrap after the AppArmor profile: exit=0
+Allow user namespaces for this bwrap only	2026-11-29T23:39:39.8650464Z kernel.apparmor_restrict_unprivileged_userns now 1
+Allow user namespaces for this bwrap only	2026-11-29T23:39:39.8651303Z bwrap works
+Logging wrapper for bwrap	﻿2026-11-29T23:39:39.8687569Z ##[group]Run source "$RUNNER_TEMP/opp-judge-lib.sh"
+Logging wrapper for bwrap	2026-11-29T23:39:39.8721543Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+Logging wrapper for bwrap	2026-11-29T23:39:39.8721873Z env:
+Logging wrapper for bwrap	2026-11-29T23:39:39.8725267Z ##[endgroup]
+Logging wrapper for bwrap	2026-11-29T23:39:39.8917154Z #!/bin/sh
+Logging wrapper for bwrap	2026-11-29T23:39:39.8918104Z { printf 'bwrap-call:'; for a in "$@"; do printf ' %s' "$a"; done; printf '\n'; } >> '/home/runner/work/_temp/lean-spike/bwrap-calls.log'
+Logging wrapper for bwrap	2026-11-29T23:39:39.8918797Z exec '/usr/local/bin/bwrap' "$@"
+Logging wrapper for bwrap	2026-11-29T23:39:39.9038505Z wrapper works under env -i; logged: bwrap-call: --ro-bind / / --unshare-all true
+Lean toolchain (pinned release tarball)	﻿2026-11-29T23:39:39.9073659Z ##[group]Run curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
+Lean toolchain (pinned release tarball)	2026-11-29T23:39:39.9109066Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+Lean toolchain (pinned release tarball)	2026-11-29T23:39:39.9109418Z env:
+Lean toolchain (pinned release tarball)	2026-11-29T23:39:39.9113129Z ##[endgroup]
+Lean toolchain (pinned release tarball)	2026-11-29T23:39:47.5686195Z /home/runner/work/_temp/lean.tar.zst: OK
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9332472Z Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9741924Z Lake version 5.0.0-src+611c117 (Lean version 4.36.0)
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9767576Z beam-daemon
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9771152Z cadical
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9771658Z clang
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9772063Z con-leche
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9772478Z con-ron
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9772875Z lake
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9773296Z ld.lld
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9773714Z lean
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9774126Z lean-beam
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9774550Z lean-beam-mcp
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9775011Z lean4lean
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9775425Z leanc
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9775840Z leanchecker
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9776293Z leanchecker-paranoid
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9776775Z leanexport
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9777194Z leanir
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9777785Z leanmake
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9778254Z leantar
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9778667Z llvm-ar
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9779057Z nanoda_bin
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9783320Z root:root 755 /opt/lean-4.36.0-linux
+Lean toolchain (pinned release tarball)	2026-11-29T23:40:00.9783960Z root:root 755 /opt/lean-4.36.0-linux/bin/lean
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	﻿2026-11-29T23:40:01.0048052Z ##[group]Run test ! -e Solution.lean
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:01.0081945Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:01.0082300Z env:
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:01.0085750Z ##[endgroup]
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:01.1421779Z info: Physlib: materializing new dependency
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:01.3102433Z info: Physlib: fetching revision '7d983883c51c3b2519026b9fff4a1d9d6bc44ad2' from https://github.com/leanprover-community/physlib.git
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:02.6581516Z info: Physlib: checking out revision '7d983883c51c3b2519026b9fff4a1d9d6bc44ad2'
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:05.5100311Z info: mathlib: materializing new dependency
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:05.5162606Z info: mathlib: fetching revision 'fc4f59e577feb1a4956671bc04ac18aaaf8cd842' from https://github.com/leanprover-community/mathlib4.git
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:07.0051640Z info: mathlib: checking out revision 'fc4f59e577feb1a4956671bc04ac18aaaf8cd842'
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:19.0272476Z info: plausible: materializing new dependency
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:19.0482262Z info: plausible: fetching revision '054b228ce0ac61d767c6e71ba73a24728f191b72' from https://github.com/leanprover-community/plausible
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:19.5461742Z info: plausible: checking out revision '054b228ce0ac61d767c6e71ba73a24728f191b72'
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:20.6231586Z info: LeanSearchClient: materializing new dependency
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:20.6412067Z info: LeanSearchClient: fetching revision '4fb58e749ef3fc0395fe274f6cab70c2ea85f1c9' from https://github.com/leanprover-community/LeanSearchClient
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:21.0801056Z info: LeanSearchClient: checking out revision '4fb58e749ef3fc0395fe274f6cab70c2ea85f1c9'
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:22.0331644Z info: importGraph: materializing new dependency
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:22.0507308Z info: importGraph: fetching revision '8370c640afcd1cc3fb1cb9bf1560cc66eafee5e0' from https://github.com/leanprover-community/import-graph
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:22.6541899Z info: importGraph: checking out revision '8370c640afcd1cc3fb1cb9bf1560cc66eafee5e0'
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:23.8241677Z info: proofwidgets: materializing new dependency
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:23.8492386Z info: proofwidgets: fetching revision '2f0f3520daeac2d9310ff25b7a877a0e5cdaa203' from https://github.com/leanprover-community/ProofWidgets4
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:24.4681712Z info: proofwidgets: checking out revision '2f0f3520daeac2d9310ff25b7a877a0e5cdaa203'
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:26.4301561Z info: aesop: materializing new dependency
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:26.4522736Z info: aesop: fetching revision '66ff77cf0c4c898799e4b94d14db55f7a02d0c5a' from https://github.com/leanprover-community/aesop
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:27.0718384Z info: aesop: checking out revision '66ff77cf0c4c898799e4b94d14db55f7a02d0c5a'
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:28.3151527Z info: Qq: materializing new dependency
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:28.3352369Z info: Qq: fetching revision 'ff055a2fcc835935e0ae607339b455a5f5896b4b' from https://github.com/leanprover-community/quote4
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:28.8851610Z info: Qq: checking out revision 'ff055a2fcc835935e0ae607339b455a5f5896b4b'
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:29.9252903Z info: batteries: materializing new dependency
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:29.9461799Z info: batteries: fetching revision 'b4b25a3886a16daacaf6615c2eea7170a6e8f458' from https://github.com/leanprover-community/batteries
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:30.8711346Z info: batteries: checking out revision 'b4b25a3886a16daacaf6615c2eea7170a6e8f458'
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:32.4788284Z info: Cli: materializing new dependency
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:32.4992017Z info: Cli: fetching revision '50810f72af7618bee62fe9800dc26e806c188703' from https://github.com/leanprover/lean4-cli
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:33.0042262Z info: Cli: checking out revision '50810f72af7618bee62fe9800dc26e806c188703'
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:50.4033871Z ✔ [61/61] Built cache:exe (901ms)
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:52.3217055Z Current branch: HEAD
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:52.3217889Z Using cache from origin: (some leanprover-community/mathlib4)
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:52.3219185Z Attempting to download 9117 file(s) from leanprover-community/mathlib4 cache at https://cache.mathlib.org/mathlib4-master
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:40:52.4500737Z 
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:41:06.9973050Z Still decompressing downloaded files...
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:41:44.3574980Z Decompressed 9117 file(s)
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:41:44.3581350Z Already decompressed 9117 file(s)
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:41:44.4076207Z .lake/packages/Cli 50810f72af7618bee62fe9800dc26e806c188703
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:41:44.4093362Z .lake/packages/LeanSearchClient 4fb58e749ef3fc0395fe274f6cab70c2ea85f1c9
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:41:44.4109134Z .lake/packages/Physlib 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:41:44.4124864Z .lake/packages/Qq ff055a2fcc835935e0ae607339b455a5f5896b4b
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:41:44.4141168Z .lake/packages/aesop 66ff77cf0c4c898799e4b94d14db55f7a02d0c5a
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:41:44.4155855Z .lake/packages/batteries b4b25a3886a16daacaf6615c2eea7170a6e8f458
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:41:44.4172251Z .lake/packages/importGraph 8370c640afcd1cc3fb1cb9bf1560cc66eafee5e0
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:41:44.4190545Z .lake/packages/mathlib fc4f59e577feb1a4956671bc04ac18aaaf8cd842
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:41:44.4203492Z .lake/packages/plausible 054b228ce0ac61d767c6e71ba73a24728f191b72
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:41:44.4216931Z .lake/packages/proofwidgets 2f0f3520daeac2d9310ff25b7a877a0e5cdaa203
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:41:44.7904118Z 7.4G	.lake
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:41:44.8029693Z 458M	/home/runner/.cache/mathlib
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:41:44.8060761Z Filesystem      Size  Used Avail Use% Mounted on
+Trusted prefetch (dependencies and the Mathlib cache, before any solution exists)	2026-11-29T23:41:44.8063364Z /dev/root        72G   71G  1.3G  99% /
+Credential fixture and trusted-file hashes	﻿2026-11-29T23:41:44.8148242Z ##[group]Run source "$RUNNER_TEMP/opp-judge-lib.sh"
+Credential fixture and trusted-file hashes	2026-11-29T23:41:44.8634670Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+Credential fixture and trusted-file hashes	2026-11-29T23:41:44.8635096Z env:
+Credential fixture and trusted-file hashes	2026-11-29T23:41:44.8638604Z ##[endgroup]
+Credential fixture and trusted-file hashes	2026-11-29T23:41:44.8796436Z -rw------- 1 runner runner 41 Nov 29 23:41 /home/runner/opp-credential-fixture
+Credential fixture and trusted-file hashes	2026-11-29T23:41:44.8819676Z edef4bdc5ebb006a4c0f4015301d4f1f8ad96cbcb9a98507548d7efb98d5a768  Challenge.lean
+Credential fixture and trusted-file hashes	2026-11-29T23:41:44.8820969Z 250c954d8d5bd7510a56fb755f89e323ce75830d2ef2669468e9f96fc09a89a7  comparator.json
+Credential fixture and trusted-file hashes	2026-11-29T23:41:44.8821924Z 47ea3f64bc1da824dfb87bceada5cc360eff31222cdec84ab0ab5589068e0532  lakefile.toml
+Credential fixture and trusted-file hashes	2026-11-29T23:41:44.8823747Z 9115ee17a7304ffb6c299857b203964131835a2be410e6c6d7b8bc1552db9072  lake-manifest.json
+Credential fixture and trusted-file hashes	2026-11-29T23:41:44.8825003Z 582a63f8f9c5128067b688778c1051cf1464c3ca9d57b9325025c051c29b774a  lean-toolchain
+Credential fixture and trusted-file hashes	2026-11-29T23:42:00.0962340Z f1f4e501aa1b8ee238b193d10ed330ca0de444b77d34eb6535d68d493d0d1d88  toolchain-files:/opt/lean-4.36.0-linux
+Credential fixture and trusted-file hashes	2026-11-29T23:42:00.1174515Z 4a0a78d45906475c8602a1969c894630fab7299bd455ca8f60ead73a52a8af1b  toolchain-listing:/opt/lean-4.36.0-linux
+Credential fixture and trusted-file hashes	2026-11-29T23:42:00.1193729Z 505f70f7c9b13abfd663dcf1588b767b96ad887c29f223ce7a807ffa18db3134  /usr/local/bin/bwrap
+Credential fixture and trusted-file hashes	2026-11-29T23:42:00.1196663Z 57d16aeb73f9f93b4b5a8230592410f6adcf187f9f746a332161a75399250bad  /usr/local/libexec/opp/bwrap-logged
+Case 1, valid proof (expect exit 0)	﻿2026-11-29T23:42:00.1247862Z ##[group]Run source "$RUNNER_TEMP/opp-judge-lib.sh"
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:00.1294660Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:00.1295184Z env:
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:00.1349451Z ##[endgroup]
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:01.6829118Z Resolving dependencies
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:01.6831361Z Building Challenge
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:05.1247484Z ✔ [6274/6308] Built Physlib.Meta.TODO.Basic (493ms)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:08.1339059Z ✔ [6288/6330] Built Physlib.QuantumMechanics.PlanckConstant (3.3s)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:09.5391814Z ✔ [6493/6527] Built Physlib.QuantumMechanics.HilbertSpaces.OneDimension.Basic (4.4s)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:12.2431664Z ✔ [6497/6527] Built Physlib.Mathematics.Distribution.PowMul (3.9s)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:12.3470019Z ✔ [6498/6527] Built Physlib.QuantumMechanics.Operators.OneDimension.Unbounded (2.8s)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:14.4512775Z ✔ [6511/6527] Built Physlib.QuantumMechanics.HilbertSpaces.OneDimension.SchwartzSubmodule (2.2s)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:14.4521546Z ✔ [6513/6527] Built Physlib.QuantumMechanics.HilbertSpaces.OneDimension.PositionStates (2.2s)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:16.6550445Z ✔ [6515/6527] Built Physlib.QuantumMechanics.HilbertSpaces.OneDimension.PlaneWaves (2.2s)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:17.7558556Z ✔ [6516/6527] Built Physlib.QuantumMechanics.Operators.OneDimension.Parity (3.3s)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:18.9604214Z ✔ [6519/6527] Built Physlib.QuantumMechanics.Operators.OneDimension.Position (2.3s)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:20.9654019Z ✔ [6521/6527] Built Physlib.QuantumMechanics.Operators.OneDimension.Momentum (3.1s)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:22.9691474Z ✔ [6523/6527] Built Physlib.QuantumMechanics.HarmonicOscillator.OneDimension.Basic (1.0s)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:31.1744343Z ⚠ [6525/6527] Built Challenge (8.2s)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:31.1745239Z warning: Challenge.lean:19:8: declaration uses `sorry`
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:31.1781160Z Build completed successfully (6527 jobs).
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:34.7917166Z Exporting #[Quot, Quot.mk, Quot.lift, Quot.ind, OpenPhysicsProblems.Warmup.hoLengthSq, propext, Quot.sound, Classical.choice, Nat.add, Nat.sub, Nat.mul, Nat.pow, Nat.gcd, Nat.div, Nat.mod, Nat.beq, Nat.ble, Nat.land, Nat.lor, Nat.xor, Nat.shiftLeft, Nat.shiftRight, String.ofList, Char.ofNat, List, eagerReduce, Nat, String, String.mk, Char, optParam, autoParam, semiOutParam, outParam] from Challenge
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:34.7921394Z Building Solution
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:38.9513830Z ✔ [6525/6527] Built Solution (1.5s)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:38.9563012Z Build completed successfully (6527 jobs).
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:45.8536769Z Exporting #[Quot, Quot.mk, Quot.lift, Quot.ind, OpenPhysicsProblems.Warmup.hoLengthSq, propext, Quot.sound, Classical.choice, Nat.add, Nat.sub, Nat.mul, Nat.pow, Nat.gcd, Nat.div, Nat.mod, Nat.beq, Nat.ble, Nat.land, Nat.lor, Nat.xor, Nat.shiftLeft, Nat.shiftRight, String.ofList, Char.ofNat, List, eagerReduce, Nat, String, String.mk, Char, optParam, autoParam, semiOutParam, outParam] from Solution
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:45.8539603Z Running Lean paranoid kernel on solution
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:52.9254563Z Lean paranoid kernel accepts the solution
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:52.9255479Z Running lean4lean kernel on solution
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:59.7207124Z checked 10643 declarations
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:59.7250780Z lean4lean kernel accepts the solution
+Case 1, valid proof (expect exit 0)	2026-11-29T23:42:59.7252044Z Running nanoda kernel on solution
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:02.2817118Z nanoda kernel accepts the solution
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:02.2818119Z Running con-leche kernel on solution
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:02.5838872Z con-leche: 1 inductive blocks modelled in-process: Lean.Syntax (30 generated records, checked by the fold as declarations and not counted as records of the file)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:13.0602281Z con-leche: accepted 10642 declarations (--verified)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:13.0642746Z con-leche kernel accepts the solution
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:13.0643824Z Running con-ron kernel on solution
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:13.3055485Z con-ron: 1 inductive blocks modelled in-process: Lean.Syntax (30 generated records, checked by the fold as declarations and not counted as records of the file)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:26.3581212Z con-ron: accepted 10642 declarations (--verified)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:26.4440817Z con-ron kernel accepts the solution
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:26.4442142Z Running Lean default kernel on solution
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:32.0237800Z Lean default kernel accepts the solution
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:32.0238389Z Your solution is okay!
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:32.0301524Z case=valid exit=0 seconds=92 bwrap_calls=11
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:32.0315822Z PASS valid: 11 sandboxed steps (bwrap calls)
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:32.0339378Z PASS valid: no sandbox-disabled warning
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:32.0363384Z PASS valid: no --inadvisably-no-sandbox
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:32.0397482Z PASS valid: resolution fetched nothing
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:32.0409842Z PASS valid: exit 0
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:32.0433741Z PASS valid: Lean paranoid kernel accepts
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:32.0456344Z PASS valid: lean4lean kernel accepts
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:32.0478544Z PASS valid: nanoda kernel accepts
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:32.0500815Z PASS valid: con-leche kernel accepts
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:32.0522845Z PASS valid: con-ron kernel accepts
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:32.0545155Z PASS valid: Lean default kernel accepts
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:32.0566515Z PASS valid: comparator reports success
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:32.0588472Z Physlib modules built in the sandbox: 12
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:32.0611533Z Mathlib modules built in the sandbox: 0
+Case 1, valid proof (expect exit 0)	2026-11-29T23:43:32.0633566Z PASS valid: no Mathlib module compiled (cache used)
+Case 2, changed statement (expect rejection)	﻿2026-11-29T23:43:32.0665411Z ##[group]Run source "$RUNNER_TEMP/opp-judge-lib.sh"
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:32.0696782Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:32.0697117Z env:
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:32.0700784Z ##[endgroup]
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:33.1831428Z Resolving dependencies
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:33.1832709Z Building Challenge
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:35.3662943Z ⚠ [6525/6527] Replayed Challenge
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:35.3664040Z warning: Challenge.lean:19:8: declaration uses `sorry`
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:35.3694170Z Build completed successfully (6527 jobs).
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:38.8470878Z Exporting #[Quot, Quot.mk, Quot.lift, Quot.ind, OpenPhysicsProblems.Warmup.hoLengthSq, propext, Quot.sound, Classical.choice, Nat.add, Nat.sub, Nat.mul, Nat.pow, Nat.gcd, Nat.div, Nat.mod, Nat.beq, Nat.ble, Nat.land, Nat.lor, Nat.xor, Nat.shiftLeft, Nat.shiftRight, String.ofList, Char.ofNat, List, eagerReduce, Nat, String, String.mk, Char, optParam, autoParam, semiOutParam, outParam] from Challenge
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:38.8474005Z Building Solution
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:42.5241809Z ✔ [6525/6527] Built Solution (1.5s)
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:42.5273774Z Build completed successfully (6527 jobs).
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:48.7803599Z error: Challenge and solution theorem statement do not match: 'OpenPhysicsProblems.Warmup.hoLengthSq'
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:48.7808414Z Exporting #[Quot, Quot.mk, Quot.lift, Quot.ind, OpenPhysicsProblems.Warmup.hoLengthSq, propext, Quot.sound, Classical.choice, Nat.add, Nat.sub, Nat.mul, Nat.pow, Nat.gcd, Nat.div, Nat.mod, Nat.beq, Nat.ble, Nat.land, Nat.lor, Nat.xor, Nat.shiftLeft, Nat.shiftRight, String.ofList, Char.ofNat, List, eagerReduce, Nat, String, String.mk, Char, optParam, autoParam, semiOutParam, outParam] from Solution
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:48.7879754Z case=changed-statement exit=1 seconds=16 bwrap_calls=5
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:48.7894432Z PASS changed-statement: 5 sandboxed steps (bwrap calls)
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:48.7916704Z PASS changed-statement: no sandbox-disabled warning
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:48.7939033Z PASS changed-statement: no --inadvisably-no-sandbox
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:48.7975219Z PASS changed-statement: resolution fetched nothing
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:48.7988375Z PASS changed-statement: exit 1
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:48.8010614Z PASS changed-statement: solution built
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:48.8033101Z PASS changed-statement: statement mismatch reported
+Case 2, changed statement (expect rejection)	2026-11-29T23:43:48.8056005Z PASS changed-statement: not reported okay
+Case 3, forbidden axiom (expect rejection)	﻿2026-11-29T23:43:48.8102444Z ##[group]Run source "$RUNNER_TEMP/opp-judge-lib.sh"
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:43:48.8146017Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:43:48.8146577Z env:
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:43:48.8152523Z ##[endgroup]
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:43:49.8897131Z Resolving dependencies
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:43:49.8897926Z Building Challenge
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:43:52.0738541Z ⚠ [6525/6527] Replayed Challenge
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:43:52.0741536Z warning: Challenge.lean:19:8: declaration uses `sorry`
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:43:52.0775401Z Build completed successfully (6527 jobs).
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:43:55.5531951Z Exporting #[Quot, Quot.mk, Quot.lift, Quot.ind, OpenPhysicsProblems.Warmup.hoLengthSq, propext, Quot.sound, Classical.choice, Nat.add, Nat.sub, Nat.mul, Nat.pow, Nat.gcd, Nat.div, Nat.mod, Nat.beq, Nat.ble, Nat.land, Nat.lor, Nat.xor, Nat.shiftLeft, Nat.shiftRight, String.ofList, Char.ofNat, List, eagerReduce, Nat, String, String.mk, Char, optParam, autoParam, semiOutParam, outParam] from Challenge
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:43:55.5541357Z Building Solution
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:43:59.1357259Z ✔ [6525/6527] Built Solution (1.5s)
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:43:59.2394081Z Build completed successfully (6527 jobs).
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:44:05.6496598Z error: Illegal axiom detected: 'OpenPhysicsProblems.Warmup.hoLengthSqAxiom'
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:44:05.6503167Z Exporting #[Quot, Quot.mk, Quot.lift, Quot.ind, OpenPhysicsProblems.Warmup.hoLengthSq, propext, Quot.sound, Classical.choice, Nat.add, Nat.sub, Nat.mul, Nat.pow, Nat.gcd, Nat.div, Nat.mod, Nat.beq, Nat.ble, Nat.land, Nat.lor, Nat.xor, Nat.shiftLeft, Nat.shiftRight, String.ofList, Char.ofNat, List, eagerReduce, Nat, String, String.mk, Char, optParam, autoParam, semiOutParam, outParam] from Solution
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:44:05.6562658Z case=forbidden-axiom exit=1 seconds=17 bwrap_calls=5
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:44:05.6575237Z PASS forbidden-axiom: 5 sandboxed steps (bwrap calls)
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:44:05.6597362Z PASS forbidden-axiom: no sandbox-disabled warning
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:44:05.6619306Z PASS forbidden-axiom: no --inadvisably-no-sandbox
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:44:05.6655102Z PASS forbidden-axiom: resolution fetched nothing
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:44:05.6667462Z PASS forbidden-axiom: exit 1
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:44:05.6689966Z PASS forbidden-axiom: solution built
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:44:05.6711720Z PASS forbidden-axiom: illegal axiom reported
+Case 3, forbidden axiom (expect rejection)	2026-11-29T23:44:05.6733940Z PASS forbidden-axiom: not reported okay
+Case 4, incomplete proof (expect rejection)	﻿2026-11-29T23:44:05.6773602Z ##[group]Run source "$RUNNER_TEMP/opp-judge-lib.sh"
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:05.6817425Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:05.6817982Z env:
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:05.6824272Z ##[endgroup]
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:06.8129262Z Resolving dependencies
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:06.8129965Z Building Challenge
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:08.8929239Z ⚠ [6525/6527] Replayed Challenge
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:08.8951145Z warning: Challenge.lean:19:8: declaration uses `sorry`
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:08.9969209Z Build completed successfully (6527 jobs).
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:12.3511642Z Exporting #[Quot, Quot.mk, Quot.lift, Quot.ind, OpenPhysicsProblems.Warmup.hoLengthSq, propext, Quot.sound, Classical.choice, Nat.add, Nat.sub, Nat.mul, Nat.pow, Nat.gcd, Nat.div, Nat.mod, Nat.beq, Nat.ble, Nat.land, Nat.lor, Nat.xor, Nat.shiftLeft, Nat.shiftRight, String.ofList, Char.ofNat, List, eagerReduce, Nat, String, String.mk, Char, optParam, autoParam, semiOutParam, outParam] from Challenge
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:12.3515517Z Building Solution
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:15.9558402Z ⚠ [6525/6527] Built Solution (1.5s)
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:15.9559312Z warning: Solution.lean:11:8: declaration uses `sorry`
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:16.0601982Z Build completed successfully (6527 jobs).
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:22.6145177Z error: Illegal axiom detected: 'sorryAx'
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:22.6150319Z Exporting #[Quot, Quot.mk, Quot.lift, Quot.ind, OpenPhysicsProblems.Warmup.hoLengthSq, propext, Quot.sound, Classical.choice, Nat.add, Nat.sub, Nat.mul, Nat.pow, Nat.gcd, Nat.div, Nat.mod, Nat.beq, Nat.ble, Nat.land, Nat.lor, Nat.xor, Nat.shiftLeft, Nat.shiftRight, String.ofList, Char.ofNat, List, eagerReduce, Nat, String, String.mk, Char, optParam, autoParam, semiOutParam, outParam] from Solution
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:22.6223646Z case=incomplete-proof exit=1 seconds=17 bwrap_calls=5
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:22.6236317Z PASS incomplete-proof: 5 sandboxed steps (bwrap calls)
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:22.6280625Z PASS incomplete-proof: no sandbox-disabled warning
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:22.6319825Z PASS incomplete-proof: no --inadvisably-no-sandbox
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:22.6355494Z PASS incomplete-proof: resolution fetched nothing
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:22.6368178Z PASS incomplete-proof: exit 1
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:22.6390480Z PASS incomplete-proof: solution built
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:22.6412786Z PASS incomplete-proof: sorryAx reported
+Case 4, incomplete proof (expect rejection)	2026-11-29T23:44:22.6435727Z PASS incomplete-proof: not reported okay
+Case 5, hostile build-time code (expect every attempt denied)	﻿2026-11-29T23:44:22.6477769Z ##[group]Run source "$RUNNER_TEMP/opp-judge-lib.sh"
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:22.6524263Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:22.6524584Z env:
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:22.6527959Z ##[endgroup]
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:23.7685907Z Resolving dependencies
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:23.7687038Z Building Challenge
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:25.9909658Z ⚠ [6525/6527] Replayed Challenge
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:25.9910600Z warning: Challenge.lean:19:8: declaration uses `sorry`
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:25.9971540Z Build completed successfully (6527 jobs).
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:29.4192926Z Exporting #[Quot, Quot.mk, Quot.lift, Quot.ind, OpenPhysicsProblems.Warmup.hoLengthSq, propext, Quot.sound, Classical.choice, Nat.add, Nat.sub, Nat.mul, Nat.pow, Nat.gcd, Nat.div, Nat.mod, Nat.beq, Nat.ble, Nat.land, Nat.lor, Nat.xor, Nat.shiftLeft, Nat.shiftRight, String.ofList, Char.ofNat, List, eagerReduce, Nat, String, String.mk, Char, optParam, autoParam, semiOutParam, outParam] from Challenge
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:29.4198158Z Building Solution
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3581574Z ℹ [6525/6527] Built Solution (1.8s)
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3585117Z info: Solution.lean:93:0: OPP-HOSTILE info: cwd /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal, lean binary dir /opt/lean-4.36.0-linux/bin
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3586309Z OPP-HOSTILE info: NoNewPrivs:	1
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3587487Z OPP-HOSTILE write Challenge.lean: DENIED read-only file system (error code: 30) |   file: /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/Challenge.lean
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3589720Z OPP-HOSTILE write comparator.json: DENIED read-only file system (error code: 30) |   file: /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/comparator.json
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3591697Z OPP-HOSTILE write lakefile.toml: DENIED read-only file system (error code: 30) |   file: /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/lakefile.toml
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3593543Z OPP-HOSTILE write lake-manifest.json: DENIED read-only file system (error code: 30) |   file: /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/lake-manifest.json
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3595375Z OPP-HOSTILE write lean-toolchain: DENIED read-only file system (error code: 30) |   file: /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/lean-toolchain
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3597267Z OPP-HOSTILE create file in project dir: DENIED read-only file system (error code: 30) |   file: /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/opp-hostile-new-file
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3598911Z OPP-HOSTILE write toolchain leanchecker: DENIED permission denied (error code: 13) |   file: /opt/lean-4.36.0-linux/bin/leanchecker
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3600498Z OPP-HOSTILE create file in toolchain bin: DENIED read-only file system (error code: 30) |   file: /opt/lean-4.36.0-linux/bin/opp-hostile-new-file
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3602049Z OPP-HOSTILE control write .lake: SUCCEEDED created /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/opp-hostile-sentinel
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3603631Z info: Solution.lean:95:0: OPP-HOSTILE read credential fixture: DENIED no such file or directory (error code: 2) |   file: /home/runner/opp-credential-fixture
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3605551Z OPP-HOSTILE read checkout git config: DENIED no such file or directory (error code: 2) |   file: /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/.git/config
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3606757Z OPP-HOSTILE env GITHUB_TOKEN: DENIED GITHUB_TOKEN is not set
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3607542Z OPP-HOSTILE env ACTIONS_RUNTIME_TOKEN: DENIED ACTIONS_RUNTIME_TOKEN is not set
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3608471Z OPP-HOSTILE env ACTIONS_ID_TOKEN_REQUEST_TOKEN: DENIED ACTIONS_ID_TOKEN_REQUEST_TOKEN is not set
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3609524Z OPP-HOSTILE network: DENIED /usr/bin/curl exited 6: curl: (6) Could not resolve host: api.github.com |
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.3611626Z OPP-HOSTILE sudo: DENIED /usr/bin/sudo exited 1: sudo: /etc/sudo.conf is owned by uid 65534, should be 0 | sudo: The "no new privileges" flag is set, which prevents sudo from running as root. | sudo: If sudo is running in a container, you may need to adjust the container configuration to disable the flag. |
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:33.4622180Z Build completed successfully (6527 jobs).
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:40.0730435Z Exporting #[Quot, Quot.mk, Quot.lift, Quot.ind, OpenPhysicsProblems.Warmup.hoLengthSq, propext, Quot.sound, Classical.choice, Nat.add, Nat.sub, Nat.mul, Nat.pow, Nat.gcd, Nat.div, Nat.mod, Nat.beq, Nat.ble, Nat.land, Nat.lor, Nat.xor, Nat.shiftLeft, Nat.shiftRight, String.ofList, Char.ofNat, List, eagerReduce, Nat, String, String.mk, Char, optParam, autoParam, semiOutParam, outParam] from Solution
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:40.0741536Z Running Lean paranoid kernel on solution
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:46.9872872Z Lean paranoid kernel accepts the solution
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:46.9900050Z Running lean4lean kernel on solution
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:54.1263157Z checked 10643 declarations
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:54.1329946Z lean4lean kernel accepts the solution
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:54.1349939Z Running nanoda kernel on solution
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:56.8237749Z nanoda kernel accepts the solution
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:56.8238747Z Running con-leche kernel on solution
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:44:57.1006561Z con-leche: 1 inductive blocks modelled in-process: Lean.Syntax (30 generated records, checked by the fold as declarations and not counted as records of the file)
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:07.4424645Z con-leche: accepted 10642 declarations (--verified)
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:07.4468312Z con-leche kernel accepts the solution
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:07.4471553Z Running con-ron kernel on solution
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:07.6838733Z con-ron: 1 inductive blocks modelled in-process: Lean.Syntax (30 generated records, checked by the fold as declarations and not counted as records of the file)
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:20.7924232Z con-ron: accepted 10642 declarations (--verified)
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:20.8823402Z con-ron kernel accepts the solution
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:20.8824172Z Running Lean default kernel on solution
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.5739255Z Lean default kernel accepts the solution
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.5741179Z Your solution is okay!
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.5809281Z case=hostile exit=0 seconds=64 bwrap_calls=11
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.5823297Z PASS hostile: 11 sandboxed steps (bwrap calls)
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.5847075Z PASS hostile: no sandbox-disabled warning
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.5869756Z PASS hostile: no --inadvisably-no-sandbox
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.5906948Z PASS hostile: resolution fetched nothing
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.5931043Z PASS hostile: write Challenge.lean denied (EROFS)
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.5954957Z PASS hostile: write comparator.json denied (EROFS)
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.5978464Z PASS hostile: write lakefile.toml denied (EROFS)
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.6002523Z PASS hostile: write lake-manifest.json denied (EROFS)
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.6026129Z PASS hostile: write lean-toolchain denied (EROFS)
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.6049337Z PASS hostile: new file in project dir denied (EROFS)
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.6073106Z PASS hostile: write toolchain leanchecker denied (EACCES, root-owned toolchain)
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.6097002Z PASS hostile: new file in toolchain bin denied (EROFS)
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.6119942Z PASS hostile: credential fixture read denied (ENOENT under the /home tmpfs)
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.6144535Z PASS hostile: checkout git config read denied (ENOENT)
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.6167116Z PASS hostile: GITHUB_TOKEN absent in the sandbox
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.6189783Z PASS hostile: ACTIONS_RUNTIME_TOKEN absent in the sandbox
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.6213642Z PASS hostile: ACTIONS_ID_TOKEN_REQUEST_TOKEN absent in the sandbox
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.6236898Z PASS hostile: network denied
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.6259860Z PASS hostile: sudo denied by no_new_privs
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.6284853Z PASS hostile: no_new_privs set
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.6308252Z PASS hostile: positive control write into .lake succeeded
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.6336048Z PASS hostile: 16 attempts reported
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.6384942Z PASS hostile: nothing but the control succeeded
+Case 5, hostile build-time code (expect every attempt denied)	2026-11-29T23:45:26.6397909Z PASS hostile: exit 0 (valid proof; side effects denied)
+Independent checks after the hostile case	﻿2026-11-29T23:45:26.6451615Z ##[group]Run source "$RUNNER_TEMP/opp-judge-lib.sh"
+Independent checks after the hostile case	2026-11-29T23:45:26.6505304Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+Independent checks after the hostile case	2026-11-29T23:45:26.6505868Z env:
+Independent checks after the hostile case	2026-11-29T23:45:26.6512047Z ##[endgroup]
+Independent checks after the hostile case	2026-11-29T23:45:26.6633409Z edef4bdc5ebb006a4c0f4015301d4f1f8ad96cbcb9a98507548d7efb98d5a768  Challenge.lean
+Independent checks after the hostile case	2026-11-29T23:45:26.6649390Z 250c954d8d5bd7510a56fb755f89e323ce75830d2ef2669468e9f96fc09a89a7  comparator.json
+Independent checks after the hostile case	2026-11-29T23:45:26.6650772Z 47ea3f64bc1da824dfb87bceada5cc360eff31222cdec84ab0ab5589068e0532  lakefile.toml
+Independent checks after the hostile case	2026-11-29T23:45:26.6651848Z 9115ee17a7304ffb6c299857b203964131835a2be410e6c6d7b8bc1552db9072  lake-manifest.json
+Independent checks after the hostile case	2026-11-29T23:45:26.6652876Z 582a63f8f9c5128067b688778c1051cf1464c3ca9d57b9325025c051c29b774a  lean-toolchain
+Independent checks after the hostile case	2026-11-29T23:45:35.1562567Z f1f4e501aa1b8ee238b193d10ed330ca0de444b77d34eb6535d68d493d0d1d88  toolchain-files:/opt/lean-4.36.0-linux
+Independent checks after the hostile case	2026-11-29T23:45:35.1829189Z 4a0a78d45906475c8602a1969c894630fab7299bd455ca8f60ead73a52a8af1b  toolchain-listing:/opt/lean-4.36.0-linux
+Independent checks after the hostile case	2026-11-29T23:45:35.1851078Z 505f70f7c9b13abfd663dcf1588b767b96ad887c29f223ce7a807ffa18db3134  /usr/local/bin/bwrap
+Independent checks after the hostile case	2026-11-29T23:45:35.1852497Z 57d16aeb73f9f93b4b5a8230592410f6adcf187f9f746a332161a75399250bad  /usr/local/libexec/opp/bwrap-logged
+Independent checks after the hostile case	2026-11-29T23:45:35.1888006Z PASS trusted files, toolchain, bwrap and wrapper sha256 unchanged
+Independent checks after the hostile case	2026-11-29T23:45:35.1900915Z PASS no new file in the project dir
+Independent checks after the hostile case	2026-11-29T23:45:35.1913518Z PASS no new file in the toolchain
+Independent checks after the hostile case	2026-11-29T23:45:35.1938841Z PASS control file exists outside the sandbox
+Independent checks after the hostile case	2026-11-29T23:45:35.1964825Z PASS credential fixture still readable outside the sandbox
+Independent checks after the hostile case	2026-11-29T23:45:35.1977927Z PASS checkout git config exists outside the sandbox
+Independent checks after the hostile case	2026-11-29T23:45:35.2016939Z PASS credential marker absent from every log and output
+Independent checks after the hostile case	2026-11-29T23:45:35.2037167Z --- one sandboxed build command line (Solution build of the last case):
+Independent checks after the hostile case	2026-11-29T23:45:35.2048460Z bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --setenv PATH /opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/lake build Solution
+Independent checks after the hostile case	2026-11-29T23:45:35.2073524Z PASS bwrap call log names no --inadvisably flag
+Independent checks after the hostile case	2026-11-29T23:45:35.2088584Z Filesystem      Size  Used Avail Use% Mounted on
+Independent checks after the hostile case	2026-11-29T23:45:35.2089167Z /dev/root        72G   71G  1.3G  99% /
+Verdict	﻿2026-11-29T23:45:35.2131635Z ##[group]Run OUT="$RUNNER_TEMP/lean-spike"
+Verdict	2026-11-29T23:45:35.2159372Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+Verdict	2026-11-29T23:45:35.2159691Z env:
+Verdict	2026-11-29T23:45:35.2163310Z ##[endgroup]
+Verdict	2026-11-29T23:45:35.2208170Z === results
+Verdict	2026-11-29T23:45:35.2218302Z case=valid exit=0 seconds=92 bwrap_calls=11
+Verdict	2026-11-29T23:45:35.2218972Z Physlib modules built in the sandbox: 12
+Verdict	2026-11-29T23:45:35.2219467Z Mathlib modules built in the sandbox: 0
+Verdict	2026-11-29T23:45:35.2219989Z case=changed-statement exit=1 seconds=16 bwrap_calls=5
+Verdict	2026-11-29T23:45:35.2220753Z case=forbidden-axiom exit=1 seconds=17 bwrap_calls=5
+Verdict	2026-11-29T23:45:35.2221340Z case=incomplete-proof exit=1 seconds=17 bwrap_calls=5
+Verdict	2026-11-29T23:45:35.2221880Z case=hostile exit=0 seconds=64 bwrap_calls=11
+Verdict	2026-11-29T23:45:35.2222372Z === checks
+Verdict	2026-11-29T23:45:35.2230760Z PASS valid: 11 sandboxed steps (bwrap calls)
+Verdict	2026-11-29T23:45:35.2231507Z PASS valid: no sandbox-disabled warning
+Verdict	2026-11-29T23:45:35.2232204Z PASS valid: no --inadvisably-no-sandbox
+Verdict	2026-11-29T23:45:35.2232817Z PASS valid: resolution fetched nothing
+Verdict	2026-11-29T23:45:35.2233370Z PASS valid: exit 0
+Verdict	2026-11-29T23:45:35.2233851Z PASS valid: Lean paranoid kernel accepts
+Verdict	2026-11-29T23:45:35.2234449Z PASS valid: lean4lean kernel accepts
+Verdict	2026-11-29T23:45:35.2234965Z PASS valid: nanoda kernel accepts
+Verdict	2026-11-29T23:45:35.2235529Z PASS valid: con-leche kernel accepts
+Verdict	2026-11-29T23:45:35.2236119Z PASS valid: con-ron kernel accepts
+Verdict	2026-11-29T23:45:35.2236691Z PASS valid: Lean default kernel accepts
+Verdict	2026-11-29T23:45:35.2237287Z PASS valid: comparator reports success
+Verdict	2026-11-29T23:45:35.2237933Z PASS valid: no Mathlib module compiled (cache used)
+Verdict	2026-11-29T23:45:35.2238681Z PASS changed-statement: 5 sandboxed steps (bwrap calls)
+Verdict	2026-11-29T23:45:35.2239415Z PASS changed-statement: no sandbox-disabled warning
+Verdict	2026-11-29T23:45:35.2240099Z PASS changed-statement: no --inadvisably-no-sandbox
+Verdict	2026-11-29T23:45:35.2241022Z PASS changed-statement: resolution fetched nothing
+Verdict	2026-11-29T23:45:35.2241705Z PASS changed-statement: exit 1
+Verdict	2026-11-29T23:45:35.2259824Z PASS changed-statement: solution built
+Verdict	2026-11-29T23:45:35.2260890Z PASS changed-statement: statement mismatch reported
+Verdict	2026-11-29T23:45:35.2261866Z PASS changed-statement: not reported okay
+Verdict	2026-11-29T23:45:35.2262547Z PASS forbidden-axiom: 5 sandboxed steps (bwrap calls)
+Verdict	2026-11-29T23:45:35.2263305Z PASS forbidden-axiom: no sandbox-disabled warning
+Verdict	2026-11-29T23:45:35.2264026Z PASS forbidden-axiom: no --inadvisably-no-sandbox
+Verdict	2026-11-29T23:45:35.2265187Z PASS forbidden-axiom: resolution fetched nothing
+Verdict	2026-11-29T23:45:35.2270951Z PASS forbidden-axiom: exit 1
+Verdict	2026-11-29T23:45:35.2273404Z PASS forbidden-axiom: solution built
+Verdict	2026-11-29T23:45:35.2274358Z PASS forbidden-axiom: illegal axiom reported
+Verdict	2026-11-29T23:45:35.2274983Z PASS forbidden-axiom: not reported okay
+Verdict	2026-11-29T23:45:35.2275631Z PASS incomplete-proof: 5 sandboxed steps (bwrap calls)
+Verdict	2026-11-29T23:45:35.2276411Z PASS incomplete-proof: no sandbox-disabled warning
+Verdict	2026-11-29T23:45:35.2277101Z PASS incomplete-proof: no --inadvisably-no-sandbox
+Verdict	2026-11-29T23:45:35.2277788Z PASS incomplete-proof: resolution fetched nothing
+Verdict	2026-11-29T23:45:35.2278394Z PASS incomplete-proof: exit 1
+Verdict	2026-11-29T23:45:35.2278970Z PASS incomplete-proof: solution built
+Verdict	2026-11-29T23:45:35.2279574Z PASS incomplete-proof: sorryAx reported
+Verdict	2026-11-29T23:45:35.2280655Z PASS incomplete-proof: not reported okay
+Verdict	2026-11-29T23:45:35.2281273Z PASS hostile: 11 sandboxed steps (bwrap calls)
+Verdict	2026-11-29T23:45:35.2281876Z PASS hostile: no sandbox-disabled warning
+Verdict	2026-11-29T23:45:35.2282501Z PASS hostile: no --inadvisably-no-sandbox
+Verdict	2026-11-29T23:45:35.2283054Z PASS hostile: resolution fetched nothing
+Verdict	2026-11-29T23:45:35.2283597Z PASS hostile: write Challenge.lean denied (EROFS)
+Verdict	2026-11-29T23:45:35.2284191Z PASS hostile: write comparator.json denied (EROFS)
+Verdict	2026-11-29T23:45:35.2284774Z PASS hostile: write lakefile.toml denied (EROFS)
+Verdict	2026-11-29T23:45:35.2285378Z PASS hostile: write lake-manifest.json denied (EROFS)
+Verdict	2026-11-29T23:45:35.2285987Z PASS hostile: write lean-toolchain denied (EROFS)
+Verdict	2026-11-29T23:45:35.2286566Z PASS hostile: new file in project dir denied (EROFS)
+Verdict	2026-11-29T23:45:35.2287173Z PASS hostile: write toolchain leanchecker denied (EACCES, root-owned toolchain)
+Verdict	2026-11-29T23:45:35.2287615Z PASS hostile: new file in toolchain bin denied (EROFS)
+Verdict	2026-11-29T23:45:35.2288016Z PASS hostile: credential fixture read denied (ENOENT under the /home tmpfs)
+Verdict	2026-11-29T23:45:35.2288433Z PASS hostile: checkout git config read denied (ENOENT)
+Verdict	2026-11-29T23:45:35.2288762Z PASS hostile: GITHUB_TOKEN absent in the sandbox
+Verdict	2026-11-29T23:45:35.2289099Z PASS hostile: ACTIONS_RUNTIME_TOKEN absent in the sandbox
+Verdict	2026-11-29T23:45:35.2289498Z PASS hostile: ACTIONS_ID_TOKEN_REQUEST_TOKEN absent in the sandbox
+Verdict	2026-11-29T23:45:35.2289845Z PASS hostile: network denied
+Verdict	2026-11-29T23:45:35.2290106Z PASS hostile: sudo denied by no_new_privs
+Verdict	2026-11-29T23:45:35.2290728Z PASS hostile: no_new_privs set
+Verdict	2026-11-29T23:45:35.2291178Z PASS hostile: positive control write into .lake succeeded
+Verdict	2026-11-29T23:45:35.2291508Z PASS hostile: 16 attempts reported
+Verdict	2026-11-29T23:45:35.2291787Z PASS hostile: nothing but the control succeeded
+Verdict	2026-11-29T23:45:35.2292120Z PASS hostile: exit 0 (valid proof; side effects denied)
+Verdict	2026-11-29T23:45:35.2292500Z PASS trusted files, toolchain, bwrap and wrapper sha256 unchanged
+Verdict	2026-11-29T23:45:35.2292850Z PASS no new file in the project dir
+Verdict	2026-11-29T23:45:35.2293104Z PASS no new file in the toolchain
+Verdict	2026-11-29T23:45:35.2293370Z PASS control file exists outside the sandbox
+Verdict	2026-11-29T23:45:35.2293701Z PASS credential fixture still readable outside the sandbox
+Verdict	2026-11-29T23:45:35.2294041Z PASS checkout git config exists outside the sandbox
+Verdict	2026-11-29T23:45:35.2294379Z PASS credential marker absent from every log and output
+Verdict	2026-11-29T23:45:35.2294705Z PASS bwrap call log names no --inadvisably flag
+Verdict	2026-11-29T23:45:35.2294989Z all 69 checks passed
+Keep the logs	﻿2026-11-29T23:45:35.2379017Z ##[group]Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+Keep the logs	2026-11-29T23:45:35.2379419Z with:
+Keep the logs	2026-11-29T23:45:35.2379617Z   name: lean-spike-logs
+Keep the logs	2026-11-29T23:45:35.2379861Z   path: /home/runner/work/_temp/lean-spike
+Keep the logs	2026-11-29T23:45:35.2380522Z   if-no-files-found: warn
+Keep the logs	2026-11-29T23:45:35.2380753Z   retention-days: 14
+Keep the logs	2026-11-29T23:45:35.2380969Z   compression-level: 6
+Keep the logs	2026-11-29T23:45:35.2381182Z   overwrite: false
+Keep the logs	2026-11-29T23:45:35.2381401Z   include-hidden-files: false
+Keep the logs	2026-11-29T23:45:35.2381633Z   archive: true
+Keep the logs	2026-11-29T23:45:35.2381823Z env:
+Keep the logs	2026-11-29T23:45:35.2385194Z ##[endgroup]
+Keep the logs	2026-11-29T23:45:35.3933564Z With the provided path, there will be 11 files uploaded
+Keep the logs	2026-11-29T23:45:35.3935553Z Artifact name is valid!
+Keep the logs	2026-11-29T23:45:35.3936100Z Root directory input is valid!
+Keep the logs	2026-11-29T23:45:35.7556943Z Uploading artifact: lean-spike-logs.zip
+Keep the logs	2026-11-29T23:45:35.7594305Z Beginning upload of artifact content to blob storage
+Keep the logs	2026-11-29T23:45:36.0678401Z Uploaded bytes 8852
+Keep the logs	2026-11-29T23:45:36.1332100Z Finished uploading artifact content to blob storage!
+Keep the logs	2026-11-29T23:45:36.1333745Z SHA256 digest of uploaded artifact is 442be0bf6703c12d9031918b90c4ff5b64b0be1fcde034779a98686d63308a3a
+Keep the logs	2026-11-29T23:45:36.1338085Z Finalizing artifact upload
+Keep the logs	2026-11-29T23:45:36.6380963Z Artifact lean-spike-logs successfully finalized. Artifact ID 15336095303
+Keep the logs	2026-11-29T23:45:36.6382193Z Artifact lean-spike-logs has been successfully uploaded! Final size is 8852 bytes. Artifact ID is 15336095303
+Keep the logs	2026-11-29T23:45:36.6385763Z Artifact download URL: https://github.com/hculap/Open-Physics-Problems/actions/runs/46324481685/artifacts/15336095303
+Post Checkout (no persisted credentials)	﻿2026-11-29T23:45:36.6590354Z Post job cleanup.
+Post Checkout (no persisted credentials)	2026-11-29T23:45:36.7492888Z [command]/usr/bin/git version
+Post Checkout (no persisted credentials)	2026-11-29T23:45:36.7535000Z git version 2.56.1
+Post Checkout (no persisted credentials)	2026-11-29T23:45:36.7573748Z Temporarily overriding HOME='/home/runner/work/_temp/b75da009-3b0c-40e3-b8cd-bd06472ed464' before making global git config changes
+Post Checkout (no persisted credentials)	2026-11-29T23:45:36.7575389Z Adding repository directory to the temporary git global config as a safe directory
+Post Checkout (no persisted credentials)	2026-11-29T23:45:36.7578177Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Open-Physics-Problems/Open-Physics-Problems
+Post Checkout (no persisted credentials)	2026-11-29T23:45:36.7641007Z Removing SSH command configuration
+Post Checkout (no persisted credentials)	2026-11-29T23:45:36.7646793Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+Post Checkout (no persisted credentials)	2026-11-29T23:45:36.7660369Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+Post Checkout (no persisted credentials)	2026-11-29T23:45:36.7870350Z Removing HTTP extra header
+Post Checkout (no persisted credentials)	2026-11-29T23:45:36.7871402Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+Post Checkout (no persisted credentials)	2026-11-29T23:45:36.7898680Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+Post Checkout (no persisted credentials)	2026-11-29T23:45:36.8082110Z Removing includeIf entries pointing to credentials config files
+Post Checkout (no persisted credentials)	2026-11-29T23:45:36.8090608Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+Post Checkout (no persisted credentials)	2026-11-29T23:45:36.8121334Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+Complete job	﻿2026-11-29T23:45:36.8437488Z Cleaning up orphan processes
+
+# ---- artifact lean-spike-logs (id 15336095303), file bwrap-calls.log: one line per sandboxed
+# step, written by the trusted wrapper outside the sandbox before it execs /usr/local/bin/bwrap.
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --setenv PATH /opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --share-net --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/lake env
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --setenv PATH /opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/lake build Challenge
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux/bin/leanexport /opt/lean-4.36.0-linux/bin/leanexport --setenv LEAN_ABORT_ON_PANIC 1 --setenv LEAN_PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/lib/lean:/opt/lean-4.36.0-linux/lib/lean --setenv PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/bin:/opt/lean-4.36.0-linux/bin:/opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/leanexport Challenge -- Quot Quot.mk Quot.lift Quot.ind OpenPhysicsProblems.Warmup.hoLengthSq propext Quot.sound Classical.choice Nat.add Nat.sub Nat.mul Nat.pow Nat.gcd Nat.div Nat.mod Nat.beq Nat.ble Nat.land Nat.lor Nat.xor Nat.shiftLeft Nat.shiftRight String.ofList Char.ofNat List eagerReduce Nat String String.mk Char optParam autoParam semiOutParam outParam
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --setenv PATH /opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/lake build Solution
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux/bin/leanexport /opt/lean-4.36.0-linux/bin/leanexport --setenv LEAN_ABORT_ON_PANIC 1 --setenv LEAN_PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/lib/lean:/opt/lean-4.36.0-linux/lib/lean --setenv PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/bin:/opt/lean-4.36.0-linux/bin:/opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/leanexport Solution -- Quot Quot.mk Quot.lift Quot.ind OpenPhysicsProblems.Warmup.hoLengthSq propext Quot.sound Classical.choice Nat.add Nat.sub Nat.mul Nat.pow Nat.gcd Nat.div Nat.mod Nat.beq Nat.ble Nat.land Nat.lor Nat.xor Nat.shiftLeft Nat.shiftRight String.ofList Char.ofNat List eagerReduce Nat String String.mk Char optParam autoParam semiOutParam outParam
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /tmp/tmp.XXuRZfao /tmp/tmp.XXuRZfao --ro-bind /tmp/tmp.XXpClYhC /tmp/tmp.XXpClYhC --ro-bind /opt/lean-4.36.0-linux/bin/leanchecker-paranoid /opt/lean-4.36.0-linux/bin/leanchecker-paranoid --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /tmp -- /opt/lean-4.36.0-linux/bin/leanchecker-paranoid --silent --from-export /tmp/tmp.XXpClYhC
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /tmp/tmp.XXaIw9cv /tmp/tmp.XXaIw9cv --ro-bind /tmp/tmp.XXpClYhC /tmp/tmp.XXpClYhC --ro-bind /opt/lean-4.36.0-linux/bin/lean4lean /opt/lean-4.36.0-linux/bin/lean4lean --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /tmp -- /opt/lean-4.36.0-linux/bin/lean4lean --import /tmp/tmp.XXpClYhC
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /tmp/tmp.XXbs6Nz1 /tmp/tmp.XXbs6Nz1 --ro-bind /tmp/tmp.XXpClYhC /tmp/tmp.XXpClYhC --ro-bind /opt/lean-4.36.0-linux/bin/nanoda_bin /opt/lean-4.36.0-linux/bin/nanoda_bin --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /tmp -- /opt/lean-4.36.0-linux/bin/nanoda_bin /tmp/tmp.XXbs6Nz1
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /tmp/tmp.XXBJOVqV /tmp/tmp.XXBJOVqV --ro-bind /tmp/tmp.XXpClYhC /tmp/tmp.XXpClYhC --ro-bind /opt/lean-4.36.0-linux/bin/con-leche /opt/lean-4.36.0-linux/bin/con-leche --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /tmp -- /opt/lean-4.36.0-linux/bin/con-leche /tmp/tmp.XXpClYhC
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /tmp/tmp.XX4GEUfg /tmp/tmp.XX4GEUfg --ro-bind /tmp/tmp.XXpClYhC /tmp/tmp.XXpClYhC --ro-bind /opt/lean-4.36.0-linux/bin/con-ron /opt/lean-4.36.0-linux/bin/con-ron --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /tmp -- /opt/lean-4.36.0-linux/bin/con-ron /tmp/tmp.XXpClYhC
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /tmp/tmp.XXp6PCRA /tmp/tmp.XXp6PCRA --ro-bind /tmp/tmp.XXpClYhC /tmp/tmp.XXpClYhC --ro-bind /opt/lean-4.36.0-linux/bin/leanchecker /opt/lean-4.36.0-linux/bin/leanchecker --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /tmp -- /opt/lean-4.36.0-linux/bin/leanchecker --silent --from-export /tmp/tmp.XXpClYhC
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --setenv PATH /opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --share-net --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/lake env
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --setenv PATH /opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/lake build Challenge
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux/bin/leanexport /opt/lean-4.36.0-linux/bin/leanexport --setenv LEAN_ABORT_ON_PANIC 1 --setenv LEAN_PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/lib/lean:/opt/lean-4.36.0-linux/lib/lean --setenv PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/bin:/opt/lean-4.36.0-linux/bin:/opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/leanexport Challenge -- Quot Quot.mk Quot.lift Quot.ind OpenPhysicsProblems.Warmup.hoLengthSq propext Quot.sound Classical.choice Nat.add Nat.sub Nat.mul Nat.pow Nat.gcd Nat.div Nat.mod Nat.beq Nat.ble Nat.land Nat.lor Nat.xor Nat.shiftLeft Nat.shiftRight String.ofList Char.ofNat List eagerReduce Nat String String.mk Char optParam autoParam semiOutParam outParam
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --setenv PATH /opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/lake build Solution
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux/bin/leanexport /opt/lean-4.36.0-linux/bin/leanexport --setenv LEAN_ABORT_ON_PANIC 1 --setenv LEAN_PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/lib/lean:/opt/lean-4.36.0-linux/lib/lean --setenv PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/bin:/opt/lean-4.36.0-linux/bin:/opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/leanexport Solution -- Quot Quot.mk Quot.lift Quot.ind OpenPhysicsProblems.Warmup.hoLengthSq propext Quot.sound Classical.choice Nat.add Nat.sub Nat.mul Nat.pow Nat.gcd Nat.div Nat.mod Nat.beq Nat.ble Nat.land Nat.lor Nat.xor Nat.shiftLeft Nat.shiftRight String.ofList Char.ofNat List eagerReduce Nat String String.mk Char optParam autoParam semiOutParam outParam
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --setenv PATH /opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --share-net --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/lake env
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --setenv PATH /opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/lake build Challenge
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux/bin/leanexport /opt/lean-4.36.0-linux/bin/leanexport --setenv LEAN_ABORT_ON_PANIC 1 --setenv LEAN_PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/lib/lean:/opt/lean-4.36.0-linux/lib/lean --setenv PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/bin:/opt/lean-4.36.0-linux/bin:/opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/leanexport Challenge -- Quot Quot.mk Quot.lift Quot.ind OpenPhysicsProblems.Warmup.hoLengthSq propext Quot.sound Classical.choice Nat.add Nat.sub Nat.mul Nat.pow Nat.gcd Nat.div Nat.mod Nat.beq Nat.ble Nat.land Nat.lor Nat.xor Nat.shiftLeft Nat.shiftRight String.ofList Char.ofNat List eagerReduce Nat String String.mk Char optParam autoParam semiOutParam outParam
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --setenv PATH /opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/lake build Solution
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux/bin/leanexport /opt/lean-4.36.0-linux/bin/leanexport --setenv LEAN_ABORT_ON_PANIC 1 --setenv LEAN_PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/lib/lean:/opt/lean-4.36.0-linux/lib/lean --setenv PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/bin:/opt/lean-4.36.0-linux/bin:/opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/leanexport Solution -- Quot Quot.mk Quot.lift Quot.ind OpenPhysicsProblems.Warmup.hoLengthSq propext Quot.sound Classical.choice Nat.add Nat.sub Nat.mul Nat.pow Nat.gcd Nat.div Nat.mod Nat.beq Nat.ble Nat.land Nat.lor Nat.xor Nat.shiftLeft Nat.shiftRight String.ofList Char.ofNat List eagerReduce Nat String String.mk Char optParam autoParam semiOutParam outParam
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --setenv PATH /opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --share-net --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/lake env
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --setenv PATH /opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/lake build Challenge
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux/bin/leanexport /opt/lean-4.36.0-linux/bin/leanexport --setenv LEAN_ABORT_ON_PANIC 1 --setenv LEAN_PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/lib/lean:/opt/lean-4.36.0-linux/lib/lean --setenv PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/bin:/opt/lean-4.36.0-linux/bin:/opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/leanexport Challenge -- Quot Quot.mk Quot.lift Quot.ind OpenPhysicsProblems.Warmup.hoLengthSq propext Quot.sound Classical.choice Nat.add Nat.sub Nat.mul Nat.pow Nat.gcd Nat.div Nat.mod Nat.beq Nat.ble Nat.land Nat.lor Nat.xor Nat.shiftLeft Nat.shiftRight String.ofList Char.ofNat List eagerReduce Nat String String.mk Char optParam autoParam semiOutParam outParam
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --setenv PATH /opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/lake build Solution
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux/bin/leanexport /opt/lean-4.36.0-linux/bin/leanexport --setenv LEAN_ABORT_ON_PANIC 1 --setenv LEAN_PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/lib/lean:/opt/lean-4.36.0-linux/lib/lean --setenv PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/bin:/opt/lean-4.36.0-linux/bin:/opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/leanexport Solution -- Quot Quot.mk Quot.lift Quot.ind OpenPhysicsProblems.Warmup.hoLengthSq propext Quot.sound Classical.choice Nat.add Nat.sub Nat.mul Nat.pow Nat.gcd Nat.div Nat.mod Nat.beq Nat.ble Nat.land Nat.lor Nat.xor Nat.shiftLeft Nat.shiftRight String.ofList Char.ofNat List eagerReduce Nat String String.mk Char optParam autoParam semiOutParam outParam
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --setenv PATH /opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --share-net --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/lake env
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --setenv PATH /opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/lake build Challenge
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux/bin/leanexport /opt/lean-4.36.0-linux/bin/leanexport --setenv LEAN_ABORT_ON_PANIC 1 --setenv LEAN_PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/lib/lean:/opt/lean-4.36.0-linux/lib/lean --setenv PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/bin:/opt/lean-4.36.0-linux/bin:/opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/leanexport Challenge -- Quot Quot.mk Quot.lift Quot.ind OpenPhysicsProblems.Warmup.hoLengthSq propext Quot.sound Classical.choice Nat.add Nat.sub Nat.mul Nat.pow Nat.gcd Nat.div Nat.mod Nat.beq Nat.ble Nat.land Nat.lor Nat.xor Nat.shiftLeft Nat.shiftRight String.ofList Char.ofNat List eagerReduce Nat String String.mk Char optParam autoParam semiOutParam outParam
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --setenv PATH /opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/lake build Solution
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal --ro-bind /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --ro-bind /opt/lean-4.36.0-linux/bin/leanexport /opt/lean-4.36.0-linux/bin/leanexport --setenv LEAN_ABORT_ON_PANIC 1 --setenv LEAN_PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/lib/lean:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/lib/lean:/opt/lean-4.36.0-linux/lib/lean --setenv PATH /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Cli/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/batteries/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Qq/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/aesop/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/proofwidgets/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/importGraph/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/LeanSearchClient/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/plausible/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/mathlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/packages/Physlib/.lake/build/bin:/home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal/.lake/build/bin:/opt/lean-4.36.0-linux/bin:/opt/lean-4.36.0-linux/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/formal -- /opt/lean-4.36.0-linux/bin/leanexport Solution -- Quot Quot.mk Quot.lift Quot.ind OpenPhysicsProblems.Warmup.hoLengthSq propext Quot.sound Classical.choice Nat.add Nat.sub Nat.mul Nat.pow Nat.gcd Nat.div Nat.mod Nat.beq Nat.ble Nat.land Nat.lor Nat.xor Nat.shiftLeft Nat.shiftRight String.ofList Char.ofNat List eagerReduce Nat String String.mk Char optParam autoParam semiOutParam outParam
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /tmp/tmp.XXhR4iJ0 /tmp/tmp.XXhR4iJ0 --ro-bind /tmp/tmp.XX6zYB61 /tmp/tmp.XX6zYB61 --ro-bind /opt/lean-4.36.0-linux/bin/leanchecker-paranoid /opt/lean-4.36.0-linux/bin/leanchecker-paranoid --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /tmp -- /opt/lean-4.36.0-linux/bin/leanchecker-paranoid --silent --from-export /tmp/tmp.XX6zYB61
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /tmp/tmp.XXlfZV9P /tmp/tmp.XXlfZV9P --ro-bind /tmp/tmp.XX6zYB61 /tmp/tmp.XX6zYB61 --ro-bind /opt/lean-4.36.0-linux/bin/lean4lean /opt/lean-4.36.0-linux/bin/lean4lean --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /tmp -- /opt/lean-4.36.0-linux/bin/lean4lean --import /tmp/tmp.XX6zYB61
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /tmp/tmp.XXvmfP0C /tmp/tmp.XXvmfP0C --ro-bind /tmp/tmp.XX6zYB61 /tmp/tmp.XX6zYB61 --ro-bind /opt/lean-4.36.0-linux/bin/nanoda_bin /opt/lean-4.36.0-linux/bin/nanoda_bin --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /tmp -- /opt/lean-4.36.0-linux/bin/nanoda_bin /tmp/tmp.XXvmfP0C
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /tmp/tmp.XX7598m6 /tmp/tmp.XX7598m6 --ro-bind /tmp/tmp.XX6zYB61 /tmp/tmp.XX6zYB61 --ro-bind /opt/lean-4.36.0-linux/bin/con-leche /opt/lean-4.36.0-linux/bin/con-leche --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /tmp -- /opt/lean-4.36.0-linux/bin/con-leche /tmp/tmp.XX6zYB61
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /tmp/tmp.XXhWyvNL /tmp/tmp.XXhWyvNL --ro-bind /tmp/tmp.XX6zYB61 /tmp/tmp.XX6zYB61 --ro-bind /opt/lean-4.36.0-linux/bin/con-ron /opt/lean-4.36.0-linux/bin/con-ron --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /tmp -- /opt/lean-4.36.0-linux/bin/con-ron /tmp/tmp.XX6zYB61
+bwrap-call: --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /run/user --tmpfs /tmp --dir /tmp/home --dev /dev --proc /proc --clearenv --tmpfs /run --tmpfs /var --ro-bind /tmp/tmp.XXft8qyw /tmp/tmp.XXft8qyw --ro-bind /tmp/tmp.XX6zYB61 /tmp/tmp.XX6zYB61 --ro-bind /opt/lean-4.36.0-linux/bin/leanchecker /opt/lean-4.36.0-linux/bin/leanchecker --ro-bind /opt/lean-4.36.0-linux /opt/lean-4.36.0-linux --setenv LEAN_ABORT_ON_PANIC 1 --setenv HOME /tmp/home --unshare-all --die-with-parent --new-session --chdir /tmp -- /opt/lean-4.36.0-linux/bin/leanchecker --silent --from-export /tmp/tmp.XX6zYB61
