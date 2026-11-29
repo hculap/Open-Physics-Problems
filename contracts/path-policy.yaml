@@ -7,6 +7,12 @@ limits:
   max_changed_files: 300          # larger PRs fail the gate (split them)
   max_path_bytes: 200
 
+# Track switches (RULES 6, DECISIONS D-017). `browse-only` accepts no solution PR except for
+# self-test families. formal stays browse-only until check W7 passes on the hosted runner.
+tracks:
+  numeric: open
+  formal: browse-only
+
 login_pattern: '[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}'
 
 solution_patterns:
@@ -37,3 +43,8 @@ messages:
   too-many-files: "This PR changes too many files; split it."
   path-hygiene: "A changed path contains '..', a hidden segment, non-ASCII characters or is too long."
   symlink: "Symbolic links and submodules are not allowed."
+  duplicate-content: "This exact file was already submitted at another path for this instance; a copy cannot be submitted."
+  track-closed: "This track is browse-only for now: the judge has not passed its launch gate. See the Lean track page."
+  not-open: "This problem is not open for submissions yet."
+  pr-limit: "You already have the maximum number of open PRs (3 per author, at most one formal solution). Close or finish one first."
+  header-mismatch: "The Lean header's problem@version does not match the solution path."

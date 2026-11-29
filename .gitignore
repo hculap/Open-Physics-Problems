@@ -21,4 +21,3 @@ formal/**/.lake/
 docs/build/ACCEPTANCE.local.md
 
 # Acceptance runner per-run logs
-docs/build/evidence/*/latest.log

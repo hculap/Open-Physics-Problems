@@ -14,7 +14,8 @@
     "main_sha",
     "kind",
     "outcome",
-    "seconds"
+    "seconds",
+    "runner"
   ],
   "properties": {
     "contract": {
@@ -22,7 +23,7 @@
     },
     "problem": {
       "type": "string",
-      "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"
+      "pattern": "^[a-z0-9-]+/[a-z0-9-]+(?![\\s\\S])"
     },
     "path": {
       "type": "string",
@@ -39,14 +40,14 @@
     },
     "main_sha": {
       "type": "string",
-      "pattern": "^[0-9a-f]{40}$"
+      "pattern": "^[0-9a-f]{40}(?![\\s\\S])"
     },
     "head_sha": {
       "type": [
         "string",
         "null"
       ],
-      "pattern": "^[0-9a-f]{40}$"
+      "pattern": "^[0-9a-f]{40}(?![\\s\\S])"
     },
     "kind": {
       "enum": [
@@ -94,7 +95,14 @@
         "null"
       ],
       "description": "family-specific summary numbers for the reviewer (e.g. min pair distance enclosure)",
-      "maxProperties": 20
+      "maxProperties": 20,
+      "properties": {
+        "precision_steps": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "numeric track: rungs of the precision ladder tried (1 = first rung sufficed)"
+        }
+      }
     },
     "seconds": {
       "type": "number",
@@ -105,12 +113,39 @@
         "integer",
         "null"
       ]
+    },
+    "runner": {
+      "enum": [
+        "opp-judge-numeric/1",
+        "opp-judge-lean/1"
+      ]
     }
   },
   "$defs": {
     "sha": {
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$"
+      "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])"
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "pr-check"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "head_sha"
+        ],
+        "properties": {
+          "head_sha": {
+            "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/git_sha"
+          }
+        }
+      }
+    }
+  ]
 }

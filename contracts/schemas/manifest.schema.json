@@ -23,7 +23,7 @@
     },
     "problem": {
       "type": "string",
-      "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"
+      "pattern": "^[a-z0-9-]+/[a-z0-9-]+(?![\\s\\S])"
     },
     "track": {
       "enum": [
@@ -39,18 +39,31 @@
       "type": "object"
     },
     "judge": {
-      "type": "object"
+      "type": "object",
+      "required": [
+        "runner",
+        "time_limit_s",
+        "max_solution_bytes"
+      ],
+      "properties": {
+        "runner": {
+          "enum": [
+            "opp-judge-numeric/1",
+            "opp-judge-lean/1"
+          ]
+        }
+      }
     },
     "inputs": {
       "type": "object",
       "additionalProperties": {
         "type": "string",
-        "pattern": "^sha256:[0-9a-f]{64}$"
+        "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])"
       }
     },
     "env_id": {
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$"
+      "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])"
     },
     "env": {
       "type": "object",
@@ -58,12 +71,12 @@
     },
     "spec_id": {
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$",
+      "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])",
       "description": "not hashed"
     },
     "main_sha": {
       "type": "string",
-      "pattern": "^[0-9a-f]{40}$",
+      "pattern": "^[0-9a-f]{40}(?![\\s\\S])",
       "description": "not hashed: the main commit the judge ran from"
     }
   }

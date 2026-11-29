@@ -70,3 +70,31 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
   - (d) Asking EinsteinArena about the shared format is not a gate 5 data-source permission. The handover lists it as an open contact.
 - **Reason:** the Phase 1 coverage check found six HUMAN or n/a mappings whose subject did not match the closed list (brief section 8). Each is fixed in its row, and no acceptance check moves to HUMAN.
 - **PRD section:** Launch gates; Open decisions; Pages.
+
+## D-014 The record holder is the last record-setter — **confirm**
+- **Decision:** "records held" counts the instance for the last result that set a record (it beat every earlier valid result by the certified margin). A later result whose enclosure is better by less than the margin is valid and holds nothing.
+- **Reason:** PRD Leaderboard: "the best certified result now". A sub-margin improvement isn't a certified improvement, so the last certified one is the best certified result.
+- **PRD section:** Leaderboard, Counting rules.
+
+## D-015 With no recomputed reference, the first result seeds the frontier
+- **Decision:** an instance with no recomputed reference (for example the self-test family) has no "literature" row in its history. Its first in-effect result seeds the frontier without setting a record. A later result sets one only by beating it by the margin.
+- **Reason:** a result can't be credited with beating a reference that doesn't exist. The PRD's "the baseline appears in history as literature" assumes there is one.
+- **PRD section:** Leaderboard, Counting rules; Comparison policy for records.
+
+## D-016 Participant PR limit
+- **Decision:** at most 3 open PRs per author who is not on `contracts/roster.yaml`, at most one of them a formal solution. The gate enforces it from the API.
+- **Reason:** PRD Rules for participants: "3 open PRs per author, one of them Lean." The roster (maintainers and reviewers) is exempt, so platform work is not blocked. The PRD names no mechanism, and a limit nobody enforces can't be tested.
+- **PRD section:** Rules for participants; Risks (flood of PRs).
+
+## D-017 Filename date, instance state, formal track switch
+- **Decision:**
+  - (a) The date in a numeric solution's filename must be a valid date no later than the PR's first check run plus one day. It is the author's label and has no effect on priority.
+  - (b) `instances[].state` in problem.yaml (draft/published) hides an instance inside a published family until a person publishes it. Only a published instance accepts solutions.
+  - (c) `contracts/path-policy.yaml` `tracks.formal` is `browse-only` until check W7 has passed on the hosted runner. Self-test families are exempt, so the label flow can be tested.
+- **Reason:** review P2-20. Each one closes an unstated choice.
+- **PRD section:** Solution file; problem.yaml; Launch gates (gate 4) and Most likely to slip.
+
+## D-018 Contract changes from the Phase 2 review
+- **Decision:** the review's 21 findings are answered in contracts/RULES.md (sections 2.1, 2.2, 2.3, 3.1–3.3, 4, 5.3–5.7, 6, 7, 8, 11, 12), the schemas (`defs`, `pending`, typed index items, the `head_sha` and runner fields in judge output), `tools/oppcore.py` (`reconcile`, `reference_state`, `first_wins`, `same_content_paths`, hardened parsing) and the Step 0 fixtures. They are listed with fix commits in REVIEW.md.
+- **Reason:** brief Phase 2 exit.
+- **PRD section:** Repository structure and data contracts; Workflows.

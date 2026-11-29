@@ -49,7 +49,7 @@ def test_untrusted_json_keeps_number_types():
 def test_dec_is_exact_and_strict():
     assert o.dec("0.1") == F(1, 10)
     assert o.dec("-1.5e-3") == F(-15, 10000)
-    for bad in ["", "1.", ".5", "01", "1e9999", "nan", "inf", "0x10", "1_0", " 1", "١"]:
+    for bad in ["", "1.", ".5", "01", "1e9999", "nan", "inf", "0x10", "1_0", " 1", "١", "1\n", "+1", "00.5"]:
         with pytest.raises(o.ContractError):
             o.dec(bad)
 
@@ -77,13 +77,33 @@ def test_beats_maximize_mirror():
     assert not o.beats("maximize", E(F("10.4"), F(12)), E(F(9), F(10)), F("0.5"))
 
 
+@pytest.mark.req("R-B-159", "R-E-142")
 def test_published_interval_bases():
     pub = {"value": "37147.2944184", "decimals": 7, "uncertainty": {"basis": "assumed-rounding", "half_width": "5e-8"}}
     iv = o.published_interval(pub, "minimize")
     assert iv.lo == F("37147.29441835") and iv.hi == F("37147.29441845")
     pub_t = {"value": "1.234", "decimals": 3, "uncertainty": {"basis": "assumed-truncation", "half_width": "0.001"}}
+    # truncation toward zero depends on the sign, never on the objective (review P2-06)
     assert o.published_interval(pub_t, "minimize") == E(F("1.234"), F("1.235"))
-    assert o.published_interval(pub_t, "maximize") == E(F("1.233"), F("1.234"))
+    assert o.published_interval(pub_t, "maximize") == E(F("1.234"), F("1.235"))
+    lj = {"value": "-173.928427", "decimals": 6, "uncertainty": {"basis": "assumed-truncation", "half_width": "0.000001"}}
+    iv = o.published_interval(lj, "minimize")
+    assert iv.lo <= F("-173.9284271") <= iv.hi
+    tet = {"value": "0.856347", "decimals": 6, "uncertainty": {"basis": "assumed-truncation", "half_width": "0.000001"}}
+    iv = o.published_interval(tet, "maximize")
+    assert iv.lo <= F(4000, 4671) <= iv.hi
+
+
+@pytest.mark.parametrize("pub", [
+    {"value": "1.234", "decimals": 3, "uncertainty": {"basis": "assumed-rounding", "half_width": "0"}},
+    {"value": "1.234", "decimals": 4, "uncertainty": {"basis": "assumed-rounding", "half_width": "5e-5"}},
+    {"value": "1.234", "decimals": 3, "uncertainty": {"basis": "assumed-rounding", "half_width": "0.001"}},
+    {"value": "1.234", "decimals": 3, "uncertainty": {"basis": "stated", "half_width": "0"}},
+    {"value": "1.234e2", "decimals": 3, "uncertainty": {"basis": "assumed-rounding", "half_width": "5e-4"}},
+])
+def test_published_interval_rejects_inconsistent_baselines(pub):
+    with pytest.raises(o.ContractError):
+        o.published_interval(pub, "minimize")
 
 
 def test_n282_rounded_baseline_trap():
@@ -95,6 +115,7 @@ def test_n282_rounded_baseline_trap():
     assert not o.beats("minimize", arena, p, F("1e-6"))
 
 
+@pytest.mark.req("R-E-160")
 def test_literature_claim_states():
     pub = {"value": "100.000", "decimals": 3, "uncertainty": {"basis": "assumed-rounding", "half_width": "0.0005"}}
     base = {"published": pub, "recomputed": {"lo": "100.010", "hi": "100.010"}, "discrepancy_note": None}
@@ -106,6 +127,100 @@ def test_literature_claim_states():
     assert o.literature_claim("minimize", s("99.9"), base2, F(0), True) == "confirmed"
     overlap = {"published": pub, "recomputed": {"lo": "99.9999", "hi": "100.0001"}, "discrepancy_note": None}
     assert o.literature_claim("minimize", s("99.9"), overlap, F(0), False) == "eligible-pending-review"
+    # a decision never overrides an unexplained discrepancy (PRD: pending until the baseline records it)
+    assert o.literature_claim("minimize", s("99.9"), base, F(0), True) == "blocked-discrepancy"
+    # a confirmed result that a corrected baseline now beats shows below-literature
+    assert o.literature_claim("minimize", s("100.005"), base2, F(0), True) == "below-literature"
+
+
+def test_reference_state_requires_current_spec():
+    spec = "sha256:" + "c" * 64
+    base = {"recomputed": {"lo": "1", "hi": "2", "spec_id": spec}}
+    assert o.reference_state(base, spec) == (E(F(1), F(2)), "current")
+    assert o.reference_state(base, "sha256:" + "d" * 64) == (None, "stale")
+    assert o.reference_state({"recomputed": None}, spec) == (None, "none")
+
+
+def _ev(kind, outcome, run, lo=None, hi=None, spec="sha256:" + "c" * 64):
+    return {"kind": kind, "outcome": outcome, "spec_id": spec, "run": {"run_id": run},
+            "score": {"lo": lo, "hi": hi} if lo is not None else None}
+
+
+def test_reconcile_earliest_decisive_and_contradictions():
+    spec = "sha256:" + "c" * 64
+    first = _ev("record", "accepted", "gh-10-1", "1.0", "1.1")
+    dup = _ev("record", "accepted", "gh-12-1", "1.05", "1.08")
+    r = o.reconcile([dup, first], spec)
+    assert r["deciding"] is first and r["audit_flag"] is None
+    disjoint = _ev("audit", "accepted", "gh-20-1", "1.2", "1.3")
+    assert o.reconcile([first, disjoint], spec)["audit_flag"] == "contradicted"
+    rej = _ev("audit", "rejected", "gh-21-1")
+    assert o.reconcile([first, rej], spec)["audit_flag"] == "contradicted"
+    err = _ev("audit", "error", "gh-22-1")
+    assert o.reconcile([first, err], spec) == {"deciding": first, "audit_flag": "audit-error", "failed_attempts": 0}
+    failed = _ev("record", "inconclusive", "gh-5-1")
+    r = o.reconcile([failed], spec)
+    assert r["deciding"] is None and r["failed_attempts"] == 1
+    old = _ev("record", "accepted", "gh-1-1", "1", "1", spec="sha256:" + "e" * 64)
+    assert o.reconcile([old], spec)["deciding"] is None
+
+
+def test_first_wins_for_formal_track():
+    a = o.Result("a", "sha256:" + "1" * 64, "2026-12-02T00:00:00Z", 3, None)
+    b = o.Result("b", "sha256:" + "2" * 64, "2026-12-01T00:00:00Z", 9, None)
+    ordered, holder = o.first_wins([a, b])
+    assert holder is b and ordered == [b, a]
+
+
+def test_same_content_paths_finds_copies(tmp_path):
+    fam = tmp_path / "problems" / "fam"
+    (fam / "solutions" / "i-1" / "alice").mkdir(parents=True)
+    (fam / "solutions" / "i-1" / "alice" / "x.json").write_bytes(b"same")
+    (fam / "solutions" / "i-1" / "bob").mkdir()
+    (fam / "solutions" / "i-1" / "bob" / "y.json").write_bytes(b"other")
+    (fam / "problem.yaml").write_text("x: 1\n")
+    import types
+    orig = o.get_instance
+    try:
+        o.get_instance = lambda repo, pid: types.SimpleNamespace(family="fam", id="i-1")
+        assert o.same_content_paths(tmp_path, "fam/i-1", b"same") == ["problems/fam/solutions/i-1/alice/x.json"]
+        assert o.same_content_paths(tmp_path, "fam/i-1", b"same", exclude="problems/fam/solutions/i-1/alice/x.json") == []
+    finally:
+        o.get_instance = orig
+
+
+@pytest.mark.parametrize("raw", [
+    '{"a":"\\ud800"}', '{"a":"x\\u0000y"}', '{"a":"\\u202e"}', '{"\\u0007":1}',
+])
+def test_untrusted_json_rejects_hostile_characters(raw):
+    with pytest.raises(o.ContractError):
+        o.load_untrusted_json(raw.encode(), 1000)
+
+
+def test_untrusted_json_keeps_ordinary_text():
+    assert o.load_untrusted_json('{"notes":"line\\nnext\\tok é"}'.encode(), 1000)["notes"] == "line\nnext\tok é"
+
+
+def test_yaml_rejects_duplicates_and_aliases():
+    with pytest.raises(o.ContractError):
+        o.load_yaml_text("a: 1\na: 2\n")
+    with pytest.raises(o.ContractError):
+        o.load_yaml_text("a: &x [1, 2]\nb: *x\n")
+    assert o.load_yaml_text("a: '1.5'\nb: [1, 2]\n") == {"a": "1.5", "b": [1, 2]}
+
+
+def test_record_path_validates_ids():
+    sub = "sha256:" + "ab" * 32
+    for bad in ("../x", "a/b/c", "A/b", "thomson"):
+        with pytest.raises(o.ContractError):
+            o.record_path(bad, sub, sub, "gh-1-1")
+
+
+def test_dotgithub_exemption_is_root_only():
+    assert o._hygienic(".github/workflows/x.yml", POLICY)
+    assert not o._hygienic(".github/../tools/x", POLICY)
+    assert not o._hygienic("problems/.github/x", POLICY)
+    assert not o._hygienic(".github/.hidden/x", POLICY)
 
 
 def test_replay_tie_break_pr_then_hash():
@@ -178,12 +293,18 @@ def test_solution_name_hash():
     assert not o.solution_name_ok("a/2026-01-01-0000000.json", data)
 
 
+@pytest.mark.req("R-E-20")
 def test_lean_header():
     ok = ("/- open-physics-problems\nproblem: qho@1\nagent: Claude Code\nmodel: m\n"
           "human_role: prompt-only\nderived_from: none\n-/\ntheorem x : True := trivial\n")
     assert o.parse_lean_header(ok)["family"] == "qho"
     with pytest.raises(o.ContractError):
         o.parse_lean_header(ok.replace("prompt-only", "boss"))
+    with pytest.raises(o.ContractError):
+        o.parse_lean_header(ok.replace("agent: Claude Code", "agent: x -/ theorem"))
+    with pytest.raises(o.ContractError):
+        o.parse_lean_header(ok, family="qho", version="2")
+    assert o.parse_lean_header(ok, family="qho", version="1")["version"] == "1"
 
 
 def test_pep723_pins_required():

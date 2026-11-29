@@ -5,7 +5,7 @@ component not built yet fail at import or with a missing-file error: that is
 the "right reason" until the owning slice lands. They are never skipped.
 
 Frozen interfaces these tests rely on (docs/build/PLAN.md, Interfaces):
-  tools/judge_numeric.py : run_numeric(repo, problem_id, solution_path, kind) -> judge-output dict
+  tools/judge_numeric.py : run_numeric(repo, problem_id, solution_path, kind, budget_s=None, *, head_sha=None) -> judge-output dict
   tools/build_index.py   : build(main_dir, records_dir, pending=None, include_selftest=False) -> dict[name, bytes]
   tools/ci.py            : verdict_decision(routes, jobs, head_sha, gate_file_sha256) -> (ok: bool, message: str);
                          a requirement missing from `jobs` fails closed
@@ -44,22 +44,35 @@ def test_f1_duplicate_direction_positive_multiple_rejected(tmp_path):
 
     sol = _write_solution(tmp_path, "selftest/n-0003",
                           [["1", "0", "0"], ["2", "0", "0"], ["0", "1", "0"]])
-    out = judge_numeric.run_numeric(REPO, "selftest/n-0003", sol, "pr-check")
+    out = judge_numeric.run_numeric(REPO, "selftest/n-0003", sol, "pr-check", head_sha="0" * 40)
     assert out["outcome"] == "rejected"
     assert out["code"] == "duplicate-direction"
     assert "duplicate" in out["reason"].lower()
 
 
-# F2: distinct directions too close for the first precision -> precision raised, then inconclusive
+# F2: distinct directions too close for the first precision -> precision raised, then inconclusive.
+# Both coordinates of the close pair cancel (no exact zero), so the outcome does not depend on the
+# interval library (review P2-11); the literal stays within the 120-character limit.
 def test_f2_close_distinct_directions_inconclusive(tmp_path):
     import judge_numeric
 
-    eps = "0." + "0" * 400 + "1"     # separation far below the last rung of the ladder
-    sol = _write_solution(tmp_path, "selftest/n-0003",
-                          [["1", "0", "0"], ["1", eps, "0"], ["0", "1", "0"]])
-    out = judge_numeric.run_numeric(REPO, "selftest/n-0003", sol, "pr-check")
+    y = "1." + "0" * 99 + "1"          # 1 + 1e-100: below the last rung (256 bits ~ 1e-77)
+    sol = _write_solution(tmp_path, "selftest/n-0003", [["1", "1", "0"], ["1", y, "0"], ["0", "0", "1"]])
+    out = judge_numeric.run_numeric(REPO, "selftest/n-0003", sol, "pr-check", head_sha="0" * 40)
     assert out["outcome"] == "inconclusive", out
+    assert out["code"] == "precision"
     assert out["summary"] and out["summary"].get("precision_steps", 0) >= 2
+
+
+# F2b: the same shape at 1e-50 fails the first rung and certifies at a higher one -> accepted
+def test_f2b_ladder_step_then_accepted(tmp_path):
+    import judge_numeric
+
+    y = "1." + "0" * 49 + "1"
+    sol = _write_solution(tmp_path, "selftest/n-0003", [["1", "1", "0"], ["1", y, "0"], ["0", "0", "1"]])
+    out = judge_numeric.run_numeric(REPO, "selftest/n-0003", sol, "pr-check", head_sha="0" * 40)
+    assert out["outcome"] == "accepted", out
+    assert out["summary"]["precision_steps"] >= 2
 
 
 # F3: beats the recomputed reference but not the published value -> platform record, no literature claim

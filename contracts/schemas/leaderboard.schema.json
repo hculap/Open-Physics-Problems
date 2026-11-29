@@ -24,21 +24,21 @@
     },
     "main_sha": {
       "type": "string",
-      "pattern": "^[0-9a-f]{40}$"
+      "pattern": "^[0-9a-f]{40}(?![\\s\\S])"
     },
     "records_sha": {
       "type": [
         "string",
         "null"
       ],
-      "pattern": "^[0-9a-f]{40}$"
+      "pattern": "^[0-9a-f]{40}(?![\\s\\S])"
     },
     "pending_snapshot": {
       "type": [
         "string",
         "null"
       ],
-      "description": "sha256 of the pending.json snapshot used, or null"
+      "description": "sha256 of the pending.json bytes used (published next to leaderboard.json), or null"
     },
     "people": {
       "type": "array",
@@ -186,19 +186,7 @@
   },
   "$defs": {
     "score": {
-      "type": "object",
-      "required": [
-        "lo",
-        "hi"
-      ],
-      "properties": {
-        "lo": {
-          "type": "string"
-        },
-        "hi": {
-          "type": "string"
-        }
-      }
+      "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/score"
     },
     "instance": {
       "type": "object",
@@ -213,7 +201,9 @@
         "record",
         "history",
         "pending",
-        "pending_reverification"
+        "pending_reverification",
+        "results",
+        "awaiting_record"
       ],
       "properties": {
         "id": {
@@ -232,21 +222,29 @@
           ]
         },
         "spec_id": {
-          "type": "string"
+          "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/sha"
         },
         "policy_id": {
-          "type": [
-            "string",
-            "null"
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/sha"
+            }
           ]
         },
         "selftest": {
           "type": "boolean"
         },
         "baseline": {
-          "type": [
-            "object",
-            "null"
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/baseline"
+            }
           ]
         },
         "record": {
@@ -263,7 +261,8 @@
                 "first_seen",
                 "provisional",
                 "claims",
-                "submission_sha256"
+                "submission_sha256",
+                "path"
               ],
               "properties": {
                 "score": {
@@ -280,37 +279,26 @@
                   "type": "string"
                 },
                 "first_seen": {
-                  "type": "string"
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/utc"
+                    }
+                  ]
                 },
                 "provisional": {
                   "type": "boolean"
                 },
                 "submission_sha256": {
-                  "type": "string"
+                  "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/sha"
                 },
                 "claims": {
-                  "type": "object",
-                  "required": [
-                    "platform_record",
-                    "literature"
-                  ],
-                  "properties": {
-                    "platform_record": {
-                      "type": "boolean"
-                    },
-                    "literature": {
-                      "type": "string"
-                    },
-                    "valid": {
-                      "type": "boolean"
-                    },
-                    "formalized": {
-                      "type": "string"
-                    },
-                    "resolved": {
-                      "type": "boolean"
-                    }
-                  }
+                  "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/claims"
+                },
+                "path": {
+                  "type": "string"
                 }
               }
             }
@@ -319,32 +307,393 @@
         "history": {
           "type": "array",
           "items": {
-            "type": "object"
+            "$ref": "#/$defs/history_item"
           }
         },
         "results": {
           "type": "array",
           "items": {
-            "type": "object"
+            "$ref": "#/$defs/result"
           }
         },
         "pending": {
           "type": "array",
           "items": {
-            "type": "object"
+            "$ref": "#/$defs/pending_pr"
           }
         },
         "pending_reverification": {
           "type": "array",
           "items": {
-            "type": "object"
+            "$ref": "#/$defs/file_ref"
           }
         },
         "awaiting_record": {
           "type": "array",
           "items": {
-            "type": "object"
+            "$ref": "#/$defs/file_ref"
           }
+        }
+      }
+    },
+    "evaluation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "spec_id",
+        "run_id",
+        "kind",
+        "outcome",
+        "score",
+        "url",
+        "current_spec",
+        "code"
+      ],
+      "properties": {
+        "spec_id": {
+          "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/sha"
+        },
+        "run_id": {
+          "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/run_id"
+        },
+        "kind": {
+          "enum": [
+            "record",
+            "reverify",
+            "audit"
+          ]
+        },
+        "outcome": {
+          "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/outcome"
+        },
+        "score": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/score"
+            }
+          ]
+        },
+        "url": {
+          "type": "string"
+        },
+        "current_spec": {
+          "type": "boolean"
+        },
+        "code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "submission_sha256",
+        "login",
+        "pr",
+        "first_seen",
+        "first_seen_basis",
+        "status",
+        "in_effect",
+        "score",
+        "sets_record",
+        "holds_record",
+        "claims",
+        "audit_flag",
+        "duplicate_of",
+        "derived_from",
+        "meta",
+        "evaluations"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "submission_sha256": {
+          "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/sha"
+        },
+        "login": {
+          "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/login"
+        },
+        "pr": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "first_seen": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/utc"
+            }
+          ]
+        },
+        "first_seen_basis": {
+          "enum": [
+            "check-run",
+            "merged_at",
+            "record-run",
+            null
+          ]
+        },
+        "status": {
+          "enum": [
+            "in-effect",
+            "pending-reverification",
+            "awaiting-record",
+            "record-failed",
+            "rejected",
+            "revoked"
+          ]
+        },
+        "in_effect": {
+          "type": "boolean"
+        },
+        "score": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/score"
+            }
+          ]
+        },
+        "sets_record": {
+          "type": "boolean"
+        },
+        "holds_record": {
+          "type": "boolean"
+        },
+        "claims": {
+          "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/claims"
+        },
+        "audit_flag": {
+          "enum": [
+            null,
+            "contradicted",
+            "audit-error",
+            "audit-inconclusive"
+          ]
+        },
+        "duplicate_of": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "path of an earlier file with the same bytes"
+        },
+        "derived_from": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "meta": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "agent",
+            "model",
+            "human_role"
+          ],
+          "properties": {
+            "agent": {
+              "type": "string"
+            },
+            "model": {
+              "type": "string"
+            },
+            "human_role": {
+              "type": "string"
+            }
+          }
+        },
+        "evaluations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evaluation"
+          }
+        }
+      }
+    },
+    "history_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "kind",
+        "login",
+        "path",
+        "submission_sha256",
+        "score",
+        "first_seen"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "kind": {
+          "enum": [
+            "literature",
+            "record"
+          ]
+        },
+        "login": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "submission_sha256": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/sha"
+            }
+          ]
+        },
+        "score": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/score"
+            }
+          ]
+        },
+        "first_seen": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/utc"
+            }
+          ]
+        }
+      }
+    },
+    "file_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "submission_sha256",
+        "login"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "submission_sha256": {
+          "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/sha"
+        },
+        "login": {
+          "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/login"
+        }
+      }
+    },
+    "pending_pr": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pr",
+        "login",
+        "path",
+        "earliest_run"
+      ],
+      "properties": {
+        "pr": {
+          "type": "integer"
+        },
+        "login": {
+          "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/login"
+        },
+        "path": {
+          "type": "string"
+        },
+        "earliest_run": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/utc"
+            }
+          ]
+        }
+      }
+    },
+    "baseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "published",
+        "published_interval",
+        "recomputed",
+        "reference_state",
+        "discrepancy_note"
+      ],
+      "properties": {
+        "published": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "published_interval": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/score"
+            }
+          ]
+        },
+        "recomputed": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/score"
+            }
+          ]
+        },
+        "reference_state": {
+          "enum": [
+            "current",
+            "stale",
+            "none"
+          ]
+        },
+        "discrepancy_note": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       }
     }

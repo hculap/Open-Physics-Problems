@@ -18,15 +18,19 @@ GitHub runs recorded under docs/build/evidence/<id>/runs.json through the API
 every time: the run concluded as required, on the expected commit, and the
 files it exercised have not changed since that commit.
 
-Each run writes, per check:
-- docs/build/evidence/<id>/result.md (committed): status, detail, every command
-  executed with its exit code, the check's evidence lines and the GitHub run
-  URLs it validated. It holds no clock, duration, commit id or temp path, so a
-  rerun on the same tree reproduces it byte for byte (the tree it describes is
-  the containing commit's, minus docs/build/evidence and ACCEPTANCE.md).
-- docs/build/evidence/<id>/latest.log (git-ignored): the raw log with times,
-  commit and trimmed output, for debugging.
-and writes docs/build/ACCEPTANCE.md, whose content depends only on the statuses.
+Each run writes, per check (both committed):
+- docs/build/evidence/<id>/result.md: status, detail, the subject id, every
+  command executed with its exit code, the check's evidence lines and the GitHub
+  run URLs it validated. It holds no clock, duration, commit id or temp path, so
+  a rerun on the same content reproduces it byte for byte.
+- docs/build/evidence/<id>/run.log: the brief's evidence record (section 6,
+  Evidence): exact commands, exit codes, UTC timestamp, commit, subject id and
+  trimmed output. Token-shaped strings and the values of *TOKEN*/*SECRET*
+  environment variables are redacted.
+The subject id is the sha256 over every tracked file except docs/build/evidence/
+and docs/build/ACCEPTANCE.md (path and content), so evidence produced on commit
+X still names the content of the commit that adds it on top of X.
+It also writes docs/build/ACCEPTANCE.md, whose content depends only on the statuses.
 
 A PASS with no executed command and no validated GitHub run URL is turned into
 FAIL ("PASS without evidence"). A HUMAN or FALLBACK outside the closed lists is
@@ -82,6 +86,7 @@ class Check:
 @dataclass
 class Ctx:
     commit: str
+    subject: str = ""
     log: list[str] = field(default_factory=list)
     commands: list[tuple[str, int]] = field(default_factory=list)
 
@@ -108,6 +113,34 @@ class Ctx:
 
 
 _TMP_RE = re.compile(r"(?:/private)?(?:/tmp|/var/folders|" + re.escape(tempfile.gettempdir()) + r")/[^\s'\"]*")
+
+
+_TOKEN_RE = re.compile(r"(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|nfp_[A-Za-z0-9]{20,})")
+
+
+def redact(text: str) -> str:
+    for k, v in os.environ.items():
+        if v and len(v) >= 8 and any(w in k.upper() for w in ("TOKEN", "SECRET", "PASSWORD")):
+            text = text.replace(v, f"<redacted {k}>")
+    return _TOKEN_RE.sub("<redacted token>", text)
+
+
+def subject_id() -> str:
+    """sha256 over (path, content) of every tracked file outside the evidence area."""
+    import hashlib
+    try:
+        files = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z"], capture_output=True, check=True).stdout
+    except Exception:
+        return "unknown"
+    h = hashlib.sha256()
+    for raw in sorted(f for f in files.split(b"\0") if f):
+        path = raw.decode("utf-8", "surrogateescape")
+        if path.startswith("docs/build/evidence/") or path == "docs/build/ACCEPTANCE.md":
+            continue
+        fp = REPO / path
+        data = fp.read_bytes() if fp.is_file() and not fp.is_symlink() else b"<absent>"
+        h.update(raw + b"\0" + hashlib.sha256(data).digest())
+    return "sha256:" + h.hexdigest()
 
 
 def normalise(text: str) -> str:
@@ -206,11 +239,13 @@ def _enforce_closed_lists(check: Check, out: Outcome, ctx: Ctx) -> Outcome:
 def _write_log(check: Check, ctx: Ctx, out: Outcome, started: str, seconds: float) -> Path:
     d = EVIDENCE / check.id
     d.mkdir(parents=True, exist_ok=True)
-    p = d / "latest.log"
+    p = d / "run.log"
     body = [f"check: {check.id} {check.title}", f"status: {out.status}", f"detail: {out.detail}",
-            f"commit: {ctx.commit}", f"started_utc: {started}", f"seconds: {seconds:.1f}", ""]
+            f"commit: {ctx.commit}", f"subject: {ctx.subject}", f"started_utc: {started}",
+            f"seconds: {seconds:.1f}", ""]
+    body += [f"run: {u}" for u in out.runs]
     body += ctx.log + out.log
-    p.write_text("\n".join(body) + "\n", encoding="utf-8")
+    p.write_text(redact("\n".join(body)) + "\n", encoding="utf-8")
     return p
 
 
@@ -219,14 +254,15 @@ def _write_result(check: Check, ctx: Ctx, out: Outcome) -> Path:
     d.mkdir(parents=True, exist_ok=True)
     p = d / "result.md"
     lines = [f"# {check.id}: {check.title}", "",
-             f"- status: **{out.status}**", f"- detail: {normalise(out.detail)}", f"- where: {check.where}", "",
+             f"- status: **{out.status}**", f"- detail: {normalise(out.detail)}", f"- where: {check.where}",
+             f"- subject: `{ctx.subject}`", "- raw log with commit and timestamp: [run.log](run.log)", "",
              "## Commands", ""]
     lines += [f"- `{c}` → exit {code}" for c, code in ctx.commands] or ["- none"]
     lines += ["", "## GitHub runs", ""]
     lines += [f"- {u}" for u in out.runs] or ["- none"]
     lines += ["", "## Evidence", ""]
     lines += [f"    {normalise(e)}" for e in out.evidence] or ["- none"]
-    p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    p.write_text(redact("\n".join(lines)) + "\n", encoding="utf-8")
     return p
 
 
@@ -234,7 +270,7 @@ def _write_acceptance_md(results: list[tuple[Check, Outcome]], final: str) -> No
     lines = ["# Acceptance", "",
              "Written by `uv run tools/dev/accept.py`. This file depends only on the statuses. Per check, the committed",
              "evidence (commands, exit codes, evidence lines, GitHub run URLs) is `docs/build/evidence/<id>/result.md`;",
-             "the raw per-run log with times and commit id is `docs/build/evidence/<id>/latest.log` (not committed).", "",
+             "the raw log with commit id and timestamp is `docs/build/evidence/<id>/run.log`.", "",
              "| id | check | where | status | evidence |", "| --- | --- | --- | --- | --- |"]
     for c, o in results:
         lines.append(f"| {c.id} | {c.title} | {c.where} | {o.status} | [result](evidence/{c.id}/result.md) |")
@@ -265,9 +301,10 @@ def main(argv: list[str] | None = None) -> int:
 
     wanted = [c for c in CHECKS] if args.all else [c for c in CHECKS if c.id in set(args.only.split(","))]
     commit = _git_commit()
+    subject = subject_id()
     results: list[tuple[Check, Outcome]] = []
     for c in wanted:
-        ctx = Ctx(commit=commit)
+        ctx = Ctx(commit=commit, subject=subject)
         started = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         t0 = time.monotonic()
         try:

@@ -21,7 +21,7 @@
   "properties": {
     "id": {
       "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}(?![\\s\\S])"
     },
     "title": {
       "type": "string",
@@ -128,7 +128,7 @@
         },
         "python": {
           "type": "string",
-          "pattern": "^3\\.[0-9]+\\.[0-9]+$"
+          "pattern": "^3\\.[0-9]+\\.[0-9]+(?![\\s\\S])"
         }
       }
     },
@@ -144,7 +144,7 @@
       "properties": {
         "theorem": {
           "type": "string",
-          "pattern": "^[A-Za-z_][A-Za-z0-9_.']*$"
+          "pattern": "^[A-Za-z_][A-Za-z0-9_.']*(?![\\s\\S])"
         },
         "time_limit_s": {
           "type": "integer",
@@ -292,7 +292,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}(?![\\s\\S])"
           },
           "params": {
             "type": "object"
@@ -309,7 +309,7 @@
               "string",
               "null"
             ],
-            "pattern": "^baselines/[a-z0-9-]+\\.yaml$"
+            "pattern": "^baselines/[a-z0-9-]+\\.yaml(?![\\s\\S])"
           },
           "min_improvement": {
             "$ref": "#/$defs/decimal_nonneg"
@@ -404,7 +404,7 @@
     },
     "decimal_nonneg": {
       "type": "string",
-      "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][-+]?[0-9]{1,3})?$"
+      "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][-+]?[0-9]{1,3})?(?![\\s\\S])"
     }
   }
 }

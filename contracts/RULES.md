@@ -46,13 +46,13 @@ All hashes are SHA-256, written `sha256:<64 lowercase hex>` inside JSON and as t
 
 **Canonical JSON** (used for every hashed manifest): UTF-8, keys sorted, separators `,` and `:`, no insignificant whitespace, no NaN/Infinity, strings NFC as stored, integers as integers, every non-integer number written as a string. Implemented once in `oppcore.canonical_json`.
 
-### 2.1 Submission hash
-SHA-256 of the solution file's exact bytes as committed. Identifies the submission everywhere.
+### 2.1 Submission hash and result identity
+The submission hash is the SHA-256 of the solution file's exact bytes as committed. A **result** is identified by its solution path *and* that hash: records carry `submission.path`, the record target set, `first_seen`, priority and the index all work per (path, hash). Two files with the same bytes are two results; the later one by priority is a copy and can never set a record, because it cannot beat an identical earlier enclosure under 5.2. The gate rejects a new solution file whose bytes equal a file already under that instance's `solutions/` on the base commit, or in another open solution PR (read from the API; an API error fails the gate), with "this exact file was already submitted at <path>". Decisions keyed by hash (3.3) apply to every path with those bytes.
 
 ### 2.2 `env_id`
 - Numeric: sha256 of canonical JSON
-  `{"contract":"opp-env/1","track":"numeric","python":<verifier.python, an exact x.y.z CPython version run through uv>,"dependencies":<sorted list of the verifier's PEP 723 dependency strings, exact == pins only>}`. The uv version is not part of `env_id`; the judge workflow pins it separately.
-  A dependency without an exact `==` pin is a validation error.
+  `{"contract":"opp-env/1","track":"numeric","python":<verifier.python, an exact x.y.z CPython version run through uv>,"dependencies":<sorted list of the verifier's PEP 723 dependency strings, exact == pins only>,"exclude_newer":<the PEP 723 [tool.uv] exclude-newer timestamp>}`. The uv version is not part of `env_id`; the judge workflow pins it separately.
+  A dependency without an exact `==` pin, or a verifier without `[tool.uv] exclude-newer` (which freezes transitive resolution), is a validation error.
 - Formal: sha256 of canonical JSON
   `{"contract":"opp-env/1","track":"formal","inputs":{<path>:<sha256>}}` over `formal/lean-toolchain`, `formal/lake-manifest.json`, `formal/lakefile.toml` and `formal/comparator.json`.
 
@@ -72,15 +72,15 @@ SHA-256 of the solution file's exact bytes as committed. Identifies the submissi
 }
 ```
 
-- Numeric `judge`: `{"entry": "verifier.py", "time_limit_s": int, "max_solution_bytes": int, "python": "<x.y.z>"}` from `problem.yaml` `verifier:`. The precision ladder lives in `verifier.py` and is covered by its hash.
+- Numeric `judge`: `{"runner": "opp-judge-numeric/1", "entry": "verifier.py", "time_limit_s": int, "max_solution_bytes": int, "python": "<x.y.z>"}` from `problem.yaml` `verifier:` plus the runner id (section 11). The precision ladder lives in `verifier.py` and is covered by its hash. The runner copies the verifier file alone into an empty directory and runs it there, so no other file in the family folder can be imported.
 - Numeric `inputs`: `problems/<family>/schema.json`, `problems/<family>/<verifier.entry>`.
-- Formal `judge`: `{"time_limit_s": int, "max_solution_bytes": int, "permitted_axioms": [...], "theorem": "<declaration name>"}` from `problem.yaml` `formal:`.
+- Formal `judge`: `{"runner": "opp-judge-lean/1", "time_limit_s": int, "max_solution_bytes": int, "permitted_axioms": [<sorted>], "theorem": "<declaration name>"}` from `problem.yaml` `formal:` plus the runner id.
 - Formal `inputs`: `problems/<family>/Challenge.lean`.
 - Formal instance id is `v<statement version>`, so formal problem ids are `<family>/v<n>`.
 
-Nothing else is hashed. In particular `statement.md`, `difficulty`, `reviewers`, `state`, baselines and anything under `site/`, `tools/`, `docs/` leave every `spec_id` unchanged. A commit that changes only `site/` changes no `spec_id` (fixture F7).
+Nothing else is hashed. In particular `statement.md`, `difficulty`, `reviewers`, `state`, baselines and anything under `site/`, `docs/` leave every `spec_id` unchanged, and so does code under `tools/` except through the runner id: any change to judge code that can change an outcome bumps the runner id (section 11), which changes every `spec_id` of that track. A commit that changes only `site/` changes no `spec_id` (fixture F7).
 
-The **stored manifest** `specs/<spec hex>.json` on `records` is the hashed manifest plus two unhashed fields: `"spec_id"` and `"main_sha"` (the `main` commit the judge ran from the first time the spec was used). It is written once, never rewritten.
+The **stored manifest** `specs/<spec hex>.json` on `records` is the hashed manifest plus three unhashed fields: `"env"` (the env preimage, which must hash to `env_id`), `"spec_id"` and `"main_sha"` (the `main` commit the judge ran from the first time the spec was used). It is written once, never rewritten.
 
 ### 2.4 `policy_id`
 sha256 of canonical JSON
@@ -95,7 +95,7 @@ A `policy_id` change re-derives claims from stored scores and needs no judge run
 ### 3.1 Solution paths (the only files a solution PR may add)
 - Numeric: `problems/<family>/solutions/<instance>/<login>/<YYYY-MM-DD>-<h7>.json`, where `<h7>` is the first 7 hex characters of the file's SHA-256 and the date is a valid calendar date not later than the PR's first check run (UTC) plus one day.
 - Formal: `problems/<family>/solutions/v<version>/<login>.lean`, where `<version>` is the family's current statement version.
-- `<family>` and `<instance>` must exist on `main` and the family's track must match the extension. `<login>` matches `^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$` and must equal the PR author's login, compared case-insensitively.
+- `<family>` and `<instance>` must exist on `main` and the family's track must match the extension. `<login>` matches `^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$` and must equal the PR author's login exactly as the API returns it (case included).
 - Path segments are ASCII only; no `..`, no leading `.`, no symlinks (git mode `120000` is rejected), no submodules.
 - Solution files are immutable once on `main`. A PR that modifies, renames or deletes any file under a `solutions/` folder fails the gate.
 
@@ -104,10 +104,10 @@ A `policy_id` change re-derives claims from stored scores and needs no judge run
 specs/<spec hex>.json
 records/<family>/<instance>/<submission hex>/<spec hex>.<run_id>.json
 ```
-Only the `record` and `audit` workflows' writing jobs add files. No file is ever modified or deleted (check I4). The branch is never force-pushed; at lock-down both `main` and `records` get branch protection that forbids force-pushes and deletion. If a manifest for a `spec_id` already exists, the writing job recomputes it and fails on any difference instead of rewriting it.
+Only the `record` and `audit` workflows' writing jobs add files. No file is ever modified or deleted (check I4). The branch is never force-pushed; at lock-down both `main` and `records` get branch protection that forbids force-pushes and deletion. If a manifest for a `spec_id` already exists, the writing job recomputes it and compares the hashed fields and `env` (never `main_sha`); on any difference it fails instead of rewriting. Before committing a record the writing job validates it against the schema and parses its score with `oppcore.Enclosure.of`; the index reports an unparseable record as an error on that result instead of failing the build. At lock-down, pushes to `records` are restricted to the automation where the repository plan allows it (organisation repositories); otherwise the handover names the gap.
 
 ### 3.3 Decision files
-`decisions/<family>/<instance>/<submission hex>.yaml` — one per submission; `decisions/<family>/<instance>/instance.yaml` for a decision that names no submission (for example `resolved` reached by a set of results, or a `correction` of the instance). A later decision is a new entry appended to the file's `entries` list, merged by a reviewed PR; earlier entries are never edited. Kinds: `literature-confirmed`, `resolved`, `derivative`, `shared-credit`, `revocation`, `reinstatement`, `correction`, `bug-credit` (names the `login` credited in the "reported bugs" count). The latest of `revocation`/`reinstatement` for a submission decides whether it is revoked.
+`decisions/<family>/<instance>/<submission hex>.yaml` — one per submission; `decisions/<family>/<instance>/instance.yaml` for a decision that names no submission (for example `resolved` reached by a set of results, or a `correction` of the instance). A later decision is a new entry appended to the file's `entries` list, merged by a reviewed PR; earlier entries are never edited. Kinds: `literature-confirmed`, `resolved`, `derivative`, `shared-credit`, `revocation`, `reinstatement`, `correction`, `bug-credit` (names the `login` credited in the "reported bugs" count). The latest of `revocation`/`reinstatement` for a submission, in list order, decides whether it is revoked; a revocation stays in force across specification changes until a `reinstatement`. The `decision` route checks that the file's entries on the base commit are an exact prefix of the new list, that the file is not deleted or renamed, and that its path matches its content (`problem` and `submission_sha256`).
 
 ### 3.4 Solution payloads
 Every number inside a numeric `payload` is decimal text (a JSON string). A family's `schema.json` must type every numeric leaf as a string with a decimal pattern; a bare JSON number in `payload` fails schema validation. `claimed_score` is the author's text and is never used as a score.
@@ -117,8 +117,10 @@ Every number inside a numeric `payload` is decimal text (a JSON string). A famil
 
 ## 4. In effect, pending, historical
 
-- A submission is **in effect** under a `spec_id` once it has an `accepted` evaluation of kind `record` or `reverify` under that `spec_id`, and until a decision file revokes it (a later `reinstatement` restores it).
-- An `audit` evaluation never puts a result into effect and never takes it out. An audit ending `error` or `inconclusive` is shown next to the result and replaces nothing. A decisive audit that contradicts the in-effect outcome (`rejected` after `accepted`) flags the result (`audit_flag: contradicted`) and opens an issue; only a decision file revokes.
+- A record counts only if `submission.path` exists on `main` with that sha256.
+- Under the current `spec_id`, the **deciding evaluation** of a result is its earliest decisive (`accepted` or `rejected`) evaluation of kind `record` or `reverify`, by run order (`gh-<run>-<attempt>` compared as integers). Later evaluations never replace it. A result is **in effect** once its deciding evaluation is `accepted`, and until a decision file revokes it (a later `reinstatement` restores it). Its score is the deciding evaluation's enclosure (`oppcore.reconcile`).
+- An `audit` evaluation never puts a result into effect and never takes it out. An audit ending `error` or `inconclusive` is shown next to the result and replaces nothing. Any later decisive evaluation that disagrees with the deciding one — another outcome, or an accepted enclosure disjoint from the deciding enclosure — flags the result (`audit_flag: contradicted`) and opens an issue; only a decision file revokes.
+- A result whose `record`/`reverify` runs under the current spec all ended `error` or `inconclusive` is **record failed**; the `record` workflow retries it on its next run, at most 3 attempts per spec, then leaves it for a maintainer (an issue is opened).
 - When the instance's current `spec_id` has no `record`/`reverify` evaluation for a submission that has one under an earlier `spec_id`, the submission is **pending re-verification**: its earlier score is shown as historical and it holds no record.
 - A merged solution with no evaluation at all is **awaiting record**.
 - Every evaluation ever written stays retrievable (fixture F4: one submission, two spec versions, both kept).
@@ -132,27 +134,31 @@ A score is an enclosure `{"lo": "<decimal>", "hi": "<decimal>"}` with `lo <= hi`
 For `minimize`, candidate C beats incumbent I iff `C.hi + δ < I.lo`. For `maximize`, iff `C.lo - δ > I.hi`. δ is `min_improvement` (a non-negative decimal string). If neither holds, C is valid with no certified improvement. Comparisons are exact rational arithmetic on the decimal strings.
 
 ### 5.3 Baselines
-- `published` describes the publication: `value`, `decimals`, `uncertainty.basis` (`stated` | `assumed-rounding` | `assumed-truncation`), `uncertainty.half_width`, `source`, `url`, `retrieved`. The published interval is `[value - hw, value + hw]` for `stated` and `assumed-rounding`; for `assumed-truncation` it is `[value, value + 10^-decimals]` when minimizing and `[value - 10^-decimals, value]` when maximizing. It is never presented as a certified bound.
-- `recomputed` is our judge's enclosure on the configuration we hold: `lo`, `hi`, `config_sha256`, `redistributed`, plus `spec_id` and `run_id` of the run that produced it. It is the starting incumbent for platform records.
+- `published` describes the publication: `value`, `decimals`, `uncertainty.basis` (`stated` | `assumed-rounding` | `assumed-truncation`), `uncertainty.half_width`, `source`, `url`, `retrieved`. The published interval is `[value - hw, value + hw]` for `stated` and `assumed-rounding`; for `assumed-truncation` see the sign rule below. It is never presented as a certified bound.
+- `decimals` must equal the number of fractional digits printed in `value`, and `value` is written as printed (no exponent). For `assumed-rounding`, `half_width` must be `5·10^-(decimals+1)`; for `assumed-truncation`, it must be `10^-decimals`; for `stated`, it must be positive. Truncation is toward zero, so the interval depends on the sign of the value, never on the objective: `[value, value + 10^-decimals]` for `value ≥ 0` and `[value - 10^-decimals, value]` for `value < 0`.
+- `recomputed` is our judge's enclosure on the configuration we hold: `lo`, `hi`, `config_sha256`, `redistributed`, plus `spec_id` and `run_id` of the run that produced it. It is the starting incumbent for platform records **only while its `spec_id` equals the instance's current `spec_id`**; otherwise the instance shows "reference pending re-verification" (`reference_state: stale`) and no result sets a record until the reference is recomputed. A `problem` PR that changes a hashed input fails unless every baseline with a recomputed reference is updated to the new `spec_id` in the same PR.
 - If the published interval and the recomputed enclosure do not overlap and `discrepancy_note` is null, literature claims on the instance are `blocked-discrepancy`.
 
 ### 5.4 Replay (records set and held are computed, never stored)
 Per instance, under its current `spec_id` and `policy_id`:
-1. Take every in-effect submission. Order by `first_seen` ascending (UTC strings compare as times), then PR number ascending (no PR sorts last), then submission sha256 as lowercase hex ascending.
-2. The frontier starts at the recomputed reference (shown in history as `literature`). If the instance has no recomputed reference, the first in-effect result seeds the frontier without setting a record.
+1. Take every in-effect result. Order by `first_seen` ascending (UTC strings compare as times), then PR number ascending (no PR sorts last), then submission sha256 as lowercase hex ascending, then path.
+2. The frontier starts at the recomputed reference (shown in history as `literature`). If the instance has no recomputed reference (`reference_state: none`), the first in-effect result seeds the frontier without setting a record (DECISIONS D-015). If the reference is stale (5.3), no record is set.
 3. Walk the order. A result **sets a record** iff it beats (5.2), by the certified margin, the best bound among the reference and *every* earlier valid result, whether or not that earlier result set a record (for `minimize`: `C.hi + δ < min(lo of all earlier)`; for `maximize`: `C.lo - δ > max(hi of all earlier)`). Every valid result then joins the frontier. A result that does not clear the margin stays valid with no record.
 4. The last record-setter **holds** the record; before any record is set, the literature reference holds it.
 5. `records_set` for a login counts distinct instances where the login set at least one record. `records_held` counts instances where the login holds the record now. Improving your own record does not raise either.
 6. Warm-up instances and the self-test families are replayed for their own pages and counted in no ranking.
-7. A held record is `provisional: true` while any open solution PR on the same instance has an earliest `check-pr` run created before the holder's `first_seen`.
+7. A held record is `provisional: true` while any open solution PR on the same instance has a file whose `earliest_run` in the published `pending.json` snapshot (computed under the 5.6 conditions: a commit still in the PR whose tree has that path with that hash) is earlier than the holder's `first_seen`.
 
 Review order cannot change the outcome: with the reference at 100, an earlier 98 merged after a later 99 replays as 100, 98, 99 and the 99 holds no record (fixture F8).
 
 ### 5.5 Literature claim
-For a submission S on an instance with published interval P and recomputed reference R, under minimization: S is literature-eligible iff `S.hi + δ < P.lo` and `S.hi + δ < R.lo` (mirror for maximize). Eligible ⇒ `eligible-pending-review`, or `blocked-discrepancy` (5.3), or `confirmed` when a `literature-confirmed` decision exists. If S is in effect but does not beat P, `literature` is `none`; if a later baseline correction makes P better than a held record, that record shows `below-literature`.
+For a submission S on an instance with published interval P and recomputed reference R, under minimization: S is literature-eligible iff `S.hi + δ < P.lo` and `S.hi + δ < R.lo` (mirror for maximize). Evaluated in this order: if S is not eligible, `literature` is `below-literature` when a `literature-confirmed` decision exists for S (a later baseline correction made P better than a confirmed result) and `none` otherwise; if S is eligible and P and R do not overlap with no `discrepancy_note`, it is `blocked-discrepancy` (a decision does not override it: the explanation must be recorded in the baseline file); else `confirmed` when a `literature-confirmed` decision exists, else `eligible-pending-review` (`oppcore.literature_claim`).
 
 ### 5.6 `first_seen`
-The `created_at` of the earliest `check-pr` workflow run (any event `pull_request`, any conclusion, including runs awaiting approval) whose `head_sha` is a commit that is still part of the merged PR and whose tree contains the submission path with the merged file hash. Read from the GitHub API by the `write` job. Commit dates are ignored. If no such run exists, `first_seen` is the PR's `merged_at` (`first_seen_basis: "merged_at"`); if the file reached `main` without a PR, it is the `created_at` of the `record` run (`first_seen_basis: "record-run"`); otherwise `first_seen_basis: "check-run"`. Both fallbacks are GitHub timestamps that can only be later than any qualifying check run, so they never gain priority.
+The `created_at` of the earliest `check-pr` workflow run (any event `pull_request`, any conclusion, including runs awaiting approval) whose `head_sha` is a commit that is still part of the merged PR and whose tree contains the submission path with the merged file hash. Read from the GitHub API by the `write` job; an API error fails the job (it is retried on the next run) and never falls back. Commit dates are ignored. The index uses the `first_seen` of a result's earliest record file (by run order), so a later computation can never move it. If no such run exists, `first_seen` is the PR's `merged_at` (`first_seen_basis: "merged_at"`); if the file reached `main` without a PR, it is the `created_at` of the `record` run (`first_seen_basis: "record-run"`); otherwise `first_seen_basis: "check-run"`. Both fallbacks are GitHub timestamps that can only be later than any qualifying check run, so they never gain priority.
+
+### 5.7 Formal track and `satisfy` problems
+For proofs and constructions the first correct submission wins: order in-effect results by the 5.4 key; the first holds the credit (`formalized`, or the instance's `open_resolved` count once a `resolved` decision exists), later ones are valid and counted in no ranking (`oppcore.first_wins`).
 
 ## 6. Routes and `verdict`
 
@@ -162,19 +168,19 @@ The `created_at` of the earliest `check-pr` workflow run (any event `pull_reques
 | --- | --- | --- |
 | `solution-numeric` | exactly one changed file relative to the base, status `A`, matching 3.1 numeric | gate rules (one file, path, author, size, schema) and `numeric-judge` success on this head SHA with matching file hash and outcome `accepted` |
 | `solution-formal` | exactly one changed file relative to the base, status `A`, matching 3.1 formal | gate rules (one file, path, author, size, header, banned tokens) and `lean-judge` success on this head SHA, triggered by the `judge` label on this revision, outcome `accepted` |
-| `problem` | anything under `problems/` that is not under a `solutions/` folder | spec validation; if any hashed input (`schema.json`, the verifier or `Challenge.lean`, the judge block, instance params) changed, `version` must have increased; the family's tests and fixtures; and the re-verification list (every in-effect result whose `spec_id` changes) |
+| `problem` | anything under `problems/` that is not under a `solutions/` folder | spec validation; the family root holds only `problem.yaml`, `statement.md`, `verifier.py` or `Challenge.lean`, `schema.json`, `README.md` and the folders `baselines/`, `tests/`, `starter/`, `solutions/` (no other `.py`); if any hashed input (`schema.json`, the verifier or `Challenge.lean`, the judge block, instance params) changed, `version` must have increased and every recomputed baseline must name the new `spec_id`; the family's tests and fixtures; the re-verification list (every in-effect result whose `spec_id` changes); an approval from a verifier or Lean reviewer on the roster |
 | `formal-env` | `formal/**` | environment builds, judge fixtures pass in it, re-verification list |
 | `catalog` | `catalog/**` | catalog schema validation, unique ids, every source a well-formed `https` URL (publication state is a reviewer's call, not the gate's) |
-| `decision` | `decisions/**` | decision schema validation, the referenced submission and record exist, the named reviewer is set |
+| `decision` | `decisions/**` | decision schema validation, append-only and path binding (3.3), the referenced submission and record exist, and an approving review on the head commit from every reviewer named in the new entries, each on the roster with the role the decision kind needs (`contracts/roster.yaml`) |
 | `platform` | everything else (`tools/`, `site/`, `.github/`, `contracts/`, `docs/`, `tests/`, root files) | lint, unit tests, a site build |
 | `mixed-solution` | a solution path together with any other change | **fails** with: "This PR mixes a solution with other changes. Split it: one PR for the solution file only, one for everything else." |
 | `invalid` | any change that modifies, renames or deletes a file under `solutions/`, or any path that breaks 3.1 hygiene | **fails** with the reason |
 
-A PR whose paths match several non-solution routes takes the union of their requirements. The gate also enforces the participant limits on solution PRs: at most 3 open solution PRs per author, at most one of them on the formal track (counted from the API at gate time, excluding the PR itself); a PR over the limit fails with the limit named. A solution PR for a family or instance that does not exist on `main`, or for a catalog entry, fails. A solution PR is accepted only for a family whose `state` on `main` is `published` or `reviewed` (a person has read its verifier or statement, launch gate 6) or that is a self-test family (`selftest: true`); for a `draft` family it fails with "this problem is not open for submissions yet". This is the switch by which a track opens: an agent can never flip it. `verdict` always runs (`if: always()`) and never skips. It passes only if every requirement of the route succeeded **in the same workflow run** on `github.event.pull_request.head.sha`, each judge reports that same head SHA and the gate's file hash, and no required job is `skipped`, `cancelled`, `failure` or `neutral`. A new push starts a new run on the new SHA, so an earlier green never satisfies the required check for a new revision. The Lean judge runs only on the `labeled` event whose label is `judge`; after a push a maintainer removes and re-adds the label.
+A PR whose paths match several non-solution routes takes the union of their requirements. The gate also enforces the participant limits: at most 3 open PRs per author who is not on the roster, at most one of them a formal solution (counted from the API at gate time, excluding the PR itself); a PR over the limit fails with the limit named (DECISIONS D-016). A track whose switch in `contracts/path-policy.yaml` (`tracks:`) is `browse-only` accepts no solution PR except for self-test families; the formal track stays `browse-only` until the Lean judge has passed its Step 1 demonstrations on the hosted runner (check W7). A solution PR for a family or instance that does not exist on `main`, or for a catalog entry, fails. A solution PR is accepted only for a family whose `state` on `main` is `published` or `reviewed` (a person has read its verifier or statement, launch gate 6) or that is a self-test family (`selftest: true`); for a `draft` family it fails with "this problem is not open for submissions yet". This is the switch by which a track opens: an agent can never flip it. `verdict` always runs (`if: always()`) and never skips. It passes only if every requirement of the route succeeded **in the same workflow run** on `github.event.pull_request.head.sha`, each judge reports that same head SHA and the gate's file hash, and no required job is `skipped`, `cancelled`, `failure` or `neutral`. A new push starts a new run on the new SHA, so an earlier green never satisfies the required check for a new revision. The Lean judge runs only on the `labeled` event whose label is `judge`; after a push a maintainer removes and re-adds the label. A `labeled` event for any other label, and a `pull_request_review` event, never cancel a run (they use their own concurrency group) and never weaken the verdict: for a formal route `verdict` then accepts a `lean-judge` success from an earlier run of `check-pr` on the same head SHA, looked up through the API, whose judge report names that head SHA and the gate's file hash. `check-pr` also runs on `pull_request_review` so that a decision or problem PR's verdict sees the approvals it needs. Every judge report of kind `pr-check` carries `head_sha` (the commit whose tree was judged) and the runner id.
 
 ## 7. Index contract
 
-`build_index.py` reads `main` and `records` checkouts (and an optional `pending.json` snapshot of open PRs fetched from the API) and runs no judge. Outputs `problems.json`, `leaderboard.json`, `feed.xml`, each naming `main_sha` and `records_sha`. `generated` is the commit time of `records_sha` (UTC), so two builds from the same commits and the same pending snapshot are byte-identical (I1). Derived claims are output only and are never read back as input. Drafts and self-test families are excluded from every list, counter and ranking unless the test-only switch `--include-selftest` is given; self-test pages are still built and not linked.
+`build_index.py` reads `main` and `records` checkouts (and an optional `pending.json` snapshot of open PRs fetched from the API) and runs no judge. Outputs `problems.json`, `leaderboard.json`, `feed.xml`, each naming `main_sha` and `records_sha`; `leaderboard.json` also names the sha256 of the `pending.json` it used, and the site publishes that `pending.json` next to it, so anyone can rebuild the same tables. `generated` is the commit time of `records_sha` (UTC), so two builds from the same commits and the same pending snapshot are byte-identical (I1). All shared formats are frozen in `contracts/schemas/` (`pending`, typed `leaderboard` and `problems-index` items, shared `defs`). Derived claims are output only and are never read back as input. Drafts and self-test families are excluded from every list, counter and ranking unless the test-only switch `--include-selftest` is given; self-test pages are still built and not linked.
 
 ## 8. Lean metadata header
 
@@ -186,10 +192,10 @@ problem: <family>@<version>
 agent: <text>
 model: <text>
 human_role: none | prompt-only | guided | co-author
-derived_from: none | <family>/<instance>/<submission sha256>
+derived_from: none | <family>/<instance>/<submission sha256> | literature:<family>/<instance>
 -/
 ```
-The header is the author's declaration and is labeled self-reported on the site.
+`agent` and `model` are printable ASCII without `-/`. The header's `<family>@<version>` must equal the family and version in the solution path. The header is the author's declaration and is labeled self-reported on the site. `literature:<family>/<instance>` names the published configuration of that instance's baseline (also allowed in a numeric solution's `meta.derived_from`).
 
 ## 9. Attribution of curation counts
 
@@ -198,3 +204,11 @@ The index attributes curation and infrastructure contributions from files on `ma
 ## 10. Unlisted paths
 
 A changed path that matches no specific route (`docs/`, `contracts/`, `tests/` and root files) takes the `platform` route: lint, unit tests, a site build and a code owner's review.
+
+## 11. Runner ids
+
+The runner id names the judge code that turns a file into an outcome: for `opp-judge-numeric/1` the runner `tools/judge_numeric.py`, the hostile-input parsing in `tools/oppcore.py`, `contracts/schemas/solution.schema.json` and the RULES 1.5 codes; for `opp-judge-lean/1` `tools/judge_lean.py`, its cheap-gate banned-token list and the comparator invocation. `contracts/runners.json` records, per runner id, the sha256 of those files; a unit test fails when they change until either the runner id is bumped (every `spec_id` of that track changes, and results become pending re-verification) or a maintainer confirms in the same PR that no outcome can change and updates the fingerprint.
+
+## 12. Caches
+
+No job that executes submission code (every `check-pr` job, the `record` judge, the audit rejudge, any job running a verifier or Lean) saves or restores an Actions cache, whatever its trigger; `setup-uv` runs with `enable-cache: false` there. Prebuilt dependencies reach those jobs only as downloads pinned by hash (Python packages through uv's resolution under `exclude-newer` and `==` pins; Lean dependencies through `formal/lake-manifest.json`, covered by `env_id`).
