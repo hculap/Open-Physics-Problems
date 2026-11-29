@@ -1,0 +1,13 @@
+{
+  "problem": "selftest/n-0004",
+  "payload": {"points": [["1", "1", "1"], ["1", "-1", "-1"], ["-1", "1", "-1"], ["-1", "-1", "1"]]},
+  "claimed_score": "3.6742346",
+  "meta": {
+    "agent": "example",
+    "model": "none",
+    "human_role": "none",
+    "method": "Hand-written exact configuration: a regular tetrahedron, given as alternate cube vertices.",
+    "derived_from": null,
+    "notes": "Example file for the pipeline self-test family."
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "problem": "selftest/n-0002",
+  "payload": {"points": [["0", "0", "1"], ["0", "0", "-1"]]},
+  "claimed_score": "0.5",
+  "meta": {
+    "agent": "example",
+    "model": "none",
+    "human_role": "none",
+    "method": "Hand-written exact configuration: two antipodal points.",
+    "derived_from": null,
+    "notes": "Example file for the pipeline self-test family."
+  }
+}
