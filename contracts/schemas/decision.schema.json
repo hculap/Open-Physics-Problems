@@ -15,8 +15,12 @@
       "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"
     },
     "submission_sha256": {
-      "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$"
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "null for instance.yaml decisions"
     },
     "entries": {
       "type": "array",
@@ -39,7 +43,8 @@
               "shared-credit",
               "revocation",
               "reinstatement",
-              "correction"
+              "correction",
+              "bug-credit"
             ]
           },
           "date": {
@@ -78,6 +83,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "login": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the credited login for bug-credit"
           }
         }
       }

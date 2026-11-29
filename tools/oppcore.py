@@ -303,6 +303,12 @@ def load_problem(repo: Path, family: str) -> dict:
         raise ContractError(f"problems/{family}/problem.yaml: " + "; ".join(errs[:5]))
     if data["id"] != family:
         raise ContractError(f"problems/{family}/problem.yaml: id {data['id']!r} does not match its folder")
+    if data["track"] == "formal" and data["version"] != data["statement"]["version"]:
+        raise ContractError(f"problems/{family}/problem.yaml: version must equal statement.version")
+    if data["track"] == "numeric":
+        ids = [i["id"] for i in data["instances"]]
+        if len(ids) != len(set(ids)):
+            raise ContractError(f"problems/{family}/problem.yaml: duplicate instance ids")
     return data
 
 
@@ -554,32 +560,50 @@ class ReplayStep:
 
 def replay(objective: str, results: Iterable[Result], reference: Enclosure | None,
            delta: Fraction) -> tuple[list[ReplayStep], Result | None]:
-    """RULES 5.4. Returns the history and the holder (None if the reference holds)."""
+    """RULES 5.4. A result sets a record iff it beats, by the certified margin,
+    the best bound among the reference and EVERY earlier valid result (whether or
+    not that earlier result set a record). Returns (history, holder); holder is
+    the last record-setter, or None while the literature reference holds."""
+    if objective not in ("minimize", "maximize"):
+        raise ContractError(f"objective {objective!r} has no ordering")
     ordered = sorted(results, key=priority_key)
     steps: list[ReplayStep] = []
-    incumbent = reference
+    bound: Fraction | None = None      # min lo (minimize) / max hi (maximize) seen so far
+    best: Enclosure | None = None
+
+    def absorb(e: Enclosure) -> None:
+        nonlocal bound, best
+        if objective == "minimize":
+            if bound is None or e.lo < bound:
+                bound = e.lo
+            if best is None or e.hi < best.hi:
+                best = e
+        else:
+            if bound is None or e.hi > bound:
+                bound = e.hi
+            if best is None or e.lo > best.lo:
+                best = e
+
     holder: Result | None = None
     if reference is not None:
+        absorb(reference)
         steps.append(ReplayStep(None, False, reference))
     for r in ordered:
         if r.score is None:
-            steps.append(ReplayStep(r, False, incumbent))
+            steps.append(ReplayStep(r, False, best))
             continue
-        if incumbent is None:
-            incumbent = r.score
-            holder = r
-            steps.append(ReplayStep(r, False, incumbent))
+        if bound is None:
+            absorb(r.score)
+            steps.append(ReplayStep(r, False, best))
             continue
-        if beats(objective, r.score, incumbent, delta):
-            incumbent = r.score
-            holder = r
-            steps.append(ReplayStep(r, True, incumbent))
+        if objective == "minimize":
+            sets = r.score.hi + delta < bound
         else:
-            steps.append(ReplayStep(r, False, incumbent))
-    if holder is not None and not any(s.sets_record and s.result is holder for s in steps):
-        # the first result became incumbent without beating a reference: it holds
-        # the frontier but has not set a record
-        pass
+            sets = r.score.lo - delta > bound
+        absorb(r.score)
+        if sets:
+            holder = r
+        steps.append(ReplayStep(r, sets, best))
     return steps, holder
 
 

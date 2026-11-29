@@ -63,7 +63,7 @@
           "enum": [
             "check-run",
             "merged_at",
-            "commit-on-main"
+            "record-run"
           ]
         },
         "meta": {

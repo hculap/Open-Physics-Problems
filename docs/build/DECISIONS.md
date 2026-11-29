@@ -31,3 +31,33 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
 - **Decision:** the launch Thomson verifier computes its certified enclosures with Arb ball arithmetic through `python-flint==0.7.1`. N7's second library is mpmath's interval context (`mpmath==1.3.0`, `iv`), restricted to addition, multiplication, division and square roots, run over every fixture; the two enclosures must overlap and each must contain the independently computed exact value where one exists.
 - **Reason:** the PRD leaves this open for Step 0 ("Arb through python-flint, or mpmath's interval context kept to basic operations"). Arb is designed for rigorous error bounds; mpmath's interval context is documented as experimental, so it serves best as the independent second opinion. Both install from wheels on x86_64 and aarch64 (probe run on the build machine: `python-flint 0.7.1 sqrt3 = [1.732050807568877293527446341505872366943 +/- 1.95e-40]`, `mpmath 1.3.0` interval `sqrt(3)` enclosing the same value).
 - **PRD section:** Open decisions (Interval library); Verifier ("cross-checked against a second library such as Arb").
+
+## D-007 Paths with no named route take the platform route
+- **Decision:** `docs/`, `contracts/`, `tests/` and root files, which the PRD's route table does not name, take the `platform` route (lint, unit tests, site build, code-owner review).
+- **Reason:** keeps every change under the strictest non-solution route rather than failing documentation PRs outright; a code owner reviews them.
+- **PRD section:** Routes of the required check.
+
+## D-008 `first_seen` fallbacks — **confirm**
+- **Decision:** when no qualifying `check-pr` run exists, `first_seen` is the PR's `merged_at` (`first_seen_basis: merged_at`); for a file that reached `main` without a PR (build mode only), the `record` run's `created_at` (`record-run`). Both are GitHub timestamps later than any qualifying check run, so a fallback can only lose priority, never gain it.
+- **Reason:** writing no record at all would leave a merged, valid result permanently "awaiting record"; the fallback is labeled in the record.
+- **PRD section:** Priority and attribution.
+
+## D-009 Replay compares against every earlier valid result
+- **Decision:** a result sets a record only if it beats, by the certified margin, the best bound among the recomputed reference and every earlier valid result, whether or not that earlier result set a record. The holder is the last record-setter.
+- **Reason:** "beats the best earlier one" read strictly; it also stops a chain of sub-margin improvements by different people from being credited as a record that none of them earned.
+- **PRD section:** Priority and attribution; Comparison policy for records.
+
+## D-010 A track opens per family, by a person
+- **Decision:** the gate accepts solution PRs only for families whose `state` is `published` or `reviewed`, plus the self-test families. All families an agent creates are `draft`, so no real instance accepts submissions until a person has read its verifier or statement and published it (launch gate 6).
+- **Reason:** the PRD gives no mechanism for "a track accepts submissions once its gates hold"; this one is checkable and cannot be flipped by an agent.
+- **PRD section:** Launch gates; Verification model ("A problem accepts submissions only when its verifier has passed its gate").
+
+## D-011 Curation attribution and extra index fields
+- **Decision:** curation counts come from `problem.yaml` `proposer`/`verifier_author`, catalog `added_by` and `bug-credit` decision entries (RULES section 9). `leaderboard.json` extends the PRD's example with `people[].catalog`, per-instance `results` with every evaluation, and agent `records_set`; it keeps every PRD field.
+- **Reason:** the PRD lists the views and counts but not which file attributes them; the index reads files only.
+- **PRD section:** Leaderboard.
+
+## D-012 Pinned action versions
+- **Decision:** workflows pin `actions/checkout` v7.0.1 `3d3c42e5aac5ba805825da76410c181273ba90b1`, `actions/upload-artifact` v7.0.2 `cf430e030ddbb5b0abf93d22962f4752f3646cd9`, `actions/download-artifact` v8.0.2 `9000827ccba6bdab643e8b6fd33ac0654aef8333`, `astral-sh/setup-uv` v10.4.0 `1db35dd8eee11c5894872e0b383ae6c406cf738d`, `actions/cache` v6.1.0 `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` (resolved from each repository's latest release tag through the API on 2026-11-29). `setup-uv` runs with `enable-cache: false` in every PR-triggered job, so no PR run writes a cache.
+- **Reason:** brief W6 requires SHA pinning; the PRD requires caches written only by trusted workflows on `main`.
+- **PRD section:** Keeping the Lean judge from eating that capacity; brief section 6 W6.
