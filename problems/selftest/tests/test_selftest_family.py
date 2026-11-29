@@ -43,6 +43,15 @@ def test_statement_labels_the_family_as_a_pipeline_self_test():
     assert "excluded from every list, counter and ranking" in text
 
 
+def test_statement_states_the_verifier_constants():
+    """The prose names the ladder and the length cap the verifier actually uses."""
+    text = (FAMILY / "statement.md").read_text(encoding="utf-8")
+    ladder = ", ".join(str(b) for b in V.PRECISION_BITS)
+    assert f"precision ladder ({ladder} bits)" in text
+    assert f"at most {V.MAX_COORDINATE_CHARS} characters" in text
+    assert "componentwise" in text
+
+
 @pytest.mark.N8
 @pytest.mark.parametrize("iid", sorted(INSTANCES))
 def test_baseline_is_the_printed_wikipedia_value_and_brackets_the_exact_energy(iid):

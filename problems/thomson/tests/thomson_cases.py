@@ -150,14 +150,24 @@ SCALED = {
 ANTIPODAL_4 = (pts([1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1]), (Fraction(1, 2), [(Fraction(5, 2), 2)]))
 
 
-def close_pair(eps: str) -> list[list[str]]:
-    """N = 3: two distinct directions that differ by about eps, plus a third point."""
-    return pts(["1", "0", "0"], ["1", eps, "0"], ["0", "1", "0"])
+def one_plus(k: int) -> str:
+    """The decimal string of 1 + 10^-k, written out in full ("1." + k-1 zeros + "1")."""
+    return "1." + "0" * (k - 1) + "1"
 
 
-EPS_RUNG2 = "1e-100"      # not separable at 256 bits, separable at 512
-EPS_RUNG3 = "1e-200"      # not separable at 512 bits, separable at 1024
-EPS_F2 = "0." + "0" * 400 + "1"   # Step 0 fixture F2: below the last rung (1024 bits)
+def close_pair(k: int, first: str = "1") -> list[list[str]]:
+    """N = 3: (a, a, 0) and (1, 1 + 10^-k, 0), whose directions are about 10^-k / 2 apart, plus
+    (0, 0, 1). Both x and y differences cancel between nearly equal numbers and no difference is
+    an exact zero, so whether a rung separates the pair does not depend on the interval library
+    (review P2-11). `first` scales the first vector without changing its direction."""
+    return pts([first, first, "0"], ["1", one_plus(k), "0"], ["0", "0", "1"])
+
+
+# The ladder is (128, 192, 256) bits; the separation is about 10^-k / 2.
+RUNG2_K = 50     # Step 0 fixture F2b: not separable at 128 bits (~1e-39), separable at 192 (~1e-58)
+RUNG3_K = 70     # not separable at 192 bits, separable at 256 (~1e-77)
+F2_K = 100       # Step 0 fixture F2: below the last rung; its literal has 102 characters
+LONGEST_K = 118  # the longest such literal the 120-character limit allows
 
 
 def lcg_points(n: int, seed: int = 20261129, span: int = 1_000_000) -> list[list[str]]:
