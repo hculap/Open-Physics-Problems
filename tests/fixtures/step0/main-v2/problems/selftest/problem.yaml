@@ -1,0 +1,41 @@
+# Step 0 fixture family (tests/fixtures/step0/README.md): pipeline data, not a physics problem.
+id: selftest
+title: Self-test family (Step 0 fixture)
+kind: record
+track: numeric
+objective: minimize
+assurance: certified
+fields:
+  - electromagnetism
+source: community
+difficulty: 1
+state: draft
+scientific_status: open
+status_checked: "2026-10-31"
+selftest: true
+version: 2
+verifier:
+  entry: verifier.py
+  time_limit_s: 60
+  max_solution_bytes: 100000
+  python: "3.12.8"
+comparison:
+  min_improvement: "0.01"
+proposer: null
+verifier_author: null
+reviewers: []
+references:
+  - "Step 0 fixture data, not a scientific reference (tests/fixtures/step0/README.md)"
+license: CC-BY-4.0
+issue: null
+instances:
+  - id: n-0002
+    params:
+      n: 2
+    kind: record
+    baseline: baselines/n-0002.yaml
+  - id: n-0004
+    params:
+      n: 4
+    kind: record
+    baseline: baselines/n-0004.yaml

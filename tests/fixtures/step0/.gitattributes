@@ -1,0 +1,2 @@
+# Fixture bytes are hashed (submission hashes, spec_id inputs, commit ids): never convert line endings.
+* -text
