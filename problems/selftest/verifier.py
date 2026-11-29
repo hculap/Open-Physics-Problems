@@ -248,12 +248,17 @@ def _verify(params, payload) -> dict:
         ctx.prec = saved
 
 
+OUT_OF_MEMORY = "the verifier ran out of memory before a decision"
+
+
 def verify(params: dict, payload: dict) -> dict:
     """Judge one payload. Returns {"outcome", "code", "reason", "score", "summary"}."""
     try:
         return _verify(params, payload)
     except MemoryError:
-        return _result("inconclusive", "budget", "the verifier ran out of memory before a decision")
+        pass
+    # Built after the handler has ended, so the failed computation's frames are already freed.
+    return _result("inconclusive", "budget", OUT_OF_MEMORY)
 
 
 def _dump(result: dict) -> str:
@@ -261,6 +266,7 @@ def _dump(result: dict) -> str:
 
 
 def main() -> int:
+    text = None
     try:
         try:
             request = json.loads(sys.stdin.buffer.read().decode("utf-8"))
@@ -271,7 +277,9 @@ def main() -> int:
             result = verify(params, payload)
         text = _dump(result)
     except MemoryError:
-        text = _dump(_result("inconclusive", "budget", "the verifier ran out of memory before a decision"))
+        pass
+    if text is None:
+        text = _dump(_result("inconclusive", "budget", OUT_OF_MEMORY))
     sys.stdout.write(text + "\n")
     return 0
 

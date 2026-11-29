@@ -224,6 +224,24 @@ def _exception_name(stderr: bytes) -> str | None:
     return None
 
 
+# FLINT does not raise MemoryError: when an allocation fails under RLIMIT_AS it prints this
+# (to stdout) and aborts the process. Running out of memory is `inconclusive` (RULES.md 1.1).
+FLINT_OUT_OF_MEMORY = re.compile(rb"Flint exception \(General error\):\s+Unable to allocate memory")
+
+
+def crash_outcome(returncode: int, stdout: bytes, stderr: bytes) -> _Finished:
+    """Classify a verifier process that did not exit 0. Its output is never echoed."""
+    name = _exception_name(stderr)
+    if name == "MemoryError" or FLINT_OUT_OF_MEMORY.search(stdout) or FLINT_OUT_OF_MEMORY.search(stderr):
+        return _Finished("inconclusive", "budget",
+                         f"the verifier ran out of memory (limit {MEMORY_LIMIT_BYTES // 1024 ** 2} MiB) "
+                         "before a decision")
+    detail = f" ({name})" if name else ""
+    if returncode < 0:
+        return _Finished("error", "verifier", f"the verifier was killed by signal {-returncode}{detail}")
+    return _Finished("error", "verifier", f"the verifier exited with status {returncode}{detail}")
+
+
 def _run_verifier(uv: str, python: str, verifier: Path, request: bytes, timeout_s: float,
                   env: dict) -> dict:
     with tempfile.TemporaryDirectory(prefix="opp-judge-") as cwd:
@@ -246,11 +264,7 @@ def _run_verifier(uv: str, python: str, verifier: Path, request: bytes, timeout_
         finally:
             _kill_group(proc)   # nothing the verifier started may outlive it
     if proc.returncode != 0:
-        name = _exception_name(err)
-        detail = f" ({name})" if name else ""
-        if proc.returncode < 0:
-            raise _Finished("error", "verifier", f"the verifier was killed by signal {-proc.returncode}{detail}")
-        raise _Finished("error", "verifier", f"the verifier exited with status {proc.returncode}{detail}")
+        raise crash_outcome(proc.returncode, out, err)
     if len(out) > MAX_VERIFIER_STDOUT:
         raise _Finished("error", "verifier", "the verifier wrote too much output")
     try:
