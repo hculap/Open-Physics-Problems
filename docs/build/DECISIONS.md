@@ -98,3 +98,8 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
 - **Decision:** the review's 21 findings are answered in contracts/RULES.md (sections 2.1, 2.2, 2.3, 3.1–3.3, 4, 5.3–5.7, 6, 7, 8, 11, 12), the schemas (`defs`, `pending`, typed index items, the `head_sha` and runner fields in judge output), `tools/oppcore.py` (`reconcile`, `reference_state`, `first_wins`, `same_content_paths`, hardened parsing) and the Step 0 fixtures. They are listed with fix commits in REVIEW.md.
 - **Reason:** brief Phase 2 exit.
 - **PRD section:** Repository structure and data contracts; Workflows.
+
+## D-019 A latency wrapper around the real uv is not a mock
+- **Decision:** the numeric-judge budget test (P2-15) wraps the real `uv` binary in a script that sleeps 4 s before running it. The test shows that a slow environment resolution never counts against the verifier's time budget. The judge and the verifier run for real, and only the delay is added. A wrapper that faked a sync result was removed.
+- **Reason:** the implementer rule "no mocks on the paths that matter" forbids faking outcomes. Adding latency to a real dependency is the only way to test the budget split deterministically.
+- **PRD section:** Verification model (budgets).
