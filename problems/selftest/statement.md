@@ -17,7 +17,7 @@ A submission for instance `n-000N` is a list of N non-zero vectors in three dime
 
 ## Number format
 
-Every coordinate is a JSON string holding a decimal number: an optional minus sign, an integer part without leading zeros, an optional fraction and an optional exponent of at most three digits, at most 512 characters in all. Examples: `"0"`, `"-0.25"`, `"1.5e-3"`. Bare JSON numbers, `NaN`, `Infinity`, whitespace, underscores and fractions such as `1/3` are rejected.
+Every coordinate is a JSON string holding a decimal number: an optional minus sign, an integer part without leading zeros, an optional fraction and an optional exponent of at most three digits, at most 120 characters in all, matched against the whole string (a trailing newline is rejected). Examples: `"0"`, `"-0.25"`, `"1.5e-3"`. Bare JSON numbers, `NaN`, `Infinity`, whitespace, underscores and fractions such as `1/3` are rejected.
 
 ## Units and normalization
 
@@ -25,11 +25,11 @@ The charges are unit charges on the unit sphere, and the energy is dimensionless
 
 ## Score and outcomes
 
-The verifier returns a certified enclosure `{"lo", "hi"}` of the energy, computed with Arb ball arithmetic through python-flint using only addition, subtraction, multiplication, division and square roots, and rounded outward to decimal text. Lower is better (`objective: minimize`). Outcomes:
+The verifier returns a certified enclosure `{"lo", "hi"}` of the energy, computed with Arb ball arithmetic through python-flint using only addition, subtraction, multiplication, division and square roots, and rounded outward to decimal text. Each pair distance is computed from the componentwise differences of the unit vectors, `sqrt(Σ (u_i − u_j)²)`. Lower is better (`objective: minimize`). Outcomes:
 
 - `accepted`: every pair of points is certified apart, and the score encloses the exact energy.
 - `rejected`: wrong number of points, a zero vector, a duplicate direction, or a coordinate in the wrong format, with the reason named.
-- `inconclusive`: a pair could not be certified apart at the last rung of the precision ladder (256, 512, 1024 bits), or the time or memory budget ran out. This says nothing about the configuration.
+- `inconclusive`: a pair could not be certified apart at the last rung of the precision ladder (128, 192, 256 bits), or the time or memory budget ran out. This says nothing about the configuration.
 - `error`: the judge or its environment failed.
 
 ## Instances and baselines

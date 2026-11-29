@@ -19,11 +19,10 @@
   },
   "$defs": {
     "coordinate": {
-      "description": "A decimal number written as a JSON string: optional minus sign, integer part without leading zeros, optional fraction, optional exponent of at most 3 digits, at most 512 characters. A bare JSON number is not a string and fails. The 'not' clause closes the trailing-newline gap of '$' in Python regular expressions.",
+      "description": "A decimal number written as a JSON string: optional minus sign, integer part without leading zeros, optional fraction, optional exponent of at most 3 digits, at most 120 characters. A bare JSON number is not a string and fails. The pattern ends in (?![\\s\\S]), an end-of-input assertion that works in both ECMA-262 and Python regular expressions, where '$' would also accept a trailing newline.",
       "type": "string",
-      "maxLength": 512,
-      "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][-+]?[0-9]{1,3})?$",
-      "not": {"pattern": "\\n"}
+      "maxLength": 120,
+      "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][-+]?[0-9]{1,3})?(?![\\s\\S])"
     }
   }
 }

@@ -1,6 +1,8 @@
 # /// script
 # requires-python = ">=3.12"
 # dependencies = ["python-flint==0.7.1"]
+# [tool.uv]
+# exclude-newer = "2026-11-01T00:00:00Z"
 # ///
 """Certified verifier for the Thomson problem: N unit charges on a sphere.
 
@@ -16,15 +18,18 @@ The represented object
     vectors such as (1, 0, 0) and (-1, 0, 0) are two different points.
 
 Number format
-    A coordinate matches  -?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][-+]?[0-9]{1,3})?  in ASCII, with
-    at most MAX_COORDINATE_CHARS characters. Bare JSON numbers, whitespace, underscores,
-    fractions such as 1/3 and non-ASCII digits are rejected.
+    A coordinate matches  -?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][-+]?[0-9]{1,3})?  in ASCII as a
+    full-string match, with at most MAX_COORDINATE_CHARS (120) characters. Bare JSON numbers,
+    whitespace (a trailing newline included), underscores, fractions such as 1/3 and non-ASCII
+    digits are rejected.
 
 Score
-    E = sum over pairs i < j of 1/|u_i - u_j|, with u = v/|v|. It is enclosed with Arb ball
-    arithmetic (python-flint), using only addition, subtraction, multiplication, division and
-    square roots. The score {"lo", "hi"} is written from the exact binary endpoints of the
-    ball, lo rounded down and hi rounded up.
+    E = sum over pairs i < j of 1/|u_i - u_j|, with u = v/|v| and the distance computed
+    componentwise as sqrt((ux_i - ux_j)^2 + (uy_i - uy_j)^2 + (uz_i - uz_j)^2), never as
+    sqrt(2 - 2 u_i.u_j). It is enclosed with Arb ball arithmetic (python-flint), using only
+    addition, subtraction, multiplication, division and square roots. The score {"lo", "hi"}
+    is written from the exact binary endpoints of the ball, lo rounded down and hi rounded up,
+    as decimals of at most 120 characters in the same grammar as the input.
 
 Precision ladder
     At each rung of PRECISION_BITS every pairwise squared distance must have a certified
@@ -46,8 +51,8 @@ from fractions import Fraction
 from flint import arb, ctx, fmpq
 
 # The ladder is part of the specification (its hash enters spec_id through this file).
-PRECISION_BITS = (256, 512, 1024)
-MAX_COORDINATE_CHARS = 512
+PRECISION_BITS = (128, 192, 256)
+MAX_COORDINATE_CHARS = 120
 SCORE_FRACTION_DIGITS = 30
 SCIENTIFIC_DIGITS = 40
 # Decimal exponent range written in fixed-point; outside it numbers are written as d.ddd...eN,
