@@ -1,0 +1,46 @@
+id: selftest
+title: "Pipeline self-test (Thomson verifier on N = 2, 3, 4, 6)"
+kind: record
+track: numeric
+objective: minimize
+assurance: certified
+fields: [electromagnetism]
+source: community
+difficulty: 1
+state: draft
+selftest: true            # excluded from every list, counter and ranking (contracts/RULES.md 7)
+version: 1
+verifier:                 # part of spec_id; verifier.py is a byte-identical copy of problems/thomson/verifier.py
+  entry: verifier.py
+  time_limit_s: 60
+  max_solution_bytes: 200000
+  python: "3.12.15"
+comparison:               # part of policy_id
+  min_improvement: "1e-9"
+bound: null
+proposer: null
+verifier_author: null
+reviewers: []
+references:
+  - "Pipeline self-test of the Open Physics Problems judge, record and index pipeline. This is not a scientific problem: its instances are solved, and results on it count in no list or ranking."
+  - "Baseline values: Wikipedia, Thomson problem, table of configurations (https://en.wikipedia.org/wiki/Thomson_problem)."
+prize: null
+license: CC-BY-4.0
+issue: null
+instances:
+  - id: n-0002
+    params: {n: 2}
+    kind: record
+    baseline: baselines/n-0002.yaml
+  - id: n-0003
+    params: {n: 3}
+    kind: record
+    baseline: baselines/n-0003.yaml
+  - id: n-0004
+    params: {n: 4}
+    kind: record
+    baseline: baselines/n-0004.yaml
+  - id: n-0006
+    params: {n: 6}
+    kind: record
+    baseline: baselines/n-0006.yaml
