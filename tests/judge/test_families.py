@@ -109,4 +109,6 @@ def test_every_verifier_meets_the_static_parts_of_the_verifier_standard(family):
     meta = o.parse_pep723(path.read_text(encoding="utf-8"))
     assert meta.get("requires-python")
     assert all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*==[0-9][A-Za-z0-9.+!-]*", d) for d in meta["dependencies"])
+    # RULES 2.2: transitive resolution frozen by [tool.uv] exclude-newer
+    assert re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", meta["tool"]["uv"]["exclude-newer"])
     assert tc.purity_findings(path) == []

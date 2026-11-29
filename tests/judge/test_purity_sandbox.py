@@ -4,6 +4,7 @@ cannot start, the test fails and says so."""
 from __future__ import annotations
 
 import errno
+import functools
 import json
 import shutil
 import subprocess
@@ -40,6 +41,7 @@ def _request(points) -> bytes:
     return json.dumps({"params": {"n": len(points)}, "payload": {"points": points}}).encode()
 
 
+@functools.cache
 def _env_python() -> str:
     env = jn._child_env()
     subprocess.run(["uv", "sync", "--script", str(VERIFIER), "--python", PYTHON], env=env, capture_output=True,
@@ -60,6 +62,7 @@ def _bwrap(host_tmp, *argv, stdin: bytes = b"") -> subprocess.CompletedProcess:
 
 
 def _unsandboxed(request: bytes) -> bytes:
+    _env_python()      # the timed command runs --offline, so resolve the environment first
     r = subprocess.run(jn.verifier_command("uv", PYTHON, VERIFIER), input=request, capture_output=True,
                        env=jn._child_env(), timeout=300, check=False)
     assert r.returncode == 0, r.stderr[-2000:]
@@ -69,8 +72,8 @@ def _unsandboxed(request: bytes) -> bytes:
 CASES = {
     "exact-n4": tc.EXACT[4][0],
     "scaled-n6": tc.SCALED[6],
-    "close-rung2": tc.close_pair(tc.EPS_RUNG2),
-    "f2-inconclusive": tc.close_pair(tc.EPS_F2),
+    "f2b-rung2": tc.close_pair(tc.RUNG2_K),
+    "f2-inconclusive": tc.close_pair(tc.F2_K),
     "duplicate": [["1", "0", "0"], ["2", "0", "0"], ["0", "1", "0"]],
 }
 
@@ -89,7 +92,7 @@ def test_same_input_gives_identical_bytes(name):
 @pytest.mark.N5
 @pytest.mark.req("R-A-121")
 def test_judge_output_is_reproducible_apart_from_the_clock(tmp_path):
-    sol = h.solution_file(tmp_path, "selftest/n-0003", tc.close_pair(tc.EPS_RUNG3))
+    sol = h.solution_file(tmp_path, "selftest/n-0003", tc.close_pair(tc.RUNG3_K))
     a = jn.run_numeric(REPO, "selftest/n-0003", sol, "audit")
     b = jn.run_numeric(REPO, "selftest/n-0003", sol, "audit")
     a.pop("seconds")

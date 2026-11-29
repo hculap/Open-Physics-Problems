@@ -13,9 +13,16 @@ import judge_helpers as h
 import pytest
 from judge_helpers import REPO, jn, o, tc
 
+# The PR revision a pr-check names; temporary test repositories have no git HEAD of their own.
+HEAD = "0123456789abcdef0123456789abcdef01234567"
+
 
 def judge(problem, path, kind="pr-check", repo=REPO, budget_s=None):
-    return h.check_output(jn.run_numeric(repo, problem, path, kind, budget_s))
+    out = h.check_output(jn.run_numeric(repo, problem, path, kind, budget_s,
+                                        head_sha=HEAD if kind == "pr-check" else None))
+    assert out["head_sha"] == (HEAD if kind == "pr-check" else None)
+    assert out["runner"] == "opp-judge-numeric/1" == o.RUNNER_NUMERIC
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -47,7 +54,7 @@ def test_starter_example_accepted_with_the_exact_energy(n):
     ("selftest/n-0003", [["1", "0", "0"], ["0", "0", "0"], ["0", "1", "0"]], "zero-vector", "zero vector"),
     ("selftest/n-0003", [["1", "0", "0"], ["1", "0", "0"], ["0", "1", "0"]], "duplicate-direction", "duplicate"),
     ("selftest/n-0003", [["1", "0", "0"], ["2", "0", "0"], ["0", "1", "0"]], "duplicate-direction", "duplicate"),
-])
+], ids=["wrong-count", "zero-vector", "exact-duplicate", "positive-multiple"])
 def test_invalid_objects_rejected_through_the_runner(tmp_path, problem, points, code, words):
     out = judge(problem, h.solution_file(tmp_path, problem, points))
     assert (out["outcome"], out["code"]) == ("rejected", code), out
@@ -58,17 +65,20 @@ def test_invalid_objects_rejected_through_the_runner(tmp_path, problem, points, 
 @pytest.mark.N3
 @pytest.mark.req("R-A-115", "R-A-148", "R-E-36")
 def test_f2_close_pair_inconclusive_through_the_runner(tmp_path):
-    points = tc.close_pair(tc.EPS_F2)
+    points = tc.close_pair(tc.F2_K)
+    assert points[1][1] == "1." + "0" * 99 + "1"
     out = judge("selftest/n-0003", h.solution_file(tmp_path, "selftest/n-0003", points))
     assert (out["outcome"], out["code"]) == ("inconclusive", "precision")
     assert out["summary"]["precision_steps"] == 3 and out["score"] is None
+    assert o.EXIT_CODES[out["outcome"]] == 3
 
 
 @pytest.mark.N3
 @pytest.mark.req("R-A-147", "R-E-35")
-def test_close_pair_accepted_at_a_higher_rung_through_the_runner(tmp_path):
-    out = judge("selftest/n-0003", h.solution_file(tmp_path, "selftest/n-0003", tc.close_pair(tc.EPS_RUNG2)))
-    assert out["outcome"] == "accepted" and out["summary"]["precision_steps"] == 2
+@pytest.mark.parametrize("k,steps", [(tc.RUNG2_K, 2), (tc.RUNG3_K, 3)], ids=["f2b-1e-50", "1e-70"])
+def test_close_pair_accepted_at_a_higher_rung_through_the_runner(tmp_path, k, steps):
+    out = judge("selftest/n-0003", h.solution_file(tmp_path, "selftest/n-0003", tc.close_pair(k)))
+    assert out["outcome"] == "accepted" and out["summary"]["precision_steps"] == steps
 
 
 # ---------------------------------------------------------------------------
@@ -156,7 +166,7 @@ def test_budget_ends_inconclusive_and_kills_the_verifier(tmp_path):
     repo = h.make_family_repo(tmp_path / "repo", {"n-2000": 2000})
     sol = h.solution_file(tmp_path, "selftest/n-2000", tc.lcg_points(2000))
     assert sol.stat().st_size < 200_000
-    verifier = str((h.SELFTEST / "verifier.py").resolve())
+    verifier = h.STAGE                 # the runner's copy lives in a fresh <tmp>/opp-judge-* directory
     assert h.live_processes_mentioning(verifier) == []
     result: dict = {}
     seen: list[int] = []
@@ -241,16 +251,27 @@ def test_judge_reads_only_problem_yaml_schema_and_verifier(tmp_path):
 @pytest.mark.req("R-B-106")
 def test_env_id_hashes_the_exact_python_and_pins():
     out = judge("selftest/n-0002", REPO / "problems" / "selftest" / "starter" / "n-0002.json")
-    pre = {"contract": "opp-env/1", "dependencies": ["python-flint==0.7.1"], "python": "3.12.15", "track": "numeric"}
+    pre = {"contract": "opp-env/1", "dependencies": ["python-flint==0.7.1"], "exclude_newer": "2026-11-01T00:00:00Z",
+           "python": "3.12.15", "track": "numeric"}
     expected = "sha256:" + hashlib.sha256(json.dumps(pre, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     assert out["env_id"] == expected
     cmd = jn.verifier_command("uv", "3.12.15", h.SELFTEST / "verifier.py")
-    assert cmd[:5] == ["uv", "run", "--no-project", "--python", "3.12.15"] and cmd[5] == "--script"
-    found = subprocess.run(["uv", "python", "find", "--script", str(h.SELFTEST / "verifier.py")], env=jn._child_env(),
-                           capture_output=True, text=True, timeout=120, check=True).stdout.strip()
-    version = subprocess.run([found, "-c", "import sys; print(sys.version.split()[0])"],
-                             capture_output=True, text=True, timeout=60, check=True).stdout.strip()
-    assert version == "3.12.15"
+    assert cmd == ["uv", "run", "--offline", "--no-project", "--python", "3.12.15", "--script",
+                   str(h.SELFTEST / "verifier.py")]
+
+
+@pytest.mark.req("R-B-106")
+def test_the_verifier_really_runs_on_the_pinned_python_and_pins(tmp_path):
+    """A probe verifier with the real header reports the interpreter and python-flint it got."""
+    text = (h.SELFTEST / "verifier.py").read_text(encoding="utf-8")
+    header = text.split("# ///\n", 2)
+    probe = (header[0] + "# ///\n" + header[1].split('"""', 1)[0] +
+             "import importlib.metadata, json, sys\n"
+             "print(json.dumps({'outcome': 'inconclusive', 'code': 'probe', 'reason': sys.version.split()[0] + ' '"
+             " + importlib.metadata.version('python-flint')}))\n")
+    repo = h.make_family_repo(tmp_path / "repo", {"n-0002": 2}, verifier_text=probe)
+    out = judge("selftest/n-0002", h.SELFTEST / "starter" / "n-0002.json", repo=repo)
+    assert (out["outcome"], out["code"], out["reason"]) == ("inconclusive", "probe", "3.12.15 0.7.1"), out
 
 
 @pytest.mark.req("R-B-107")
@@ -286,7 +307,8 @@ BROKEN = {
     "reject-without-reason": ("print('{\"outcome\": \"rejected\"}')\n", "code and a reason"),
     "float-summary": ("print('{\"outcome\": \"inconclusive\", \"summary\": {\"x\": 0.5}}')\n", "summary"),
 }
-HEADER = '# /// script\n# requires-python = ">=3.12"\n# dependencies = []\n# ///\n'
+HEADER = ('# /// script\n# requires-python = ">=3.12"\n# dependencies = []\n# [tool.uv]\n'
+          '# exclude-newer = "2026-11-01T00:00:00Z"\n# ///\n')
 
 
 @pytest.mark.req("R-A-117")
@@ -326,8 +348,131 @@ def test_cli_prints_judge_output_and_exit_code_follows_outcome(tmp_path):
 
 
 def test_score_enclosure_parses_as_contract_decimals_for_extreme_scales(tmp_path):
-    """A pair 1e-100 apart gives an energy near 1e100: still a contract decimal of <= 120 chars."""
-    out = judge("selftest/n-0003", h.solution_file(tmp_path, "selftest/n-0003", tc.close_pair("1e-100")))
+    """A pair about 5e-71 apart gives an energy near 2e70: still a contract decimal of <= 120 chars."""
+    out = judge("selftest/n-0003", h.solution_file(tmp_path, "selftest/n-0003", tc.close_pair(tc.RUNG3_K)))
     enc = o.Enclosure.of(out["score"])
     assert all(len(out["score"][k]) <= 120 for k in ("lo", "hi"))
-    assert enc.lo <= Fraction(10) ** 100 <= enc.hi * 2
+    assert enc.lo <= 2 * Fraction(10) ** 70 <= enc.hi * 2
+
+
+# ---------------------------------------------------------------------------
+# Revision binding (review P2-19)
+# ---------------------------------------------------------------------------
+
+def _git_head(repo) -> str:
+    return subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True,
+                          timeout=30, check=True).stdout.strip()
+
+
+STARTER_2 = REPO / "problems" / "selftest" / "starter" / "n-0002.json"
+
+
+def test_pr_check_names_the_given_head_sha_or_the_checkout_head():
+    given = h.check_output(jn.run_numeric(REPO, "selftest/n-0002", STARTER_2, "pr-check", head_sha=HEAD))
+    assert given["head_sha"] == HEAD
+    default = h.check_output(jn.run_numeric(REPO, "selftest/n-0002", STARTER_2, "pr-check"))
+    assert default["head_sha"] == _git_head(REPO)
+    for kind in ("record", "reverify", "audit"):
+        assert h.check_output(jn.run_numeric(REPO, "selftest/n-0002", STARTER_2, kind))["head_sha"] is None
+
+
+def test_pr_check_without_a_head_sha_or_a_git_checkout_is_a_caller_error(tmp_path):
+    repo = h.make_family_repo(tmp_path / "repo", {"n-0002": 2})
+    with pytest.raises(ValueError, match="pr-check needs head_sha"):
+        jn.run_numeric(repo, "selftest/n-0002", STARTER_2, "pr-check")
+    assert jn.run_numeric(repo, "selftest/n-0002", STARTER_2, "record")["head_sha"] is None
+
+
+@pytest.mark.parametrize("bad", ["0" * 39, "0" * 41, "A" * 40, "g" * 40, "0" * 40 + "\n", 1234])
+def test_malformed_head_sha_is_a_caller_error(bad):
+    with pytest.raises(ValueError, match="head_sha must be 40 lowercase hexadecimal characters"):
+        jn.run_numeric(REPO, "selftest/n-0002", STARTER_2, "pr-check", head_sha=bad)
+
+
+def test_cli_passes_head_sha(tmp_path):
+    r = subprocess.run(["uv", "run", str(REPO / "tools" / "judge_numeric.py"), "selftest/n-0002", str(STARTER_2),
+                        "--head-sha", HEAD], capture_output=True, text=True, timeout=300, check=False)
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert json.loads(r.stdout)["head_sha"] == HEAD
+
+
+# ---------------------------------------------------------------------------
+# Verifier isolation and environment preparation (review P2-03, P2-15)
+# ---------------------------------------------------------------------------
+
+def test_verifier_runs_alone_so_a_sibling_module_cannot_be_imported(tmp_path):
+    """RULES 2.3: the verifier is copied alone into an empty directory. A module next to it in
+    the family folder is not importable, so the run fails with ModuleNotFoundError."""
+    body = "import family_helper\nfamily_helper.run()\n"
+    repo = h.make_family_repo(tmp_path / "repo", {"n-0002": 2}, verifier_text=HEADER + body)
+    (repo / "problems" / "selftest" / "family_helper.py").write_text(
+        "import json\ndef run():\n    print(json.dumps({'outcome': 'inconclusive', 'code': 'sibling', "
+        "'reason': 'imported'}))\n", encoding="utf-8")
+    out = judge("selftest/n-0002", STARTER_2, repo=repo)
+    assert (out["outcome"], out["code"]) == ("error", "verifier"), out
+    assert "ModuleNotFoundError" in out["reason"], out["reason"]
+
+
+def test_the_verifier_sees_an_empty_directory_holding_only_itself(tmp_path):
+    body = ("import json, os, sys\n"
+            "here = os.path.dirname(os.path.abspath(sys.argv[0]))\n"
+            "print(json.dumps({'outcome': 'inconclusive', 'code': 'listing', 'reason': "
+            "' '.join(sorted(os.listdir(here))) + ' | ' + ' '.join(sorted(os.listdir('.')))}))\n")
+    repo = h.make_family_repo(tmp_path / "repo", {"n-0002": 2}, verifier_text=HEADER + body)
+    (repo / "problems" / "selftest" / "family_helper.py").write_text("x = 1\n", encoding="utf-8")
+    out = judge("selftest/n-0002", STARTER_2, repo=repo)
+    assert (out["outcome"], out["code"], out["reason"]) == ("inconclusive", "listing", "verifier.py | verifier.py")
+
+
+def _script_envs() -> set[str]:
+    cache = subprocess.run(["uv", "cache", "dir"], env=jn._child_env(), capture_output=True, text=True,
+                           timeout=60, check=True).stdout.strip()
+    root = os.path.join(cache, "environments-v2")
+    return {d for d in os.listdir(root) if d.startswith("verifier-")} if os.path.isdir(root) else set()
+
+
+def test_each_run_removes_the_script_environment_it_created(tmp_path):
+    before = _script_envs()
+    for _ in range(3):
+        assert judge("selftest/n-0002", STARTER_2)["outcome"] == "accepted"
+    assert _script_envs() <= before, "a judge run left its uv script environment behind"
+
+
+def _uv_wrapper(tmp_path, sync_prefix: str):
+    """A `uv` on PATH that runs `sync_prefix` before `uv sync`, then the real uv for everything."""
+    real = jn.shutil.which("uv")
+    wrapper_dir = tmp_path / "wrapper-bin"
+    wrapper_dir.mkdir()
+    wrapper = wrapper_dir / "uv"
+    wrapper.write_text(f'#!/bin/sh\nif [ "$1" = sync ]; then {sync_prefix}; fi\nexec "{real}" "$@"\n')
+    wrapper.chmod(0o755)
+    return f"{wrapper_dir}{os.pathsep}{os.environ['PATH']}"
+
+
+@pytest.mark.req("R-A-136")
+def test_preparing_the_environment_is_not_charged_to_the_budget(tmp_path, monkeypatch):
+    """A slow package index (here: a uv sync that takes 4 s) must not turn into `inconclusive`
+    under a 2 s budget: the clock starts only after the environment is resolved."""
+    monkeypatch.setenv("PATH", _uv_wrapper(tmp_path, "sleep 4"))
+    out = judge("selftest/n-0002", STARTER_2, budget_s=2)
+    assert out["outcome"] == "accepted", out
+    assert out["seconds"] >= 4 and out["budget_s"] == 2
+
+
+def test_an_environment_failure_is_error_never_inconclusive(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", _uv_wrapper(tmp_path, "echo 'index unreachable' >&2; exit 1"))
+    out = judge("selftest/n-0002", STARTER_2)
+    assert (out["outcome"], out["code"]) == ("error", "environment"), out
+    assert "could not prepare the verifier environment" in out["reason"]
+
+
+def test_exclude_newer_really_freezes_resolution(tmp_path):
+    """With exclude-newer before python-flint 0.7.1 was published (2025-03-17) uv cannot resolve
+    the pin: the judge reports error/environment, and the date is part of env_id."""
+    text = (h.SELFTEST / "verifier.py").read_text(encoding="utf-8")
+    old = text.replace('exclude-newer = "2026-11-01T00:00:00Z"', 'exclude-newer = "2024-01-01T00:00:00Z"')
+    assert old != text
+    repo = h.make_family_repo(tmp_path / "repo", {"n-0002": 2}, verifier_text=old)
+    out = judge("selftest/n-0002", STARTER_2, repo=repo)
+    assert (out["outcome"], out["code"]) == ("error", "environment"), out
+    assert out["env_id"] != judge("selftest/n-0002", STARTER_2)["env_id"]

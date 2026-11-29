@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -19,14 +20,16 @@ import thomson_cases as tc
 __all__ = ["REPO", "SELFTEST", "jn", "o", "tc"]
 
 SELFTEST = REPO / "problems" / "selftest"
+# Every verifier run happens in a fresh directory with this prefix (the runner's staging copy).
+STAGE = os.path.join(tempfile.gettempdir(), jn.STAGE_PREFIX)
 
 
 def make_family_repo(root: Path, instances: dict[str, int], time_limit_s: int = 60,
                      max_solution_bytes: int = 200000, python: str = "3.12.15",
                      verifier_text: str | None = None) -> Path:
     """A repository holding only problems/selftest/{problem.yaml, schema.json, verifier.py}.
-    The verifier is a symlink to the real self-test verifier (the runner resolves it, so the
-    cached uv script environment is shared) unless verifier_text gives other content."""
+    The verifier is a symlink to the real self-test verifier (the runner reads its bytes and
+    runs a copy) unless verifier_text gives other content."""
     fam = root / "problems" / "selftest"
     fam.mkdir(parents=True)
     (fam / "schema.json").write_bytes((SELFTEST / "schema.json").read_bytes())

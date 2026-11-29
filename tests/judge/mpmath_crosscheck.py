@@ -1,8 +1,10 @@
 """Independent second enclosure of the Thomson energy with mpmath's interval context (N7).
 
 DECISIONS D-006: mpmath==1.3.0 `iv`, restricted to addition, subtraction, multiplication,
-division and square roots, over a ladder of decimal precisions. It shares no code with the
-Arb verifier: inputs are read exactly as rationals and converted with iv.mpf(int) / iv.mpf(int).
+division and square roots, over the same ladder of working precisions as the verifier. It
+shares no code with the Arb verifier: inputs are read exactly as rationals and converted with
+iv.mpf(int) / iv.mpf(int), and each pair distance is computed the same way, componentwise as
+sqrt(dx*dx + dy*dy + dz*dz) on the unit vectors (never 2 - 2 u.v).
 """
 from __future__ import annotations
 
@@ -10,7 +12,9 @@ from fractions import Fraction
 
 from mpmath import iv
 
-DPS_LADDER = (80, 160, 320)   # about the verifier's 256, 512 and 1024 bits
+# The verifier's rungs in bits, set directly as iv.prec (about 39, 58 and 77 decimal digits,
+# bits * log10 2; setting iv.dps instead would add a few guard bits to each rung).
+PREC_LADDER = (128, 192, 256)
 
 
 def _to_fraction(raw: tuple) -> Fraction:
@@ -27,11 +31,11 @@ def _rational(q: Fraction):
     return iv.mpf(q.numerator) / iv.mpf(q.denominator)
 
 
-def energy_at(points: list[list[str]], dps: int):
-    """(lo, hi) as Fractions when every pair is certified apart at `dps` digits, else None."""
+def energy_at(points: list[list[str]], bits: int):
+    """(lo, hi) as Fractions when every pair is certified apart at `bits` of precision, else None."""
     saved = iv.prec
     try:
-        iv.dps = dps
+        iv.prec = bits
         units = []
         for p in points:
             v = [Fraction(c) for c in p]
@@ -55,8 +59,8 @@ def energy_at(points: list[list[str]], dps: int):
 
 def energy(points: list[list[str]]):
     """((lo, hi), steps) from the first rung that certifies every pair, or (None, len(ladder))."""
-    for step, dps in enumerate(DPS_LADDER, start=1):
-        got = energy_at(points, dps)
+    for step, bits in enumerate(PREC_LADDER, start=1):
+        got = energy_at(points, bits)
         if got is not None:
             return got, step
-    return None, len(DPS_LADDER)
+    return None, len(PREC_LADDER)
