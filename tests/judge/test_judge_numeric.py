@@ -473,6 +473,9 @@ def test_exclude_newer_really_freezes_resolution(tmp_path):
     old = text.replace('exclude-newer = "2026-11-01T00:00:00Z"', 'exclude-newer = "2024-01-01T00:00:00Z"')
     assert old != text
     repo = h.make_family_repo(tmp_path / "repo", {"n-0002": 2}, verifier_text=old)
+    before = _script_envs()
     out = judge("selftest/n-0002", STARTER_2, repo=repo)
     assert (out["outcome"], out["code"]) == ("error", "environment"), out
+    assert "could not prepare the verifier environment" in out["reason"]
+    assert _script_envs() <= before, "a failed sync left its uv script environment behind"
     assert out["env_id"] != judge("selftest/n-0002", STARTER_2)["env_id"]

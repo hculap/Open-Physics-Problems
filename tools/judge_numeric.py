@@ -209,9 +209,8 @@ def verifier_command(uv: str, python: str, verifier: Path) -> list[str]:
     return [uv, "run", "--offline", "--no-project", "--python", python, "--script", str(verifier)]
 
 
-def _prepare(uv: str, python: str, script: Path, env: dict, cwd: Path) -> Path | None:
-    """Resolve and install the script environment before the clock starts. Returns the
-    environment directory uv created for this script path (to remove afterwards), if found."""
+def _prepare(uv: str, python: str, script: Path, env: dict, cwd: Path) -> None:
+    """Resolve and install the script environment before the clock starts."""
     try:
         r = subprocess.run([uv, "sync", "--script", str(script), "--python", python], cwd=cwd, env=env,
                            stdin=subprocess.DEVNULL, capture_output=True, timeout=PREPARE_TIMEOUT_S,
@@ -223,7 +222,6 @@ def _prepare(uv: str, python: str, script: Path, env: dict, cwd: Path) -> Path |
     if r.returncode != 0:
         raise _Finished("error", "environment",
                         f"uv could not prepare the verifier environment (exit status {r.returncode})")
-    return _script_environment(uv, script, env, cwd)
 
 
 def _script_environment(uv: str, script: Path, env: dict, cwd: Path) -> Path | None:
@@ -349,11 +347,12 @@ def _judge_verifier(uv: str, python: str, verifier_bytes: bytes, request: bytes,
         script = cwd / "verifier.py"
         script.write_bytes(verifier_bytes)
         script.chmod(0o444)
-        env_dir = None
         try:
-            env_dir = _prepare(uv, python, script, env, cwd)
+            _prepare(uv, python, script, env, cwd)
             return _run_verifier(uv, python, script, request, budget, env, cwd)
         finally:
+            # also after a failed sync, which can leave a half-made environment behind
+            env_dir = _script_environment(uv, script, env, cwd)
             if env_dir is not None:
                 shutil.rmtree(env_dir, ignore_errors=True)
 
