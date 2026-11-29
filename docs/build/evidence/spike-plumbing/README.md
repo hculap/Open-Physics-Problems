@@ -18,3 +18,7 @@ Recorded 2026-11-29 (UTC) by the lead. Spike branches: `spike/plumbing`, `spike/
 - Command: `gh api "repos/hculap/Open-Physics-Problems/actions/runs?head_sha=9e5eddda17b13895b378bad6076998d0b3fbe8a2&event=pull_request"`
 - Output: `{"created_at":"2026-11-29T22:52:22Z","event":"pull_request","head_sha":"9e5eddda17b13895b378bad6076998d0b3fbe8a2","id":46320174721,"name":"spike-pr","run_attempt":1,"status":"completed"}`
 - Conclusion: for a same-repository PR the API lists the run under its head SHA with a GitHub-set `created_at` (3 s after the PR was opened). The fork and first-time-contributor (run awaiting approval) cases cannot be shown in this private personal repository (DECISIONS D-002) and stay with human gate 1 (W9).
+
+## 3. Follow-up found by the W6 scanner
+
+`uv run tools/dev/checks/w6.py` over the three spike workflows reports one violation: `spike-plumbing.yml:judge: R4`. The judge step interpolates `${{ github.token }}` inside `run:`. The production workflows pass every value through `env:`. The spike branches are never merged to `main`.

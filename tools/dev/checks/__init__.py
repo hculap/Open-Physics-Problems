@@ -1,0 +1,83 @@
+"""Acceptance check implementations (docs/BUILD_BRIEF.md section 6).
+
+accept.py imports IMPLEMENTATIONS: check id -> callable(Ctx) -> Outcome. Every
+implementation executes real commands through ctx.sh, so its result.md lists them.
+"""
+from __future__ import annotations
+
+import re
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import accept  # tools/dev/accept.py (on sys.path; accept.py runs as __main__, so fetch types from it)
+
+REPO = Path(__file__).resolve().parents[3]
+_DUR = re.compile(r" in \d+(\.\d+)?s( \([^)]*\))?")
+
+
+def _types():
+    import __main__
+    mod = __main__ if hasattr(__main__, "Outcome") else accept
+    return mod.Outcome, mod.PASS, mod.FAIL
+
+
+def pytest_marker(ctx, marker: str, required: list[str], extra_paths: list[str] | None = None):
+    """Run the tests carrying `marker`; PASS iff all pass and every required node-id substring was collected."""
+    Outcome, PASS, FAIL = _types()
+    with tempfile.TemporaryDirectory() as td:
+        xml = Path(td) / "junit.xml"
+        cmd = ["uv", "run", "pytest", "-m", marker, "-p", "no:cacheprovider", f"--junitxml={xml}", "-q"]
+        cmd += extra_paths or []
+        p = ctx.sh(cmd, timeout=1800)
+        cases = []
+        if xml.exists():
+            for tc in ET.parse(xml).getroot().iter("testcase"):
+                nid = f"{tc.get('classname')}::{tc.get('name')}"
+                st = "PASS"
+                for child in tc:
+                    if child.tag in ("failure", "error"):
+                        st = "FAIL"
+                    elif child.tag == "skipped":
+                        st = "SKIP"
+                cases.append((nid, st))
+    cases.sort()
+    evidence = [f"{st} {nid}" for nid, st in cases]
+    missing = [r for r in required if not any(r in nid for nid, _ in cases)]
+    bad = [nid for nid, st in cases if st != "PASS"]
+    if p.returncode != 0 or bad or missing or not cases:
+        why = []
+        if p.returncode != 0:
+            why.append(f"pytest exit {p.returncode}")
+        if bad:
+            why.append(f"{len(bad)} not passing (a skip counts as failing)")
+        if missing:
+            why.append(f"required tests not collected: {missing}")
+        if not cases:
+            why.append("no tests collected")
+        return Outcome(FAIL, "; ".join(why), evidence=evidence)
+    return Outcome(PASS, f"{len(cases)} tests marked {marker} passed; {len(required)} required present",
+                   evidence=evidence)
+
+
+def check_w6(ctx):
+    Outcome, PASS, FAIL = _types()
+    wf = REPO / ".github" / "workflows"
+    need = ["check-pr.yml", "record.yml", "build-deploy.yml", "audit.yml"]
+    present = sorted(p.name for p in wf.glob("*.y*ml")) if wf.exists() else []
+    scan = ctx.sh(["uv", "run", "tools/dev/checks/w6.py", ".github/workflows"])
+    unit = pytest_marker(ctx, "W6", ["test_good_workflows_pass", "test_each_rule_bites",
+                                     "test_record_write_job_must_not_run_judge"], ["tests/dev/test_w6_scan.py"])
+    lines = [l for l in scan.stdout.decode().splitlines() if l.startswith(("scanned", "VIOLATION"))]
+    evidence = lines + [f"scanner self-test: {e}" for e in unit.evidence]
+    missing = [n for n in need if n not in present]
+    if missing:
+        return Outcome(FAIL, f"production workflows missing: {missing}", evidence=evidence)
+    if scan.returncode != 0:
+        return Outcome(FAIL, f"scanner found violations (exit {scan.returncode})", evidence=evidence)
+    if unit.status != PASS:
+        return Outcome(FAIL, f"scanner self-test failed: {unit.detail}", evidence=evidence)
+    return Outcome(PASS, f"{len(present)} workflows scanned, 0 violations; scanner rules self-tested", evidence=evidence)
+
+
+IMPLEMENTATIONS = {"W6": check_w6}
