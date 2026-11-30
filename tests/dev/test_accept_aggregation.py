@@ -47,7 +47,7 @@ def run_all(monkeypatch, capsys):
 
 def test_the_inventory_has_the_checks_the_closed_lists_name():
     brief = (REPO / "docs" / "BUILD_BRIEF.md").read_text(encoding="utf-8")
-    table = re.findall(r"^\| ([NCWIS]\d+) \|", brief, re.M)
+    table = re.findall(r"^\| ([NCWIS]\d+) \|", brief, re.MULTILINE)
     assert len(IDS) == len(set(IDS)) and set(IDS) == set(table), sorted(set(IDS) ^ set(table))
     assert set(accept.HUMAN_ALLOWED) == {"W9", "W10"} and set(accept.FALLBACK_ALLOWED) == {"W7"}
     assert {"W7", "W9", "W10"} <= set(IDS)
@@ -104,7 +104,7 @@ def test_a_crashing_check_is_a_failing_check(run_all, monkeypatch):
 
     def boom(ctx):
         raise RuntimeError("check body crashed")
-    code, last, _ = run_all({})
+    _code, last, _ = run_all({})
     assert last == "ACCEPTANCE: PASS"
     monkeypatch.setattr(accept, "CHECKS", [accept.Check(c.id, c.title, c.where, boom) for c in original])
     monkeypatch.setattr(accept, "_load_implementations", lambda: None)

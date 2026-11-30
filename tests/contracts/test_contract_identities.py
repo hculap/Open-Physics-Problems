@@ -148,8 +148,8 @@ def test_changing_a_formal_manifest_input_gives_a_new_spec_id(repo, change):
 
 METADATA = {
     "title": ("title: \"Pipeline self-test (Thomson verifier on N = 2, 3, 4, 6)\"", "title: \"Another title\""),
-    "state": ("state: draft", "state: published\npublished_by:\n  login: hculap\n  decision: D-040\n"
-              "  read_by_person: false\n  agent_check: docs/build/evidence/content-check/selftest.yaml"),
+    "state": ("state: draft", ("state: published\npublished_by:\n  login: hculap\n  decision: D-040\n"
+                               "  read_by_person: false\n  agent_check: docs/build/evidence/content-check/selftest.yaml")),
     "known_gaps": ("difficulty: 1", "difficulty: 1\nknown_gaps:\n  - \"The source states no error bound.\""),
     "reviewers": ("reviewers: []", "reviewers: [someone]"),
     "difficulty": ("difficulty: 1", "difficulty: 4"),

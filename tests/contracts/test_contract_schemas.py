@@ -723,10 +723,10 @@ def test_a_person_s_review_decisions_name_a_login_and_its_roster_role():
     person's decision to mark a family, an instance or a catalog entry reviewed, to complete a Lean
     statement's review, or to resolve a catalog entry. Whether the login holds the role on the base
     commit's roster is checked by the gate and by tests/contracts/test_no_agent_reviewed.py."""
-    for kind in PERSON_KINDS:
+    for kind, own_role in PERSON_KINDS.items():
         doc = person_decision(kind)
         assert accepts(doc, "decision"), (kind, o.validate(doc, "decision"))
-        for role in {"maintainer", "scientific", "lean"} - {PERSON_KINDS[kind]}:
+        for role in {"maintainer", "scientific", "lean"} - {own_role}:
             assert errors_at(with_(doc, "entries/0/role", role), "decision", "entries/0/role"), (kind, role)
         assert errors_at(with_(doc, "entries/0/role", DELETE), "decision", "entries/0"), kind
         for bad in ("Some One", "@hculap", "-x"):

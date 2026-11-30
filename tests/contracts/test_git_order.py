@@ -194,7 +194,7 @@ def test_every_contract_change_after_the_freeze_names_the_decision_that_amends_i
     unnamed = [f"{c[:12]} {git('log', '-1', '--format=%s', c).strip()[:90]}" for c in changed if c not in AMENDED_BY]
     assert not unnamed, "contract changes after the freeze with no DECISIONS entry in AMENDED_BY:\n" + "\n".join(unnamed)
     decisions = (REPO / "docs" / "build" / "DECISIONS.md").read_text(encoding="utf-8")
-    headings = set(re.findall(r"^## (D-\d{3})\b", decisions, re.M))
+    headings = set(re.findall(r"^## (D-\d{3})\b", decisions, re.MULTILINE))
     missing = sorted({d for c in changed for d in AMENDED_BY[c]} - headings)
     assert not missing, f"AMENDED_BY names decisions that DECISIONS.md does not have: {missing}"
 
