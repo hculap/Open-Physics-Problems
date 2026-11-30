@@ -220,3 +220,25 @@ def check_c1(ctx):
 
 
 IMPLEMENTATIONS.update({"C1": check_c1})
+
+
+def check_n8(ctx):
+    """Each baseline value is fetched again from its source URL and matches (live), plus the tool's
+    own tests; then the live verifier is run directly so its output is the evidence."""
+    Outcome, PASS, FAIL = _types()
+    unit = pytest_marker(ctx, "N8", ["test_live_verify_matches_every_published_value",
+                                     "test_verify_fails_when_one_digit_of_one_value_changes",
+                                     "test_verify_checks_decimals_basis_date_and_quote"],
+                         ["tests/thomson", "problems"])
+    live = ctx.sh(["uv", "run", "tools/dev/baselines.py", "--verify"], timeout=900)
+    lines = [l for l in live.stdout.decode(errors="replace").splitlines() if l.strip()]
+    evidence = [f"unit: {e}" for e in unit.evidence] + [f"live: {l}" for l in lines[-60:]]
+    if unit.status != PASS:
+        return Outcome(FAIL, f"tests: {unit.detail}", evidence=evidence)
+    if live.returncode != 0:
+        return Outcome(FAIL, f"live re-fetch failed (exit {live.returncode})", evidence=evidence)
+    return Outcome(PASS, "every baseline re-fetched from its source and matched; date, decimals and basis checked",
+                   evidence=evidence)
+
+
+IMPLEMENTATIONS.update({"N8": check_n8})
