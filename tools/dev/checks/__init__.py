@@ -317,7 +317,10 @@ def check_s1(ctx):
     Outcome, PASS, FAIL = _types()
     unit = pytest_marker(ctx, "S1", ["test_positive_control_the_harness_refuses_a_judge_module",
                                      "test_build_from_the_fixture_records_with_judges_unavailable",
-                                     "test_scaled_build_finishes_in_under_five_minutes"], SITE_PATHS)
+                                     "test_scaled_build_finishes_in_under_five_minutes",
+                                     # CONF-03: records -> build_index -> build_site at 2500 records, timed end to end
+                                     "test_the_chained_rebuild_from_records_at_s1_scale_finishes_in_under_five_minutes"],
+                  SITE_PATHS)
     evidence = [f"unit: {e}" for e in unit.evidence]
     if unit.status != PASS:
         return Outcome(FAIL, f"tests: {unit.detail}", evidence=evidence)
