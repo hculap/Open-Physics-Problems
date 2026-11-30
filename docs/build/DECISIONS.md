@@ -283,3 +283,5 @@ Note to D-029 (CONF-12): the feed is Atom 1.0 as `tools/build_index.py` writes i
   - (f) **Formal bundles.** The per-family `comparator.json` and a buildable lake layout go to the lean-env-route slice. The shared `formal/comparator.json` names the warm-up theorem, so bundles for the other families would carry the wrong theorem name.
 - **Reason:** contract questions from the site-followup slice, checked against PRD L643, L673, L706 and L864 and against the deployed site.
 - **PRD section:** Derivative work; Landing and problem pages; Leaderboard.
+
+Note to D-036: the hosting account was connected on 2026-11-30 with Szymon's OK (site `open-physics-problems`, run 46371253161). S5 and W5 were removed from `HUMAN_ALLOWED`, so both must PASS. A missing deploy now reports FAIL.
