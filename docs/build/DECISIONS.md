@@ -140,6 +140,7 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
   - 1bdc2eb added the `source` argument (reference kind only), the reference disagreement branch of `reference_state` (index side) and the judge-output `path` limit 300→520, above every solution path the path policy allows (about 210 characters).
   - The P2R4 fix scopes that disagreement branch to the configuration in force (index side only).
   - The lean merge (2e18fbd) gave `opp-judge-lean/1` its first runner content (`tools/judge_lean.py`); no Lean record exists.
+  - The wave-2 follow-up maps a `RecursionError` in YAML loading to `ContractError`. Solutions are JSON, so no submission reaches it.
 - **Reason:** RULES 11 requires this confirmation when a fingerprint moves without a bump (re-review P2R2-10).
 - **PRD section:** Verification model (spec identity).
 
@@ -148,13 +149,13 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
 - **Reason:** the session loaded the agent definitions.
 - **PRD section:** none (process).
 
-## D-026 Thomson baselines read the CCD table as truncated
+## D-026 Thomson baselines read the CCD table as truncated (**confirm**)
 - **Decision:** the Thomson baselines use `uncertainty.basis: assumed-truncation` with `half_width` 1e-7, where the PRD's example uses `assumed-rounding` (5e-8).
 - **Reason:** the thomson slice's evidence (`problems/thomson/README.md`, "Uncertainty basis") shows truncation:
   - CCD's own `10.xyz` prints 32.7169494601, against the table's 32.7169494.
   - Across sizes, the table matches truncation of longer published values far more often than rounding.
   - Our diagnostic enclosure for N=282, 37147.29441846…, lies outside the rounding interval and inside the truncation interval.
-  Rounding would start every claim as `blocked-discrepancy`. This is a reading of the source, not a new number. It goes to the handover for gate 4.
+  Under rounding, the instances whose values match truncation only (n-0010, n-0032 and n-0282, per the README's item 2) would start as `blocked-discrepancy`. This is a reading of the source, not a new number. It goes to the handover for gate 4.
 - **PRD section:** Baseline (example); Launch problem set (Thomson).
 
 ## D-027 Formal families need a Lean reviewer as well as a scientific one
@@ -162,14 +163,14 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
 - **Reason:** the PRD makes reading a Lean statement a human gate (brief gate 3) and assigns Lean reviewers to statements. The extra approval enforces that.
 - **PRD section:** Admitting a problem; Lean track.
 
-## D-028 CLI receipt fields
+## D-028 CLI receipt fields and the bundle download (**confirm**)
 - **Decision:**
   - A local `run_id` goes in `receipt.host.run_id` (`local-<16 hex>`).
   - An unsandboxed Lean run is labelled `sandbox: "unsandboxed"` with a notice.
   - `opp verify` accepts both `<file>` and `<id> <file>`.
   - `list --open` means "accepts submissions".
   - The PR title is the constant "Add a solution for " plus the validated problem id.
-  - `opp get` copies from a clone. The bundle download (R-D-86, R-D-117) is not built and goes to the handover.
+  - `opp get` copies from a clone. The bundle download from `<site>/bundles/<family>.zip` (R-D-86, R-D-117; PRD L752) is assigned to the cli follow-up slice. R-D-117 is mapped to its own unit check, not to C1, until that lands; if it does not, it is a deviation in the handover.
 - **Reason:** the brief's wording (`run_id`, `unsandboxed: true`) does not fit the frozen receipt schema, so the cli slice used the schema's own fields.
 - **PRD section:** Downloads, scripts and agent instructions; Agent protocol.
 
@@ -182,3 +183,20 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
   - **Lean page:** the site's `lean.html` serves `/lean/` and says browse-only while `tracks.formal` is browse-only. `lean-track.html` is dropped from the lean slice's paths.
 - **Reason:** the site slice's contract questions 1–11. The rest (prize shape, problems.json `url`/`bundle`, evaluation `env_id`, `issue` null, warm-up counts) are rendered as the frozen schemas give them.
 - **PRD section:** Site; Leaderboard.
+
+## D-030 Answers to the workflows, lean and catalog slices' contract questions
+- **Decision:**
+  - **Decision route (RULES 3.3, 4):** a path-bound entry needs a record for its own path, and the audit excludes revoked results. These readings stand.
+  - **Record dispatch:** a dispatch runs only the reference chain; the record chain runs only on push to main (R-C-13).
+  - **Secrets:** only `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID`, only in `deploy` (D-001); W6 R12 lists exactly these.
+  - **Audit partitions:** at most 8, because R11 downloads take a literal name.
+  - **PLAN 2.7 hand-off:** a per-target `kind` in `targets.json` and a separate `plan` artifact (`targets.json` only), so writer jobs never download `targets`.
+  - **API JSON:** `ci.py load_api_json` keeps its own size-capped strict loader rather than `oppcore.load_untrusted_json`. Open PR text may hold control characters, and refusing it there would let any PR break every gate.
+  - **Catalog:**
+    - `added_by: agent` is a reserved marker and is never credited as a login.
+    - The brief's `scientific_status` is the schema's `status`.
+    - `prize` stays shapeless until a poser announces one (no entry has one).
+    - `catalog/README.md` routes as a platform file, not a catalog entry (cli follow-up).
+  - **Deeply nested YAML:** a `RecursionError` while loading is a `ContractError` (oppcore).
+- **Reason:** answers to the slices' reports at the wave-2 merge (workflows questions 1–9, catalog 1–4, lean 1–2).
+- **PRD section:** Workflows; Curation and rules; Lean track.

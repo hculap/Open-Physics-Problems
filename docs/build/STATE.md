@@ -2,34 +2,34 @@
 
 Re-read this file, PLAN.md and DECISIONS.md after any context compaction.
 
-- **Goal turn:** 5 of 300
-- **Phase:** 4, parallel implementation, wave 1. Phase 2 contracts are frozen at 221b1f1, with the re-review of that commit running.
+- **Goal turn:** 11 of 300
+- **Phase:** 4, parallel implementation, closing. Every wave 1 and 2 slice is merged except landing (running) and the cli follow-up. Phase 5 reviews come next.
 - **Mode:** build mode. Main is unprotected and the lead may push to it.
 
 ## Done
 - **Phase 0:** environment report, subagent roster, settings.
 - **Phase 1:** 1,220 requirement rows; coverage confirmed (D-013).
 - **Phase 2:**
-  - contracts, schemas, oppcore, and the Step 0 fixtures F1–F10;
-  - the plan/contract review (REVIEW P2-01..P2-21);
-  - fixes in 9dbc7ff, re-reviewed (12 closed, 7 partial);
-  - the partial remainders and P2R-01..P2R-11 fixed in 221b1f1;
-  - DECISIONS D-001..D-021.
+  - contracts, schemas, oppcore, the Step 0 fixtures F1–F10;
+  - four re-review rounds (REVIEW P2*, P2R*, P2R2*, P2R3*, P2R4*);
+  - the W6 scan is closed-world since 18e854f;
+  - DECISIONS D-001..D-030.
 - **Phase 3:**
-  - plumbing spike PASS (`evidence/spike-plumbing/`);
-  - numeric judge merged (8fdd345), with checks N1–N5 and N7 PASS locally (`evidence/N*/`);
-  - Lean spike demonstrable on ubuntu-24.04 (`evidence/spike-lean/`, run 46324481685).
+  - plumbing spike PASS;
+  - numeric judge;
+  - Lean spike (run 46324481685).
+- **Phase 4, merged:**
+  - step0-fixtures, index, thomson, cli, site, docs, catalog;
+  - lean (hosted W7 run 46333436457, 11 passed);
+  - workflows (smoke runs 46335407107, 46335407162 and 46335407170).
 
 ## Running
-- **Implementers:**
-  - wave 1: workflows, index, cli, thomson, lean (one worktree each);
-  - step0-fixtures, rebasing onto the current contracts.
-- **Reviewer:** second re-review of 221b1f1.
+- Landing slice.
 
 ## Next three steps
-1. Merge wave 1 in dependency order (step0-fixtures → index; cli; thomson; workflows; lean), running the fast checks after each merge.
-2. Wave 2: catalog, site, then landing, and docs (README, AGENTS.md, CONTRIBUTING, LICENSE).
-3. Phase 5 reviews, then the Phase 6 self-test PRs (W1–W5, W8, I3) and the Lean self-test (W7).
+1. The cli follow-up slice, then Phase 5 reviews: conformance, security, red team and the fifth contract re-review.
+2. Phase 6 self-test PRs (W1–W5, W8, I3), the reference job for the Thomson baselines, and the Lean self-test (W7) from main.
+3. Phase 7 lock-down, HANDOVER.md, and the final fresh-clone verifier run.
 
 ## Open questions for Szymon (non-blocking)
 - **Netlify:** the repo secrets `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID` for `build-deploy` (DECISIONS D-001). S5 stays FAIL without them.

@@ -566,9 +566,8 @@ def _derive_result(r: Res, current_spec: str) -> None:
         earlier = any(d["run"]["kind"] in ("record", "reverify") and d["spec"]["spec_id"] != current_spec
                       for d in recs)
         status = "pending-reverification" if earlier else "awaiting-record"
-    # RULES 3.3: the latest revocation/reinstatement entry, in list order, decides
-    last = [e for e in r.decisions if e.kind in ("revocation", "reinstatement")]
-    r.revoked = bool(last) and last[-1].kind == "revocation"
+    # RULES 3.3, through the frozen helper (the latest applicable entry, in list order, decides)
+    r.revoked = o.is_revoked([dict(e.data, kind=e.kind) for e in r.decisions], r.path)
     r.status = "revoked" if r.revoked else status
 
 
@@ -793,7 +792,8 @@ def _counts(insts: list[Inst], fams: dict[str, dict], counted_fam: dict[str, boo
         if prob["track"] == "numeric" and prob.get("verifier_author"):
             person(prob["verifier_author"])["verifiers"] += 1
     for entry in catalog:
-        if entry["state"] in ("published", "reviewed") and entry.get("added_by"):
+        # `agent` is a reserved marker for agent-written drafts, never a GitHub login (D-030)
+        if entry["state"] in ("published", "reviewed") and entry.get("added_by") not in (None, "", "agent"):
             person(entry["added_by"])["catalog"] += 1
     for entries in list(per_sub.values()) + list(per_inst.values()):
         for e in entries:
@@ -968,8 +968,9 @@ def build(main_dir: Path, records_dir: Path | None, pending: bytes | None = None
             r.records = rs.by_result.pop((it.pid, path, r.sha), [])
             for spec_hex, run_id, raw in rs.broken.pop((it.pid, r.sha, _p12(path)), []):
                 r.broken.append(_broken_evaluation(spec_hex, run_id, raw, it.spec_id))
-            r.decisions = [e for e in per_sub.get((it.pid, r.sha), [])
-                           if e.data.get("path") in (None, path)]
+            subs = per_sub.get((it.pid, r.sha), [])
+            keep = {id(d) for d in o.applicable_entries([e.data for e in subs], path)}
+            r.decisions = [e for e in subs if id(e.data) in keep]
             it.results.append(r)
     for (pid, path, sha), recs in sorted(rs.by_result.items()):
         log.warning("%d record(s) for %s (%s) count for nothing: that file is not on main with that hash",

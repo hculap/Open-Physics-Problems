@@ -5,6 +5,7 @@ implementation executes real commands through ctx.sh, so its result.md lists the
 """
 from __future__ import annotations
 
+import shutil
 import re
 import tempfile
 import xml.etree.ElementTree as ET
@@ -264,9 +265,25 @@ def _real_build(ctx, td: Path, judges_blocked: bool):
         ctx.sh(["git", "worktree", "add", "-q", "--detach", str(rec), "origin/records"])
         args += ["--records", str(rec)]
     evidence.append(f"records branch present: {has_rec}")
+    # pending.json the way build-deploy's snapshot job makes it: tools/ci.py pending-snapshot against
+    # the live API (the token goes through the environment only and is never logged)
+    import subprocess
+    tok = subprocess.run(["gh", "auth", "token"], capture_output=True)   # not ctx.sh: never logged
+    url = ctx.sh(["git", "remote", "get-url", "origin"]).stdout.decode().strip()
+    m = re.search(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(\.git)?$", url)
+    if tok.returncode != 0 or not tok.stdout.strip() or not m:
+        return False, "no GitHub token (gh auth token) or no github.com origin: cannot fetch pending.json", evidence, None
+    pend = td / "pending.json"
+    ps = ctx.sh(["uv", "run", "tools/ci.py", "pending-snapshot", "--base", str(main), "--out", str(pend)],
+                timeout=300, env={"GH_TOKEN": tok.stdout.decode().strip(), "GITHUB_REPOSITORY": m.group(1)})
+    evidence.append(f"pending-snapshot exit {ps.returncode}")
+    if ps.returncode != 0:
+        return False, f"pending-snapshot failed (exit {ps.returncode})", evidence, None
+    args += ["--pending", str(pend)]
     b = ctx.sh(args, timeout=900)
     if b.returncode != 0:
         return False, f"build_index failed (exit {b.returncode})", evidence, None
+    shutil.copyfile(pend, idx / "pending.json")      # as build-deploy's build job does
     log = td / "s1.log"
     env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR") if k in os.environ}
     if judges_blocked:

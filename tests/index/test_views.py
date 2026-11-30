@@ -41,6 +41,16 @@ def test_curation_counts_come_from_merged_files_and_drafts_count_for_nothing(sc)
     assert out.problems["counts"]["catalog_published"] == 2
 
 
+def test_the_reserved_agent_marker_is_never_credited_as_a_login(sc):
+    """D-030: `added_by: agent` marks an agent-written draft; a maintainer who publishes it sets a login."""
+    sc.catalog("cat-agent", added_by="agent")
+    sc.catalog("cat-carol", added_by="carol")
+    out = sc.build()
+    rows = {p["login"]: p for p in out.lb["people"]}
+    assert "agent" not in rows and rows["carol"]["catalog"] == 1
+    assert out.problems["counts"]["catalog_published"] == 2
+
+
 @pytest.mark.req("R-C-136")
 def test_agents_view_counts_per_agent_and_model_and_is_self_reported(sc):
     sc.family("fam", min_improvement="1", instances=("n-0001", "n-0002"))

@@ -430,7 +430,13 @@ def cmd_show(a) -> int:
             print(safe(f"baseline: {b['value']} as printed ({b['decimals']} decimals, {b['basis']}, "
                        f"half width {b['half_width']}); {b['source']}, {b['url']}, retrieved {b['retrieved']}"))
             rec = b["recomputed"]
-            print(safe("recomputed reference: " + (f"[{rec['lo']}, {rec['hi']}]" if rec else "none")))
+            if rec:
+                state = ((index or {}).get(info["id"]) or {}).get("baseline", {}) or {}
+                state = state.get("reference_state") if isinstance(state, dict) else None
+                note = f"reference state: {state}" if state else "not verified here; pass --index for its reference state"
+                print(safe(f"recomputed reference: [{rec['lo']}, {rec['hi']}] ({note})"))
+            else:
+                print("recomputed reference: none")
         print(safe(f"current record: {record_text(index, info['id'])}"))
         print("files:")
         for k, v in info["files"].items():

@@ -492,3 +492,9 @@ def test_applicable_entries_and_revocation_by_path():
     assert [e["kind"] for e in o.applicable_entries(entries, p)] == ["revocation", "reinstatement"]
     assert not o.is_revoked(entries, p) and o.is_revoked(entries, q)
     assert o.is_revoked(entries + [{"kind": "revocation", "path": p}], p)
+
+
+def test_deeply_nested_yaml_is_a_contract_error_not_a_crash():
+    """Catalog slice contract question 4: RecursionError must not escape the YAML loader."""
+    with pytest.raises(o.ContractError):
+        o.load_yaml_text("[" * 100000)

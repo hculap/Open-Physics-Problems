@@ -118,7 +118,7 @@
 | R-D-114 | Downloads L751 | `opp show <id>` prints the specification id, equal to the `spec_id` the index holds for that instance. | behaviour | unit:opp-show | cli | no |
 | R-D-115 | Downloads L751 | `opp show <id>` prints the current record, equal to the index. | behaviour | unit:opp-show | cli | no |
 | R-D-116 | Downloads L751 | `opp show <id>` prints the problem's file paths. | behaviour | unit:opp-show | cli | no |
-| R-D-117 | Downloads L752 | `opp get <family>` downloads and unpacks `/bundles/<family>.zip` without using git. | behaviour | C1 | cli | no |
+| R-D-117 | Downloads L752 | `opp get <family>` downloads and unpacks `/bundles/<family>.zip` without using git. | behaviour | unit:opp-get-bundle (D-028) | cli | no |
 | R-D-118 | Downloads L753 | `opp setup --lean` installs the toolchain pinned in `formal/lean-toolchain`. | behaviour | unit:opp-setup-lean | lean | no |
 | R-D-119 | Downloads L753, L764 | `opp setup --lean` fetches prebuilt dependencies, so Mathlib is not compiled locally ("nobody compiles Mathlib from scratch"). | behaviour | unit:opp-setup-lean | lean | no |
 | R-D-120 | Downloads L753 | `opp setup --lean` reports whether the sandbox can start. | behaviour | unit:opp-setup-lean | lean | no |
