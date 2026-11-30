@@ -1,0 +1,32 @@
+{
+  "contract": "opp-spec/1",
+  "env": {
+    "contract": "opp-env/1",
+    "dependencies": [
+      "python-flint==0.7.1"
+    ],
+    "exclude_newer": "2026-11-01T00:00:00Z",
+    "python": "3.12.15",
+    "track": "numeric"
+  },
+  "env_id": "sha256:424f639d42342d2d63ced9be2162ef4f7fef6f7cccd4fcbe65e25158c675f9af",
+  "inputs": {
+    "problems/thomson/schema.json": "sha256:54a74049ed58ff0cabe4916c13d99fd9ef242fe249eb42935f74608cbcdf0bcf",
+    "problems/thomson/verifier.py": "sha256:7344d3bb830a90d4af147129373ba88bb6483b8a895ca8f86c929067f7dd5ae5"
+  },
+  "judge": {
+    "entry": "verifier.py",
+    "max_solution_bytes": 1000000,
+    "python": "3.12.15",
+    "runner": "opp-judge-numeric/1",
+    "time_limit_s": 300
+  },
+  "main_sha": "30da6038685adf807f5458e2ace09d5b221e7d5d",
+  "params": {
+    "n": 32
+  },
+  "problem": "thomson/n-0032",
+  "spec_id": "sha256:2a6b5e08b52b129d22f32450f5f900eb3b298c231d339d841c58ea5260c6bff0",
+  "statement_version": 1,
+  "track": "numeric"
+}
