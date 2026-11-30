@@ -1,38 +1,46 @@
-# Design critic ranking of the landing variants (Phase 5, fresh design-critic subagent, read-only).
-# Input to human gate 7, not the choice itself. Evidence: commit db46595 captures (DPR 1).
-ranking: ["tracks", "orbits", "lensing"]
+# Design critic re-pass (fresh design-critic subagent, read-only), 2026-11-30.
+# Evidence: dd53069 captures (DPR 2 and DPR 1 stills, 13 s webm per variant at DPR 1), judged at origin/main 7b3fda9.
+# Motion judged from six DPR 1 frames over 2.25 s per capture plus one DPR 2 frozen frame; webm checked by metadata only.
+# Input to human gate 7, not the choice itself. Stored verbatim by the lead; the first pass (db46595) ranked tracks, orbits, lensing.
+ranking: ["tracks", "lensing", "orbits"]
 default: "tracks"
-# Human gate 7, decided by Szymon on 2026-11-30: tracks (DECISIONS D-037). The critic ranked it first too.
+# Human gate 7, decided by Szymon on 2026-11-30: tracks (DECISIONS D-037). This critic ranks it first too.
 chosen_by: "hculap"
 reasons:
   tracks:
-    - "Closest to the brief's slow and sparse detector plate: evenly spread short curved tracks and tight energy-loss spirals (tracks/1440x900-rec-00..03, tracks/1920x1080-rec-00, -03)."
-    - "Faintest grid (gridA 0.05 at 64 px pitch), so the paper stays paper and the calm-zone edge hardly shows."
-    - "Cheapest to run: frame work p95 11.1 ms, p50 2.85 ms (summary.json; 1440x900, DPR 2, seed 1, commit db46595)."
-    - "Weakness: gravity and lensing barely visible; pair marks most frequent; mobile strip nearly empty; no ripples of its own."
-    - "Condition for gate 7: captures are DPR 1; check at DPR 2 that the grid and trails stay visible."
-  orbits:
-    - "Strongest gravity read: lasting orbits, flybys and a lightly lensed grid (gridA 0.075 at 52 px)."
-    - "Densest (123 particles at 1440, 164 at 1920); whirlpools ring the text, closest to a screensaver (orbits/1920x1080-rec-00, -04)."
-    - "Calm-zone hard edge and stepped notch (orbits/1440x900-rec-00, orbits/1920x1080-rec-00)."
-    - "Highest frame cost: p95 13.41 ms (summary.json; 1440x900, DPR 2, seed 1)."
+    - "Closest to slow and sparse: short curved tracks spread evenly, with two tight spirals marking the masses (tracks/1440x900-rec-00..05, tracks/1920x1080-rec-00)."
+    - "Pair tracks now read as faint bubble-chamber pairs, not pen marks (tracks/1440x900-rec-05; tracks/390x844-rec-00, -03); seen at DPR 1 only."
+    - "Grid barely visible as the brief asks; at the DPR 2 stills trails and grid stay visible as hairlines (tracks/390x844-rec-03 against the DPR 2 still of the same width)."
+    - "Weakness: gravity and lensing are subtle; on mobile the field lives only below the counters (tracks/390x844-rec-00)."
+    - "Frame cost no longer separates the variants: the two tracks attempts (11.9, 13.5 ms) spread wider than the variants do (tracks/1440x900.json)."
   lensing:
-    - "Most literal lensing and the best mobile read (lensing/390x844-rec-00); the only variant with ripples of its own."
-    - "Heaviest grid (gridA 0.12 at 34 px pitch), reads as graph paper, against 'barely visible'."
-    - "Calm zone becomes a hard white card (lensing/1920x1080-rec-00, -03; lensing/1440x900-rec-00)."
-    - "Grid lines crease into kinks near mass cores (lensing/1440x900-rec-00..02, lensing/1920x1080-rec-00)."
+    - "Most literal lensing: grid lines bend smoothly around each mass, no creases left (lensing/1440x900-rec-00..02, lensing/1920x1080-rec-03)."
+    - "Grid still reads as graph paper (gridA 0.12 at 34 px pitch), against barely visible; at 1920 it fills both side margins (lensing/1920x1080-rec-03)."
+    - "Only variant with its own ripples, but they render as dotted rings from an 8 px dot lattice (lensing/1440x900-rec-02; field.js RIP_CELL)."
+    - "A blank disc where the grid fades near each core reads as a hole rather than a lens (lensing/1440x900-rec-02, lensing/390x844-rec-00)."
+  orbits:
+    - "Strongest gravity read: lasting orbits and flybys around each mass (orbits/1440x900-rec-00)."
+    - "Densest (123 particles at 1440, 164 at 1920, summary.json); whirlpools sit under the counters and ring the text block, the screensaver read (orbits/1440x900-rec-00, orbits/1920x1080-rec-00, -04)."
+    - "Frequent captures fire ripples that show as dot patches (orbits/390x844-rec-02; site/assets/field.js capture branch)."
 defects:
-  - "D1 must-fix, all variants, 390x844: hero counters wrap two plus one (*/390x844-rec-00.png, y 380-475)."
-  - "D2 must-fix, all variants, 390x844: chip URL wraps and can break after a hyphen; keep it unbroken, let the chip scroll sideways (*/390x844-rec-00.png, y 273-315)."
-  - "D3 must-fix if orbits or lensing ships: calm-zone boundary reads as a hard rectangle with a stepped notch (orbits/1440x900-rec-00, orbits/1920x1080-rec-00, lensing/1440x900-rec-00, lensing/1920x1080-rec-00, -03)."
-  - "D4 must-fix if lensing ships: grid creases near mass cores (lensing/1440x900-rec-00..02, lensing/1920x1080-rec-00)."
-  - "D5 must-fix if tracks ships: new pair tracks are tight curls at alpha 0.9 and read as red-pen marks (tracks/390x844-rec-03, tracks/1440x900.png, lensing/1920x1080-rec-03, lensing/390x844-rec-00)."
-  - "D6 polish: pair tracks clipped at the canvas edge (tracks/1440x900-rec-02, -03; lensing/1440x900-rec-00..02)."
-  - "D7 polish, 390x844: a 45 px strip of field above the headline ends in a hard edge (*/390x844-rec-00)."
-  - "D8 polish: only the third counter is an accent link (orbits/1440x900-rec-00)."
-  - "D9 polish: counter numerals are the weakest element of the five-second read."
-  - "D10 decide at gate 7: orbits and tracks schedule no ripples of their own (field.js V.ripple 0)."
-  - "D11 process: switching the default changes field.js DEFAULT_VARIANT and tests/landing/test_s2.py (R-F-53)."
+  - "DC2-01 minor (major if lensing ships): ripples drawn as 1 px dots on an 8 px lattice read as stipple, not wavefronts (lensing/1440x900-rec-02, lensing/1920x1080-rec-03, orbits/390x844-rec-02). Fix: same signed sum into a coarse ImageData, drawn scaled with smoothing."
+  - "DC2-02 minor: at 390 the agent line is cut mid-glyph at the Copy button with no cue that it continues (*/390x844-rec-00, chip y 252-295, cut at x 289). Fix: right-edge mask-image fade on the line below 40rem."
+  - "DC2-03 minor evidence: no DPR 2 still holds a live pair track; DC-05 is confirmed at DPR 1 only (tracks/1440x900-rec-05). Fix: tools/dev/shoot.py adds a DPR 2 still at the first freeze after 900 with two live tracks."
+  - "DC2-04 minor evidence: webm is DPR 1 and 1440 only; viewable frames span 2.25 s (summary.json). Fix: a 12-frame DPR 2 strip at 1 s spacing per variant."
+  - "DC2-05 minor evidence: work_samples alternate drawing frames with ~0 ms callbacks, so the reported p95 is near the drawing frames' p90; hand count over non-zero samples gives about 15 ms for orbits and tracks, still under budget (orbits/1440x900.json, tracks/1440x900.json; tools/dev/shoot.py INIT_FLUSH)."
+  - "DC2-06 minor: section 00 sets the one rule as bold body text under a bold h3 (idea/1440x900-dpr2.png, idea/390x844-dpr2.png). Fix: style it like the .rule line in section 05, above the blocks."
+  - "DC2-07 minor: section 00 blocks unbalanced at 1440 and wider, block 1 about 1.7 times block 3 (idea/1440x900-dpr2.png, idea/1920x1080-dpr2.png). Fix: classes and grand questions in a full-width row or a fourth block."
+  - "DC2-08 minor: the flow line comes after all three blocks (idea/1440x900-dpr2.png). Fix: place it under the intro."
+  - "DC2-09 nit: underlined monospace flow links read as snake_case (idea/1440x900-dpr2.png). Fix: no underline at rest, or the sans."
+  - "DC2-10 nit: the five claims are bare lowercase words (idea/1920x1080-dpr2.png). Fix: mono labels or PRD-sourced glosses."
+  - "DC2-11 minor: section 00 is about 1660 px tall at 390 (idea/390x844-dpr2.png). Fix: classes and grand questions in a details element below 40rem."
+  - "DC2-12 nit: HANDOVER says tracks and orbits send no ripple of their own, but every capture does (site/assets/field.js capture branch)."
+  - "DC2-13 nit test: the citation parser in tests/landing/test_polish.py misreads DPR 2 still names; extend CAPTURE with an optional dpr-seed-freeze group."
+  - "DC2-14 nit: counter labels at 0.8rem are the smallest hero text (tracks/1920x1080-rec-00; site/assets/site.css). Fix: 0.875-0.9rem above 64rem."
+  - "Open from the first pass: DC-06(e), orbits and tracks schedule no ripples of their own, deferred to gate 7 (field.js V.ripple)."
 evidence:
   - "docs/build/evidence/landing/summary.json"
   - "docs/build/evidence/landing/{orbits,tracks,lensing}/{390x844,1440x900,1920x1080}{.png,.json,-rec-00..05.png}"
+  - "docs/build/evidence/landing/{orbits,tracks,lensing}/{390x844,1440x900,1920x1080}-dpr{1,2}-seed1-freeze900.png"
+  - "docs/build/evidence/landing/{orbits,tracks,lensing}/1440x900.webm"
+  - "docs/build/evidence/landing/idea/{390x844,1440x900,1920x1080}-dpr2.png"
