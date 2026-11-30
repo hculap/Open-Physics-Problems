@@ -39,7 +39,7 @@
   {% if v.kind == "record" %}<p class="note">A better value is an improved value, not a proof that no better one exists.</p>{% endif %}
   {{ claim_lines(v.record.claims) }}
   {% elif v.valid_proof %}
-  <p class="record" data-valid-only>Valid proof by {{ v.valid_proof.login }}; credit starts when the statement is reviewed.{% if v.valid_proof.first_seen %} First seen {{ v.valid_proof.first_seen }}{% endif %} · <a href="#{{ v.valid_proof.anchor }}">the result</a></p>
+  <p class="record" data-valid-only>Valid proof by {{ v.valid_proof.login }}{% if v.valid_proof.credit_at_review %}; credit starts when the statement is reviewed{% endif %}.{% if v.valid_proof.first_seen %} First seen {{ v.valid_proof.first_seen }}{% endif %} · <a href="#{{ v.valid_proof.anchor }}">the result</a></p>
   {{ claim_lines(v.valid_proof.claims) }}
   {% else %}
   <p class="empty">No record set on the platform yet.</p>

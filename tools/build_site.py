@@ -1173,11 +1173,12 @@ class Site:
                                                   and r["path"] == rec["path"]), None)}
             elif facts["provisional_statement"]:
                 # PRD L252, R-A-188 (CONF4-02): before the statement is reviewed the index names no
-                # holder, and the page names the first valid proof as valid only, with no credit
+                # holder, and the page names the first valid proof as valid only, with no credit. Only
+                # a ranked instance says credit starts at review: a self-test or a warm-up earns none.
                 proof = first_valid_proof(inst_lb["results"])
                 if proof:
                     view["valid_proof"] = {"login": proof["login"], "first_seen": proof["first_seen"],
-                                           "anchor": anchor_for(proof),
+                                           "anchor": anchor_for(proof), "credit_at_review": facts["ranked"],
                                            "claims": self.claims_view(pid, proof["claims"], proof, inst_lb)}
             view["history"] = [{**h,"kind_text": HISTORY_KINDS[h["kind"]], "score_text": score_text(h["score"]),
                                 "decision_url": self.blob_url(h["decision"]) if h["decision"] and
@@ -1611,8 +1612,10 @@ def render_site(site: Site) -> dict[str, bytes]:
                     f"{fam.prob['track']} track. " + (f"Current record {rec['score']} by {rec['login']}."
                                                       if rec and rec["score"] else
                                                       f"Credit held by {rec['login']}." if rec else
-                                                      f"Valid proof by {proof['login']}; credit starts when the "
-                                                      "statement is reviewed." if proof else "No record yet."))
+                                                      f"Valid proof by {proof['login']}" + (
+                                                          "; credit starts when the statement is reviewed."
+                                                          if proof["credit_at_review"] else ".")
+                                                      if proof else "No record yet."))
             page("instance.html", f"p/{i.problem_id}/index.html", f"{fam.prob['title']} · {i.problem_id}", desc,
                  noindex=fam.selftest, v=v, statement=site.statement(fam))
 

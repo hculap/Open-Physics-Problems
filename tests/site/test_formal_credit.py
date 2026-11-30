@@ -71,3 +71,23 @@ def test_a_proof_of_a_provisional_statement_is_shown_as_valid_only_on_the_built_
     assert doc.raw.count("holds the record now") == 1
     assert _description(doc).endswith("Credit held by lena.")
     assert re.findall(r'<tr data-history-kind="([a-z-]+)">', doc.section("history")) == ["record"]
+
+
+@pytest.mark.req("R-A-188")
+def test_a_proof_on_a_self_test_or_warm_up_never_promises_credit_at_review(tmp_path):
+    """A self-test or a warm-up earns no credit even once its statement is reviewed (RULES 5.4.6,
+    PRD L674), so its page names the valid proof without saying when credit starts: the page must not
+    contradict its own self-test banner and origin label (CONF4-02)."""
+    sc = _scenario(tmp_path)
+    sc.family("slean", track="formal", kind="warmup", objective="satisfy", review="provisional",
+              selftest=True, state="draft")
+    sc.record(sc.solution("slean/v1", "sam", "s"), None, run="gh-12-1", first_seen="2026-11-01T00:00:00Z", pr=4)
+    sc.commit()
+    _index, site = chain(sc.main, sc.records, tmp_path / "selftest")
+    doc = Doc(site.text("p/slean/v1/index.html"))
+    assert "results on it earn no credit" in doc.text                     # the self-test banner
+    record = Doc(doc.section("record")).text
+    assert "Valid proof by sam." in record and "credit starts" not in doc.text and "Credit held" not in doc.text
+    assert _description(doc).endswith("Valid proof by sam.")
+    assert 'data-origin="unranked" data-origin-reason="warm-up"' in doc.raw
+    assert VALID_ONLY in Doc(site.text(PAGE)).text          # the ranked instance of the same build still says it
