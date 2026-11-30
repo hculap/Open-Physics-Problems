@@ -1,0 +1,6 @@
+# Private details that are not secrets, every blob on every ref of the mirror clone used by secret-scan.txt
+# (git grep over `git rev-list --all`), 2026-11-30T23:3xZ
+server public IPv4, tailnet IPv4s, server host name, private mail addresses, secrets file name, HA token name, private proxy domain: 0 file paths each
+/home/szymon (local paths in evidence logs): 16 file paths (user name only; accepted)
+commit author/committer emails: github-actions[bot] noreply, GitHub noreply (merge commits), and the maintainer's own address,
+which is already public on the maintainer's GitHub profile (users/hculap .email set) and in commits of other public repositories of the same account
