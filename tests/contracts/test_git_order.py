@@ -121,6 +121,7 @@ AMENDED_BY = {
     "61507c9a0b557478b648284e039ce84bb0c137e4": ("D-043",),           # contracts-followup: decisions
     "36ddb6017076c331d23c078c34d5f14f9f43c170": ("D-043",),           # contracts-followup: satisfy score
     "5b460fd22767f3cf521386e872dfe8ed439d5167": ("D-040", "D-043"),   # published_by; no `published` kind
+    "c4ae205a3c787174a8c233e915f6b2a09d5239a2": ("D-040",),           # known_gaps (D-040 c)
 }
 
 
