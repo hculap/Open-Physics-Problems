@@ -29,9 +29,10 @@ def critic() -> dict:
     return yaml.safe_load(CRITIC.read_text(encoding="utf-8"))
 
 
-def critic_first() -> str:
-    """The critic's first choice, which the page must ship as its default (R-F-53)."""
-    return critic()["ranking"][0]
+def critic_default() -> str:
+    """The variant the page must ship as its default: critic.yaml's `default`, the critic's first
+    choice, confirmed at human gate 7 (D-037) (R-F-53)."""
+    return critic()["default"]
 
 
 def rgb(hex_colour: str) -> tuple[int, int, int]:

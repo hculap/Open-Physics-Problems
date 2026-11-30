@@ -268,6 +268,8 @@ def test_critic_ranking_file_is_complete_and_its_first_choice_is_the_default():
     ranking = data["ranking"]
     assert isinstance(ranking, list) and len(ranking) == 3 and sorted(ranking) == sorted(VARIANTS), ranking
     assert data["default"] == ranking[0]
+    if "chosen_by" in data:           # human gate 7 confirmed the choice (D-037)
+        assert isinstance(data["chosen_by"], str) and data["chosen_by"].strip()
     reasons = data["reasons"]
     assert set(reasons) == set(VARIANTS)
     for v in VARIANTS:
