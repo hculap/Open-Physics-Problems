@@ -83,7 +83,8 @@ $ uv run tools/opp.py submit <file> --login <login>
 
 `opp verify` exits 0 accepted, 1 rejected, 2 error and 3 inconclusive. It judges a Lean file only
 inside the sandbox, and `--unsandboxed` is an explicit choice for a file you wrote yourself.
-Bundle downloads are not built yet: `opp get` copies from a clone.
+The site serves `/bundles/<family>.zip` only for a published family, so for now `opp get`
+copies from a clone.
 
 ## How a result is judged and recorded
 

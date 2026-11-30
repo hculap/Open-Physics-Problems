@@ -88,7 +88,8 @@ setup: ready
 `setup` exits 0 when the local loop is ready and 2 when something it needs is missing.
 
 `opp get` copies one family's statement, schema, verifier, baselines and starter out of the clone
-into another directory. There is no bundle download yet, so you need the clone either way.
+into another directory. The site serves a zip bundle only for a published family, and none is
+published yet, so you need the clone either way.
 
 ```
 $ uv run tools/opp.py get thomson --dir <dir>
