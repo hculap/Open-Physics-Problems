@@ -1091,7 +1091,7 @@ SUMMARY_KEY = re.compile(r"[a-z][a-z0-9_]{0,39}")
 DECIMAL_TEXT = re.compile(r"-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]{1,4})?")
 OUTCOMES = ("accepted", "rejected", "inconclusive", "error")
 MAX_DRAWN_POINTS = 2000
-MAX_DETAIL_CHARS = 600_000          # GitHub keeps a step summary only up to 1 MiB
+MAX_SUMMARY_BYTES = 900_000         # GitHub keeps a step summary only up to 1 MiB
 GRID_W, GRID_H = 33, 17
 
 
@@ -1258,8 +1258,8 @@ def cmd_judge(a, env, api) -> int:
     failures = 0
     judged = 0
     lines = ["## judge", ""]
-    details: list[str] = []
-    detail_chars = 0
+    blocks: list[tuple[list[str], int]] = []     # per-target details, kept while they could still fit
+    block_bytes = 0
     left_out = 0
     for n, t in enumerate(doc["targets"]):
         if t["track"] != a.track:
@@ -1285,14 +1285,20 @@ def cmd_judge(a, env, api) -> int:
         judged += 1
         lines.append(f"- target {n} ({md(t['problem_id'])}): {report['outcome']}"
                      + (f" ({md(safe_code(report.get('code')))})" if report.get("code") else ""))
-        if detail_chars < MAX_DETAIL_CHARS:
+        if block_bytes <= MAX_SUMMARY_BYTES:
             block = judge_details(n, t, report, checked_points(repo, t["problem_id"], data))
-            details += block
-            detail_chars += sum(len(x) + 1 for x in block)
+            blocks.append((block, sum(len(x.encode("utf-8")) + 1 for x in block)))
+            block_bytes += blocks[-1][1]
         else:
             left_out += 1
     lines.append(f"- judged {judged}, refused {failures}")
-    lines += details
+    # every target line stays; the details of the last targets go first when the whole would not fit
+    head = sum(len(x.encode("utf-8")) + 1 for x in lines) + 200
+    while blocks and head + block_bytes > MAX_SUMMARY_BYTES:
+        block_bytes -= blocks.pop()[1]
+        left_out += 1
+    for block, _size in blocks:
+        lines += block
     if left_out:
         lines += ["", f"Details for {left_out} more target(s) are left out: the summary size limit was reached."]
     summary(env, lines)

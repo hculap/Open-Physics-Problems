@@ -116,14 +116,24 @@ def test_coincident_points_and_extreme_scales_show_in_the_picture(tmp_path):
 
 
 def test_the_details_stop_at_the_size_limit(tmp_path, monkeypatch):
+    """Every target line stays; the details of the last targets are left out first, so the step
+    summary stays under GitHub's 1 MiB."""
     repo = _seed(tmp_path)
-    monkeypatch.setattr(ci, "MAX_DETAIL_CHARS", 1)
     a = solution_doc("selftest/n-0002", "first")
     b = solution_doc("selftest/n-0002", "second")
-    rc, text, _ = _judge(tmp_path, repo, [("selftest/n-0002", a), ("selftest/n-0002", b)])
+    rc, full, _ = _judge(tmp_path / "full", _seed(tmp_path / "full"), [("selftest/n-0002", a),
+                                                                       ("selftest/n-0002", b)])
+    assert rc == 0 and "### target 1:" in full
+    one = len(_block(full, 0).encode())
+    limit = len(full.encode()) - one // 2                      # room for one block, not for two
+    monkeypatch.setattr(ci, "MAX_SUMMARY_BYTES", limit)
+    rc, text, _ = _judge(tmp_path / "cut", repo, [("selftest/n-0002", a), ("selftest/n-0002", b)])
     assert rc == 0
     assert "### target 0:" in text and "### target 1:" not in text
     assert "Details for 1 more target(s) are left out: the summary size limit was reached." in text
+    assert "- target 1 (selftest/n-0002): accepted" in text.replace("\\", "")
+    assert len(text.encode()) <= limit
+    assert ci.MAX_SUMMARY_BYTES < 1024 * 1024
 
 
 # ---------------------------------------------------------------------------
