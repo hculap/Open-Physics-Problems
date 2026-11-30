@@ -14,7 +14,7 @@
       ]
     },
     "opp-judge-lean/1": {
-      "fingerprint": "sha256:401c15c4738c12c600e8af3126ecc174847cc678c8fae1e106c35e399e56f081",
+      "fingerprint": "sha256:f40693cac1f55069e37456266d15aa9b056f922bdc423229b0d50eb43c0d4b11",
       "files": [
         "tools/judge_lean.py",
         "tools/oppcore.py",
