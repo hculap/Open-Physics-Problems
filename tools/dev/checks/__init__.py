@@ -399,3 +399,66 @@ def check_s3(ctx):
 
 
 IMPLEMENTATIONS.update({"S2": check_s2, "S3": check_s3})
+from .e2e_checks import IMPLEMENTATIONS as _E2E; IMPLEMENTATIONS.update(_E2E)  # noqa: E402,E702  W1-W5, W7-W10, I3 (e2e slice)
+
+
+def _site_url(ctx) -> str | None:
+    """The deployed address: OPP_SITE_URL in the environment, else the repository variable (D-032)."""
+    import os
+    url = os.environ.get("OPP_SITE_URL", "").strip()
+    if not url:
+        p = ctx.sh(["gh", "variable", "get", "OPP_SITE_URL"], timeout=60)
+        url = p.stdout.strip() if p.returncode == 0 else ""
+    if not re.fullmatch(r"https://[a-z0-9.-]+(/[A-Za-z0-9._~/-]*)?", url):
+        return None
+    return url if url.endswith("/") else url + "/"
+
+
+def check_s5(ctx):
+    """The deployed site answers for /, /problems/, a problem page, /join.txt and the data files, and the
+    self-test page shows the W5 record. A missing deployment is a FAIL: S5 is not a human gate."""
+    import json
+    Outcome, PASS, FAIL = _types()
+    base = _site_url(ctx)
+    if not base:
+        return Outcome(FAIL, "no deployed site: the repository variable OPP_SITE_URL is unset or not an https URL "
+                             "(needs the Netlify site and secrets, D-001, D-032)")
+    w5 = REPO / "docs" / "build" / "evidence" / "W5" / "e2e.json"
+    if not w5.is_file():
+        return Outcome(FAIL, "no W5 evidence: run tools/dev/e2e.py w5 first")
+    claims = json.loads(w5.read_text(encoding="utf-8"))["claims"]
+    want_path = claims["path"]
+    evidence = [f"site: {base}"]
+    with tempfile.TemporaryDirectory() as td:
+        got = {}
+        for rel in ("", "problems/", "p/selftest/n-0002/", "join.txt", "problems.json", "leaderboard.json", "feed.xml"):
+            dest = Path(td) / (rel.replace("/", "_") or "index")
+            p = ctx.sh(["curl", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--tlsv1.2",
+                        "--max-time", "60", "--max-filesize", "52428800", "--output", str(dest), base + rel], timeout=120)
+            ok = p.returncode == 0 and dest.is_file()
+            evidence.append(f"GET /{rel}: {'200' if ok else 'failed, curl exit ' + str(p.returncode)}")
+            if not ok:
+                return Outcome(FAIL, f"/{rel} did not answer", evidence=evidence)
+            got[rel] = dest.read_bytes()
+        if got["join.txt"] != (REPO / "AGENTS.md").read_bytes():
+            return Outcome(FAIL, "/join.txt differs from AGENTS.md on this commit", evidence=evidence)
+        for rel, name in (("problems.json", "problems-index"), ("leaderboard.json", "leaderboard")):
+            # oppcore needs the project's dependencies, so the schema check runs in the project environment
+            code = ("import json,sys; sys.path.insert(0,'tools'); import oppcore as o; "
+                    "e=o.validate(json.load(open(sys.argv[1])), sys.argv[2]); print(e[:3]); sys.exit(1 if e else 0)")
+            v = ctx.sh(["uv", "run", "python", "-c", code, str(Path(td) / rel.replace("/", "_")), name],
+                       timeout=120, cwd=REPO)
+            evidence.append(f"{rel} validates against {name}: {v.returncode == 0}")
+            if v.returncode != 0:
+                return Outcome(FAIL, f"{rel} does not validate: {v.stdout.strip()[:300]}", evidence=evidence)
+        lb = json.loads(got["leaderboard.json"])
+        evidence.append(f"leaderboard.json main_sha {lb.get('main_sha')}, records_sha {lb.get('records_sha')}")
+        page = got["p/selftest/n-0002/"].decode("utf-8", errors="replace")
+        shown = want_path.rsplit("/", 1)[-1] in page or claims["record"]["submission"]["author"] in page
+        evidence.append(f"self-test page shows the W5 record ({want_path}): {shown}")
+        if not shown:
+            return Outcome(FAIL, "the self-test page does not show the W5 record", evidence=evidence)
+    return Outcome(PASS, f"deployed site at {base} answers and shows the W5 record", evidence=evidence)
+
+
+IMPLEMENTATIONS.update({"S5": check_s5})

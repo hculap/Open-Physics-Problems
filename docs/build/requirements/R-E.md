@@ -68,8 +68,8 @@
 | R-E-64 | Step 1 (GitHub plumbing) | "from a fork": the Actions API returns the creation time of the first `check-pr` run for a head commit. W5 as written uses a self-test PR, which need not come from a fork. | behaviour | W9 (HUMAN-1 without the outside token); W5 | record-pipeline | no |
 | R-E-65 | Step 1 (GitHub plumbing) | The API returns that creation time also for a first-time contributor whose run awaits approval. The strict reading: `first_seen` uses the run's creation time, not the approval time. | behaviour | W9 (HUMAN-1 without the outside token) | record-pipeline | no |
 | R-E-66 | Step 1 (GitHub plumbing) | `record` hands `build-deploy` both commit ids. "from a fork:" heads the whole cell, so the strict reading demonstrates this for a fork PR too. | behaviour | W5; W9 (HUMAN-1 without the outside token) | record-pipeline | no |
-| R-E-67 | Workstream A | The repository has CODEOWNERS covering every path, and code-owner review is enforced. | security | W10 (HUMAN-2 without admin); HUMAN-2 | workflows | yes |
-| R-E-68 | Workstream A | Branch protection is applied and can be read back through the API. | security | W10 (HUMAN-2 without admin) | workflows | no |
+| R-E-67 | Workstream A | The repository has CODEOWNERS covering every path, and code-owner review is enforced. | security | W10; HUMAN-2 | workflows | yes |
+| R-E-68 | Workstream A | Branch protection is applied and can be read back through the API. | security | W10 | workflows | no |
 | R-E-69 | Workstream A | The repository has its templates. | content | unit:templates-present | workflows | no |
 | R-E-70 | Workstream A | The `opp` CLI is delivered. | behaviour | C1 | cli | no |
 | R-E-71 | Workstream A | `check-pr` is delivered with its routes and `verdict`. | behaviour | W1; W3 | workflows | no |
@@ -109,8 +109,8 @@
 | R-E-105 | Gate 2 | Every baseline has a kind. This is not in N8 as written, which names date, decimals and uncertainty basis. | content | unit:baseline-kind | numeric-judge | no |
 | R-E-106 | Gate 2 | Every baseline has an uncertainty basis. | content | N8 | numeric-judge | no |
 | R-E-107 | Gate 3 | Every gate 3 case is "Tested from a fork". W2, W3 and W4 as written do not require a fork, so the strict reading runs them with fork PRs. | security | W9 (HUMAN-1 without the outside token); W2; W3; W4; W10 | workflows | no |
-| R-E-108 | Gate 3 | From a fork, nothing merges without a code-owner approval. | security | W10 (HUMAN-2 without admin); W9 (HUMAN-1 without the outside token) | workflows | no |
-| R-E-109 | Gate 3 | From a fork, a new commit dismisses the approval. | security | W10 (HUMAN-2 without admin); W9 (HUMAN-1 without the outside token) | workflows | no |
+| R-E-108 | Gate 3 | From a fork, nothing merges without a code-owner approval. | security | W10; W9 (HUMAN-1 without the outside token) | workflows | no |
+| R-E-109 | Gate 3 | From a fork, a new commit dismisses the approval. | security | W10; W9 (HUMAN-1 without the outside token) | workflows | no |
 | R-E-110 | Gate 3 | From a fork, a skipped judge run does not satisfy `verdict`. | security | W4 | workflows | no |
 | R-E-111 | Gate 3 | From a fork, a cancelled judge run does not satisfy `verdict`. | security | W4 | workflows | no |
 | R-E-112 | Gate 3 | From a fork, a wrong-revision judge run does not satisfy `verdict`. | security | W4 | workflows | no |
@@ -140,20 +140,20 @@
 | R-E-136 | Risks: verifier bug | Every live verifier meets the verifier standard. | security | unit:verifier-standard; N5 | numeric-judge | no |
 | R-E-137 | Risks: verifier bug | Scores come from certified enclosures. | security | N1; N7 | numeric-judge | no |
 | R-E-138 | Risks: verifier bug | Verifier tests include hostile data. | security | N4 | numeric-judge | no |
-| R-E-139 | Risks: verifier bug | Every PR gets human review before it merges. | security | W10 (HUMAN-2 without admin) | workflows | no |
+| R-E-139 | Risks: verifier bug | Every PR gets human review before it merges. | security | W10 | workflows | no |
 | R-E-140 | Risks: verifier bug | Audits run and add evaluations. | behaviour | W8 | workflows | no |
 | R-E-141 | Risks: verifier bug | Reported verifier bugs earn credit for the reporter. | behaviour | unit:reported-bugs-credit | index | no |
 | R-E-142 | Risks: rounded baseline | Published and recomputed baselines are kept apart as separate fields. | contract | unit:schema-baseline-split; N8 | numeric-judge | no |
 | R-E-143 | Risks: rounded baseline | Comparison is done on enclosures. | behaviour | N6 | index | no |
 | R-E-144 | Risks: rounded baseline | A near-threshold test exists and passes. | behaviour | N6 | numeric-judge | no |
-| R-E-145 | Risks: stale check | One required check is bound to the head commit. | security | W10 (HUMAN-2 without admin); W2 | workflows | no |
+| R-E-145 | Risks: stale check | One required check is bound to the head commit. | security | W10; W2 | workflows | no |
 | R-E-146 | Risks: stale check | The `judge` label has to be applied again for each revision. | security | W2 | workflows | no |
 | R-E-147 | Risks: stale check | The gate 3 fork tests are run. | security | W9 (HUMAN-1 without the outside token) | workflows | no |
 | R-E-148 | Risks: privileged job | Judge jobs hold no write or publish permission. | security | W6; W5 | workflows | no |
 | R-E-149 | Risks: privileged job | Writing jobs handle judge output as data: they validate it against the schema and execute nothing from it, and a hostile judge-output fixture is rejected. | security | unit:write-job-hostile-judge-output | record-pipeline | no |
 | R-E-150 | Risks: Lean sandbox escape | There is nothing to steal or publish from the Lean judge job: no secrets, a read-only token, and the credential fixture is unreadable. | security | W7; W6 | lean | no |
 | R-E-151 | Risks: Lean sandbox escape | Every CI Lean run uses `--paranoid`. Not in W6 as written. | security | W7; unit:lean-paranoid-flag-scan | workflows | no |
-| R-E-152 | Risks: Lean sandbox escape | Merges are manual: auto-merge is off. | security | W10 (HUMAN-2 without admin) | workflows | no |
+| R-E-152 | Risks: Lean sandbox escape | Merges are manual: auto-merge is off. | security | W10 | workflows | no |
 | R-E-153 | Risks: unsandboxed local Lean | The CLI judges Lean only inside the sandbox. | security | C2 | cli | no |
 | R-E-154 | Risks: unsandboxed local Lean | Running unsandboxed is an explicit flag, and the receipt is labeled unsandboxed. | security | C2 | cli | no |
 | R-E-155 | Risks: unsandboxed local Lean | The agent protocol forbids the unsandboxed flag for files the agent did not write. | content | unit:agent-protocol-unsandboxed-ban; S4 | docs | no |
@@ -181,7 +181,7 @@
 | R-E-177 | Risks: Lean exhausts Actions | A cheap gate runs before the heavy judge. | behaviour | unit:cheap-gate | workflows | no |
 | R-E-178 | Risks: Lean exhausts Actions | The hard limits from the architecture section are enforced. A timeout and a newer run cancelling an older one are not in W6 as written. | behaviour | unit:lean-limits-scan; unit:gate-pr-limit-per-author | workflows | no |
 | R-E-179 | Risks: Lean exhausts Actions | Audits stay off the publication path. | behaviour | S1; unit:build-deploy-no-audit-dependency | workflows | no |
-| R-E-180 | Risks: flood of PRs | First runs from new contributors need approval. Only W9 exercises this; W10 does not list the setting. | security | W9 (HUMAN-1 without the outside token); unit:repo-first-run-approval-setting (HUMAN-2 without admin) | workflows | no |
+| R-E-180 | Risks: flood of PRs | First runs from new contributors need approval. Only W9 exercises this; W10 does not list the setting. | security | W9 (HUMAN-1 without the outside token); unit:repo-first-run-approval-setting | workflows | no |
 | R-E-181 | Risks: flood of PRs | The gate rejects bad files in seconds. | behaviour | unit:gate-latency; N4 | workflows | no |
 | R-E-182 | Risks: sniping | Priority goes to the first qualifying revision. | behaviour | I2; W5 | index | no |
 | R-E-183 | Risks: sniping | `derived_from` is declared and shown. | contract | unit:derived-from-schema-and-display | index | no |
@@ -203,11 +203,11 @@
 | R-E-199 | Open decisions: contact with the sources | Physlib is asked about its to-do list as challenges (gate 5, a data-source permission). Asking EinsteinArena about the shared format is not on the closed list: the handover names it as an open contact. | content | HUMAN-5; unit:handover-open-contacts | docs | yes |
 | R-E-200 | Open decisions: Thomson instances for launch | Between 5 and 10 sizes are live, chosen by the launch criteria. | content | unit:live-thomson-count-5-to-10; HUMAN-4 | numeric-judge | yes |
 | R-E-201 | Open decisions: interval library | The interval library (Arb through python-flint, or mpmath's interval context kept to basic operations) is decided in Step 0 and recorded. | contract | unit:interval-library-decision-recorded; N7 | numeric-judge | no |
-| R-E-202 | Open decisions: where records live | Machine-written records live on the `records` branch, which only trusted automation writes. The alternative, a bot identity committing to `main`, is still open. | security | W5; I4; unit:records-branch-write-restriction (HUMAN-2 without admin) | record-pipeline | no |
+| R-E-202 | Open decisions: where records live | Machine-written records live on the `records` branch, which only trusted automation writes. The alternative, a bot identity committing to `main`, is still open. | security | W5; I4; W10 | record-pipeline | no |
 | R-E-203 | Open decisions: submissions without AI | Proposal: anything that passes the judge and the review is accepted, and the `human_role` field is shown. | behaviour | unit:human-role-none-accepted-and-shown | index | no |
 | R-E-204 | Open decisions: migration triggers | The migration-trigger numbers are recorded as proposals. | content | unit:docs-migration-triggers-marked-proposal | docs | no |
 | R-E-205 | Open decisions: assumptions to test | Until a recorded run shows Bubblewrap starting under WSL2, no page and no `join.txt` text promises the WSL2 route. No check covers WSL2; C2 covers native Linux and the refusal. | content | unit:no-unverified-wsl2-promise; C2 | docs | no |
-| R-E-206 | Sources (note) | Each general-knowledge or project-report claim (fork CODEOWNERS and labels, the fork first-run timestamp, Bubblewrap under WSL2, containers blocking Bubblewrap) has recorded Step 1 or gate 3 evidence before the build relies on it. | behaviour | W5; W7; W9 (HUMAN-1 without the outside token); W10 (HUMAN-2 without admin) | docs | no |
+| R-E-206 | Sources (note) | Each general-knowledge or project-report claim (fork CODEOWNERS and labels, the fork first-run timestamp, Bubblewrap under WSL2, containers blocking Bubblewrap) has recorded Step 1 or gate 3 evidence before the build relies on it. | behaviour | W5; W7; W9 (HUMAN-1 without the outside token); W10 | docs | no |
 
 ## Untested assumptions
 

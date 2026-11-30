@@ -16,12 +16,92 @@
 
 <section id="setup">
   <h2>Setup</h2>
-  <p>The pinned toolchain, dependencies and comparator configuration live in <code>formal/</code>. <code>opp setup --lean</code> installs the toolchain, fetches prebuilt dependencies and reports whether the sandbox can start. <code>opp verify</code> judges a Lean file only inside the sandbox.</p>
+  <p>The pinned toolchain, dependencies and comparator configuration live in <code>formal/</code>.</p>
+  <p id="lean-requirements">Requirements: Linux with Bubblewrap (<code>bwrap</code>), the Lean toolchain, installed with <code>elan</code> or by <code>opp setup --lean --yes</code> from the release pinned in <code>formal/lean-toolchain</code>, and about 10 GB of free disk. The disk figure is approximate: one clean <code>opp setup --lean --yes</code> of Lean 4.36.0 on Linux (aarch64) used 11.7 GB on 2026-11-30: 3.3 GB for the toolchain, 7.9 GB for the prebuilt dependencies in <code>formal/.lake</code> and 0.5 GB of downloaded cache files in the user cache folder.</p>
+  <p id="lean-setup"><code>opp setup --lean</code> checks and changes nothing. It reports the pinned version, whether <code>lake</code> is exactly that version, whether the prebuilt dependencies are at their pinned revisions, whether Bubblewrap can start a sandbox, and the free disk. For anything missing it says what it would download and where.</p>
+  <p><code>opp setup --lean --yes</code> installs what is missing, in three steps:</p>
+  <ol>
+    <li>The Lean release pinned in <code>formal/lean-toolchain</code>, downloaded over https, checked against the SHA-256 that <code>tools/judge_lean.py</code> pins, and unpacked into <code>.opp/lean/</code> in your clone. It installs no toolchain while <code>OPP_LAKE</code> is set, and none when a <code>lake</code> of the pinned version is already on your PATH.</li>
+    <li>The trusted prefetch (<code>tools/judge_lean.py prefetch</code>), before any solution file exists. It fetches the pinned packages and the prebuilt Mathlib cache into <code>formal/.lake</code>, keeps about 0.5 GB of downloaded cache files in your user cache folder (<code>$XDG_CACHE_HOME</code>, by default <code>~/.cache</code>: <code>mathlib/</code> and <code>lake/</code>), and builds each formal challenge once, so Mathlib is never compiled on your machine.</li>
+    <li>The judge's own check, <code>tools/judge_lean.py check-env</code>, whose lines it prints.</li>
+  </ol>
+  <p><code>opp verify</code> judges a Lean file only inside the sandbox. It runs the <code>lake</code> that <code>OPP_LAKE</code> names; without <code>OPP_LAKE</code>, a <code>lake</code> on your PATH of the pinned version, else the one in <code>.opp/lean/</code>.</p>
 </section>
 
 {% if lean_track_include %}
 {% include "lean-track.html" %}
 {% endif %}
+
+<section id="banned">
+  <h2>Banned constructs</h2>
+  <p>The Lean judge's cheap gate reads the solution file before Lean runs and rejects it (outcome <code>rejected</code>, code <code>gate</code>) when it finds any of the constructs below. A word counts anywhere in the file, in comments and strings too, and also when it is spelled with look-alike letters or string escapes. These lists are the gate's own (<code>tools/judge_lean.py</code>).</p>
+  <p>Banned inside any word, so <code>sorryAx</code>, <code>axioms</code> and <code>unsafeBaseIO</code> count too: <code data-gate-substring>sorry</code>, <code data-gate-substring>axiom</code>, <code data-gate-substring>native_decide</code>, <code data-gate-substring>unsafe</code>.</p>
+  <p>Banned words, each with the reason the judge gives:</p>
+  <div class="table-wrap">
+  <table class="list" id="banned-words">
+    <thead><tr><th scope="col">Word</th><th scope="col">Why</th></tr></thead>
+    <tbody>
+      <tr><td><code data-gate-word>admit</code></td><td>a proof escape</td></tr>
+      <tr><td><code data-gate-word>BaseIO</code></td><td>input and output</td></tr>
+      <tr><td><code data-gate-word>builtin_initialize</code></td><td>runs code when loaded</td></tr>
+      <tr><td><code data-gate-word>by_elab</code></td><td>runs code at build time</td></tr>
+      <tr><td><code data-gate-word>declare_syntax_cat</code></td><td>defines syntax</td></tr>
+      <tr><td><code data-gate-word>dsimproc</code></td><td>runs code inside simp</td></tr>
+      <tr><td><code data-gate-word>dsimproc_decl</code></td><td>runs code inside simp</td></tr>
+      <tr><td><code data-gate-word>EIO</code></td><td>input and output</td></tr>
+      <tr><td><code data-gate-word>elab</code></td><td>defines an elaborator</td></tr>
+      <tr><td><code data-gate-word>elab_rules</code></td><td>defines an elaborator</td></tr>
+      <tr><td><code data-gate-word>eval</code></td><td>runs code at build time</td></tr>
+      <tr><td><code data-gate-word>extern</code></td><td>replaces a definition by native code</td></tr>
+      <tr><td><code data-gate-word>implemented_by</code></td><td>replaces a definition by other code</td></tr>
+      <tr><td><code data-gate-word>initialize</code></td><td>runs code when loaded</td></tr>
+      <tr><td><code data-gate-word>IO</code></td><td>input and output</td></tr>
+      <tr><td><code data-gate-word>macro</code></td><td>defines a macro</td></tr>
+      <tr><td><code data-gate-word>macro_rules</code></td><td>defines a macro</td></tr>
+      <tr><td><code data-gate-word>native</code></td><td>trusts compiled code</td></tr>
+      <tr><td><code data-gate-word>ofReduceBool</code></td><td>trusts compiled code</td></tr>
+      <tr><td><code data-gate-word>ofReduceNat</code></td><td>trusts compiled code</td></tr>
+      <tr><td><code data-gate-word>register_builtin_option</code></td><td>runs code when loaded</td></tr>
+      <tr><td><code data-gate-word>register_option</code></td><td>runs code when loaded</td></tr>
+      <tr><td><code data-gate-word>register_simp_attr</code></td><td>runs code when loaded</td></tr>
+      <tr><td><code data-gate-word>run_cmd</code></td><td>runs code at build time</td></tr>
+      <tr><td><code data-gate-word>run_elab</code></td><td>runs code at build time</td></tr>
+      <tr><td><code data-gate-word>run_meta</code></td><td>runs code at build time</td></tr>
+      <tr><td><code data-gate-word>run_tac</code></td><td>runs code at build time</td></tr>
+      <tr><td><code data-gate-word>simproc</code></td><td>runs code inside simp</td></tr>
+      <tr><td><code data-gate-word>simproc_decl</code></td><td>runs code inside simp</td></tr>
+      <tr><td><code data-gate-word>syntax</code></td><td>defines syntax</td></tr>
+      <tr><td><code data-gate-word>test_extern</code></td><td>runs compiled code</td></tr>
+      <tr><td><code data-gate-word>trustCompiler</code></td><td>trusts compiled code</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>Banned as the start of any word, since these commands register code: <code data-gate-prefix>register_</code>, <code data-gate-prefix>declare_</code>.</p>
+  <p>Commands starting with <code>#</code>: only <code data-gate-hash>#check</code>, <code data-gate-hash>#print</code> are allowed.</p>
+  <p>Options: <code>set_option</code> may set only <code data-gate-option>autoImplicit</code>, <code data-gate-option>maxHeartbeats</code>, <code data-gate-option>maxRecDepth</code>, <code data-gate-option>relaxedAutoImplicit</code>, <code data-gate-option>simprocs</code>, <code data-gate-option>synthInstance.maxHeartbeats</code>, <code data-gate-option>synthInstance.maxSize</code>, and options whose names start with <code data-gate-option-prefix>pp.</code>, <code data-gate-option-prefix>linter.</code>, <code data-gate-option-prefix>trace.</code>.</p>
+  <p>Attributes: only these may appear, in <code>@[...]</code> or <code>attribute [...]</code>: <code data-gate-attribute>bound</code>, <code data-gate-attribute>cases_eliminator</code>, <code data-gate-attribute>coe</code>, <code data-gate-attribute>congr</code>, <code data-gate-attribute>continuity</code>, <code data-gate-attribute>default_instance</code>, <code data-gate-attribute>deprecated</code>, <code data-gate-attribute>elab_as_elim</code>, <code data-gate-attribute>ext</code>, <code data-gate-attribute>field_simps</code>, <code data-gate-attribute>fun_prop</code>, <code data-gate-attribute>gcongr</code>, <code data-gate-attribute>grind</code>, <code data-gate-attribute>induction_eliminator</code>, <code data-gate-attribute>inherit_doc</code>, <code data-gate-attribute>inline</code>, <code data-gate-attribute>instance</code>, <code data-gate-attribute>irreducible</code>, <code data-gate-attribute>match_pattern</code>, <code data-gate-attribute>measurability</code>, <code data-gate-attribute>mono</code>, <code data-gate-attribute>noinline</code>, <code data-gate-attribute>nolint</code>, <code data-gate-attribute>nontriviality</code>, <code data-gate-attribute>norm_cast</code>, <code data-gate-attribute>push_cast</code>, <code data-gate-attribute>reassoc</code>, <code data-gate-attribute>reducible</code>, <code data-gate-attribute>refl</code>, <code data-gate-attribute>semireducible</code>, <code data-gate-attribute>simp</code>, <code data-gate-attribute>simps</code>, <code data-gate-attribute>specialize</code>, <code data-gate-attribute>symm</code>, <code data-gate-attribute>to_additive</code>, <code data-gate-attribute>trans</code>.</p>
+  <p>The file itself: UTF-8 without a byte order mark, no control or invisible characters other than tab, and no larger than the size limit the problem sets.</p>
+</section>
+
+<section id="judge-errors">
+  <h2>Common judge errors</h2>
+  <p>Every Lean run ends with an outcome and, unless it is <code>accepted</code>, a code and a reason. <code>opp verify</code> prints the outcome and the code and writes the reason into its receipt; on a pull request the check summary shows the same three. The reasons below are the judge's own wording.</p>
+  <div class="table-wrap">
+  <table class="list" id="judge-error-codes">
+    <thead><tr><th scope="col">Outcome and code</th><th scope="col">What happened</th><th scope="col">What you see, for example</th><th scope="col">What to do</th></tr></thead>
+    <tbody>
+      <tr data-code="gate" data-outcome="rejected"><td><code>rejected</code> · <code>gate</code></td><td>The cheap gate found a banned construct, a bad encoding or an oversized file. Lean never ran.</td><td><q data-judge-example="gate-sorry">the file contains `sorry` (in `sorry`); it is banned anywhere in a formal solution, comments and strings included</q><br><q data-judge-example="gate-option">the file sets the option `debug.skipKernelTC`, which formal solutions may not set</q></td><td>Remove the construct the reason names; see <a href="#banned">Banned constructs</a>.</td></tr>
+      <tr data-code="header" data-outcome="rejected"><td><code>rejected</code> · <code>header</code></td><td>The metadata header at the top of the file is missing or wrong. Lean never ran.</td><td><q data-judge-example="header-missing">the file must start with the open-physics-problems metadata header (see CONTRIBUTING.md)</q></td><td>Start from the file <code>opp new</code> writes, which carries a valid header.</td></tr>
+      <tr data-code="comparator" data-outcome="rejected"><td><code>rejected</code> · <code>comparator</code></td><td>The comparator built your file and did not accept it: the proof does not check, the theorem is not the challenge's, or it uses an axiom the problem does not permit.</td><td>The last <code>error:</code> line Lake printed. For a proof that does not check this is often only <q data-judge-example="comparator-failed">error: Child exited with 1</q>, as a local run of a wrong proof (<code>by rfl</code>) on the self-test showed on 2026-11-30.</td><td>Fix the proof. To see Lean's own message, open the file in a Lean editor on the pinned toolchain, but only a file you wrote yourself: outside the sandbox a Lean file runs with your permissions while it is checked (AGENTS.md, Safety). Never put a solution into <code>formal/</code>.</td></tr>
+      <tr data-code="budget" data-outcome="inconclusive"><td><code>inconclusive</code> · <code>budget</code></td><td>The run hit the problem's time limit or the memory limit and was stopped. This says nothing about the proof.</td><td><q data-judge-example="budget-time">the comparator did not finish within the 600 s limit</q><br><q data-judge-example="budget-memory">the comparator used more than 7 GB of memory and was stopped</q></td><td>Make the proof cheaper to check, for example with fewer heavy tactic calls.</td></tr>
+      <tr data-code="environment" data-outcome="error"><td><code>error</code> · <code>environment</code></td><td>Lean or the dependencies are not as pinned, so the judge could not start the check. Nothing from your file ran.</td><td><q data-judge-example="environment-lake">lake was not found (install the toolchain from formal/lean-toolchain)</q><br>the prefetched dependency tree is missing, or a package is not at its pinned revision</td><td>Run <code>opp setup --lean</code>, then <code>opp setup --lean --yes</code> to install what it reports missing.</td></tr>
+      <tr data-code="sandbox" data-outcome="error"><td><code>error</code> · <code>sandbox</code></td><td>Bubblewrap is missing or cannot start a sandbox, so nothing was run.</td><td><q data-judge-example="sandbox-missing">bubblewrap (bwrap) was not found; the sandbox cannot start</q><br><q data-judge-example="sandbox-restricted">bubblewrap cannot start here (user namespaces unavailable or restricted)</q></td><td>Install Bubblewrap. Where unprivileged user namespaces are restricted (Ubuntu 24.04 sets <code>kernel.apparmor_restrict_unprivileged_userns=1</code>), give the <code>bwrap</code> binary an AppArmor profile that allows <code>userns</code> (a profile in <code>/etc/apparmor.d/</code> that names the binary's path and holds the rule <code>userns,</code>, loaded with <code>apparmor_parser -r</code>), which leaves the restriction on for every other program.</td></tr>
+      <tr data-code="infrastructure" data-outcome="error"><td><code>error</code> · <code>infrastructure</code></td><td>The run itself failed: a process was killed by a signal or the comparator exited in an unexpected way.</td><td><q data-judge-example="infrastructure-signal">the comparator was killed by signal 9</q></td><td>Run it again. If it repeats on a pull request, report it as an infrastructure problem.</td></tr>
+      <tr data-code="judge-output" data-outcome="error"><td><code>error</code> · <code>judge-output</code></td><td>The judge's own output failed validation. This is a fault in the judge, not in your file.</td><td>A reason naming the field that failed.</td><td>Report it; it is not yours to fix.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
 
 <section id="formal-problems">
   <h2>Formal problems</h2>

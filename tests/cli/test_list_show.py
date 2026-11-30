@@ -15,6 +15,7 @@ from cli_helpers import (
     opp,
     write_index,
 )
+from tls_site import Server, https_env, make_certificates
 
 RECORD = {"login": "ada", "score": {"lo": "0.5", "hi": "0.5000000001"}, "provisional": False,
           "first_seen": "2026-11-01T00:00:00Z"}
@@ -86,6 +87,7 @@ def test_list_filters_by_kind_field_and_track(world):
     assert listed(world, "--kind", "warmup", "--drafts") == {"cli-formal-draft/v1"}
 
 
+@pytest.mark.req("R-D-111")
 def test_list_open_means_accepts_submissions_now(world):
     # R-D-111 leaves --open undefined; here it means "accepts submissions" (problems.json field).
     assert listed(world, "--open", "--drafts") == VISIBLE
@@ -170,3 +172,78 @@ def test_terminal_control_characters_from_main_are_neutralised(tmp_path):
     assert r.returncode == 0, r.stderr
     assert "\x1b" not in r.stdout and "\x07" not in r.stdout and "\u202e" not in r.stdout
     assert "\ufffd]0;owned\ufffd text \ufffd[31mred\ufffd" in r.stdout
+
+
+# --- `--site`: records from <site>/problems.json over https (CONF-16) -----------------------------
+
+@pytest.fixture(scope="module")
+def certs(tmp_path_factory):
+    return make_certificates(tmp_path_factory.mktemp("list-certs"))
+
+
+def _site_env(world, certs):
+    return https_env(world[2], certs[0])
+
+
+@pytest.mark.req("R-D-106", "R-D-115")
+def test_list_and_show_take_records_from_the_sites_problems_json(world, certs):
+    clone, index, _ = world
+    _trust, cert, key = certs
+    env = _site_env(world, certs)
+    entries = {p["id"]: p for p in json.loads(index.read_text())["problems"]}
+    with Server(cert, key, routes={"/problems.json": (200, {"Content-Type": "application/json"},
+                                                      index.read_bytes())}) as srv:
+        r = opp(clone, "list", "--site", srv.url + "/", env=env)
+        assert r.returncode == 0, r.stderr
+        demo = next(line for line in r.stdout.splitlines() if "cli-demo/n-0002" in line)
+        assert "record: [0.5, 0.5000000001] by ada" in demo
+        assert "record: none yet" in next(line for line in r.stdout.splitlines() if "cli-qi/n-0004" in line)
+        assert "Records: not shown" not in r.stdout
+        r = opp(clone, "show", "cli-demo/n-0002", "--site", srv.url, "--json", env=env)
+        assert r.returncode == 0, r.stderr
+        (info,) = json.loads(r.stdout)["instances"]
+        assert info["record"] == entries["cli-demo/n-0002"]["record"] == RECORD
+        r = opp(clone, "show", "cli-demo/n-0003", "--site", srv.url, env=env)
+        assert r.returncode == 0 and "current record: not in the index" in r.stdout
+        assert srv.requests == ["/problems.json"] * 3
+
+
+def _bad_index(index) -> bytes:
+    doc = json.loads(index.read_text())
+    doc["problems"][0]["record"]["login"] = "not a login"
+    return json.dumps(doc).encode()
+
+
+@pytest.mark.req("R-D-115")
+@pytest.mark.parametrize("answer,words", [
+    (lambda index: (200, {}, _bad_index(index)), "/problems.json is not a valid problems.json"),
+    (lambda index: (200, {}, b'{"contract": "opp-problems/1", "contract": "x"}'), "duplicate key"),
+    (lambda index: (200, {}, b"<html>not json</html>"), "/problems.json: "),
+    (lambda index: (404, {}, b"no"), "/problems.json answered HTTP 404"),
+    (lambda index: (301, {"Location": "http://127.0.0.1:9/problems.json"}, b""),
+     "/problems.json answered HTTP 301, a redirect to http://127.0.0.1:9/problems.json; opp does not follow it"),
+    (lambda index: (200, {"Content-Length": "50000001"}, b"{}"),
+     "is 50000001 bytes, more than the 50000000-byte limit"),
+], ids=["breaks-schema", "duplicate-key", "not-json", "http-404", "redirect", "too-large"])
+def test_a_bad_site_index_is_refused_and_no_record_is_shown(world, certs, answer, words):
+    clone, index, _ = world
+    _trust, cert, key = certs
+    env = _site_env(world, certs)
+    with Server(cert, key, routes={"/problems.json": answer(index)}) as srv:
+        for argv in (("list",), ("show", "cli-demo/n-0002")):
+            r = opp(clone, *argv, "--site", srv.url, env=env)
+            assert r.returncode == 2, r.stdout + r.stderr
+            assert words in r.stderr, r.stderr
+            assert "by ada" not in r.stdout and "record:" not in r.stdout, r.stdout
+
+
+def test_the_site_for_records_must_be_https_and_is_never_mixed_with_an_index_file(world, certs):
+    clone, index, _ = world
+    env = _site_env(world, certs)
+    r = opp(clone, "list", "--site", "http://127.0.0.1:9/", env=env)
+    assert r.returncode == 2
+    assert "--site must be an https URL, not 'http://127.0.0.1:9/': opp downloads over https only" in r.stderr
+    r = opp(clone, "list", "--site", "https://user@127.0.0.1:9/", env=env)
+    assert r.returncode == 2 and "must name a host, with no user information, query or fragment" in r.stderr
+    r = opp(clone, "show", "cli-demo/n-0002", "--site", "https://127.0.0.1:9/", "--index", str(index), env=env)
+    assert r.returncode == 2 and "argument --index: not allowed with argument --site" in r.stderr

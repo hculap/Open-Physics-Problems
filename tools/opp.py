@@ -5,10 +5,10 @@
 """opp: the one command-line tool a solver's agent uses (PRD "Downloads, scripts and agent
 instructions"). Run it from a clone with only uv installed:
 
-    uv run tools/opp.py list [--kind K] [--field F] [--track T] [--open] [--drafts] [--index FILE] [--json]
-    uv run tools/opp.py show <id> [--index FILE] [--json]
-    uv run tools/opp.py get <id> [--dir D]
-    uv run tools/opp.py setup [--lean]
+    uv run tools/opp.py list [--kind K] [--field F] [--track T] [--open] [--drafts] [--index FILE | --site URL] [--json]
+    uv run tools/opp.py show <id> [--index FILE | --site URL] [--json]
+    uv run tools/opp.py get <id> [--dir D] [--site https://SITE]
+    uv run tools/opp.py setup [--lean [--yes] [--lean-dir D]]
     uv run tools/opp.py new <id> --agent A --model M --human-role R [--derived-from X] [--login L]
                                  [--payload FILE] [--method TEXT] [--notes TEXT]
     uv run tools/opp.py verify [<id>] <file> [--unsandboxed] [--budget S] [--receipt FILE]
@@ -29,13 +29,27 @@ for a file they wrote themselves, and the receipt says `sandbox: unsandboxed`.
 
 Only `submit` needs `gh`; everything else needs `git` and `uv`. `submit` prints the exact commands
 and runs them only with `--run`.
+
+`get --site` downloads <site>/bundles/<family>.zip over https without git, refuses any entry a
+bundle never holds (absolute paths, `..`, links, duplicates, anything outside <family>/), unpacks
+it into <dir>/<family>/ and records the download's sha256 in <dir>/<family>.bundle.json.
+
+`setup --lean` reports and changes nothing; `setup --lean --yes` installs the toolchain pinned in
+formal/lean-toolchain from its release tarball (URL and sha256 from tools/judge_lean.py) into
+.opp/lean/, runs the trusted prefetch (judge_lean.py prefetch) and reports the judge's check-env.
+The Lean judge finds lake through OPP_LAKE, else PATH; where neither names one, opp hands it the
+toolchain under .opp/lean/. The sandbox probe runs the Bubblewrap the judge will run (OPP_BWRAP,
+else PATH) under `env -i`, as Lake starts it.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import hashlib
+import http.client
 import importlib
+import io
 import json
 import os
 import platform
@@ -43,9 +57,16 @@ import re
 import secrets
 import shlex
 import shutil
+import ssl
+import stat
 import subprocess
 import sys
+import tempfile
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
 from decimal import Decimal
 from pathlib import Path
 
@@ -59,10 +80,12 @@ ZERO_SHA = "0" * 40
 RECEIPT_CONTRACT = "opp-receipt/1"
 RECEIPTS = Path(".opp") / "receipts"
 SUBMIT_STAGE = Path(".opp") / "submit"
-# Tests only: point the sandbox probe at another Bubblewrap binary (for example a missing one) to
-# show the refusal. It changes only the probe, never how a judge starts its sandbox.
+# Tests only: another name for OPP_BWRAP (the Bubblewrap binary the Lean judge starts), for example
+# a missing one to show the refusal. opp passes it on to the judge as OPP_BWRAP, so the sandbox probe
+# and the judge never use different binaries.
 BWRAP_TEST_ENV = "OPP_TEST_BWRAP_PATH"
 SANDBOX_PROBE = ("--ro-bind", "/", "/", "--unshare-all", "true")
+ENV_I = "/usr/bin/env"                 # the probe runs as Lake runs the sandbox: `env -i bwrap ...`
 NOT_INSTALLED = "this judge is not installed yet"
 NOTICE = ("Diagnostic only: this receipt comes from a local run and is not the authoritative result. "
           "Only the record run in CI counts, and anyone can write a receipt by hand.")
@@ -76,6 +99,19 @@ MAX_INDEX_BYTES = 50_000_000
 MAX_SNIFF_BYTES = 5_000_000          # the largest max_solution_bytes problem.schema.json allows
 FAMILY_FILES = ("problem.yaml", "statement.md", "README.md", "schema.json", "verifier.py", "Challenge.lean")
 FAMILY_DIRS = ("baselines", "starter")
+# Downloads (`get --site`, `setup --lean --yes`): https only, with a certificate check and a size cap.
+USER_AGENT = "opp-cli/1"
+HTTP_TIMEOUT_S = 60
+MAX_BUNDLE_DOWNLOAD = 64 * 1024 ** 2   # a bundle's files hold at most 60 MiB (build_site.MAX_BUNDLE_BYTES)
+MAX_BUNDLE_CONTENT = 60 * 1024 ** 2
+MAX_BUNDLE_FILE = 20 * 1024 ** 2       # build_site.MAX_BUNDLE_FILE_BYTES
+MAX_BUNDLE_ENTRIES = 5000
+BUNDLE_REL = re.compile(r"[A-Za-z0-9._/-]{1,200}")    # the names build_site puts in a bundle
+LEAN_DIR = Path(".opp") / "lean"       # where `setup --lean --yes` installs the pinned toolchain
+MAX_TOOLCHAIN_BYTES = 2 * 1024 ** 3    # the pinned Lean 4.36.0 release tarballs are well under this
+# The PRD says Lean needs "about 10 GB of disk". One clean `setup --lean --yes` (Lean 4.36.0, Linux
+# aarch64, 2026-11-30) used 11.7 GB (10.9 GiB), and the 0.6 GB release tarball sits beside it while it unpacks.
+LEAN_DISK_BYTES = 12 * 1024 ** 3
 _ID_TEXT = re.compile(r"([a-z0-9][a-z0-9-]{0,62})(?:/([a-z0-9][a-z0-9-]{0,62})|@([1-9][0-9]{0,3}))?")
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}")
 _UPSTREAM = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}/[A-Za-z0-9._-]{1,100}")
@@ -183,6 +219,76 @@ def check_repo(repo: Path) -> Path:
 
 
 # ---------------------------------------------------------------------------
+# Downloads: https only, the certificate checked, a size cap, redirects refused or kept to https
+# ---------------------------------------------------------------------------
+
+class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None                 # urllib then raises the 3xx answer itself as an HTTPError
+
+
+class _HttpsRedirectsOnly(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlsplit(newurl).scheme != "https":
+            raise Fail(f"refusing a redirect from {req.full_url} to a URL that is not https")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def check_https(url: str, what: str) -> str:
+    """`url` when it is a plain https URL naming a host (no user information, query or fragment)."""
+    if (not isinstance(url, str) or not url or len(url) > 2000 or not url.isascii()
+            or any(c.isspace() or ord(c) < 0x20 or ord(c) == 0x7F for c in url)):
+        raise Fail(f"{what} must be a plain ASCII https URL")
+    try:
+        u = urllib.parse.urlsplit(url)
+        u.port
+    except ValueError:
+        raise Fail(f"{what} is not a URL: {url[:80]!r}") from None
+    if u.scheme != "https":
+        raise Fail(f"{what} must be an https URL, not {url[:80]!r}: opp downloads over https only")
+    if not u.hostname or "@" in u.netloc or u.query or u.fragment:
+        raise Fail(f"{what} must name a host, with no user information, query or fragment")
+    return url
+
+
+def download(url: str, sink, limit: int, *, follow_https_redirects: bool) -> tuple[str, int]:
+    """GET `url` over https (certificate and host name checked) into the binary file `sink`, at
+    most `limit` bytes. Redirects are refused, or followed only to https URLs. Returns the sha256
+    hex digest and the size of what was written."""
+    check_https(url, "the download URL")
+    handler = _HttpsRedirectsOnly() if follow_https_redirects else _RefuseRedirects()
+    opener = urllib.request.build_opener(handler, urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
+    digest, total = hashlib.sha256(), 0
+    try:
+        with opener.open(req, timeout=HTTP_TIMEOUT_S) as resp:
+            if urllib.parse.urlsplit(resp.geturl()).scheme != "https":
+                raise Fail(f"{url} ended at a URL that is not https")
+            declared = resp.headers.get("Content-Length") or ""
+            if declared.isdigit() and int(declared) > limit:
+                raise Fail(f"{url} is {declared} bytes, more than the {limit}-byte limit; nothing was written")
+            while chunk := resp.read(1 << 20):
+                total += len(chunk)
+                if total > limit:
+                    raise Fail(f"{url} is larger than {limit} bytes; refusing it")
+                digest.update(chunk)
+                sink.write(chunk)
+    except urllib.error.HTTPError as exc:
+        location = exc.headers.get("Location") if exc.headers else None
+        exc.close()
+        if 300 <= exc.code < 400:
+            raise Fail(f"{url} answered HTTP {exc.code}, a redirect"
+                       + (f" to {safe(location[:200])}" if location else "")
+                       + "; opp does not follow it: pass the address the site is served from") from None
+        raise Fail(f"{url} answered HTTP {exc.code}") from None
+    except urllib.error.URLError as exc:
+        raise Fail(f"could not download {url}: {safe(exc.reason)[:200]}") from None
+    except (OSError, http.client.HTTPException, ValueError) as exc:
+        raise Fail(f"could not download {url}: {safe(exc)[:200] or type(exc).__name__}") from None
+    return digest.hexdigest(), total
+
+
+# ---------------------------------------------------------------------------
 # Problems
 # ---------------------------------------------------------------------------
 
@@ -247,8 +353,15 @@ def baseline_summary(repo: Path, inst: o.Instance) -> dict | None:
     return out
 
 
-def load_index(text: str | None) -> dict | None:
-    """problems.json from the site or a local index build: {problem id: entry}."""
+def load_index(text: str | None, site: str | None = None) -> dict | None:
+    """problems.json, from a local file or folder (`--index`) or downloaded from <site>/problems.json
+    (`--site`, https only, capped): {problem id: entry}. Records are shown only from an index that
+    passes contracts/schemas/problems-index.schema.json; nothing else ever supplies one."""
+    if site is not None:
+        url = check_https(site, "--site").rstrip("/") + "/problems.json"
+        buf = io.BytesIO()
+        download(url, buf, MAX_INDEX_BYTES, follow_https_redirects=False)
+        return index_entries(buf.getvalue(), url)
     if not text:
         return None
     path = Path(text)
@@ -256,13 +369,17 @@ def load_index(text: str | None) -> dict | None:
         path = path / "problems.json"
     if not path.is_file():
         raise Fail(f"index file {path} not found")
+    return index_entries(read_capped(path, MAX_INDEX_BYTES), str(path))
+
+
+def index_entries(data: bytes, where: str) -> dict:
     try:
-        doc = o.load_untrusted_json(read_capped(path, MAX_INDEX_BYTES), MAX_INDEX_BYTES)
+        doc = o.load_untrusted_json(data, MAX_INDEX_BYTES)
     except o.ContractError as exc:
-        raise Fail(f"{path}: {exc}") from None
+        raise Fail(f"{where}: {exc}") from None
     errs = o.validate(doc, "problems-index")
     if errs:
-        raise Fail(f"{path} is not a valid problems.json: {safe(errs[0])}")
+        raise Fail(f"{where} is not a valid problems.json: {safe(errs[0])}")
     return {p["id"]: p for p in doc["problems"]}
 
 
@@ -366,7 +483,7 @@ def list_rows(repo: Path, a) -> list[dict]:
 
 def cmd_list(a) -> int:
     repo = check_repo(a.repo)
-    index = load_index(a.index)
+    index = load_index(a.index, a.site)
     rows = list_rows(repo, a)
     for r in rows:
         r["record"] = index_record(index, r["id"])
@@ -374,7 +491,7 @@ def cmd_list(a) -> int:
         sys.stdout.write(dumps({"problems": [{k: v for k, v in r.items() if k != "inst"} for r in rows]}))
         return 0
     if index is None:
-        print("Records: not shown (no index). Pass --index <problems.json> from the site to see them.")
+        print("Records: not shown (no index). Pass --site <https URL> or --index <problems.json> to see them.")
     for group, title in o.GROUPS.items():
         members = [r for r in rows if r["group"] == group]
         if not members:
@@ -399,7 +516,7 @@ def cmd_list(a) -> int:
 
 def cmd_show(a) -> int:
     repo = check_repo(a.repo)
-    index = load_index(a.index)
+    index = load_index(a.index, a.site)
     policy = o.load_path_policy(repo)
     family, insts = parse_target(repo, a.id)
     statement_path = repo / "problems" / family / "statement.md"
@@ -413,7 +530,7 @@ def cmd_show(a) -> int:
     print(safe(f"track: {prob['track']}  objective: {prob['objective']}  fields: {', '.join(prob['fields'])}  "
                f"state: {prob['state']}{'  (pipeline self-test)' if prob.get('selftest') else ''}"))
     if index is None:
-        print("Records: not shown (no index). Pass --index <problems.json> from the site to see them.")
+        print("Records: not shown (no index). Pass --site <https URL> or --index <problems.json> to see them.")
     for info in infos:
         print(f"\n== {info['id']}")
         print(safe(f"kind: {info['kind']}  group: {o.GROUPS[info['group']]}  "
@@ -447,6 +564,8 @@ def cmd_show(a) -> int:
 
 
 def cmd_get(a) -> int:
+    if a.site is not None:
+        return get_from_site(a)
     repo = check_repo(a.repo)
     family, insts = parse_target(repo, a.id)
     src = repo / "problems" / family
@@ -484,6 +603,177 @@ def cmd_get(a) -> int:
         print("The verifier copy runs on its own: "
               "echo '{\"params\": {...}, \"payload\": {...}}' | uv run --script verifier.py")
     return 0
+
+
+def get_from_site(a) -> int:
+    """`get <family> --site <https URL>`: download <site>/bundles/<family>.zip (no git, no clone),
+    check every entry, unpack it into <dir>/<family>/ and record the download's sha256 in
+    <dir>/<family>.bundle.json."""
+    m = _ID_TEXT.fullmatch(a.id or "")
+    if not m:
+        raise Fail(f"bad problem id {safe(str(a.id)[:80])!r}; expected <family> (or <family>/<instance>)")
+    family = m.group(1)
+    site = check_https(a.site, "--site")
+    url = site.rstrip("/") + f"/bundles/{family}.zip"
+    out_dir = Path(a.dir).resolve()
+    dest, record = out_dir / family, out_dir / f"{family}.bundle.json"
+    if dest.is_symlink() or (dest.exists() and (not dest.is_dir() or any(dest.iterdir()))):
+        raise Fail(f"{dest} already exists and is not empty; choose another --dir")
+    if record.exists() or record.is_symlink():
+        raise Fail(f"{record} already exists; choose another --dir")
+    buf = io.BytesIO()
+    digest, size = download(url, buf, MAX_BUNDLE_DOWNLOAD, follow_https_redirects=False)
+    entries, prob = bundle_entries(buf.getvalue(), family)
+    built = bundle_commits(entries)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    write_tree(entries, dest)
+    doc = {"family": family, "url": url, "bytes": size, "sha256": "sha256:" + digest,
+           "retrieved": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), **built,
+           "files": [rel for rel, body in entries if body is not None]}
+    with open(record, "x", encoding="utf-8") as fh:
+        fh.write(dumps(doc))
+    print(f"Downloaded {url}: {size} bytes, sha256 {digest}")
+    print(f"The site built it from main {built['main_sha'] or 'unknown'} and records "
+          f"{built['records_sha'] or 'none'} (its records.json).")
+    files = doc["files"]
+    print(f"Wrote {len(files)} file(s) to {dest}:")
+    for rel in files:
+        print(f"  {rel}")
+    print(f"Recorded the URL, size and sha256 of the download in {record}.")
+    if prob["track"] == "numeric":
+        print("The verifier copy runs on its own: "
+              "echo '{\"params\": {...}, \"payload\": {...}}' | uv run --script verifier.py")
+    return 0
+
+
+def bundle_entries(data: bytes, family: str) -> tuple[list[tuple[str, bytes | None]], dict]:
+    """Every entry of a downloaded bundle, checked before anything is written: (path under
+    <family>/, its bytes, or None for a folder), and the bundle's problem.yaml. Refuses absolute
+    paths, `..`, backslashes, links, duplicate names, entries outside <family>/, encrypted entries,
+    and more than the caps on entries and bytes."""
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(data))
+        infos = zf.infolist()
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, ValueError, EOFError, OSError):
+        raise Fail("the download is not a zip file; nothing was written") from None
+    if len(infos) > MAX_BUNDLE_ENTRIES:
+        raise Fail(f"refusing the bundle: it has more than {MAX_BUNDLE_ENTRIES} entries; nothing was written")
+    kinds: dict[str, bool] = {}            # casefolded path under <family>/ -> is a folder
+    picked: list[tuple[zipfile.ZipInfo, str, bool]] = []
+    total = 0
+    for info in infos:
+        name = info.filename
+
+        def refuse(why: str, name=name) -> Fail:
+            return Fail(f"refusing the bundle: entry {safe(name[:120])!r} {why}; nothing was written")
+
+        if name.startswith("/") or "\\" in name or "\0" in name or re.match(r"[A-Za-z]:", name):
+            raise refuse("is an absolute path or holds a backslash or a drive letter")
+        is_dir = name.endswith("/")
+        parts = (name[:-1] if is_dir else name).split("/")
+        if any(p in ("", ".", "..") for p in parts):
+            raise refuse("has an empty, `.` or `..` path segment")
+        if parts[0] != family:
+            raise refuse(f"lies outside {family}/")
+        rel = "/".join(parts[1:])
+        if not rel:
+            if not is_dir:
+                raise refuse(f"is a file named {family}")
+            continue
+        if not BUNDLE_REL.fullmatch(rel) or any(p.startswith(".") for p in parts[1:]):
+            raise refuse("has a name a bundle never holds (only A-Z, a-z, 0-9, `.`, `_`, `-`, no hidden files)")
+        ftype = stat.S_IFMT(info.external_attr >> 16)
+        if ftype == stat.S_IFLNK:
+            raise refuse("is a symbolic link")
+        if ftype not in (0, stat.S_IFREG, stat.S_IFDIR) or (ftype and (ftype == stat.S_IFDIR) != is_dir):
+            raise refuse("is not a regular file or folder")
+        if info.flag_bits & 0x1:
+            raise refuse("is encrypted")
+        key = rel.casefold()
+        if key in kinds:
+            raise refuse("appears twice")
+        kinds[key] = is_dir
+        if not is_dir:
+            if info.file_size > MAX_BUNDLE_FILE:
+                raise refuse(f"is larger than {MAX_BUNDLE_FILE} bytes")
+            total += info.file_size
+            if total > MAX_BUNDLE_CONTENT:
+                raise Fail(f"refusing the bundle: its files hold more than {MAX_BUNDLE_CONTENT} bytes; "
+                           "nothing was written")
+        picked.append((info, rel, is_dir))
+    for key in kinds:
+        parts = key.split("/")
+        if any(kinds.get("/".join(parts[:i])) is False for i in range(1, len(parts))):
+            raise Fail(f"refusing the bundle: entry {key[:120]!r} lies under a file; nothing was written")
+    entries: list[tuple[str, bytes | None]] = []
+    for info, rel, is_dir in picked:
+        if is_dir:
+            entries.append((rel, None))
+            continue
+        try:
+            with zf.open(info) as fh:
+                body = fh.read(MAX_BUNDLE_FILE + 1)
+        except (zipfile.BadZipFile, OSError, ValueError, EOFError, NotImplementedError, RuntimeError) as exc:
+            raise Fail(f"refusing the bundle: {family}/{rel} cannot be read ({type(exc).__name__}); "
+                       "nothing was written") from None
+        if len(body) != info.file_size:
+            raise Fail(f"refusing the bundle: {family}/{rel} is not the size its zip entry says; nothing was written")
+        entries.append((rel, body))
+    files = {rel: body for rel, body in entries if body is not None}
+    try:
+        prob = o.load_yaml_text(files["problem.yaml"].decode("utf-8"), f"{family}/problem.yaml")
+    except KeyError:
+        raise Fail(f"refusing the bundle: it has no {family}/problem.yaml; nothing was written") from None
+    except (o.ContractError, UnicodeDecodeError) as exc:
+        raise Fail(f"refusing the bundle: {family}/problem.yaml does not load ({safe(exc)[:200]}); "
+                   "nothing was written") from None
+    if o.validate(prob, "problem") or prob.get("id") != family:
+        raise Fail(f"refusing the bundle: {family}/problem.yaml is not a valid problem.yaml of {family}; "
+                   "nothing was written")
+    need = ["statement.md"] + (["verifier.py", "schema.json"] if prob["track"] == "numeric" else ["Challenge.lean"])
+    absent = [n for n in need if n not in files]
+    if absent:
+        raise Fail(f"refusing the bundle: it has no {', '.join(absent)}; nothing was written")
+    return entries, prob
+
+
+def bundle_commits(entries: list[tuple[str, bytes | None]]) -> dict:
+    """main_sha and records_sha from the bundle's records.json, when they are 40-hex commit ids."""
+    out = {"main_sha": None, "records_sha": None}
+    data = dict(entries).get("records.json")
+    try:
+        doc = o.load_untrusted_json(data, MAX_BUNDLE_FILE) if data else None
+    except o.ContractError:
+        doc = None
+    for key in out:
+        value = doc.get(key) if isinstance(doc, dict) else None
+        out[key] = value if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value) else None
+    return out
+
+
+def write_tree(entries: list[tuple[str, bytes | None]], dest: Path) -> None:
+    """Write checked bundle entries into a new hidden folder next to `dest`, then rename it to
+    `dest` (absent or an empty folder), so a failure leaves nothing half-written behind."""
+    tmp = Path(tempfile.mkdtemp(prefix=f".opp-get-{dest.name}-", dir=dest.parent))
+    try:
+        for rel, body in entries:
+            target = tmp.joinpath(*rel.split("/"))
+            if body is None:
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o644)
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(body)
+        mask = os.umask(0)
+        os.umask(mask)
+        os.chmod(tmp, 0o777 & ~mask)
+        if dest.is_dir() and not dest.is_symlink():
+            dest.rmdir()                     # checked empty before the download
+        os.rename(tmp, dest)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
 
 
 # ---------------------------------------------------------------------------
@@ -598,12 +888,10 @@ def new_numeric(repo: Path, inst: o.Instance, login: str, agent: str, model: str
 def new_formal(repo: Path, inst: o.Instance, login: str, agent: str, model: str, a) -> Path:
     prob = inst.problem
     version = prob["statement"]["version"]
-    challenge = (repo / "problems" / inst.family / "Challenge.lean").read_text(encoding="utf-8")
-    header = (f"/- open-physics-problems\nproblem: {inst.family}@{version}\nagent: {agent}\nmodel: {model}\n"
-              f"human_role: {a.human_role}\nderived_from: {a.derived_from or 'none'}\n-/\n")
-    text = header + challenge
-    try:
-        o.parse_lean_header(text, inst.family, version)
+    jl = lean_judge()
+    try:     # the judge's own template: the metadata header, then the challenge (R-D-142)
+        text = jl.solution_template(repo, inst.family, agent=agent, model=model, human_role=a.human_role,
+                                    derived_from=a.derived_from or "none")
     except o.ContractError:
         raise Fail("the Lean header would be invalid: agent and model must be 1-100 printable ASCII "
                    "characters without '-/' or '/-'") from None
@@ -661,8 +949,22 @@ def load_judge(module: str, function: str):
     """The judge module next to this file, or None when it is not installed yet."""
     if not (TOOLS / f"{module}.py").is_file():
         return None
-    mod = importlib.import_module(module)
+    try:
+        mod = importlib.import_module(module)
+    except ImportError as exc:
+        raise Fail(f"tools/{module}.py cannot be loaded on this machine ({safe(exc)})") from None
     return getattr(mod, function, None)
+
+
+def lean_judge():
+    """tools/judge_lean.py, imported: its template, toolchain pin, environment checks and prefetch."""
+    if not (TOOLS / "judge_lean.py").is_file():
+        raise Fail(f"{NOT_INSTALLED}: tools/judge_lean.py (the Lean judge) is missing")
+    try:
+        return importlib.import_module("judge_lean")
+    except ImportError as exc:
+        raise Fail(f"tools/judge_lean.py cannot be loaded on this machine ({safe(exc)}); the Lean track "
+                   "needs Linux") from None
 
 
 def make_receipt(out: dict, sandbox: str, run_id: str, host: dict | None = None) -> dict:
@@ -697,30 +999,47 @@ def local_outcome(repo: Path, inst: o.Instance, path: Path, code: str, reason: s
             "path": display(repo, path)[:300], "head_sha": head, "budget_s": None}
 
 
+def judge_bwrap() -> str | None:
+    """The Bubblewrap the Lean judge will start, chosen as tools/judge_lean.py chooses it: OPP_BWRAP,
+    else `bwrap` on PATH, and no fallback when OPP_BWRAP is set. The test-only OPP_TEST_BWRAP_PATH
+    stands for OPP_BWRAP, and `use_judge_bwrap` hands it to the judge, so the probe and the judge
+    always use one binary."""
+    return os.environ.get(BWRAP_TEST_ENV) or os.environ.get("OPP_BWRAP") or shutil.which("bwrap")
+
+
+def use_judge_bwrap() -> None:
+    """Make the judge (which reads OPP_BWRAP when it runs) start the binary the probe checked."""
+    if os.environ.get(BWRAP_TEST_ENV):
+        os.environ["OPP_BWRAP"] = os.environ[BWRAP_TEST_ENV]
+
+
 def sandbox_problem() -> str | None:
-    """None when Bubblewrap can start a sandbox here, else what is missing."""
+    """None when Bubblewrap can start a sandbox here, else what is missing. The probe runs the
+    binary the judge will use under `env -i`, as Lake starts the sandbox."""
     if not sys.platform.startswith("linux"):
-        return ("the Lean sandbox (Bubblewrap) runs only on Linux: use WSL2 on Windows or a Linux virtual "
-                "machine on macOS, or run check-pr in your fork's Actions")
-    test_path = os.environ.get(BWRAP_TEST_ENV)
-    bwrap = test_path or shutil.which("bwrap")
+        return (f"the Lean sandbox (Bubblewrap) runs only on Linux, and this machine is {sys.platform}. Routes "
+                "for a machine without Linux (WSL2 on Windows, a Linux virtual machine on macOS, or check-pr "
+                "started by hand in the Actions of your own fork) are planned but not confirmed yet")
+    bwrap = judge_bwrap()
     if not bwrap:
         return "Bubblewrap (bwrap) is not installed; install it, for example `sudo apt install bubblewrap`"
     if not (os.path.isfile(bwrap) and os.access(bwrap, os.X_OK)):
         return f"Bubblewrap was not found at {bwrap}"
+    bwrap = os.path.abspath(bwrap)
     try:
-        r = subprocess.run([bwrap, *SANDBOX_PROBE], stdin=subprocess.DEVNULL, capture_output=True,
+        r = subprocess.run([ENV_I, "-i", bwrap, *SANDBOX_PROBE], stdin=subprocess.DEVNULL, capture_output=True,
                            timeout=60, check=False)
     except OSError as exc:
-        return f"Bubblewrap at {bwrap} could not be started ({exc.strerror})"
+        return f"Bubblewrap at {bwrap} could not be started under {ENV_I} -i ({exc.strerror})"
     except subprocess.TimeoutExpired:
         return f"Bubblewrap at {bwrap} did not start a sandbox within 60 s"
     if r.returncode != 0:
         lines = r.stderr.decode("utf-8", "replace").strip().splitlines()
         detail = f": {safe(lines[0][:200])}" if lines else ""
         return (f"Bubblewrap at {bwrap} could not start a sandbox (`bwrap {' '.join(SANDBOX_PROBE)}` exited "
-                f"{r.returncode}{detail}). Where unprivileged user namespaces are restricted (Ubuntu 24.04), "
-                "give bwrap an AppArmor profile that allows `userns`; see the Lean track page")
+                f"{r.returncode}{detail}), run under `env -i` as Lake runs it. Where unprivileged user "
+                "namespaces are restricted (Ubuntu 24.04), give bwrap an AppArmor profile that allows "
+                "`userns`; see the Lean track page")
     return None
 
 
@@ -802,6 +1121,8 @@ def verify_formal(repo: Path, inst: o.Instance, path: Path, a, head: str, run_id
                             f"{NOT_INSTALLED}: tools/judge_lean.py is missing", started, o.RUNNER_LEAN, head)
         finish_verify(repo, out, mode, run_id, a.receipt)
         return 2
+    use_judge_bwrap()                 # the judge starts the Bubblewrap the probe checked
+    use_installed_lake(repo)          # and the toolchain `opp setup --lean --yes` installed, if no other
     try:
         out = run_lean(repo, inst.problem_id, path, "pr-check", sandbox=not a.unsandboxed, head_sha=head)
     except (o.ContractError, ValueError) as exc:
@@ -969,12 +1290,20 @@ def gate(repo: Path, base: str, login: str | None, committed: bool = False) -> d
         changes, clean = o.git_changes(repo, base_sha, "HEAD"), True
     else:
         changes, clean = working_changes(repo, base_sha)
-    route = o.classify(changes, policy)
+    route = o.classify(changes, policy)      # the CI gate's own classification (oppcore, the single source)
     fails = [] if route.ok else [route.message]
     if route.ok and route.route in ("solution-numeric", "solution-formal"):
         fails += solution_checks(repo, base_sha, changes[0].path, route.solution, policy, login, committed)
+    fails = list(dict.fromkeys(fails))        # one line per failure, however many rules found it
     return {"base": ref, "base_sha": base_sha, "clean": clean, "changes": changes, "route": route,
             "failures": fails, "ok": not fails}
+
+
+def ci_module():
+    """tools/ci.py next to this file: `check-pr` classifies a change with the CI gate's code."""
+    if not (TOOLS / "ci.py").is_file():
+        raise Fail("tools/ci.py (the CI gate) is missing next to opp.py; check-pr needs it")
+    return importlib.import_module("ci")
 
 
 def cmd_check_pr(a) -> int:
@@ -1207,23 +1536,9 @@ def cmd_setup(a) -> int:
     line(bool(signed), "gh (only `opp submit` needs it): "
          + ("signed in" if signed else ("installed, not signed in" if gh else "not installed")), required=False)
     if a.lean:
-        toolchain_file = repo / "formal" / "lean-toolchain"
-        pinned = toolchain_file.read_text(encoding="utf-8").strip() if toolchain_file.is_file() else None
-        line(bool(pinned), f"pinned Lean toolchain (formal/lean-toolchain): {safe(pinned) if pinned else 'missing'}")
-        want = pinned.rsplit(":v", 1)[-1] if pinned else None
-        lake_v = _version(["lake", "--version"]) if shutil.which("lake") else None
-        line(bool(lake_v and want and want in lake_v),
-             f"lake: {lake_v or 'not installed'}" + (f" (needs {want})" if want else ""))
-        missing = sandbox_problem()
-        line(missing is None, "sandbox: Bubblewrap can start" if missing is None else f"sandbox: {missing}")
-        free = shutil.disk_usage(repo).free
-        line(free >= 10 * 1024 ** 3, f"disk: {free // 1024 ** 3} GiB free (Lean needs about 10 GB)")
-        line((TOOLS / "judge_lean.py").is_file(), "Lean judge: tools/judge_lean.py"
-             + ("" if (TOOLS / "judge_lean.py").is_file() else f" ({NOT_INSTALLED})"))
-        if not (lake_v and want and want in lake_v):
-            print(f"Install the pinned toolchain {safe(pinned or '?')} and Lake, then fetch the prebuilt "
-                  "dependencies with `lake exe cache get` in formal/ before any solution file exists. "
-                  "opp does not install the toolchain itself yet.")
+        setup_lean(repo, a, line, problems)
+    elif a.yes or a.lean_dir:
+        raise Fail("--yes and --lean-dir apply only with --lean")
     if problems:
         print(f"setup: not ready ({len(problems)} missing)")
         return 2
@@ -1231,17 +1546,255 @@ def cmd_setup(a) -> int:
     return 0
 
 
+def installed_lake(repo: Path, jl, lean_dir: Path | None = None) -> Path | None:
+    """bin/lake of the pinned toolchain as `setup --lean --yes` installs it (default .opp/lean/)."""
+    try:
+        info = jl.tarball(repo, platform.machine())
+    except o.ContractError:
+        return None
+    return (lean_dir or repo / LEAN_DIR) / info["LEAN_DIRNAME"] / "bin" / "lake"
+
+
+def judge_lake(repo: Path, jl, lean_dir: Path | None = None) -> tuple[str | None, str]:
+    """(the lake a Lean run will use, where it comes from). The judge takes OPP_LAKE, else `lake` on
+    PATH (judge_lean._exe), and an OPP_LAKE that names no executable is never replaced. When
+    OPP_LAKE is unset, opp prefers a lake on PATH of the pinned version (elan's picks the version
+    from formal/lean-toolchain), then the toolchain `setup --lean --yes` installed, which opp hands
+    to the judge as OPP_LAKE (`use_installed_lake`), then a lake on PATH of another version, so
+    that its version is what gets reported."""
+    found = jl._exe("OPP_LAKE", "lake")
+    if os.environ.get("OPP_LAKE"):
+        return found, "OPP_LAKE"
+    if found and lake_problem(repo, jl, found) is None:
+        return found, "on PATH"
+    p = installed_lake(repo, jl, lean_dir)
+    if p is not None and p.is_file() and os.access(p, os.X_OK):
+        return str(p), f"installed by opp setup --lean in {p.parent.parent}"
+    return (found, "on PATH") if found else (None, "none")
+
+
+def use_installed_lake(repo: Path) -> None:
+    """Before a Lean run: when OPP_LAKE is unset and no lake is on PATH, let the judge run the
+    toolchain `setup --lean --yes` installed under .opp/lean/."""
+    if os.environ.get("OPP_LAKE") or not (TOOLS / "judge_lean.py").is_file():
+        return
+    jl = lean_judge()
+    lake, source = judge_lake(repo, jl)
+    if lake and source.startswith("installed"):
+        os.environ["OPP_LAKE"] = lake
+
+
+def lake_problem(repo: Path, jl, lake: str) -> str | None:
+    """None when `lake --version` names exactly the Lean version of formal/lean-toolchain (the
+    judge's own check_lake), else why not."""
+    try:
+        jl.check_lake(repo, lake)
+    except jl._Finished as fin:
+        return fin.reason
+    except o.ContractError as exc:
+        return str(exc)
+    return None
+
+
+def packages_problem(repo: Path, jl) -> str | None:
+    """None when the prefetched dependency tree is at the pinned revisions (the judge's own check)."""
+    try:
+        jl.check_packages(repo, jl.packages_dir(repo))
+    except jl._Finished as fin:
+        return fin.reason
+    except (o.ContractError, OSError) as exc:
+        return safe(exc)
+    return None
+
+
+def free_bytes(*paths: Path) -> int:
+    """Free space on the filesystems that hold `paths` (the nearest existing folder of each)."""
+    free = []
+    for p in paths:
+        q = Path(p)
+        while not q.exists() and q != q.parent:
+            q = q.parent
+        free.append(shutil.disk_usage(q).free)
+    return min(free)
+
+
+def setup_lean(repo: Path, a, line, problems: list) -> None:
+    """`setup --lean`: report the Lean track's local needs and, with --yes only, install them: the
+    pinned toolchain from its release tarball (URL and sha256 from tools/judge_lean.py), then the
+    trusted prefetch (judge_lean.py prefetch), then the judge's own check-env. Without --yes it says
+    what it would install and where, and changes nothing."""
+    if not (TOOLS / "judge_lean.py").is_file():
+        line(False, f"Lean judge: tools/judge_lean.py ({NOT_INSTALLED})")
+        return
+    jl = lean_judge()
+    line(True, "Lean judge: tools/judge_lean.py")
+    try:
+        version = jl.toolchain_version(repo)
+    except (o.ContractError, OSError) as exc:
+        line(False, f"pinned Lean toolchain (formal/lean-toolchain): {safe(exc)}")
+        return
+    line(True, f"pinned Lean toolchain (formal/lean-toolchain): leanprover/lean4:v{version}")
+    use_judge_bwrap()
+    missing = sandbox_problem()
+    line(missing is None, "sandbox: Bubblewrap can start" if missing is None else f"sandbox: {missing}")
+    lean_dir = Path(a.lean_dir).resolve() if a.lean_dir else repo / LEAN_DIR
+    lake, source = judge_lake(repo, jl, lean_dir)
+    if lake:
+        lake_why = lake_problem(repo, jl, lake)
+    elif source == "OPP_LAKE":
+        lake_why = "OPP_LAKE does not name an executable file"
+    else:
+        lake_why = "lake was not found (none on PATH, and opp has not installed the pinned toolchain)"
+    pkg_why = packages_problem(repo, jl)
+    free = free_bytes(repo, lean_dir)
+    to_install = bool(lake_why or pkg_why)
+    disk_ok = free >= LEAN_DISK_BYTES
+    line(disk_ok or not to_install, f"disk: {free // 1024 ** 3} GiB free (Lean needs about 10 GB; installing "
+         f"asks for {LEAN_DISK_BYTES // 1024 ** 3} GiB, since a clean install used 11.7 GB)",
+         required=to_install)
+    if a.yes and to_install and not disk_ok:
+        print("not installing anything: there is not enough free disk")
+    if lake_why is None:
+        line(True, f"lake: {lake} ({source}), Lean {version} as pinned")
+    elif source == "OPP_LAKE":
+        line(False, f"lake: OPP_LAKE={safe(os.environ['OPP_LAKE'])}: {lake_why}. opp installs nothing while "
+                    "OPP_LAKE is set: point it at the pinned toolchain or unset it")
+    elif source.startswith("installed"):
+        line(False, f"lake: {lake} ({source}): {lake_why}. Remove {Path(lake).parent.parent} and rerun "
+                    "`opp setup --lean --yes`")
+    elif a.yes and disk_ok:
+        print(f"lake: {lake_why}")
+        lake = offer_toolchain(repo, jl, lean_dir, version, install=True)
+        lake_why = lake_problem(repo, jl, lake) if lake else lake_why
+        line(lake_why is None, f"lake: {lake} (installed now), Lean {version} as pinned" if lake_why is None
+             else f"lake: {lake_why}")
+    else:
+        line(False, f"lake: {lake_why}")
+        offer_toolchain(repo, jl, lean_dir, version, install=False, why=None if not a.yes else "free disk first")
+    prefetch_plan = ("the trusted prefetch (tools/judge_lean.py prefetch), before any solution file exists: it "
+                     "fetches the pinned packages and the prebuilt Mathlib cache into formal/.lake (most of the "
+                     "10 GB), keeps about 0.5 GB of downloaded cache files in your user cache folder "
+                     "($XDG_CACHE_HOME, by default ~/.cache: mathlib/ and lake/), and builds each formal challenge "
+                     "once, so Mathlib is never compiled here")
+    if lake_why is not None:
+        if not a.yes and source in ("none", "on PATH"):
+            print(f"would then run {prefetch_plan}")
+    else:
+        os.environ["OPP_LAKE"] = lake          # judge_lean's prefetch and check-env run this lake
+        if pkg_why is None:
+            line(True, f"prebuilt dependencies: {jl.packages_dir(repo)} at the pinned revisions")
+        elif not a.yes:
+            line(False, f"prebuilt dependencies: {pkg_why}")
+            print(f"would run {prefetch_plan}. Nothing was changed; rerun with --yes to run it.")
+        elif disk_ok:
+            print(f"running {prefetch_plan}", flush=True)
+            rc = jl.prefetch(repo)
+            sys.stdout.flush()
+            line(rc == 0, f"trusted prefetch (tools/judge_lean.py prefetch): exit {rc}")
+        else:
+            line(False, f"prebuilt dependencies: {pkg_why}")
+    report = io.StringIO()
+    with contextlib.redirect_stdout(report):
+        rc = jl.check_env(repo)
+    for text in report.getvalue().splitlines():
+        print(f"check-env: {safe(text)}")
+    if rc != 0 and not problems:
+        line(False, "the Lean judge's own check (tools/judge_lean.py check-env) fails; see its lines above")
+
+
+def offer_toolchain(repo: Path, jl, lean_dir: Path, version: str, *, install: bool,
+                    why: str | None = None) -> str | None:
+    """Say what would be installed and where; with `install`, install it. Returns the new lake."""
+    try:
+        info = jl.tarball(repo, platform.machine())
+    except o.ContractError as exc:
+        print(f"opp cannot install Lean here: {safe(exc)}")
+        return None
+    target = lean_dir / info["LEAN_DIRNAME"]
+    plan = (f"install Lean {version} for {platform.machine()}: download {info['LEAN_URL']} over https, check "
+            f"it against the pinned SHA-256 {info['LEAN_SHA256']} (tools/judge_lean.py), and unpack it into "
+            f"{target}")
+    if not install:
+        print(f"would {plan}. Nothing was downloaded; " + (f"{why}." if why else "rerun with --yes to install."))
+        return None
+    print(f"installing: {plan}", flush=True)
+    lake = install_toolchain(info, lean_dir)
+    where = ("`opp verify` and `opp setup` find it there by themselves while OPP_LAKE is unset and no lake "
+             "of the pinned version is on PATH" if lean_dir == repo / LEAN_DIR
+             else "`opp verify` finds it there only through OPP_LAKE, and `opp setup` with the same --lean-dir")
+    print(f"installed Lean {version} in {target}. {where}; for tools/judge_lean.py run directly, or with "
+          f"another lake on PATH: export OPP_LAKE={lake}")
+    return str(lake)
+
+
+def install_toolchain(info: dict, lean_dir: Path) -> Path:
+    """Download the pinned Lean release tarball, check its sha256 before anything else, unpack it
+    into a fresh folder and move that into place. Returns its bin/lake."""
+    tar = tool("tar", "unpacking the Lean release needs tar")
+    tool("zstd", "the Lean release is a .tar.zst; install zstd")
+    if not re.fullmatch(r"[0-9a-f]{64}", info["LEAN_SHA256"]) or not re.fullmatch(r"[A-Za-z0-9._-]+",
+                                                                                     info["LEAN_DIRNAME"]):
+        raise Fail("internal error: tools/judge_lean.py names an unusable tarball")
+    target = lean_dir / info["LEAN_DIRNAME"]
+    if target.exists() or target.is_symlink():
+        raise Fail(f"{target} exists but is not the pinned toolchain; remove it and rerun")
+    lean_dir.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=".opp-lean-", dir=lean_dir))
+    try:
+        archive = work / "lean.tar.zst"
+        with open(archive, "xb") as fh:
+            digest, size = download(info["LEAN_URL"], fh, MAX_TOOLCHAIN_BYTES, follow_https_redirects=True)
+        if digest != info["LEAN_SHA256"]:
+            raise Fail(f"the download's SHA-256 is {digest}, not the pinned {info['LEAN_SHA256']}; nothing was "
+                       "installed")
+        print(f"downloaded {size} bytes, SHA-256 {digest} as pinned", flush=True)
+        unpacked = work / "unpacked"
+        unpacked.mkdir()
+        r = subprocess.run([tar, "--zstd", "--no-same-owner", "-xf", str(archive), "-C", str(unpacked)],
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=3600, check=False)
+        if r.returncode != 0:
+            detail = r.stderr.decode("utf-8", "replace").strip().splitlines()
+            raise Fail(f"tar could not unpack the Lean release (exit {r.returncode}"
+                       + (f": {safe(detail[0][:200])}" if detail else "") + ")")
+        archive.unlink()
+        root = unpacked / info["LEAN_DIRNAME"]
+        lake = root / "bin" / "lake"
+        if root.is_symlink() or not lake.is_file() or not os.access(lake, os.X_OK):
+            raise Fail(f"the Lean release has no executable {info['LEAN_DIRNAME']}/bin/lake")
+        os.rename(root, target)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return target / "bin" / "lake"
+
+
 # ---------------------------------------------------------------------------
 # Command line
 # ---------------------------------------------------------------------------
 
+class Parser(argparse.ArgumentParser):
+    """No option abbreviations, in the main parser and every subparser (add_subparsers builds them
+    with this class): `--u` must never mean `--unsandboxed`."""
+
+    def __init__(self, *args, **kwargs):
+        if kwargs.get("allow_abbrev", False):
+            raise ValueError("opp parsers never allow abbreviated options")
+        kwargs["allow_abbrev"] = False
+        super().__init__(*args, **kwargs)
+
+
+def index_options(p: argparse.ArgumentParser) -> None:
+    where = p.add_mutually_exclusive_group()
+    where.add_argument("--index", default=os.environ.get("OPP_INDEX"), help="a problems.json for current records")
+    where.add_argument("--site", help="download <site>/problems.json over https for current records")
+
+
 def build_parser() -> argparse.ArgumentParser:
-    common = argparse.ArgumentParser(add_help=False)
+    common = Parser(add_help=False)
     common.add_argument("--repo", type=Path, default=DEFAULT_REPO,
                         help="the clone to work in (default: the one this file is in)")
-    ap = argparse.ArgumentParser(prog="opp", description="Open Physics Problems: list, get, solve, verify, submit.",
+    ap = Parser(prog="opp", description="Open Physics Problems: list, get, solve, verify, submit.",
                                  epilog="verify exits 0 accepted, 1 rejected, 2 error, 3 inconclusive.")
-    sub = ap.add_subparsers(dest="command", required=True, metavar="<command>")
+    sub = ap.add_subparsers(dest="command", required=True, metavar="<command>", parser_class=Parser)
 
     p = sub.add_parser("list", parents=[common], help="the grouped list of problems")
     p.add_argument("--kind", choices=("record", "object", "theorem", "formalize", "warmup"))
@@ -1249,23 +1802,31 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--track", choices=("numeric", "formal"))
     p.add_argument("--open", action="store_true", help="only problems that accept submissions now")
     p.add_argument("--drafts", action="store_true", help="include draft problems")
-    p.add_argument("--index", default=os.environ.get("OPP_INDEX"), help="a problems.json for current records")
+    index_options(p)
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_list)
 
     p = sub.add_parser("show", parents=[common], help="statement, parameters, spec id, record, file paths")
     p.add_argument("id")
-    p.add_argument("--index", default=os.environ.get("OPP_INDEX"), help="a problems.json for current records")
+    index_options(p)
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_show)
 
     p = sub.add_parser("get", parents=[common], help="copy a problem's statement, schema, starter and verifier")
     p.add_argument("id")
     p.add_argument("--dir", default=".", help="where to write <family>/ (default: the current directory)")
+    p.add_argument("--site", help="download <site>/bundles/<family>.zip over https instead of copying from a "
+                                  "clone (needs no git and no clone)")
     p.set_defaults(func=cmd_get)
 
     p = sub.add_parser("setup", parents=[common], help="check what the local loop needs")
-    p.add_argument("--lean", action="store_true", help="also check the Lean toolchain and the sandbox")
+    p.add_argument("--lean", action="store_true", help="also check the Lean toolchain, its prebuilt "
+                                                       "dependencies and the sandbox")
+    p.add_argument("--yes", action="store_true", help="with --lean: install what is missing (the pinned "
+                                                      "toolchain, then the trusted prefetch); without it "
+                                                      "setup only says what it would install and where")
+    p.add_argument("--lean-dir", help="with --lean: where to install the toolchain (default: .opp/lean/ in "
+                                      "the clone)")
     p.set_defaults(func=cmd_setup)
 
     p = sub.add_parser("new", parents=[common], help="create a solution file at its contract path")

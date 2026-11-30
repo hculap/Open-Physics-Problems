@@ -18,11 +18,13 @@ INSTANCES = {"n-0002": 2, "n-0003": 3, "n-0004": 4, "n-0006": 6}
 V = tc.load_verifier(FAMILY / "verifier.py", "selftest_verifier_under_test")
 
 
+@pytest.mark.req("R-F-91")
 def test_verifier_and_schema_are_byte_identical_copies_of_thomson():
     assert (FAMILY / "verifier.py").read_bytes() == (REPO / "problems/thomson/verifier.py").read_bytes()
     assert (FAMILY / "schema.json").read_bytes() == (REPO / "problems/thomson/schema.json").read_bytes()
 
 
+@pytest.mark.req("R-F-91", "R-F-92")
 def test_problem_definition():
     prob = o.load_problem(REPO, "selftest")
     assert prob["state"] == "draft" and prob["selftest"] is True

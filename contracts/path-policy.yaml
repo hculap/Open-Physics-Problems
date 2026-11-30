@@ -30,7 +30,8 @@ routes:
   - id: formal-env
     pattern: '^formal/'
   - id: catalog
-    pattern: '^catalog/'
+    # catalog/README.md describes the catalog and is not an entry: it falls through to platform (D-030)
+    pattern: '^catalog/(?!README\.md$)'
   - id: decision
     pattern: '^decisions/'
   - id: platform

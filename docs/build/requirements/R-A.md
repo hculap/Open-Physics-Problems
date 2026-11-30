@@ -30,9 +30,9 @@
 | R-A-26 | Goals L59 | An attempt can be logged without a submission: the problem page links its discussion Issue (mechanism from L272, "one Issue per problem"). | behaviour | unit:problem-page-issue-link | site | no |
 | R-A-27 | Goals L60; List L141 | Adding a problem is one PR that adds one file from a template, and that PR passes on its own route. | behaviour | W3 | docs | no |
 | R-A-28 | Goals L66 | Nothing is hidden: the verifier, tests, schema and baselines of every live problem are public in the repository. | content | unit:no-hidden-data | numeric-judge | no |
-| R-A-29 | Goals L69 | The platform holds and pays out no prizes: `prize` only points to the poser's own announcement. | content | unit:prize-schema | contracts | no |
+| R-A-29 | Goals L69 | The platform holds and pays out no prizes: `prize` only points to the poser's own announcement. | content | DECISIONS D-030 (prize stays shapeless until a poser announces one; no entry has one) | contracts | no |
 | R-A-30 | Goals L75 | Launch-day metric: one outside account completes the full loop on each published track. The fallback is HUMAN-1 without an outside token. | behaviour | W9 | workflows | no |
-| R-A-31 | Goals L75 | Launch-day metric: every launch gate (1–7) that applies holds for whatever is published. | behaviour | W9 (HUMAN-1 without the outside token); N1; N2; N3; N4; N6; N8; W2; W3; W4; W6; W7; W10 (HUMAN-2 without admin); HUMAN-3; S4 | docs | yes |
+| R-A-31 | Goals L75 | Launch-day metric: every launch gate (1–7) that applies holds for whatever is published. | behaviour | W9 (HUMAN-1 without the outside token); N1; N2; N3; N4; N6; N8; W2; W3; W4; W6; W7; W10; HUMAN-3; S4 | docs | yes |
 | R-A-32 | Goals L76 | Week-1 metric "newcomers who finish onboarding without a maintainer's help". Proxy at build time: the solver loop works from an empty directory with no person involved. | behaviour | C1 | cli | no |
 | R-A-33 | Goals L76 | Week-1 metric "reviewer minutes per submission type". Proxy: every PR is classified into exactly one route (solution, catalog, decision, verifier, `formal/`, platform). | behaviour | W3 | workflows | no |
 | R-A-34 | Goals L76 | Week-1 target "median time from PR to review under 24 hours" is post-launch. Proxy: a second maintainer and reviewers are named. | behaviour | HUMAN-8 | docs | yes |

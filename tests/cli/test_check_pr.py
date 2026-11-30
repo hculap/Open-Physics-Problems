@@ -1,5 +1,6 @@
-"""`opp check-pr`: the gate's classification (oppcore.classify with the base's path policy) on the
-working tree, plus the solution-file rules that need no GitHub API."""
+"""`opp check-pr`: the gate's classification (tools/ci.py's classify, which is oppcore.classify with
+the base's path policy plus the catalog/README.md rule of DECISIONS D-030) on the working tree, plus
+the solution-file rules that need no GitHub API."""
 from __future__ import annotations
 
 import hashlib
@@ -47,31 +48,39 @@ def new_solution(repo, tmp_path, problem="selftest/n-0002", login="gate-user"):
     return r.stdout.strip()
 
 
-CASES = {
-    "solution-numeric": lambda repo: None,
-    "platform": lambda repo: (repo / "tools" / "extra.py").write_text("x = 1\n"),
-    "problem": lambda repo: (repo / "problems" / "selftest" / "statement.md").write_text("changed\n"),
-    "formal-env": lambda repo: (repo / "formal" / "comparator.json").write_text("{}\n"),
-    "catalog": lambda repo: ((repo / "catalog").mkdir(exist_ok=True), (repo / "catalog" / "x.yaml").write_text("id: x\n")),
-    "decision": lambda repo: ((repo / "decisions").mkdir(exist_ok=True), (repo / "decisions" / "x.yaml").write_text("a: 1\n")),
-    "catalog+platform": lambda repo: ((repo / "catalog").mkdir(exist_ok=True), (repo / "catalog" / "x.yaml").write_text("id: x\n"),
-                                      (repo / "README.extra").write_text("x\n")),
+CASES = {     # case id: (the route the CI gate gives, the change)
+    "solution-numeric": ("solution-numeric", lambda repo: None),
+    "platform": ("platform", lambda repo: (repo / "tools" / "extra.py").write_text("x = 1\n")),
+    "problem": ("problem", lambda repo: (repo / "problems" / "selftest" / "statement.md").write_text("changed\n")),
+    "formal-env": ("formal-env", lambda repo: (repo / "formal" / "comparator.json").write_text("{}\n")),
+    "catalog": ("catalog", lambda repo: ((repo / "catalog").mkdir(exist_ok=True),
+                                         (repo / "catalog" / "x.yaml").write_text("id: x\n"))),
+    "decision": ("decision", lambda repo: ((repo / "decisions").mkdir(exist_ok=True),
+                                           (repo / "decisions" / "x.yaml").write_text("a: 1\n"))),
+    "catalog+platform": ("catalog+platform", lambda repo: ((repo / "catalog").mkdir(exist_ok=True),
+                                                           (repo / "catalog" / "x.yaml").write_text("id: x\n"),
+                                                           (repo / "README.extra").write_text("x\n"))),
+    "catalog-readme": ("platform", lambda repo: ((repo / "catalog").mkdir(exist_ok=True),
+                                                 (repo / "catalog" / "README.md").write_text("changed\n"))),
 }
 
 
 @pytest.mark.req("R-D-131")
-@pytest.mark.parametrize("expected", sorted(CASES))
-def test_route_matches_the_ci_classification_of_the_same_commits(repo, tmp_path, expected):
-    """With the change committed, check-pr's route equals oppcore.classify over oppcore.git_changes
-    with the base commit's path policy: the code and inputs the CI gate uses."""
-    if expected == "solution-numeric":
+@pytest.mark.parametrize("case", sorted(CASES))
+def test_route_matches_the_ci_classification_of_the_same_commits(repo, tmp_path, case):
+    """With the change committed, check-pr's route equals tools/ci.py's classify over
+    oppcore.git_changes with the base commit's path policy: the code and inputs the CI gate uses.
+    A change to catalog/README.md alone routes as platform there (D-030), and so it does here."""
+    import ci
+    expected, make = CASES[case]
+    if case == "solution-numeric":
         new_solution(repo, tmp_path)
     else:
-        CASES[expected](repo)
+        make(repo)
     commit_all(repo, "test: the change under test")
     base_sha = git(repo, "rev-parse", "opp-test-base").strip()
     policy = o.load_yaml_text(git(repo, "show", f"{base_sha}:contracts/path-policy.yaml"))
-    ci_route = o.classify(o.git_changes(repo, base_sha, "HEAD"), policy)
+    ci_route = ci.o.classify(o.git_changes(repo, base_sha, "HEAD"), policy)
     r = check(repo, tmp_path)
     assert route_of(r) == ci_route.route == expected
     assert r.returncode == (0 if ci_route.ok else 1), r.stdout
@@ -136,6 +145,18 @@ def test_a_draft_family_is_not_open(repo, tmp_path):
     new_solution(repo, tmp_path, "cli-draft/n-0002")
     r = check(repo, tmp_path)
     assert r.returncode == 1 and o.load_path_policy(repo)["messages"]["not-open"] in r.stdout
+
+
+def test_the_not_open_line_is_printed_once(repo, tmp_path):
+    """CONF-19: a draft instance of a draft family breaks two rules with the same message; the
+    summary names it once."""
+    new_solution(repo, tmp_path, "cli-draft/n-0002")
+    assert o.get_instance(repo, "cli-draft/n-0002").problem["state"] == "draft"
+    r = check(repo, tmp_path)
+    not_open = o.load_path_policy(repo)["messages"]["not-open"]
+    assert r.returncode == 1 and r.stdout.count(not_open) == 1, r.stdout
+    fails = [line for line in r.stdout.splitlines() if line.startswith("FAIL")]
+    assert len(fails) == len(set(fails)), fails
 
 
 def test_a_copy_of_a_merged_file_is_refused(repo, tmp_path):
