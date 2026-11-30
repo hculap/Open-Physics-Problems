@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import shutil
 import stat
 import subprocess
@@ -85,8 +86,11 @@ def test_opp_get_bundle(site, no_clone, tmp_path, family):
     got = files_under(work / family)
     assert got == expected                                  # byte for byte, no more and no fewer files
     for rel, data in got.items():
-        if rel.startswith("formal/"):                       # a formal bundle's pinned environment (R-D-94)
-            assert data == (clone / rel).read_bytes(), rel
+        if rel in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):   # the judge's project (D-039(f))
+            assert data == (clone / "formal" / rel).read_bytes(), rel
+        elif rel == "comparator.json":                      # the family's own comparator configuration
+            prob = (clone / "problems" / family / "problem.yaml").read_text(encoding="utf-8")
+            assert json.loads(data)["theorem_names"] == [re.search(r"(?m)^  theorem: (\S+)", prob).group(1)]
         elif rel != "records.json":                         # records.json comes from the index
             assert data == (clone / "problems" / family / rel).read_bytes(), rel
         mode = stat.S_IMODE((work / family / rel).stat().st_mode)

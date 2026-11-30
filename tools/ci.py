@@ -14,7 +14,8 @@ Subcommands (each one is a step in .github/workflows/*.yml):
     judge              check-pr / record / audit: judge downloaded targets with the main-branch numeric runner
     verdict            check-pr: the one required check, bound to the PR head SHA
     problem-checks     check-pr: problem route (spec validation, version bump, family tests, re-verify list, approval)
-    formal-env-checks  check-pr: formal-env route (fails closed until the Lean judge is on main)
+    formal-env-checks  check-pr: formal-env route (validate the PR head's environment files as data, the
+                       re-verification list, the `lean` approval; --install-env stages them for the build)
     catalog-checks     check-pr: catalog route
     decision-checks    check-pr: decision route (append-only, path binding, referenced submission and record, approvals)
     platform-checks    check-pr: platform route (lint, W6 scan, unit tests, site build)
@@ -55,6 +56,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -69,7 +71,6 @@ import oppcore as o  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 CHECK_PR_PATH = ".github/workflows/check-pr.yml"
-LEAN_JUDGE_WORKFLOW = ".github/workflows/lean-judge.yml"
 CATALOG_CHECKER = REPO / "tools" / "dev" / "catalog_check.py"
 JUDGE_LABEL = "judge"
 MAX_ATTEMPTS = 3                     # RULES 4: record failed results are retried at most 3 times
@@ -102,7 +103,7 @@ REQUIREMENTS = {
     "solution-numeric": ("gate", "numeric-judge"),
     "solution-formal": ("gate", "lean-judge"),
     "problem": ("gate", "problem-approvals", "problem-tests"),      # SEC-01: token job, then PR-code job
-    "formal-env": ("gate", "formal-env-checks"),
+    "formal-env": ("gate", "formal-env-approvals", "formal-env-checks"),   # E2E-03: token job, then build job
     "catalog": ("gate", "catalog"),
     "decision": ("gate", "decision"),
     "platform": ("gate", "platform-checks"),
@@ -1901,21 +1902,296 @@ def formal_reverify(base: Path) -> dict:
     return out
 
 
+# E2E-03: the formal-env route. The PR head's four environment files (RULES 2.2) are read from git
+# objects as data and checked here, in trusted code that runs nothing from the PR, before any build.
+# Every Lake package they may name: Physlib and its pinned upstream dependencies, at the URLs of
+# formal/lake-manifest.json on main (2026-11-30). A package outside this map, at another URL, of another
+# type or at a revision that is not a commit is refused; a new dependency comes here first, in a
+# platform PR. The allowlist bounds the repository, not the commit: a 40-hex revision can name any
+# commit GitHub serves under that URL, so the build job holds no token, no secret and no cache, and
+# the `lean` reviewer checks the revisions (D-027).
+FORMAL_PACKAGES = {
+    "Physlib": "https://github.com/leanprover-community/physlib.git",
+    "mathlib": "https://github.com/leanprover-community/mathlib4.git",
+    "plausible": "https://github.com/leanprover-community/plausible",
+    "LeanSearchClient": "https://github.com/leanprover-community/LeanSearchClient",
+    "importGraph": "https://github.com/leanprover-community/import-graph",
+    "proofwidgets": "https://github.com/leanprover-community/ProofWidgets4",
+    "aesop": "https://github.com/leanprover-community/aesop",
+    "Qq": "https://github.com/leanprover-community/quote4",
+    "batteries": "https://github.com/leanprover-community/batteries",
+    "Cli": "https://github.com/leanprover/lean4-cli",
+}
+FORMAL_ROOT_PACKAGE = "Physlib"              # the one `[[require]]` of formal/lakefile.toml
+FORMAL_PROJECT = "OPPJudge"
+FORMAL_LIBS = [{"name": "Challenge"}, {"name": "Solution"}]
+FORMAL_ENV_LIMITS = {"formal/lean-toolchain": 200, "formal/lake-manifest.json": 1_000_000,
+                     "formal/lakefile.toml": 64_000, "formal/comparator.json": 100_000}
+MANIFEST_KEYS = {"version", "packagesDir", "packages", "name", "lakeDir", "fixedToolchain"}
+PACKAGE_KEYS = {"url", "type", "subDir", "scope", "rev", "name", "manifestFile", "inputRev", "inherited", "configFile"}
+PACKAGE_CONFIGS = ("lakefile.toml", "lakefile.lean")
+STANDARD_AXIOMS = {"propext", "Quot.sound", "Classical.choice"}     # PRD Lean track
+REF_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,99}")
+LEAN_DECL = re.compile(r"[^\s\x00-\x1f\x7f\"`]{1,200}")
+RUNNER_MACHINE = "x86_64"                     # the hosted runner the route builds on (ubuntu-24.04)
+
+
+def _quote(x: Any, limit: int = 60) -> str:
+    """A hostile value inside our own message: printable, one line, clipped (md() escapes it later)."""
+    text = "".join(ch if ch.isprintable() else "?" for ch in str(x))
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def head_env_files(head: Path, head_sha: str) -> tuple[dict[str, bytes], list[str]]:
+    """The four environment files at the PR head, read from git objects (never the working tree), each
+    a regular blob under its size limit: ({path: bytes}, problems)."""
+    files, problems = {}, []
+    for rel in o.FORMAL_ENV_FILES:
+        entry = tree_entry(head, head_sha, rel)
+        if entry is None:
+            problems.append(f"`{rel}` is missing at the head commit")
+            continue
+        mode, typ, oid = entry
+        if typ != "blob" or mode != "100644":
+            problems.append(f"`{rel}` must be a regular, non-executable file (no symbolic link or submodule)")
+            continue
+        try:
+            files[rel] = read_blob(head, oid, FORMAL_ENV_LIMITS[rel])
+        except o.ContractError as exc:
+            problems.append(f"`{rel}`: {exc}")
+    return files, problems
+
+
+def formal_change_problems(changes: list[o.Change], policy: dict) -> list[str]:
+    """The route's paths (path policy `formal-env`) may only be the four environment files, edited in
+    place: the build stages exactly those, so any other file under formal/ (a lakefile.lean that Lake
+    would prefer, a new module, a deletion) would merge unbuilt and unvalidated."""
+    pattern = re.compile(next(r["pattern"] for r in policy["routes"] if r["id"] == "formal-env"))
+    out = []
+    for c in changes:
+        for path in dict.fromkeys(p for p in (c.path, c.old_path) if p):
+            if not pattern.match(path):
+                continue
+            if path not in o.FORMAL_ENV_FILES or c.status != "M" or c.mode != "100644":
+                out.append(f"`{_quote(path, 120)}`: a formal/ PR may only edit the four environment files in place "
+                           f"({', '.join(o.FORMAL_ENV_FILES)}); this change ({c.status}) is not one")
+    return out
+
+
+def _text(data: bytes, rel: str, problems: list[str]) -> str | None:
+    if data.startswith(b"\xef\xbb\xbf"):
+        problems.append(f"`{rel}` starts with a byte order mark")
+        return None
+    try:
+        return data.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        problems.append(f"`{rel}` is not valid UTF-8")
+        return None
+
+
+def _toolchain_problems(data: bytes, problems: list[str]) -> str | None:
+    import judge_lean as jl               # the trusted runner of this checkout: its release pins
+    text = _text(data, "formal/lean-toolchain", problems)
+    m = jl.TOOLCHAIN_RE.fullmatch(text) if text is not None else None
+    if text is not None and not m:
+        problems.append(f"`formal/lean-toolchain` must be an official release `leanprover/lean4:v<x.y.z>`, "
+                        f"is `{_quote(text.strip())}`")
+        return None
+    if m is None:
+        return None
+    version = m.group("v")
+    if RUNNER_MACHINE not in jl.LEAN_TARBALLS.get(version, {}):
+        problems.append(f"Lean {version} has no pinned release tarball in tools/judge_lean.py on main "
+                        "(LEAN_TARBALLS); add its sha256 in a platform PR first")
+    return version
+
+
+def _manifest_problems(data: bytes, problems: list[str]) -> dict[str, dict]:
+    """Package name -> entry of a lake-manifest.json that names only allowlisted git commits."""
+    try:
+        man = o.load_untrusted_json(data, FORMAL_ENV_LIMITS["formal/lake-manifest.json"])
+    except o.ContractError as exc:
+        problems.append(f"`formal/lake-manifest.json` is not strict JSON: {exc}")
+        return {}
+    where = "`formal/lake-manifest.json`"
+    if not isinstance(man, dict) or set(man) != MANIFEST_KEYS:
+        problems.append(f"{where} must hold exactly the keys {', '.join(sorted(MANIFEST_KEYS))}")
+        return {}
+    if not (isinstance(man["version"], str) and re.fullmatch(r"[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}", man["version"])):
+        problems.append(f"{where}: `version` must be a manifest version such as 1.3.0")
+    for key, want in (("packagesDir", ".lake/packages"), ("lakeDir", ".lake"), ("name", FORMAL_PROJECT),
+                      ("fixedToolchain", False)):
+        if man[key] != want or type(man[key]) is not type(want):
+            problems.append(f"{where}: `{key}` must be {json.dumps(want)}")
+    pkgs = man["packages"]
+    if not isinstance(pkgs, list) or not 1 <= len(pkgs) <= 100:
+        problems.append(f"{where}: `packages` must be a list of 1 to 100 packages (each on the allowlist, once)")
+        return {}
+    out: dict[str, dict] = {}
+    for n, p in enumerate(pkgs):
+        if not isinstance(p, dict) or set(p) != PACKAGE_KEYS:
+            problems.append(f"{where}: package {n} must hold exactly the keys {', '.join(sorted(PACKAGE_KEYS))} "
+                            "(a git package; path packages are not allowed)")
+            continue
+        name = p["name"]
+        if not isinstance(name, str) or name not in FORMAL_PACKAGES:
+            problems.append(f"{where}: package `{_quote(name)}` is not on the allowlist (Physlib and its pinned "
+                            "dependencies); a new package is added to tools/ci.py FORMAL_PACKAGES in a platform PR")
+            continue
+        if name in out:
+            problems.append(f"{where}: package `{name}` is listed twice")
+            continue
+        bad = []
+        if p["type"] != "git":
+            bad.append("`type` must be git")
+        if p["url"] != FORMAL_PACKAGES[name]:
+            bad.append(f"`url` must be {FORMAL_PACKAGES[name]}, is `{_quote(p['url'])}`")
+        if not (isinstance(p["rev"], str) and SHA40.fullmatch(p["rev"])):
+            bad.append(f"`rev` must be a 40-hex commit id, is `{_quote(p['rev'])}`")
+        if p["subDir"] is not None:
+            bad.append("`subDir` must be null")
+        if not (isinstance(p["scope"], str) and re.fullmatch(r"[A-Za-z0-9_-]{0,64}", p["scope"])):
+            bad.append("`scope` must be a plain name")
+        if p["manifestFile"] != "lake-manifest.json":
+            bad.append("`manifestFile` must be lake-manifest.json")
+        if p["configFile"] not in PACKAGE_CONFIGS:
+            bad.append(f"`configFile` must be one of {', '.join(PACKAGE_CONFIGS)}")
+        if not (isinstance(p["inputRev"], str) and REF_NAME.fullmatch(p["inputRev"])):
+            bad.append("`inputRev` must be a plain ref name")
+        if not isinstance(p["inherited"], bool) or p["inherited"] != (name != FORMAL_ROOT_PACKAGE):
+            bad.append(f"`inherited` must be {'false' if name == FORMAL_ROOT_PACKAGE else 'true'}")
+        for b in bad:
+            problems.append(f"{where}: package `{name}`: {b}")
+        out[name] = p
+    if FORMAL_ROOT_PACKAGE not in out and not any(FORMAL_ROOT_PACKAGE in x for x in problems):
+        problems.append(f"{where} must list {FORMAL_ROOT_PACKAGE}")
+    return out
+
+
+def _lakefile_problems(data: bytes, pkgs: dict[str, dict], problems: list[str]) -> None:
+    where = "`formal/lakefile.toml`"
+    text = _text(data, "formal/lakefile.toml", problems)
+    if text is None:
+        return
+    try:
+        doc = tomllib.loads(text)
+    except (tomllib.TOMLDecodeError, RecursionError) as exc:
+        problems.append(f"{where} is not valid TOML: {_quote(exc, 120)}")
+        return
+    root = pkgs.get(FORMAL_ROOT_PACKAGE)
+    req = doc.get("require")
+    rev = req[0].get("rev") if isinstance(req, list) and len(req) == 1 and isinstance(req[0], dict) else None
+    want = {"name": FORMAL_PROJECT, "require": [{"name": FORMAL_ROOT_PACKAGE, "git": FORMAL_PACKAGES[FORMAL_ROOT_PACKAGE],
+                                                 "rev": rev}], "lean_lib": FORMAL_LIBS}
+    if doc != want or not (isinstance(rev, str) and SHA40.fullmatch(rev)):
+        problems.append(f"{where} may change only comments and the {FORMAL_ROOT_PACKAGE} `rev` (a 40-hex commit): "
+                        f"name {FORMAL_PROJECT}, one [[require]] of {FORMAL_ROOT_PACKAGE} at "
+                        f"{FORMAL_PACKAGES[FORMAL_ROOT_PACKAGE]}, and the libraries Challenge and Solution")
+    elif root is not None and not (rev == root["rev"] == root["inputRev"]):
+        problems.append(f"{where}: the {FORMAL_ROOT_PACKAGE} `rev` must equal its `rev` and `inputRev` in "
+                        "formal/lake-manifest.json")
+
+
+def _comparator_problems(data: bytes, problems: list[str]) -> None:
+    import lean_project as lp
+    where = "`formal/comparator.json`"
+    try:
+        tmpl = o.load_untrusted_json(data, FORMAL_ENV_LIMITS["formal/comparator.json"])
+    except o.ContractError as exc:
+        problems.append(f"{where} is not strict JSON: {exc}")
+        return
+    why = lp.template_problem(tmpl)
+    if why is None and set(tmpl) != lp.TEMPLATE_KEYS:
+        why = f"{where} must hold exactly the keys {', '.join(sorted(lp.TEMPLATE_KEYS))}"
+    if why:
+        problems.append(why)
+        return
+    names, axioms = tmpl["theorem_names"], tmpl["permitted_axioms"]
+    if not (isinstance(names, list) and 1 <= len(names) <= 50 and all(isinstance(x, str) and LEAN_DECL.fullmatch(x)
+                                                                      for x in names)):
+        problems.append(f"{where}: `theorem_names` must list 1 to 50 declaration names")
+    if not (isinstance(axioms, list) and len(set(map(str, axioms))) == len(axioms)
+            and all(isinstance(x, str) and x in STANDARD_AXIOMS for x in axioms)):
+        problems.append(f"{where}: `permitted_axioms` may list only {', '.join(sorted(STANDARD_AXIOMS))}, once each")
+
+
+def formal_env_problems(files: dict[str, bytes]) -> tuple[list[str], dict]:
+    """E2E-03: why the PR head's environment files cannot be built, checked as data before any build
+    ([] when they may be), and what they pin: {"lean": version, "packages": {name: rev}}."""
+    problems: list[str] = []
+    pins: dict = {"lean": None, "packages": {}}
+    if "formal/lean-toolchain" in files:
+        pins["lean"] = _toolchain_problems(files["formal/lean-toolchain"], problems)
+    pkgs = _manifest_problems(files["formal/lake-manifest.json"], problems) \
+        if "formal/lake-manifest.json" in files else {}
+    pins["packages"] = {k: v["rev"] for k, v in pkgs.items() if isinstance(v.get("rev"), str)}
+    if "formal/lakefile.toml" in files:
+        _lakefile_problems(files["formal/lakefile.toml"], pkgs, problems)
+    if "formal/comparator.json" in files:
+        _comparator_problems(files["formal/comparator.json"], problems)
+    return problems, pins
+
+
+def _base_pins(base: Path) -> dict:
+    files = {rel: (base / rel).read_bytes() for rel in o.FORMAL_ENV_FILES if (base / rel).is_file()}
+    try:
+        return formal_env_problems(files)[1]
+    except (OSError, o.ContractError):
+        return {"lean": None, "packages": {}}
+
+
+def install_env(files: dict[str, bytes], dest: Path) -> list[str]:
+    """Write the validated environment files over the trusted checkout's formal/ (the build job's
+    project): the judge code and the fixtures stay main's. Only these four files come from the PR."""
+    if not dest.is_dir() or dest.is_symlink() or (dest / ".lake").exists():
+        raise CIError("the trusted checkout has no clean formal/ to stage the environment into")
+    for rel, data in files.items():
+        target = dest / Path(rel).name
+        if target.is_symlink():
+            raise CIError(f"{rel}: the trusted checkout holds a symbolic link")
+        target.write_bytes(data)
+    return [f"staged {rel} ({len(data)} bytes, {o.sha256_id(data)[:19]}…)" for rel, data in sorted(files.items())]
+
+
 def cmd_formal_env_checks(a, env, api) -> int:
+    """E2E-03 (PRD L592, RULES 6). Two jobs run this (SEC-01): `formal-env-approvals` with the token and
+    no PR content (validation, re-verification list, the `lean` approval), and `formal-env-checks`
+    without any token (--no-approvals --install-env: validation, then the validated files are staged
+    over the base checkout's formal/ for the build and the judge fixtures that follow in that job)."""
+    if a.install_env and (env.get("GH_TOKEN") or env.get("GITHUB_TOKEN")):
+        raise CIError("the environment build runs PR-named code: stage it in a job without a token (--no-approvals)")
+    if a.install_env and not a.no_approvals:
+        raise CIError("--install-env is for the build job, which checks no approval (--no-approvals)")
     ev, policy, changes = _changes_for(a, env)
-    base = Path(a.base)
+    base, head = Path(a.base), Path(a.head)
     roster = load_roster(base)
     errors: list[str] = []
+    oks = [f"changed under formal/: {_quote(', '.join(c.path for c in changes if c.path.startswith('formal/')), 600)}"]
+    problems = formal_change_problems(changes, policy)
+    files, more = head_env_files(head, ev.head_sha)
+    problems += more
+    if not problems:
+        more, pins = formal_env_problems(files)
+        problems += more
+    errors += problems
+    if not problems:
+        was = _base_pins(base)
+        oks.append(f"environment files at {ev.head_sha[:12]} validate as data: Lean {pins['lean']} (pinned release "
+                   f"tarball), {len(pins['packages'])} package(s) on the allowlist, each at a commit")
+        if was["lean"] != pins["lean"]:
+            oks.append(f"Lean {was['lean']} -> {pins['lean']}")
+        for name in sorted(set(was["packages"]) | set(pins["packages"])):
+            old, new = was["packages"].get(name), pins["packages"].get(name)
+            if old != new:
+                oks.append(f"{name}: {old[:12] if old else 'absent'} -> {new[:12] if new else 'removed'}")
     reverify = formal_reverify(base)
     write_json(Path(a.out) / "reverify.json", reverify)
-    oks = [f"re-verification list: every formal result ({len(reverify['results'])}), because env_id changes"]
-    if not (base / LEAN_JUDGE_WORKFLOW).is_file():
-        errors.append("formal track browse-only: the Lean judge (.github/workflows/lean-judge.yml) is not on main, "
-                      "so the environment build and the judge fixtures cannot be checked")
-    else:
-        errors.append("the environment build and the judge fixtures run in lean-judge.yml; wire its formal-env call "
-                      "into check-pr before this route can pass")
-    _role_approval(api, ev, roster, "lean", errors, "a formal/ change")
+    oks.append(f"re-verification list: every formal result ({len(reverify['results'])}), because env_id changes")
+    oks += [f"re-verify {r['problem']} {r['path']}" for r in reverify["results"][:100]]
+    if a.install_env and not problems:
+        oks += install_env(files, base / "formal")
+    if not a.no_approvals:
+        _role_approval(api, ev, roster, "lean", errors, "a formal/ change")
     return _report(env, "formal-env checks", oks, errors)
 
 
@@ -3154,7 +3430,10 @@ def build_parser() -> argparse.ArgumentParser:
     v.add_argument("--reports", required=True)
     pc = add("problem-checks", cmd_problem_checks, base, head, out, no_tests)
     pc.add_argument("--no-approvals", action="store_true")
-    add("formal-env-checks", cmd_formal_env_checks, base, head, out)
+    fe = add("formal-env-checks", cmd_formal_env_checks, base, head, out)
+    fe.add_argument("--no-approvals", action="store_true")
+    fe.add_argument("--install-env", action="store_true",
+                    help="after validation, write the head's environment files over <base>/formal (build job)")
     add("catalog-checks", cmd_catalog_checks, base, head)
     add("decision-checks", cmd_decision_checks, base, head)
     add("platform-checks", cmd_platform_checks, base, head, no_tests)

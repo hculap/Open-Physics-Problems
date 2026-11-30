@@ -3,6 +3,7 @@ submission guide from the real AGENTS.md, and the bundle of the real formal self
 its solution template and the pinned formal/ environment."""
 from __future__ import annotations
 
+import json
 import zipfile
 from io import BytesIO
 
@@ -74,10 +75,14 @@ def test_the_formal_bundle_holds_the_template_and_the_pinned_environment_and_no_
     assert template == jl.solution_template(main, FAMILY)
     assert template.endswith((main / "problems" / FAMILY / "Challenge.lean").read_text(encoding="utf-8"))
     assert "sorry" in template
-    # the env_id inputs, byte for byte, so `opp get --site` gives a solver what the judge builds with
-    for rel in o.FORMAL_ENV_FILES:
-        assert z.read(f"{FAMILY}/{rel}") == (REPO / rel).read_bytes(), rel
-    assert {n for n in names if "/formal/" in n} == {f"{FAMILY}/{rel}" for rel in o.FORMAL_ENV_FILES}
+    # the judge's project for this family at the bundle root (D-039(f)), so `opp get --site` gives a solver
+    # what the judge builds with: the pinned lakefile, manifest and toolchain byte for byte next to
+    # Challenge.lean, and the family's own comparator.json; no formal/ folder with the shared template
+    for name in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
+        assert z.read(f"{FAMILY}/{name}") == (REPO / "formal" / name).read_bytes(), name
+    config = json.loads(z.read(f"{FAMILY}/comparator.json"))
+    assert config["theorem_names"] == [o.load_problem(REPO, FAMILY)["formal"]["theorem"]]
+    assert not {n for n in names if "/formal/" in n}
 
 
 @pytest.mark.req("R-F-93")

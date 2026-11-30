@@ -83,7 +83,7 @@
       "title": "Warm-up"
     }
   ],
-  "main_sha": "836420f66515c25ca2635b336a99b310fc3bc9e6",
+  "main_sha": "b0e5e1b49879ddd23b2302c282c95a8c3244e14d",
   "problems": [
     {
       "accepts_submissions": true,
@@ -343,7 +343,7 @@
       "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20fixture-beta%2Fv1",
       "scientific_status": "open",
       "source": "physlib",
-      "spec_id": "sha256:5cdfeca3f4653f8631a309b44f69f0cd4f67ba08f5a02afbfc7d1f9eaf5dc5a1",
+      "spec_id": "sha256:6ccf4a940352e367bc35fb36f74d50146d84be557b3abaecfe82756673235100",
       "state": "published",
       "statement_review": "provisional",
       "title": "Site fixture beta (synthetic formal family)",

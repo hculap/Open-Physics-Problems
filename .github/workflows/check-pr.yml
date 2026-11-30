@@ -194,7 +194,14 @@ jobs:
       - name: Specification and family tests (the PR's code, no token)
         run: uv run base/tools/ci.py problem-checks --base base --head head --out problem-out --no-approvals
 
-  formal-env-checks:
+  # A formal/ PR (E2E-03) is checked by two jobs, like a problem PR (SEC-01). The approvals job holds
+  # the token and runs no PR code: it checks the head's four environment files as data, lists the
+  # results to re-verify and checks the `lean` approval. The build job holds no token, no secret and
+  # no cache and uploads nothing: it checks the files again, stages them over the base checkout's
+  # formal/ (the judge, the challenges and the fixtures stay the base's), installs the pinned
+  # toolchain, builds the packages and every formal challenge in that environment, and runs the judge
+  # fixtures through run_lean. The verdict reads only both jobs' results.
+  formal-env-approvals:
     needs: gate
     if: contains(needs.gate.outputs.routes, '"formal-env"')
     runs-on: ubuntu-24.04
@@ -218,10 +225,119 @@ jobs:
         with:
           version: "0.13.4"
           enable-cache: false
-      - name: Formal environment checks
+      - name: Environment files as data, re-verification list and the lean approval
         env:
           GH_TOKEN: ${{ github.token }}
         run: uv run base/tools/ci.py formal-env-checks --base base --head head --out formal-out
+
+  formal-env-checks:
+    needs: gate
+    if: contains(needs.gate.outputs.routes, '"formal-env"')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      BWRAP_VERSION: "0.12.0"
+      # Release asset digest of bubblewrap-0.12.0.tar.xz (containers/bubblewrap v0.12.0), as lean-judge.yml.
+      BWRAP_SHA256: 9760d007363e3abba7c747489910f9f82d9fca53ba3bd3282e396fa3c97a3314
+      OPP_BWRAP: /usr/local/bin/bwrap
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          path: base
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      - name: Validate the head's environment files and stage them over base/formal (no token)
+        run: uv run base/tools/ci.py formal-env-checks --base base --head head --out formal-out --no-approvals --install-env
+
+      - name: Runner facts and free disk
+        run: |
+          mkdir -p "$RUNNER_TEMP/lean-out"
+          echo "trusted checkout $(git -C base rev-parse HEAD); environment files from the PR head, validated and staged"
+          uname -srm
+          echo "nproc: $(nproc)"
+          free -m
+          df -h /
+          # The prefetch needs about 8 GB (as in lean-judge.yml): remove large preinstalled SDKs.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
+
+      - name: Build bubblewrap 0.12.0 from the pinned source tarball
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --yes --no-install-recommends meson ninja-build libcap-dev pkg-config
+          work="$(mktemp -d)"
+          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
+            --output "$work/bubblewrap.tar.xz" \
+            "https://github.com/containers/bubblewrap/releases/download/v${BWRAP_VERSION}/bubblewrap-${BWRAP_VERSION}.tar.xz"
+          echo "${BWRAP_SHA256}  $work/bubblewrap.tar.xz" | sha256sum --check
+          tar -xJf "$work/bubblewrap.tar.xz" -C "$work"
+          cd "$work/bubblewrap-${BWRAP_VERSION}"
+          meson setup build -Dselinux=disabled -Dman=disabled -Dbash_completion=disabled \
+            -Dzsh_completion=disabled -Dtests=false
+          ninja -C build
+          sudo install -o root -g root -m 0755 build/bwrap "$OPP_BWRAP"
+          "$OPP_BWRAP" --version
+
+      - name: Allow user namespaces for this bwrap only (hard gate)
+        run: |
+          set +e
+          "$OPP_BWRAP" --ro-bind / / --unshare-all true
+          echo "bwrap before the AppArmor profile: exit=$?"
+          set -e
+          restrict="$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo absent)"
+          echo "kernel.apparmor_restrict_unprivileged_userns=$restrict"
+          if [ "$restrict" = 1 ]; then
+            printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' \
+              "profile opp-bwrap $OPP_BWRAP flags=(unconfined) {" '  userns,' '}' \
+              | sudo tee /etc/apparmor.d/opp-bwrap
+            sudo apparmor_parser -r /etc/apparmor.d/opp-bwrap
+          fi
+          # Never lower the sysctl: if the per-binary profile is not enough, the job fails here.
+          "$OPP_BWRAP" --ro-bind / / --unshare-all true
+          echo "bwrap after the AppArmor profile: exit=$?"
+          test "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo absent)" = "$restrict"
+
+      - name: Lean toolchain (the staged lean-toolchain; release tarball pinned by sha256 on base)
+        run: |
+          uv run base/tools/judge_lean.py toolchain | tee "$RUNNER_TEMP/lean-out/toolchain.env"
+          source "$RUNNER_TEMP/lean-out/toolchain.env"
+          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
+            --output "$RUNNER_TEMP/lean.tar.zst" "$LEAN_URL"
+          echo "${LEAN_SHA256}  $RUNNER_TEMP/lean.tar.zst" | sha256sum --check
+          sudo tar --zstd --no-same-owner -xf "$RUNNER_TEMP/lean.tar.zst" -C /opt
+          rm -f "$RUNNER_TEMP/lean.tar.zst"
+          test -x "/opt/$LEAN_DIRNAME/bin/lake"
+          echo "OPP_LAKE=/opt/$LEAN_DIRNAME/bin/lake" >> "$GITHUB_ENV"
+          stat -c '%U:%G %a %n' "/opt/$LEAN_DIRNAME" "/opt/$LEAN_DIRNAME/bin/lake"
+          "/opt/$LEAN_DIRNAME/bin/lake" --version
+
+      - name: Build the environment and every formal challenge in it
+        run: |
+          uv run base/tools/judge_lean.py prefetch --require-clean
+          du -sh base/formal/.lake "$HOME/.cache/mathlib" 2>/dev/null || true
+          rm -rf "$HOME/.cache/mathlib"
+          df -h /
+          uv run base/tools/judge_lean.py check-env
+
+      - name: The judge fixtures through run_lean in the new environment
+        run: |
+          cd base
+          uv run pytest tests/lean_judge/hosted_formal_env.py -vv -p no:cacheprovider
 
   catalog:
     needs: gate
@@ -307,8 +423,8 @@ jobs:
         run: uv run base/tools/ci.py platform-checks --base base --head head
 
   verdict:
-    needs: [gate, numeric-judge, lean-judge, problem-approvals, problem-tests, formal-env-checks, catalog, decision,
-            platform-checks]
+    needs: [gate, numeric-judge, lean-judge, problem-approvals, problem-tests, formal-env-approvals, formal-env-checks,
+            catalog, decision, platform-checks]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10

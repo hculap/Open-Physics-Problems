@@ -77,12 +77,12 @@ JUDGE_LABEL = "judge"
 OTHER_LABEL = "selftest"         # a label that is not `judge` (RULES 6: it never starts the Lean judge)
 
 # check-pr's `verdict` needs (the job names the API lists for the latest attempt)
-VERDICT_NEEDS = ("gate", "numeric-judge", "lean-judge", "problem-approvals", "problem-tests", "formal-env-checks",
-                 "catalog", "decision", "platform-checks")
-# The jobs each non-solution route runs. A problem PR is checked by two (SEC-01): the approvals job holds
-# the token and runs no PR code, the tests job runs the PR's family tests with no token.
+VERDICT_NEEDS = ("gate", "numeric-judge", "lean-judge", "problem-approvals", "problem-tests", "formal-env-approvals",
+                 "formal-env-checks", "catalog", "decision", "platform-checks")
+# The jobs each non-solution route runs. A problem PR and a formal-env PR are each checked by two (SEC-01,
+# E2E-03): the approvals job holds the token and runs no PR code, the other runs the PR's code with no token.
 ROUTE_JOBS: dict[str, tuple[str, ...]] = {"problem": ("problem-approvals", "problem-tests"),
-                                          "formal-env": ("formal-env-checks",), "catalog": ("catalog",),
+                                          "formal-env": ("formal-env-approvals", "formal-env-checks"), "catalog": ("catalog",),
                                           "decision": ("decision",), "platform": ("platform-checks",)}
 
 
@@ -539,12 +539,9 @@ W3_EXPECTED_RED = [
     ("problem-tests", r"`selftest`: family tests exit 1",
      "only the family test that keeps the self-test verifier a byte copy of thomson's fails; W3 cannot "
      "change thomson, so any verifier change on the self-test family trips it"),
-    ("formal-env-checks",
+    ("formal-env-approvals",
      r"a formal/ change needs an approving review on this head commit from a roster reviewer with role `lean`",
      "contracts/roster.yaml has no reviewer with role lean"),
-    ("formal-env-checks", r"the environment build and the judge fixtures run in lean-judge\.yml; wire its formal-env "
-                          r"call into check-pr before this route can pass",
-     "tools/ci.py cmd_formal_env_checks is a stub that always fails (reported as a finding)"),
 ]
 
 
