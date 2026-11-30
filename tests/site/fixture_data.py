@@ -453,13 +453,16 @@ def _alpha(main: Path) -> list[dict]:
 def _others(main: Path) -> list[dict]:
     b = "fixture-beta/v1"
     sb = o.spec_id(main, b)
+    # the statement is provisional: both proofs are valid only, nobody sets or holds the credit and the
+    # instance has no record, as build_index gives it (PRD L252, R-A-188, CONF4-02); lena is first
     lena = result(b, "lena", 33, "2026-11-14T10:00:00Z", "in-effect", None,
-                  claims(record=True, formalized="valid-provisional-statement"), [ev(sb, 5012)], sets=True, holds=True,
+                  claims(formalized="valid-provisional-statement"), [ev(sb, 5012)],
                   path="problems/fixture-beta/solutions/v1/lena.lean", sha=sub("lena", b))
     mike = result(b, "mike", 34, "2026-11-14T11:00:00Z", "in-effect", None,
                   claims(formalized="valid-provisional-statement"), [ev(sb, 5013)],
                   path="problems/fixture-beta/solutions/v1/mike.lean", sha=sub("mike", b))
-    beta = instance(main, b, "formalize", [lena, mike], record=record_of(lena))
+    # listed out of priority order (the schema fixes none), so the page must find lena by RULES 5.4
+    beta = instance(main, b, "formalize", [mike, lena])
     d = "fixture-delta/d-0001"
     nina = result(d, "nina", 35, "2026-11-14T12:00:00Z", "in-effect", None, claims(record=True, resolved=True),
                   [ev(o.spec_id(main, d), 5014)], sets=True, holds=True)

@@ -349,12 +349,7 @@
       "known_gaps": [],
       "policy_id": null,
       "prize": false,
-      "record": {
-        "first_seen": "2026-11-14T10:00:00Z",
-        "login": "lena",
-        "provisional": false,
-        "score": null
-      },
+      "record": null,
       "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20fixture-beta%2Fv1",
       "reviewed_by_person": false,
       "scientific_status": "open",
