@@ -202,14 +202,20 @@
           "properties": {
             "approved_by": {
               "type": "array",
+              "uniqueItems": true,
               "items": {
-                "type": "string"
-              }
+                "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/login"
+              },
+              "description": "logins of the approving reviews on the merged PR (RULES 3.2)"
             },
             "merged_by": {
-              "type": [
-                "string",
-                "null"
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/login"
+                }
               ]
             },
             "merged_at": {
@@ -282,6 +288,9 @@
           },
           "reference": {
             "type": "object"
+          },
+          "review": {
+            "type": "null"
           }
         }
       },
@@ -328,6 +337,162 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "properties": {
+              "outcome": {
+                "not": {
+                  "const": "accepted"
+                }
+              }
+            },
+            "required": [
+              "outcome"
+            ]
+          }
+        },
+        "required": [
+          "result"
+        ]
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "properties": {
+              "score": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      },
+      "description": "only an accepted evaluation carries a score (RULES 3.2)"
+    },
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "properties": {
+              "outcome": {
+                "const": "accepted"
+              }
+            },
+            "required": [
+              "outcome"
+            ]
+          },
+          "submission": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "pattern": "\\.json(?![\\s\\S])"
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        },
+        "required": [
+          "result",
+          "submission"
+        ]
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "required": [
+              "score"
+            ],
+            "properties": {
+              "score": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "description": "an accepted numeric evaluation (a .json solution) carries its enclosure (RULES 3.2, 5.1)"
+    },
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "properties": {
+              "outcome": {
+                "const": "accepted"
+              }
+            },
+            "required": [
+              "outcome"
+            ]
+          },
+          "run": {
+            "properties": {
+              "kind": {
+                "const": "reference"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          }
+        },
+        "required": [
+          "result",
+          "run"
+        ]
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "required": [
+              "score"
+            ],
+            "properties": {
+              "score": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "description": "an accepted reference evaluation carries the recomputed enclosure (RULES 3.2, 5.3)"
+    },
+    {
+      "if": {
+        "properties": {
+          "submission": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "pattern": "\\.lean(?![\\s\\S])"
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        },
+        "required": [
+          "submission"
+        ]
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "properties": {
+              "score": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      },
+      "description": "a formal evaluation (a .lean solution) has no score (RULES 5.1)"
     }
   ]
 }

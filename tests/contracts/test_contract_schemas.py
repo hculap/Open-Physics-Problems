@@ -560,6 +560,76 @@ def test_a_record_and_a_decision_store_no_claim_and_no_credit():
                              "records_set", "credit", "holder"}, (name, stored)
 
 
+def _formal_record() -> dict:
+    rec = record()
+    rec["problem"] = "selftest-lean/v1"
+    rec["submission"]["path"] = "problems/selftest-lean/solutions/v1/alice.lean"
+    rec["result"] = {"outcome": "accepted", "code": None, "reason": None, "score": None, "summary": None}
+    return rec
+
+
+def _reference_record() -> dict:
+    rec = with_(record(), "run/kind", "reference")
+    rec.update(submission=None, review=None,
+               reference={"config_sha256": SHA, "config_source": "https://example.org/c.xyz", "payload_sha256": SHA})
+    return rec
+
+
+@pytest.mark.req("R-B-224")
+def test_an_accepted_numeric_record_carries_its_enclosure_and_no_other_outcome_carries_a_score():
+    numeric = record()
+    assert numeric["submission"]["path"].endswith(".json") and numeric["result"]["outcome"] == "accepted"
+    assert accepts(numeric, "record")
+    # accepted, numeric: the enclosure {lo, hi} in decimal text is required
+    for bad in (None, DELETE, {"lo": 0.5, "hi": "0.5"}, {"lo": "0.5"}, "0.5", {"lo": "1/2", "hi": "1/2"}):
+        assert errors_at(with_(numeric, "result/score", bad), "record", "result"), bad
+    # lo <= hi is checked where RULES 3.2 says: the writing job and the index parse it with Enclosure.of
+    with pytest.raises(o.ContractError, match="lo > hi"):
+        o.Enclosure.of({"lo": "0.6", "hi": "0.5"})
+    # every other outcome has no score; `rejected` always has a code and a reason (RULES 1.1)
+    for outcome, code in (("rejected", "schema"), ("inconclusive", "precision"), ("error", "verifier")):
+        res = {"outcome": outcome, "code": code, "reason": "a short English sentence", "score": None, "summary": None}
+        doc = with_(numeric, "result", res)
+        assert accepts(doc, "record"), (outcome, o.validate(doc, "record"))
+        assert accepts(with_(doc, "result/score", DELETE), "record"), outcome
+        assert errors_at(with_(doc, "result/score", {"lo": "1", "hi": "1"}), "record", "result"), outcome
+    rejected = with_(numeric, "result", {"outcome": "rejected", "code": "schema", "reason": "wrong count",
+                                         "score": None, "summary": None})
+    for key in ("code", "reason"):
+        assert errors_at(with_(rejected, f"result/{key}", None), "record", "result"), key
+        assert errors_at(with_(rejected, f"result/{key}", ""), "record", "result"), key
+    # a Lean proof has no score (RULES 5.1); an accepted reference run carries the recomputed enclosure
+    assert accepts(_formal_record(), "record"), o.validate(_formal_record(), "record")
+    assert errors_at(with_(_formal_record(), "result/score", {"lo": "1", "hi": "1"}), "record", "result")
+    ref = _reference_record()
+    assert accepts(ref, "record"), o.validate(ref, "record")
+    assert errors_at(with_(ref, "result/score", None), "record", "result")
+
+
+@pytest.mark.req("R-B-225")
+def test_the_review_block_names_logins_and_a_utc_merge_time_and_a_reference_record_has_none():
+    """`review` is the review of the PR that merged the file (RULES 3.2). A reference record has no
+    PR, so no review. Later `reverify` and `audit` evaluations of the same file repeat that review,
+    as the write job does and every such record on `records` already does, so the schema keeps it there."""
+    rec = record()
+    assert rec["review"]["approved_by"] == ["opp-maintainer"] and rec["review"]["merged_by"] == "opp-maintainer"
+    for ok in ([], ["hculap"], ["hculap", "Bob-2"]):
+        assert errors_at(with_(rec, "review/approved_by", ok), "record", "review") == [], ok
+    for bad in (["Bob Smith"], [""], ["@bob"], ["bob-"], [7], "hculap", ["hculap", "hculap"]):
+        assert errors_at(with_(rec, "review/approved_by", bad), "record", "review"), bad
+    for ok in (None, "hculap"):
+        assert errors_at(with_(rec, "review/merged_by", ok), "record", "review") == [], ok
+    for bad in ("", "the maintainer", "-x"):
+        assert errors_at(with_(rec, "review/merged_by", bad), "record", "review"), bad
+    for bad in ("2026-12-14 11:03:10", "2026-12-14T11:03:10+00:00", "2026-12-14T11:03:10.5Z", None):
+        assert errors_at(with_(rec, "review/merged_at", bad), "record", "review"), bad
+    for kind in ("record", "reverify", "audit"):
+        assert accepts(with_(rec, "run/kind", kind), "record"), kind
+        assert accepts(with_(with_(rec, "run/kind", kind), "review", None), "record"), kind
+    ref = _reference_record()
+    assert errors_at(with_(ref, "review", rec["review"]), "record", "review")
+
+
 @pytest.mark.req("R-E-12")
 def test_the_run_id_format_is_enforced_by_the_record_schema():
     for ok in ("gh-1-1", "gh-46333436457-2"):

@@ -405,6 +405,7 @@ def test_a_formal_problem_is_one_instance_named_by_its_statement_version():
     rec = copy.deepcopy(_record())
     rec["problem"] = inst.problem_id
     rec["submission"]["path"] = "problems/selftest-lean/solutions/v1/alice.lean"
+    rec["result"]["score"] = None                     # a Lean proof has no score (RULES 3.2, 5.1)
     assert not o.validate(rec, "record")
     path = o.record_path(inst.problem_id, rec["submission"]["sha256"], rec["spec"]["spec_id"], "gh-1-1",
                          rec["submission"]["path"])
