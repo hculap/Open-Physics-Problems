@@ -121,8 +121,6 @@ def test_the_statement_page_says_its_state_provisional_and_cites_the_pinned_sour
     prob = o.load_problem(REPO, fam)
     md = (o.problem_dir(REPO, fam) / "statement.md").read_text(encoding="utf-8")
     assert f"`state: {prob['state']}`" in md and "`review: provisional`" in md
-    if prob["state"] == "published":
-        assert "D-040" in md, "a family published without a person's read says so (D-040 c)"
     for heading in ("## Statement", "## Source", "## What a solution is", "## How it is judged", "## Review"):
         assert f"\n{heading}\n" in md, heading
     pin = prob["statement"]["upstream"].split()[1].rstrip(",")

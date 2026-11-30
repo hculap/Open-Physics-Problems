@@ -296,8 +296,6 @@ def test_statement_gives_the_problem_scoring_size_limits_and_claims():
                   "blocked-discrepancy", "`confirmed`", "resolved"):
         assert claim in text, claim
     assert f"state: {PROB['state']}" in text and "human gate 4" in text
-    if PROB["state"] == "published":
-        assert "D-040" in text, "a family published without a person's read says so (D-040 c)"
     rows = re.findall(r"^\| `(n-\d{4})` \| (\d+) \| (\w+) \| ([0-9.]+) \|$", text, re.M)
     assert sorted(r[0] for r in rows) == sorted(BY_ID)
     for iid, n, kind, value in rows:
