@@ -154,6 +154,7 @@ jobs:
     uses: ./.github/workflows/build-deploy.yml
     with:
       main_sha: ${{{{ needs.write.outputs.main_sha }}}}
+      called: true
 """
 
 WRITE_ANCHOR = "      - name: write\n"
@@ -629,6 +630,26 @@ def test_a_pinned_script_runs_only_where_it_is_listed(monkeypatch):
     monkeypatch.setitem(w6.HASHED_SCRIPTS, digest, (frozenset({"record.yml:write"}), True))
     found = w6.scan_text(text, "record.yml")
     assert any(v.rule == "R13" and "runs submission code" in v.message for v in found), [str(v) for v in found]
+
+
+REAL_RECORD = (REPO / ".github" / "workflows" / "record.yml").read_text(encoding="utf-8")
+PUBLISH_WITH = "      called: true\n"
+
+
+@pytest.mark.parametrize("new, message", [
+    ("      called: true\n    secrets: inherit\n", "a reusable call never passes secrets"),
+    ("      called: true\n    secrets:\n      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}\n",
+     "a reusable call never passes secrets"),
+    ("", "a call to build-deploy.yml must pass `called`"),
+    ("      called: false\n", "`called` must be True for this call"),
+])
+def test_r14_refuses_secrets_and_requires_called_on_the_real_record_call(new, message):
+    """E2E-06: the record run's deploy is record.yml's own job, never a call holding secrets; the call
+    to build-deploy always says `called: true`, so the callee's own deploy job stays off."""
+    assert REAL_RECORD.count(PUBLISH_WITH) == 1
+    assert w6.scan_text(REAL_RECORD, "record.yml") == []
+    found = w6.scan_text(REAL_RECORD.replace(PUBLISH_WITH, new, 1), "record.yml")
+    assert any(v.rule == "R14" and v.job == "publish" and message in v.message for v in found), [str(v) for v in found]
 
 
 @pytest.mark.W6

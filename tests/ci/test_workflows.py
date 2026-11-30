@@ -104,7 +104,7 @@ def test_no_step_caches_or_reads_another_run(name):
                 assert w.get("enable-cache") is False, jid
             if u.startswith("actions/download-artifact@"):
                 allowed = {"name", "path"}
-                if (name, jid, w.get("name")) == ("build-deploy", "deploy", "site"):
+                if (name, jid, w.get("name")) in (("build-deploy", "deploy", "site"), ("record", "deploy", "site")):
                     allowed |= {"skip-decompress"}         # SEC-11: the archive, for its digest
                 assert set(w) <= allowed and isinstance(w.get("name"), str), (jid, w)
 
@@ -212,7 +212,13 @@ def test_record_runs_its_chain_only_on_a_push_to_main():
 def test_build_deploy_triggers():
     on = triggers(load("build-deploy"))
     assert set(on) == {"workflow_call", "schedule", "workflow_dispatch"}
-    assert set(on["workflow_call"]["inputs"]) == {"main_sha", "records_sha"}
+    assert set(on["workflow_call"]["inputs"]) == {"main_sha", "records_sha", "called"}
+    assert on["workflow_call"]["inputs"]["called"] == {
+        "description": "true from record.yml, whose own deploy job deploys the site this call builds",
+        "required": True, "type": "boolean"}
+    assert on["workflow_call"]["outputs"] == {"site_digest": {
+        "description": "the sha256 of the `site` artifact as the build job uploaded it (SEC-11)",
+        "value": "${{ jobs.build.outputs.site_digest }}"}}
     (cron,) = [c["cron"] for c in on["schedule"]]
     minute, hour, *rest = cron.split()
     assert minute.isdigit() and hour == "*" and rest == ["*", "*", "*"], "hourly"
@@ -352,13 +358,16 @@ def test_snapshot_and_build_are_read_only_and_build_pins_both_commits():
     assert checkouts[0]["with"]["fetch-depth"] == 0, "the index refuses a shallow main"
 
 
+DEPLOY_JOBS = (("build-deploy", "deploy"), ("record", "deploy"))   # E2E-06: the record run deploys itself
+
+
 @pytest.mark.req("R-C-33", "R-B-05", "R-E-189")
 def test_the_netlify_secrets_are_referenced_only_by_deploy():
     """The one secret pair in the system (D-001); no other job of any workflow names a secret."""
     for name, jid, job in all_jobs():
         dumped = yaml.safe_dump(job)
         found = set(re.findall(r"secrets\.([A-Za-z0-9_]+)", dumped))
-        if (name, jid) == ("build-deploy", "deploy"):
+        if (name, jid) in DEPLOY_JOBS:
             assert found == {"NETLIFY_AUTH_TOKEN", "NETLIFY_SITE_ID"}
             for s in steps(job):
                 assert "secrets." not in str(s.get("run", "")), "secrets reach the script only through env"
@@ -384,9 +393,50 @@ def test_deploy_checks_the_site_archive_against_the_build_jobs_digest():
     assert check["env"] == {"OPP_SITE_DIGEST": "${{ needs.build.outputs.site_digest }}"}
 
 
-def _digest_check_script() -> str:
-    (s,) = [s for s in steps(jobs("build-deploy")["deploy"]) if s.get("name", "").startswith("Check the site archive")]
+def _digest_check_script(name: str = "build-deploy") -> str:
+    (s,) = [s for s in steps(jobs(name)["deploy"]) if s.get("name", "").startswith("Check the site archive")]
     return s["run"]
+
+
+def test_the_record_run_deploys_in_its_own_job_with_the_environment():
+    """E2E-06: a called workflow's job gets no `production` secrets when the caller passes none (and
+    no call passes any, W6 R14). So record.yml deploys in its own job: environment `production`, no
+    token, after `publish` succeeded, with build-deploy's deploy steps byte for byte and the digest
+    that build-deploy's build job returned through the call's output."""
+    r, b = jobs("record")["deploy"], jobs("build-deploy")["deploy"]
+    assert r["environment"] == "production" and r["permissions"] == {} and r["needs"] == "publish"
+    assert r["if"] == "${{ !cancelled() && needs.publish.result == 'success' }}"
+    assert r["runs-on"] == b["runs-on"] and r["timeout-minutes"] == b["timeout-minutes"]
+    rs, bs = steps(r), steps(b)
+    assert [s.get("run") for s in rs] == [s.get("run") for s in bs], "the same scripts: W6 pins one hash for both"
+    assert [s.get("uses") for s in rs] == [s.get("uses") for s in bs] and [s.get("with") for s in rs] == \
+        [s.get("with") for s in bs]
+    assert [s.get("env") for s in rs if "OPP_SITE_DIGEST" not in (s.get("env") or {})] == \
+        [s.get("env") for s in bs if "OPP_SITE_DIGEST" not in (s.get("env") or {})]
+    (check,) = [s for s in rs if "OPP_SITE_DIGEST" in (s.get("env") or {})]
+    assert check["env"] == {"OPP_SITE_DIGEST": "${{ needs.publish.outputs.site_digest }}"}
+    assert downloads(r) == ["site"] and "uv run" not in runs(r) and "tools/" not in runs(r)
+    pub = jobs("record")["publish"]
+    assert pub["uses"] == "./.github/workflows/build-deploy.yml" and "secrets" not in pub
+
+
+def test_the_callee_never_deploys_when_it_is_called():
+    """build-deploy's own deploy job runs on schedule and dispatch only: it is off whenever `called` is
+    true, and every call of build-deploy passes `called: true`."""
+    assert jobs("build-deploy")["deploy"]["if"] == "${{ !inputs.called }}"
+    calls = [(name, jid, job) for name, jid, job in all_jobs()
+             if str(job.get("uses", "")).endswith("/build-deploy.yml")]
+    assert [(n, j) for n, j, _ in calls] == [("record", "publish")]
+    assert all(job["with"].get("called") is True for _, _, job in calls)
+    # no other job of build-deploy holds the environment or a secret, so nothing else needs the guard
+    for jid, job in jobs("build-deploy").items():
+        if jid != "deploy":
+            assert "environment" not in job and "secrets." not in yaml.safe_dump(job), jid
+
+
+@pytest.mark.parametrize("name", ["build-deploy", "record"])
+def test_both_deploy_jobs_run_the_same_digest_check(name):
+    assert _digest_check_script(name) == _digest_check_script("build-deploy")
 
 
 @pytest.mark.parametrize("case,rc,out", [
@@ -398,8 +448,9 @@ def _digest_check_script() -> str:
     ("no-file", 1, "expected exactly one site archive"),
     ("symlink", 1, "expected exactly one site archive"),
 ])
-def test_the_digest_check_deploys_only_the_built_archive(tmp_path, case, rc, out):
-    """The deploy job's digest step, run under bash as the runner runs it, on a real zip."""
+@pytest.mark.parametrize("wf", ["build-deploy", "record"])
+def test_the_digest_check_deploys_only_the_built_archive(tmp_path, case, rc, out, wf):
+    """Each deploy job's digest step, run under bash as the runner runs it, on a real zip."""
     import hashlib
     import zipfile
     src = tmp_path / "zips"
@@ -423,7 +474,7 @@ def test_the_digest_check_deploys_only_the_built_archive(tmp_path, case, rc, out
     elif case == "symlink":
         (work / "site-zip" / "site.zip").symlink_to(good)
     env = {"PATH": "/usr/bin:/bin", "OPP_SITE_DIGEST": {"no-digest": "", "bad-digest": "sha256:" + digest}.get(case, digest)}
-    p = subprocess.run(["bash", "-e", "-c", _digest_check_script()], cwd=work, capture_output=True, text=True,
+    p = subprocess.run(["bash", "-e", "-c", _digest_check_script(wf)], cwd=work, capture_output=True, text=True,
                        env=env, timeout=60)
     assert p.returncode == rc and out in p.stdout, p.stdout + p.stderr
     if rc == 0:
@@ -442,8 +493,8 @@ def test_deploy_receives_only_the_site_artifact():
     assert "curl" in runs(d) and "api.netlify.com" in runs(d)
 
 
-def _secret_check_script() -> str:
-    (s,) = [s for s in steps(jobs("build-deploy")["deploy"]) if s.get("name") == "Check the Netlify secrets"]
+def _secret_check_script(name: str = "build-deploy") -> str:
+    (s,) = [s for s in steps(jobs(name)["deploy"]) if s.get("name") == "Check the Netlify secrets"]
     return s["run"]
 
 
@@ -455,9 +506,10 @@ def _secret_check_script() -> str:
     ({"NETLIFY_AUTH_TOKEN": "t", "NETLIFY_SITE_ID": "opp/../x"}, 1, "NETLIFY_SITE_ID is not a site id or name"),
     ({"NETLIFY_AUTH_TOKEN": "t", "NETLIFY_SITE_ID": "0f6c-site.example"}, 0, "Netlify secrets present."),
 ])
-def test_deploy_fails_clearly_without_its_secrets(env, rc, out):
-    """The deploy job's first step, run under bash as the runner runs it: it never pretends success."""
-    p = subprocess.run(["bash", "-e", "-c", _secret_check_script()], capture_output=True, text=True,
+@pytest.mark.parametrize("wf", ["build-deploy", "record"])
+def test_deploy_fails_clearly_without_its_secrets(env, rc, out, wf):
+    """Each deploy job's first step, run under bash as the runner runs it: it never pretends success."""
+    p = subprocess.run(["bash", "-e", "-c", _secret_check_script(wf)], capture_output=True, text=True,
                        env={"PATH": "/usr/bin:/bin", **env}, timeout=30)
     assert p.returncode == rc and out in p.stdout, p.stdout + p.stderr
 
