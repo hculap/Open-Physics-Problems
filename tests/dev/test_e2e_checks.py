@@ -353,9 +353,11 @@ def s5_inputs(status="in-effect", main=None, runs=(W5_RUN,), article_status="in-
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True).stdout.strip()
     lb = {"main_sha": head if main is None else main, "records_sha": NEW,
           "instances": [{"id": "selftest/n-0002", "results": [
-              {"path": W5_PATH, "status": status, "in_effect": status == "in-effect",
+              {"path": W5_PATH, "submission_sha256": "sha256:" + "ab" * 32, "status": status,
+               "in_effect": status == "in-effect",
                "evaluations": [{"run_id": r} for r in runs]}]}]}
-    page = (f'<article class="result" id="r-1" data-status="{article_status}"><a>2026-11-30-5162205.json</a>'
+    anchor = checks.result_anchor({"path": W5_PATH, "submission_sha256": "sha256:" + "ab" * 32})
+    page = (f'<article class="result" id="{anchor}" data-status="{article_status}"><a>2026-11-30-5162205.json</a>'
             f'</article>')
     claims = {"path": W5_PATH, "run_id": W5_RUN, "records_commit_of_run": OLD}
     return lb, page, claims

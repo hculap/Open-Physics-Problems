@@ -466,6 +466,21 @@ def check_s5(ctx):
             if v.returncode != 0:
                 msg = v.stdout.decode(errors="replace") if isinstance(v.stdout, bytes) else str(v.stdout)
                 return Outcome(FAIL, f"{rel} does not validate: {msg.strip()[:300]}", evidence=evidence)
+        # CONF5-06: a published problem page, taken from the live problems.json (the self-test page is hidden)
+        listed = [x for x in json.loads(got["problems.json"]).get("problems") or []
+                  if x.get("state") == "published" and isinstance(x.get("url"), str)]
+        page_url = next((x["url"] for x in listed if x["url"].startswith(base + "p/")), None)
+        if not page_url:
+            return Outcome(FAIL, "the live problems.json lists no published problem with a page on this site",
+                           evidence=evidence)
+        dest = Path(td) / "problem_page"
+        p = ctx.sh(["curl", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--tlsv1.2",
+                    "--max-time", "60", "--max-filesize", "52428800", "--output", str(dest), page_url], timeout=120)
+        ok = p.returncode == 0 and dest.is_file() and b"<html" in dest.read_bytes()[:2000].lower()
+        evidence.append(f"GET {page_url[len(base) - 1:]} (a published problem page): "
+                        + ("200" if ok else f"failed, curl exit {p.returncode}"))
+        if not ok:
+            return Outcome(FAIL, f"the published problem page {page_url} did not answer", evidence=evidence)
         lb = json.loads(got["leaderboard.json"])
         evidence.append(f"leaderboard.json main_sha {lb.get('main_sha')}, records_sha {lb.get('records_sha')}")
         problems = s5_site_problems(ctx, lb, got["p/selftest/n-0002/"].decode("utf-8", errors="replace"), claims,
@@ -474,6 +489,22 @@ def check_s5(ctx):
             return Outcome(FAIL, "; ".join(problems), evidence=evidence)
     return Outcome(PASS, f"deployed site at {base} is built from this commit, answers, and shows the W5 record in effect",
                    evidence=evidence)
+
+
+def result_anchor(result: dict) -> str:
+    """The id of a result's article on its instance page, as tools/build_site.py anchor_for makes it: the
+    first 16 hex digits of the file's sha256 and the first 8 of the sha256 of its path."""
+    import hashlib
+    sha = str(result.get("submission_sha256") or "")
+    sha = sha[len("sha256:"):] if sha.startswith("sha256:") else sha
+    return "r-" + sha[:16] + "-" + hashlib.sha256(str(result.get("path") or "").encode("utf-8")).hexdigest()[:8]
+
+
+def s5_page_statuses(page: str, anchor: str) -> list[str]:
+    """The data-status of every result article on an instance page whose id is `anchor`. A merged file
+    that awaits its record has no article, and another result that names the file is another article,
+    so neither counts (CONF4-01, CONF5-04)."""
+    return re.findall(rf'<article class="result" id="{re.escape(anchor)}" data-status="([^"]*)">', page)
 
 
 def s5_site_problems(ctx, lb: dict, page: str, claims: dict, evidence: list[str]) -> list[str]:
@@ -502,9 +533,9 @@ def s5_site_problems(ctx, lb: dict, page: str, claims: dict, evidence: list[str]
     if not in_lb:
         problems.append(f"leaderboard.json does not list {want_path} in effect with the W5 run {run_id}")
     name = want_path.rsplit("/", 1)[-1]
-    articles = re.findall(r'<article class="result" id="[^"]*" data-status="([^"]*)">(.*?)</article>', page, re.S)
-    on_page = [st for st, body in articles if name in body]
-    evidence.append(f"self-test page: the article for {name} has data-status {on_page}")
+    anchor = result_anchor(res) if res else ""
+    on_page = s5_page_statuses(page, anchor) if anchor else []
+    evidence.append(f"self-test page: the article {anchor or '(no result)'} for {name} has data-status {on_page}")
     if on_page != ["in-effect"]:
         problems.append(f"the self-test page does not show {name} as one result in effect (found {on_page})")
     return problems
