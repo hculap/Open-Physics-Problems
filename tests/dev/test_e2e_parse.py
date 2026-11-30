@@ -12,6 +12,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools" / "dev"))
@@ -133,11 +134,28 @@ def test_the_driver_names_the_jobs_check_pr_defines():
     assert set(e2e.route_job_names()) <= jobs and len(e2e.route_job_names()) == len(set(e2e.route_job_names()))
     assert e2e.ROUTE_JOBS["problem"] == ("problem-approvals", "problem-tests")
     assert {j for j, _, _ in e2e.W3_EXPECTED_RED} <= set(e2e.route_job_names())
-    # needs_from_verdict_log finds OPP_NEEDS in the env block of this step's log header
-    step = wf.split("\n  verdict:\n", 1)[1]
-    assert re.search(r"^        env:\n          OPP_NEEDS: \$\{\{ toJSON\(needs\) \}\}\n", step, re.M)
-    run = re.search(r"^        run: (.*)$", step, re.M).group(1)
-    assert re.fullmatch(r"##\[group\]Run uv run \S*tools/ci\.py verdict\b.*", f"##[group]Run {run}")
+
+
+def test_the_needs_parser_reads_the_header_of_check_prs_own_verdict_step():
+    # Not recorded from a hosted run: the step header GitHub prints, built from check-pr.yml's verdict
+    # step (its `run:` and env block) in the layout of VERDICT_LOG below, and fed to the driver's parser.
+    wf = yaml.safe_load((REPO / ".github/workflows/check-pr.yml").read_text(encoding="utf-8"))
+    steps = [s for s in wf["jobs"]["verdict"]["steps"] if "OPP_NEEDS" in (s.get("env") or {})]
+    assert len(steps) == 1 and steps[0]["env"]["OPP_NEEDS"] == "${{ toJSON(needs) }}"
+    step, ts = steps[0], "2026-11-30T03:39:31.6369394Z "
+    payload = {n: {"result": "success", "outputs": {"route": "platform"} if n == "gate" else {}}
+               for n in e2e.VERDICT_NEEDS}
+    env = [f"{ts}  UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir"]
+    for k in step["env"]:
+        if k == "OPP_NEEDS":
+            body = json.dumps(payload, indent=2).splitlines()
+            env += [f"{ts}  {k}: {body[0]}", *body[1:]]
+        else:
+            env.append(f"{ts}  {k}: ***")
+    first = step["run"].splitlines()[0]
+    header = [f"{ts}##[group]Run {first}", f"{ts}\x1b[36;1m{first}\x1b[0m", f"{ts}shell: /usr/bin/bash -e {{0}}",
+              f"{ts}env:", *env, f"{ts}##[endgroup]", f"{ts}## verdict"]
+    assert e2e.needs_from_verdict_log("\n".join(header) + "\n") == payload
 
 
 # Recorded: job 141616098173 (`verdict`, W3 platform PR, run 46348053647), the env block of its
@@ -500,10 +518,8 @@ def test_collected_ids_of_one_file():
 
 
 def test_the_hosted_w7_file_collects_in_this_tree():
-    # W7_IDS is a snapshot of 2026-11-30; the live file may gain or rename tests, so only the shape is held
-    for f in (e2e.W7_FILE, e2e.TIMING_FILE):
-        ids = e2e.collected_ids(REPO, test_file=f) or []
-        assert ids and all(i.startswith(f"{f}::") for i in ids)
+    assert e2e.collected_ids(REPO, test_file=e2e.W7_FILE) == W7_IDS
+    assert len(e2e.collected_ids(REPO, test_file=e2e.TIMING_FILE) or []) >= 1
 
 
 # Local run on this server (not hosted; no platform-checks run with -rA exists yet): `uv run --frozen
