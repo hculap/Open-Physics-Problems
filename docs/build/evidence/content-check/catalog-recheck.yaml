@@ -1,0 +1,133 @@
+# D-040(d) second fresh agent source check of the two catalog entries the lead changed after the first check
+# (catalog-lead-notes.md). Reviewer: a fresh `reviewer` subagent, which did not take part in the first check,
+# started 2026-11-30 by the lead. The list below is its final report, copied verbatim. Verdicts: both `gaps`, no `fail`.
+- item: catalog/kochen-specker-3d-minimum.yaml
+  verdict: gaps
+  checked:
+  - claim: 'summary: a KS system is a finite set of directions in 3D with no 0/1 colouring where no two orthogonal directions both get 1 and no three mutually orthogonal ones all get 0'
+    source: https://arxiv.org/html/2306.13319v7
+    fetched: '2026-11-30T07:59:15Z'
+    found: 'Definition 1: ''a finite set of non-collinear points on the unit sphere in R^3''; Definition 2: ''No two orthogonal points are assigned 1. Three mutually orthogonal points are not all assigned 0.''; Definition 3: ''A KS vector system is one that is not 010-colorable.'' This is the paper''s ''original'' definition (Section 1.1).'
+    ok: true
+  - claim: 'summary: such systems prove the KS theorem, that non-contextual hidden-variable theories cannot reproduce quantum mechanics'
+    source: https://arxiv.org/html/2306.13319v7
+    fetched: '2026-11-30T07:59:15Z'
+    found: '''exhibiting the existence of a KS vector system proves the KS theorem''; the theorem ''essentially asserts that non-contextual hidden variable theories cannot reproduce the empirical predictions of QM''.'
+    ok: true
+  - claim: 'summary: the smallest known 3D system has 31 vectors, found by Conway and Kochen around 1990'
+    source: https://arxiv.org/html/2306.13319v7
+    fetched: '2026-11-30T07:59:15Z'
+    found: 'Section 3: ''The current smallest known KS system in three dimensions contains 31 vectors and was discovered by John Conway and Simon Kochen circa 1990''; Table 2 gives the year 1990 and the bound <= 31.'
+    ok: true
+  - claim: 'summary: Li, Bright and Ganesh showed with a SAT solver and a computer algebra system that every such system has at least 24 vectors'
+    source: https://arxiv.org/abs/2306.13319v7
+    fetched: '2026-11-30T07:59:14Z'
+    found: 'Authors Zhengyu Li, Curtis Bright, Vijay Ganesh; abstract: ''a combination of a Boolean satisfiability (SAT) solver and a computer algebra system (CAS) ... Our method shows that a KS system in 3D must contain at least 24 vectors.'' The submission history ends at v7 (9 Apr 2024), so v7 is the latest version.'
+    ok: true
+  - claim: 'summary: they provide a computer-verifiable certificate'
+    source: https://arxiv.org/html/2306.13319v7
+    fetched: '2026-11-30T07:59:15Z'
+    found: 'Abstract: ''the first computer-verifiable proof certificate of a lower bound to the KS problem with a size of 40.3 TiB in order 23''. Section 9: ''All results have been certified.'' The CAS-derived clauses are tagged ''trusted'' in the DRAT proof and checked by a separate Python script; Section 6 decides embeddability with Z3 over the reals.'
+    ok: true
+  - claim: 'summary: earlier lower bounds were 18 (2011) and 22 (2016)'
+    source: https://arxiv.org/html/2306.13319v7
+    fetched: '2026-11-30T07:59:15Z'
+    found: 'Section 3: ''In 2011, Arends, Ouaknine, and Wampler ... at least 18 vectors''; Uijlen and Westerbaan ''at least 22 vectors'', reference New Generation Computing 34(1), 3-23 (2016). Table 2 gives the year 2009 for the bound of 18 (the text says 2011; the entry follows the text) and also lists >= 23 (Li, Bright, Ganesh, 2022).'
+    ok: true
+  - claim: 'summary: they describe the minimum problem as open for over 55 years'
+    source: https://arxiv.org/abs/2306.13319v7
+    fetched: '2026-11-30T07:59:14Z'
+    found: 'Abstract: ''the problem of finding the minimum KS vector system in three dimensions (3D) has remained stubbornly open for over 55 years.'''
+    ok: true
+  - claim: 'status_note: a 2025 revision by Williams and Constantin (arXiv 2403.05230v2) still names 24 vectors as the best-known lower bound'
+    source: https://arxiv.org/abs/2403.05230v2
+    fetched: '2026-11-30T07:59:15Z'
+    found: 'Authors Tom Williams, Andrei Constantin; v2 submitted Mon, 2 Jun 2025, comment ''v2: published version''; abstract: ''does not surpass the current best-known bound of 24 vectors.'' The PDF of v2 (https://arxiv.org/pdf/2403.05230v2, fetched 2026-11-30T08:02:19Z, not named by the entry) says ''does not improve upon the current lower bound of 24 directions [19]'', where [19] is Li, Bright and Ganesh. A later passage in the same PDF still speaks of a gap between the bound of 22 and the 31 directions. v2 is the latest version.'
+    ok: true
+  - claim: 'status: open'
+    source: https://arxiv.org/abs/2306.13319v7
+    fetched: '2026-11-30T07:59:14Z'
+    found: 'Abstract of v7 (April 2024): the minimum problem ''has remained stubbornly open for over 55 years''. The 2403.05230v2 PDF (June 2025) says ''In dimension three, the same question remains open'', in a passage that still cites the bound of 22. Outside the named sources, arXiv 2611.35799v1 (row below) claims a lower bound of 25 and does not claim the minimum, so the status stays open under it as well.'
+    ok: true
+  - claim: 'verifiable_slice: a proven lower bound of 24 and an upper bound of 31'
+    source: https://arxiv.org/html/2306.13319v7
+    fetched: '2026-11-30T07:59:15Z'
+    found: 'Conclusion: ''We give a computer-assisted proof showing that a KS vector system in three dimensions must contain at least 24 vectors.'' The bound of 31 is as in the summary row.'
+    ok: true
+  - claim: 'verifiable_slice (corrected sentence): 25 to 30 directions improves the upper bound without settling the minimum; 24 directions would meet the lower bound and settle it'
+    source: https://arxiv.org/html/2306.13319v7
+    fetched: '2026-11-30T07:59:15Z'
+    found: 'Section 2.2: ''if a KS graph with cardinality n does not exist then a lower bound on the minimum KS problem is at least n+1''. With the bounds 24 and 31 from the entry''s sources, a system of n directions for n from 25 to 30 leaves the minimum between 24 and n, and n = 24 fixes it at 24. The logic is correct against the named sources. The old wording''s error is gone.'
+    ok: true
+  - claim: 'verifiable_slice: exact coordinates, an exact orthogonality check, and an exhaustive check that no admissible 0/1 colouring exists'
+    source: https://arxiv.org/html/2306.13319v7
+    fetched: '2026-11-30T07:59:15Z'
+    found: This matches Definitions 1 to 3 (orthogonality, 010-colourability). Definition 1 also requires the points to be non-collinear; the slice says 'directions' but does not name that check (see gaps).
+    ok: true
+  - claim: 'summary and slice: 24 is the proven lower bound (outside source, not named by the entry; found by an arXiv API search at 2026-11-30T08:02:31Z)'
+    source: https://arxiv.org/abs/2611.35799
+    fetched: '2026-11-30T08:03:00Z'
+    found: 'Zhengyu Li and Vijay Ganesh, v1 submitted Thu, 26 Nov 2026, with no journal reference. Abstract: ''The best lower bound was 24 vectors.'' It goes on: ''The pipeline resolves the next open case: every KS set in R^3 has at least 25 vectors.'' The PDF (https://arxiv.org/pdf/2611.35799v1, fetched 2026-11-30T08:03:29Z) uses the same 010-colouring definition, with pairwise linearly independent vectors, and says ''The established interval was [24, 31]''. 24 remains a proven bound. Whether it is still the best one is a gap.'
+    ok: true
+  - claim: 'summary: they provide a computer-verifiable certificate (outside source, not named by the entry)'
+    source: https://arxiv.org/abs/2607.26413
+    fetched: '2026-11-30T08:03:00Z'
+    found: 'Shayaan Siddique and Ibrahim Mian, v1 submitted 29 Jul 2026, with no journal reference. Abstract: the bound of 24 ''rests on a computational proof whose combinatorial half emits DRAT proofs but whose geometric half does not: the non-embeddability ... is established by Z3''s nonlinear real arithmetic, which produces no checkable proof objects.'' The PDF (https://arxiv.org/pdf/2607.26413v1, fetched 2026-11-30T08:10:14Z) says in Table 1 that it covers ''the Li–Bright–Ganesh pipeline'' and cites arXiv 2306.13319. The entry''s wording matches its named source; the qualification is a gap.'
+    ok: true
+  gaps:
+  - 'A newer preprint claims a higher lower bound. Zhengyu Li and Vijay Ganesh, ''Climbing the SkyLadder: A Certified Lower Bound of 25 for Kochen-Specker Sets in R^3'' (arXiv 2611.35799v1, posted 26 November 2026), report a certified proof that every Kochen–Specker set in R^3 has at least 25 vectors. The arXiv page shows version 1 only and no journal reference, and the preprint is not one of this entry''s sources. If the result holds, 24 is no longer the best known lower bound, and the last sentence of the verifiable slice no longer applies, because it assumes 24 is the best lower bound: a system of 25 directions would then settle the minimum, and no system of 24 could exist.'
+  - A July 2026 preprint by Shayaan Siddique and Ibrahim Mian (arXiv 2607.26413v1, version 1 with no journal reference, not one of this entry's sources) qualifies the certificate. It says that in the Li–Bright–Ganesh proof of the bound of 24, the combinatorial half emits DRAT proofs. The geometric half, in which the Z3 solver decides that small graphs cannot be realised as vectors, 'produces no checkable proof objects'. The preprint supplies certificates for that step's blocking lists and reports findings about the published pipeline.
+  - The numbers 31 and 24 use the 'original' definition of a Kochen–Specker system. The literature also uses an 'extended' definition, under which every pair of vectors must lie in a set of three mutually orthogonal vectors. Under it, the Conway–Kochen system has 51 vectors (Table 1 of arXiv 2306.13319v7). The same paper cites a lower bound of 30 for the variant in which each vector lies in a mutually orthogonal triple (Pavičić, Merlet, McKay and Megill, 2005).
+  - The verifiable slice counts directions, but it does not say that the check must confirm that no two submitted vectors are parallel. The source's definition requires non-collinear points, and two collinear vectors count as one.
+  - The list of earlier lower bounds is not complete. The same source also lists a bound of 23 by Li, Bright and Ganesh (2022). It dates the bound of 18 to 2009 in its table and to 2011 in its text. Kirchweger, Peitl and Szeider reached the bound of 24 independently (2023).
+  problems: []
+- item: catalog/lennard-jones-clusters.yaml
+  verdict: gaps
+  checked:
+  - claim: 'summary: the Cambridge Cluster Database calls LJ clusters a much-studied test system for global optimization'
+    source: https://www-wales.ch.cam.ac.uk/~wales/CCD/jon/structures/LJ.html
+    fetched: '2026-11-30T07:59:15Z'
+    found: '''Lennard-Jones clusters have become a much-studied test system for global optimization methods designed for configurational problems.'' The page links back to ''The Cambridge Cluster Database''.'
+    ok: true
+  - claim: 'summary: it tabulates the lowest-energy structures found for N = 3 to 150'
+    source: https://www-wales.ch.cam.ac.uk/~wales/CCD/jon/structures/LJ.html
+    fetched: '2026-11-30T07:59:15Z'
+    found: '''Tables of Global minima: N=3-150''. The linked table (https://www-wales.ch.cam.ac.uk/~wales/CCD/jon/structures/LJ/tables.150.html, fetched 2026-11-30T08:01:27Z, not named by the entry) lists N = 2 to 150 with energies to six decimals, ''The unit of energy is the pair well depth'', ''The unit of length is sigma'', and a points file for each structure.'
+    ok: true
+  - claim: 'summary: with links to tables kept by Xueguang Shao that reach N = 1610'
+    source: https://www-wales.ch.cam.ac.uk/~wales/CCD/jon/structures/LJ.html
+    fetched: '2026-11-30T07:59:15Z'
+    found: '''N=310-561 (provided by Xueguang Shao)'', ''N=562-1000 (provided by Xueguang Shao)'', both hosted on the database; ''A table of global minima for N=151-309 and N=1001-1610 is available at Xuegang Shao''s web site''. The linked site (http to https redirect, 200, fetched 2026-11-30T08:01:28Z, not named by the entry) lists LJ151-309, LJ310-561, LJ562-1000 and LJ1001-1610.'
+    ok: true
+  - claim: 'summary: most structures are based on the Mackay icosahedron; the exceptions include an fcc truncated octahedron at N = 38 and Marks decahedra at N = 75–77 and 102–104'
+    source: https://www-wales.ch.cam.ac.uk/~wales/CCD/jon/structures/LJ.html
+    fetched: '2026-11-30T07:59:15Z'
+    found: '''Most of the global minima have structures based upon the Mackay icosahedron. The exceptions, which are based on a face-centred-cubic truncated octahedron (N=38) and Marks decahedra (N=75-77,102-104)''. The linked N = 3–150 table credits N = 98 to Leary and Doye (1999), ''New Tetrahedral Global Minimum for the 98-atom Lennard-Jones Cluster''. The page text does not mention N = 98.'
+    ok: true
+  - claim: 'summary: the page asks anyone who improves a listed result to email its author so the database can be updated'
+    source: https://www-wales.ch.cam.ac.uk/~wales/CCD/jon/structures/LJ.html
+    fetched: '2026-11-30T07:59:15Z'
+    found: '''If you can improve on any of the results given in these pages email me, and I will update the database.'' The footer''s mailto link names Jonathan Doye.'
+    ok: true
+  - claim: 'status_note: the database page does not claim that the tabulated minima are proven global minima'
+    source: https://www-wales.ch.cam.ac.uk/~wales/CCD/jon/structures/LJ.html
+    fetched: '2026-11-30T07:59:15Z'
+    found: The page calls them 'global minima' throughout ('Tables of Global minima', 'Most of the global minima ...', 'A table of global minima for N=151-309 ...'). It never says 'proven' or 'proof' and asks for improvements. The literal claim holds.
+    ok: true
+  - claim: 'status: needs-refresh (catalog/README.md: the newest source is old enough that the status should be re-checked)'
+    source: https://www-wales.ch.cam.ac.uk/~wales/CCD/jon/structures/LJ.html
+    fetched: '2026-11-30T07:59:15Z'
+    found: 'The only date in the page text is the footer ''Jonathan Doye © 1997''. The text cites Wales and Doye, J. Phys. Chem. A 101 (1997). The linked N = 3–150 table cites nothing after 1999 (Leary and Doye, Phys. Rev. E 60). Shao''s linked page cites work from 2002 to 2005. The HTTP header reads ''Last-Modified: Mon, 23 Feb 2026 08:29:01 GMT'' (HEAD at 2026-11-30T08:01:30Z). That is a file timestamp and does not show that the content changed. The status fits the README definition. The status_note does not give this reason (see gaps).'
+    ok: true
+  - claim: 'verifiable_slice: N points in space, a certified enclosure of the LJ energy with no constraints, compared with the published value for that N, on the Thomson pattern'
+    source: https://www-wales.ch.cam.ac.uk/~wales/CCD/jon/structures/LJ.html
+    fetched: '2026-11-30T07:59:15Z'
+    found: 'The database publishes an energy and a coordinate file for each N (linked tables). problems/thomson/statement.md uses the same pattern: a certified enclosure scored against the value the Cambridge Cluster Database table prints. The slice is consistent with both. ''Small N would serve as warm-ups'' is a project choice, not a source claim.'
+    ok: true
+  gaps:
+  - This entry is marked as needing a status refresh, but its status note does not say why. Its only source, the Cambridge Cluster Database page on Lennard-Jones clusters, carries no date in its text later than its '© 1997' footer. The linked table for N = 3 to 150 cites no work after 1999, and Xueguang Shao's linked page none after 2005. Whether the tabulated energies are still the lowest known has not been checked against later work.
+  - The database page calls every tabulated structure a 'global minimum'. It gives no proof that any of them is, and it asks readers to report better results.
+  - The page does not say which sizes its statement that most global minima are based on the Mackay icosahedron covers. Its text describes the authors' work up to N = 110 and carries a 1997 copyright. The tables for N above 150 were provided by Xueguang Shao's group, whose linked page cites work from 2002 to 2005.
+  - The page text, marked © 1997, gives the list of exceptions. Its own linked N = 3–150 table credits the N = 98 structure to a 1999 paper by Leary and Doye, 'New Tetrahedral Global Minimum for the 98-atom Lennard-Jones Cluster', and the page text does not mention N = 98.
+  - The verifiable slice does not say which table gives the published value for each N. The database hosts the tables for N = 3 to 150 (its own) and N = 310 to 1000 (provided by Xueguang Shao). The tables for N = 151 to 309 and N = 1001 to 1610 are on Shao's site. The slice also does not say that the tables use the pair well depth as the unit of energy and sigma as the unit of length.
+  problems: []
