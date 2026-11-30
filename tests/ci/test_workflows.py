@@ -346,6 +346,12 @@ def test_the_build_step_builds_the_site_from_a_clean_full_clone(tmp_path, with_r
     work = tmp_path / "w"
     work.mkdir()
     git(tmp_path, "clone", "-q", "--no-local", str(REPO), str(work / "main"))
+    if not (work / "main" / "AGENTS.md").is_file():
+        # the docs slice adds AGENTS.md (build_site publishes it as /join.txt); until then this fixture
+        # commit stands in for it, so the test exercises the build job and not the docs
+        (work / "main" / "AGENTS.md").write_text("# Agents\n\nFixture text for the build-step test.\n")
+        git(work / "main", "add", "AGENTS.md")
+        git(work / "main", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "AGENTS.md")
     main_sha = git(work / "main", "rev-parse", "HEAD").strip()
     records_sha = ""
     if with_records:
