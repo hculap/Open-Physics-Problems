@@ -53,6 +53,7 @@ import math
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -2574,32 +2575,87 @@ def collected_ids(stdout: str) -> list[str]:
     return sorted(set(out))
 
 
-def platform_tests(head: Path) -> tuple[list[str], list[str]]:
+# platform-checks runs inside check-pr.yml's 60-minute job. Every step shares one budget below that limit,
+# so a slow or stuck step ends with a FAIL line and the job keeps its log (E2E-06: run 46422692427 hit the
+# job limit and GitHub kept no log at all).
+PLATFORM_BUDGET_S = 50 * 60
+PLATFORM_TEST_STALL_S = 600       # pytest's faulthandler prints every thread's stack when one test runs this long
+
+
+def platform_deadline() -> float:
+    return time.monotonic() + PLATFORM_BUDGET_S
+
+
+def run_bounded(cmd: list[str], cwd: Path, deadline: float, capture: bool = False,
+                env: dict | None = None) -> tuple[int | None, bytes]:
+    """Run cmd in its own process group, stdin closed. At the deadline the whole group is killed (uv,
+    pytest and whatever they started), so nothing is left holding the job's output. Returns (exit code,
+    or None when the deadline stopped it; captured stdout)."""
+    left = deadline - time.monotonic()
+    if left <= 0:
+        return None, b""
+    p = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if capture else None,
+                         env=env, start_new_session=True)
+    try:
+        out, _ = p.communicate(timeout=left)
+        return p.returncode, out or b""
+    except subprocess.TimeoutExpired:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(p.pid, signal.SIGKILL)
+        out, _ = p.communicate()
+        return None, out or b""
+
+
+def _stopped(what: str) -> str:
+    return (f"{what}: stopped at the {PLATFORM_BUDGET_S // 60}-minute budget of platform-checks (inside the "
+            f"job's limit); a test that ran over {PLATFORM_TEST_STALL_S} s has every thread's stack in the log")
+
+
+def _disk_free(path: Path) -> str:
+    try:
+        return f"{shutil.disk_usage(path).free / 1e9:.1f} GB"
+    except OSError:
+        return "unknown"
+
+
+def platform_tests(head: Path, deadline: float | None = None) -> tuple[list[str], list[str]]:
     """Run the PR's unit tests without the host-sandbox ones (D-035), with every result in the log
-    (`-rA`). Returns (ok lines, error lines) for the summary."""
+    (`-rA`), within the platform-checks budget. Returns (ok lines, error lines) for the summary."""
+    deadline = platform_deadline() if deadline is None else deadline
     oks, errors = [], []
-    p = subprocess.run(["uv", "run", "--frozen", "pytest", "--collect-only", "-m", HOST_SANDBOX_MARK,
-                        "-p", "no:cacheprovider"], cwd=head, capture_output=True, timeout=900)
-    if p.returncode not in (0, 5):          # 5: nothing carries the mark
-        errors.append(f"collecting the host-sandbox tests: exit {p.returncode}")
+    rc, out = run_bounded(["uv", "run", "--frozen", "pytest", "--collect-only", "-m", HOST_SANDBOX_MARK,
+                           "-p", "no:cacheprovider"], head, deadline, capture=True)
+    if rc is None:
+        errors.append(_stopped("collecting the host-sandbox tests"))
         return oks, errors
-    ids = collected_ids(p.stdout.decode(errors="replace"))
+    if rc not in (0, 5):          # 5: nothing carries the mark
+        errors.append(f"collecting the host-sandbox tests: exit {rc}")
+        return oks, errors
+    ids = collected_ids(out.decode(errors="replace"))
     extra = [i for i in ids if i not in HOST_SANDBOX_TESTS]
     if extra:
         errors.append(f"tests marked `{HOST_SANDBOX_MARK}` that main does not list (ci.py HOST_SANDBOX_TESTS): "
                       + ", ".join(extra[:20]))
     for i in ids:
         print(f"deselected ({HOST_SANDBOX_NOTE}): {i}")
-    p = subprocess.run(["uv", "run", "--frozen", "pytest", "-m", f"not {HOST_SANDBOX_MARK}", "-rA",
-                        "-p", "no:cacheprovider"], cwd=head, timeout=2400)
-    (oks if p.returncode == 0 else errors).append(f"unit tests: exit {p.returncode}")
+    free = _disk_free(Path(tempfile.gettempdir()))
+    rc, _ = run_bounded(["uv", "run", "--frozen", "pytest", "-m", f"not {HOST_SANDBOX_MARK}", "-rA",
+                         "-p", "no:cacheprovider", "-o", f"faulthandler_timeout={PLATFORM_TEST_STALL_S}"],
+                        head, deadline)
+    oks.append(f"disk free for the tests' files: {free} before, {_disk_free(Path(tempfile.gettempdir()))} after")
+    if rc is None:
+        errors.append(_stopped("unit tests"))
+    else:
+        (oks if rc == 0 else errors).append(f"unit tests: exit {rc}")
     oks += [f"{i}: {HOST_SANDBOX_NOTE}" for i in ids if i in HOST_SANDBOX_TESTS]
     return oks, errors
 
 
-def platform_site_build(head: Path, repo_name: str, fetched_at: str) -> int:
+def platform_site_build(head: Path, repo_name: str, fetched_at: str, deadline: float | None = None) -> int:
     """The smoke site build of platform-checks: an empty records history and an empty pending snapshot,
-    passed the way build-deploy passes the real one. Never published. Returns the exit code."""
+    passed the way build-deploy passes the real one. Never published. Returns the exit code (124 when
+    the platform-checks budget stopped it)."""
+    deadline = platform_deadline() if deadline is None else deadline
     with tempfile.TemporaryDirectory() as td:
         idx, site, rec, snap = Path(td) / "index", Path(td) / "site", Path(td) / "records", Path(td) / "pending.json"
         write_json(snap, empty_pending_snapshot(repo_name, fetched_at))
@@ -2607,13 +2663,14 @@ def platform_site_build(head: Path, repo_name: str, fetched_at: str) -> int:
         git(rec, "init", "-q")
         git(rec, "-c", f"user.name={BOT_NAME}", "-c", f"user.email={BOT_EMAIL}", "commit", "-q",
             "--allow-empty", "-m", "empty records for the platform site build")
-        p = subprocess.run(["uv", "run", "tools/build_index.py", "--main", ".", "--records", str(rec),
-                            "--out", str(idx), "--pending", str(snap)], cwd=head, timeout=900)
-        if p.returncode != 0:
-            return p.returncode
+        rc, _ = run_bounded(["uv", "run", "tools/build_index.py", "--main", ".", "--records", str(rec),
+                             "--out", str(idx), "--pending", str(snap)], head, deadline)
+        if rc != 0:
+            return 124 if rc is None else rc
         shutil.copyfile(snap, idx / "pending.json")      # build_site reads it next to the index, as in build-deploy
-        return subprocess.run(["uv", "run", "tools/build_site.py", "--main", ".", "--index", str(idx), "--out",
-                               str(site)], cwd=head, timeout=900).returncode
+        rc, _ = run_bounded(["uv", "run", "tools/build_site.py", "--main", ".", "--index", str(idx), "--out",
+                             str(site)], head, deadline)
+        return 124 if rc is None else rc
 
 
 def cmd_platform_checks(a, env, api) -> int:
@@ -2624,27 +2681,30 @@ def cmd_platform_checks(a, env, api) -> int:
     if not a.no_tests and (env.get("GH_TOKEN") or env.get("GITHUB_TOKEN")):
         raise CIError("platform checks run the PR's code: run them in a step without a token")
     oks, errors = [], []
+    deadline = platform_deadline()
     dirs = [d for d in ("tools", "tests") if (head / d).is_dir()]
     with tempfile.TemporaryDirectory() as td:
-        p = subprocess.run([sys.executable, "-m", "compileall", "-q", *dirs], cwd=head, capture_output=True,
-                           timeout=600, env={**os.environ, "PYTHONPYCACHEPREFIX": td})
-    (oks if p.returncode == 0 else errors).append(f"byte-compile {', '.join(dirs) or 'nothing'}: exit {p.returncode}")
+        rc, _ = run_bounded([sys.executable, "-m", "compileall", "-q", *dirs], head, deadline, capture=True,
+                            env={**os.environ, "PYTHONPYCACHEPREFIX": td})
+    what = f"byte-compile {', '.join(dirs) or 'nothing'}"
+    (oks if rc == 0 else errors).append(_stopped(what) if rc is None else f"{what}: exit {rc}")
     scanner = base / "tools" / "dev" / "checks" / "w6.py"
     if (head / ".github" / "workflows").is_dir():
-        p = subprocess.run(["uv", "run", str(scanner), str(head / ".github" / "workflows")], capture_output=True,
-                           timeout=600)
-        (oks if p.returncode == 0 else errors).append(f"W6 scan of the PR's workflows (main's scanner): exit {p.returncode}")
-        sys.stdout.write(p.stdout.decode(errors="replace")[-4000:])
+        rc, out = run_bounded(["uv", "run", str(scanner), str(head / ".github" / "workflows")], Path.cwd(), deadline,
+                              capture=True)
+        what = "W6 scan of the PR's workflows (main's scanner)"
+        (oks if rc == 0 else errors).append(_stopped(what) if rc is None else f"{what}: exit {rc}")
+        sys.stdout.write(out.decode(errors="replace")[-4000:])
     if a.no_tests:
         return _report(env, "platform checks", oks, errors)
-    t_oks, t_errors = platform_tests(head)
+    t_oks, t_errors = platform_tests(head, deadline)
     oks += t_oks
     errors += t_errors
     if not (head / "tools" / "build_index.py").is_file() or not (head / "tools" / "build_site.py").is_file():
         errors.append("site build: tools/build_index.py and tools/build_site.py must exist")
     else:
-        rc = platform_site_build(head, env.get("GITHUB_REPOSITORY", ""), now_utc())
-        (oks if rc == 0 else errors).append(f"site build: exit {rc}")
+        rc = platform_site_build(head, env.get("GITHUB_REPOSITORY", ""), now_utc(), deadline)
+        (oks if rc == 0 else errors).append(_stopped("site build") if rc == 124 else f"site build: exit {rc}")
     return _report(env, "platform checks", oks, errors)
 
 

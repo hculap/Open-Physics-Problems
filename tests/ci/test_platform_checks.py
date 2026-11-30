@@ -2,8 +2,10 @@
 host-sandbox ones (D-035), every result in the log, and a smoke site build that calls no API (E2E-01)."""
 from __future__ import annotations
 
+import os
 import re
 import subprocess
+import time
 
 import pytest
 import yaml
@@ -70,6 +72,53 @@ def test_a_test_marked_host_sandbox_that_main_does_not_list_fails_the_job(mini):
     assert any("tests marked `host_sandbox` that main does not list" in e and "tests/test_a.py::test_needs_bwrap" in e
                for e in errors), errors
     assert "unit tests: exit 0" in oks          # the rest still ran
+
+
+@pytest.fixture(scope="module")
+def sleepy(mini, tmp_path_factory):
+    """The mini project (same lock) with one test that writes its pid and then sleeps."""
+    root = tmp_path_factory.mktemp("sleepy")
+    for name in ("pyproject.toml", "uv.lock"):
+        (root / name).write_bytes((mini / name).read_bytes())
+    (root / "tests").mkdir()
+    (root / "tests" / "test_s.py").write_text(
+        "import os, time\n\n\ndef test_sleeps():\n"
+        "    open(os.environ['OPP_PID_FILE'], 'w').write(str(os.getpid()))\n"
+        "    time.sleep(float(os.environ['OPP_SLEEP_S']))\n")
+    return root
+
+
+def test_a_stuck_test_run_ends_at_the_budget_and_nothing_it_started_survives(sleepy, tmp_path, monkeypatch):
+    """E2E-06: hosted run 46422692427 sat in the unit tests until the job's 60-minute limit and GitHub
+    kept no log. The tests now end at the platform-checks budget with a FAIL line, and the whole process
+    group (uv, pytest) is killed, so nothing is left holding the job's output."""
+    pid_file = tmp_path / "pid"
+    monkeypatch.setenv("OPP_PID_FILE", str(pid_file))
+    monkeypatch.setenv("OPP_SLEEP_S", "600")
+    t0 = time.monotonic()
+    oks, errors = ci.platform_tests(sleepy, deadline=time.monotonic() + 30)
+    assert time.monotonic() - t0 < 60
+    assert errors == [ci._stopped("unit tests")], errors
+    pid = int(pid_file.read_text())
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.1)
+    else:
+        pytest.fail(f"the stuck pytest process {pid} survived the budget")
+
+
+def test_a_slow_test_prints_every_threads_stack_and_the_run_goes_on(sleepy, tmp_path, monkeypatch, capfd):
+    monkeypatch.setattr(ci, "PLATFORM_TEST_STALL_S", 2)
+    monkeypatch.setenv("OPP_PID_FILE", str(tmp_path / "pid"))
+    monkeypatch.setenv("OPP_SLEEP_S", "5")
+    oks, errors = ci.platform_tests(sleepy)
+    out = capfd.readouterr()
+    assert errors == [] and "unit tests: exit 0" in oks, errors
+    assert any(l.startswith("disk free for the tests' files: ") for l in oks), oks
+    assert "Timeout (0:00:02)!" in out.out + out.err and "test_s.py" in out.out + out.err
 
 
 def test_an_empty_pending_snapshot_validates_and_names_the_repository():
