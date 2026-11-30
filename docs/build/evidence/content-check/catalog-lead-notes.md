@@ -18,7 +18,7 @@ catalog/README.md now says that a `needs-refresh` entry is published with that g
 
 A second fresh reviewer, which took no part in the first check, re-checked both changed entries in full. Both came back `gaps`, with no `fail`.
 
-- **kochen-specker-3d-minimum.** The corrected sentence is logically right against the named sources. The reviewer found a newer preprint, arXiv 2611.35799v1 (Li and Ganesh, 26 November 2026), that claims a certified lower bound of 25; it is version 1 only, with no journal reference, and is not one of the entry's sources. The entry's text is not changed. The claim is shown to readers as the first known gap, verbatim, together with the other four gaps. **Published.**
+- **kochen-specker-3d-minimum.** The corrected sentence is logically right against the named sources. The reviewer found a newer preprint, arXiv 2611.35799v1 (Li and Ganesh, 26 November 2026), that claims a certified lower bound of 25; it is version 1 only, with no journal reference, and is not one of the entry's sources. The entry's text is not changed. The claim would be shown to readers as the first known gap. **Stays `draft`**: the entry failed the first check, and D-040(d) and the goal say a failed item stays draft. Publishing the corrected and re-checked entry needs Szymon's own word.
 - **lennard-jones-clusters.** `needs-refresh` fits the README definition. **Published, with its five gaps.**
 
-The 2 entries above, 15 `pass` and 7 other `gaps` entries are published: 24 in all. One entry stays a draft: physlib-restricted-lorentz-group-connected.
+Published: 15 `pass` entries and 8 `gaps` entries (Lennard-Jones included), 23 in all. Two entries stay drafts: kochen-specker-3d-minimum and physlib-restricted-lorentz-group-connected.
