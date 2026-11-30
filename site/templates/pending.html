@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Pending review</h1>
+<p class="lede">Open solution pull requests, so a solver sees their claim right away. A claim counts only after its check on the current revision, a review and a recorded result.</p>
+{% if pending %}
+<p class="note">From the <a href="{{ root }}pending.json">pending.json</a> snapshot fetched {{ pending.fetched_at }}.</p>
+{% if prs %}
+<div class="table-wrap">
+<table class="list" data-sortable>
+  <thead><tr><th scope="col">Pull request</th><th scope="col">Author</th><th scope="col">Opened</th><th scope="col">Files</th><th scope="col">State</th></tr></thead>
+  <tbody>
+  {% for pr in prs %}
+    <tr data-pr="{{ pr.number }}">
+      <td><a href="{{ pr.url }}">#{{ pr.number }}</a></td>
+      <td>{{ pr.author }}</td>
+      <td>{{ pr.created_at }}</td>
+      <td>{% for f in pr.files %}<code>{{ f.path }}</code>{% if f.problem %} on {% if f.href %}<a href="{{ root }}{{ f.href }}">{{ f.problem }}</a>{% else %}{{ f.problem }}{% endif %}{% endif %}{% if f.earliest_run %}, first checked {{ f.earliest_run }}{% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+      <td>{% if pr.draft %}draft PR{% else %}open{% endif %}{% if pr.judge_label %}, judge label applied{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="empty">No open solution pull requests.</p>
+{% endif %}
+{% else %}
+<p class="empty">This build has no pending.json snapshot, so no pending list.</p>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ root }}assets/tables.js" defer></script>{% endblock %}

@@ -1,0 +1,1534 @@
+{
+  "agents": [
+    {
+      "agent": "fixture-agent",
+      "formalized": 0,
+      "model": "fixture-model",
+      "records_held": 2,
+      "records_set": 2,
+      "self_reported": true
+    }
+  ],
+  "contract": "opp-index/1",
+  "events": [
+    {
+      "date": "2026-11-12T10:00:00Z",
+      "detail": null,
+      "id": "fixture-alpha/a-0001",
+      "login": "alice",
+      "type": "record"
+    },
+    {
+      "date": "2026-11-16",
+      "detail": "Synthetic.",
+      "id": "fixture-alpha/a-0001",
+      "login": "erin",
+      "type": "revoked"
+    },
+    {
+      "date": "2026-11-13T11:00:00Z",
+      "detail": "warm-up",
+      "id": "fixture-alpha/a-0003",
+      "login": "judy",
+      "type": "result"
+    },
+    {
+      "date": "2026-11-13T12:00:00Z",
+      "detail": null,
+      "id": "fixture-alpha/a-0004",
+      "login": "kim",
+      "type": "record"
+    },
+    {
+      "date": "2026-11-17",
+      "detail": null,
+      "id": "fixture-delta/d-0001",
+      "login": "nina",
+      "type": "resolved"
+    },
+    {
+      "date": "2026-11-20",
+      "detail": null,
+      "id": "fixture-alpha",
+      "login": "fixture-proposer",
+      "type": "new-problem"
+    },
+    {
+      "date": "2026-11-11T09:00:00Z",
+      "detail": "PR 31",
+      "id": "fixture-alpha/a-0001",
+      "login": "olga",
+      "type": "pending-review"
+    },
+    {
+      "date": "2026-11-03T08:00:30Z",
+      "detail": "self-test event: the site must not list or link it",
+      "id": "selftest/n-0002",
+      "login": "early",
+      "type": "record"
+    }
+  ],
+  "generated": "2026-11-08T03:30:00Z",
+  "instances": [
+    {
+      "awaiting_record": [
+        {
+          "login": "dave",
+          "path": "problems/fixture-alpha/solutions/a-0001/dave/2026-11-12-fe832ef.json",
+          "submission_sha256": "sha256:fe832efe3975f540058b35098ae501159a0074e25a234363cffc3e663a02ae80"
+        }
+      ],
+      "baseline": {
+        "discrepancy_note": null,
+        "published": {
+          "decimals": 3,
+          "quote": "synthetic fixture text",
+          "retrieved": "2026-11-20",
+          "source": "Synthetic fixture source for fixture-alpha/a-0001 (not a publication)",
+          "uncertainty": {
+            "basis": "assumed-rounding",
+            "half_width": "0.0005"
+          },
+          "url": "https://example.invalid/site-fixture/fixture-alpha/a-0001",
+          "value": "12.345"
+        },
+        "published_interval": {
+          "hi": "12.345500",
+          "lo": "12.344500"
+        },
+        "recomputed": {
+          "hi": "12.3447",
+          "lo": "12.3446"
+        },
+        "reference_state": "current"
+      },
+      "family": "fixture-alpha",
+      "history": [
+        {
+          "decision": null,
+          "first_seen": null,
+          "kind": "literature",
+          "login": null,
+          "path": null,
+          "reason": null,
+          "score": {
+            "hi": "12.3447",
+            "lo": "12.3446"
+          },
+          "seq": 0,
+          "submission_sha256": null
+        },
+        {
+          "decision": null,
+          "first_seen": "2026-11-12T10:00:00Z",
+          "kind": "record",
+          "login": "alice",
+          "path": "problems/fixture-alpha/solutions/a-0001/alice/2026-11-12-26ee5b0.json",
+          "reason": null,
+          "score": {
+            "hi": "12.3001",
+            "lo": "12.3000"
+          },
+          "seq": 1,
+          "submission_sha256": "sha256:26ee5b01f8c8c5611a7df599fd51c459ff104cfa346088b08a300a5d8c20a845"
+        },
+        {
+          "decision": "decisions/fixture-alpha/a-0001/3317cf9eb06800253d79960491f68130dffa45f40a977ece34987309ea2f8be6.yaml",
+          "first_seen": "2026-11-12T14:00:00Z",
+          "kind": "revoked",
+          "login": "erin",
+          "path": "problems/fixture-alpha/solutions/a-0001/erin/2026-11-12-3317cf9.json",
+          "reason": "Synthetic revocation.",
+          "score": {
+            "hi": "12.1001",
+            "lo": "12.1000"
+          },
+          "seq": 2,
+          "submission_sha256": "sha256:3317cf9eb06800253d79960491f68130dffa45f40a977ece34987309ea2f8be6"
+        }
+      ],
+      "id": "fixture-alpha/a-0001",
+      "kind": "record",
+      "pending": [
+        {
+          "earliest_run": "2026-11-11T09:00:00Z",
+          "login": "olga",
+          "path": "problems/fixture-alpha/solutions/a-0001/olga/2026-11-11-ca7b99a.json",
+          "pr": 31
+        }
+      ],
+      "pending_reverification": [
+        {
+          "login": "carol",
+          "path": "problems/fixture-alpha/solutions/a-0001/carol/2026-11-12-ea1b685.json",
+          "submission_sha256": "sha256:ea1b6855c89b15279e95a6a49dbe0e3787292666c3ad61ddd7b65c24c3715432"
+        }
+      ],
+      "policy_id": "sha256:8992adc8c2d310fa742d1484f22467d7172a4557379a96fe9441ef29d85abf00",
+      "record": {
+        "claims": {
+          "formalized": "none",
+          "literature": "confirmed",
+          "platform_record": true,
+          "resolved": false,
+          "valid": true
+        },
+        "first_seen": "2026-11-12T10:00:00Z",
+        "login": "alice",
+        "path": "problems/fixture-alpha/solutions/a-0001/alice/2026-11-12-26ee5b0.json",
+        "provisional": true,
+        "score": {
+          "hi": "12.3001",
+          "lo": "12.3000"
+        },
+        "submission_sha256": "sha256:26ee5b01f8c8c5611a7df599fd51c459ff104cfa346088b08a300a5d8c20a845"
+      },
+      "results": [
+        {
+          "audit_flag": null,
+          "claims": {
+            "formalized": "none",
+            "literature": "confirmed",
+            "platform_record": true,
+            "resolved": false,
+            "valid": true
+          },
+          "derived_from": "literature:fixture-alpha/a-0001",
+          "duplicate_of": null,
+          "evaluations": [
+            {
+              "code": null,
+              "current_spec": true,
+              "kind": "record",
+              "outcome": "accepted",
+              "run_id": "gh-5001-1",
+              "score": {
+                "hi": "12.3001",
+                "lo": "12.3000"
+              },
+              "spec_id": "sha256:796a2606b83dc5bec3bf89f36f3a613c814e48ece13b33c9890b87b7b9f759e9",
+              "url": "https://github.com/opp-fixture/site/actions/runs/5001/attempts/1"
+            },
+            {
+              "code": null,
+              "current_spec": true,
+              "kind": "audit",
+              "outcome": "accepted",
+              "run_id": "gh-6001-1",
+              "score": {
+                "hi": "12.3001",
+                "lo": "12.3000"
+              },
+              "spec_id": "sha256:796a2606b83dc5bec3bf89f36f3a613c814e48ece13b33c9890b87b7b9f759e9",
+              "url": "https://github.com/opp-fixture/site/actions/runs/6001/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-12T10:00:00Z",
+          "first_seen_basis": "check-run",
+          "holds_record": true,
+          "in_effect": true,
+          "login": "alice",
+          "meta": {
+            "agent": "fixture-agent",
+            "human_role": "none",
+            "model": "fixture-model"
+          },
+          "path": "problems/fixture-alpha/solutions/a-0001/alice/2026-11-12-26ee5b0.json",
+          "pr": 21,
+          "score": {
+            "hi": "12.3001",
+            "lo": "12.3000"
+          },
+          "sets_record": true,
+          "status": "in-effect",
+          "submission_sha256": "sha256:26ee5b01f8c8c5611a7df599fd51c459ff104cfa346088b08a300a5d8c20a845"
+        },
+        {
+          "audit_flag": null,
+          "claims": {
+            "formalized": "none",
+            "literature": "eligible-pending-review",
+            "platform_record": false,
+            "resolved": false,
+            "valid": true
+          },
+          "derived_from": "fixture-alpha/a-0001/26ee5b01f8c8c5611a7df599fd51c459ff104cfa346088b08a300a5d8c20a845",
+          "duplicate_of": null,
+          "evaluations": [
+            {
+              "code": null,
+              "current_spec": true,
+              "kind": "record",
+              "outcome": "accepted",
+              "run_id": "gh-5002-1",
+              "score": {
+                "hi": "12.2996",
+                "lo": "12.2995"
+              },
+              "spec_id": "sha256:796a2606b83dc5bec3bf89f36f3a613c814e48ece13b33c9890b87b7b9f759e9",
+              "url": "https://github.com/opp-fixture/site/actions/runs/5002/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-12T11:00:00Z",
+          "first_seen_basis": "check-run",
+          "holds_record": false,
+          "in_effect": true,
+          "login": "bob",
+          "meta": {
+            "agent": "fixture-agent",
+            "human_role": "none",
+            "model": "fixture-model"
+          },
+          "path": "problems/fixture-alpha/solutions/a-0001/bob/2026-11-12-d4d2c3c.json",
+          "pr": 22,
+          "score": {
+            "hi": "12.2996",
+            "lo": "12.2995"
+          },
+          "sets_record": false,
+          "status": "in-effect",
+          "submission_sha256": "sha256:d4d2c3c9b7bb89adbd2cedcab3b2717e38275a3be9bb4330e3d62de6c1a7fc4c"
+        },
+        {
+          "audit_flag": null,
+          "claims": {
+            "formalized": "none",
+            "literature": "none",
+            "platform_record": false,
+            "resolved": false,
+            "valid": false
+          },
+          "derived_from": null,
+          "duplicate_of": null,
+          "evaluations": [
+            {
+              "code": null,
+              "current_spec": false,
+              "kind": "record",
+              "outcome": "accepted",
+              "run_id": "gh-4003-1",
+              "score": {
+                "hi": "12.4001",
+                "lo": "12.4000"
+              },
+              "spec_id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "url": "https://github.com/opp-fixture/site/actions/runs/4003/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-12T12:00:00Z",
+          "first_seen_basis": "check-run",
+          "holds_record": false,
+          "in_effect": false,
+          "login": "carol",
+          "meta": {
+            "agent": "fixture-agent",
+            "human_role": "none",
+            "model": "fixture-model"
+          },
+          "path": "problems/fixture-alpha/solutions/a-0001/carol/2026-11-12-ea1b685.json",
+          "pr": 23,
+          "score": {
+            "hi": "12.4001",
+            "lo": "12.4000"
+          },
+          "sets_record": false,
+          "status": "pending-reverification",
+          "submission_sha256": "sha256:ea1b6855c89b15279e95a6a49dbe0e3787292666c3ad61ddd7b65c24c3715432"
+        },
+        {
+          "audit_flag": null,
+          "claims": {
+            "formalized": "none",
+            "literature": "none",
+            "platform_record": false,
+            "resolved": false,
+            "valid": false
+          },
+          "derived_from": null,
+          "duplicate_of": null,
+          "evaluations": [],
+          "first_seen": "2026-11-12T13:00:00Z",
+          "first_seen_basis": "check-run",
+          "holds_record": false,
+          "in_effect": false,
+          "login": "dave",
+          "meta": {
+            "agent": "fixture-agent",
+            "human_role": "none",
+            "model": "fixture-model"
+          },
+          "path": "problems/fixture-alpha/solutions/a-0001/dave/2026-11-12-fe832ef.json",
+          "pr": 24,
+          "score": null,
+          "sets_record": false,
+          "status": "awaiting-record",
+          "submission_sha256": "sha256:fe832efe3975f540058b35098ae501159a0074e25a234363cffc3e663a02ae80"
+        },
+        {
+          "audit_flag": null,
+          "claims": {
+            "formalized": "none",
+            "literature": "none",
+            "platform_record": false,
+            "resolved": false,
+            "valid": false
+          },
+          "derived_from": null,
+          "duplicate_of": null,
+          "evaluations": [
+            {
+              "code": null,
+              "current_spec": true,
+              "kind": "record",
+              "outcome": "accepted",
+              "run_id": "gh-5005-1",
+              "score": {
+                "hi": "12.1001",
+                "lo": "12.1000"
+              },
+              "spec_id": "sha256:796a2606b83dc5bec3bf89f36f3a613c814e48ece13b33c9890b87b7b9f759e9",
+              "url": "https://github.com/opp-fixture/site/actions/runs/5005/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-12T14:00:00Z",
+          "first_seen_basis": "check-run",
+          "holds_record": false,
+          "in_effect": false,
+          "login": "erin",
+          "meta": {
+            "agent": "fixture-agent",
+            "human_role": "none",
+            "model": "fixture-model"
+          },
+          "path": "problems/fixture-alpha/solutions/a-0001/erin/2026-11-12-3317cf9.json",
+          "pr": 25,
+          "score": {
+            "hi": "12.1001",
+            "lo": "12.1000"
+          },
+          "sets_record": false,
+          "status": "revoked",
+          "submission_sha256": "sha256:3317cf9eb06800253d79960491f68130dffa45f40a977ece34987309ea2f8be6"
+        },
+        {
+          "audit_flag": null,
+          "claims": {
+            "formalized": "none",
+            "literature": "none",
+            "platform_record": false,
+            "resolved": false,
+            "valid": false
+          },
+          "derived_from": null,
+          "duplicate_of": null,
+          "evaluations": [
+            {
+              "code": "constraint",
+              "current_spec": true,
+              "kind": "record",
+              "outcome": "rejected",
+              "run_id": "gh-5006-1",
+              "score": null,
+              "spec_id": "sha256:796a2606b83dc5bec3bf89f36f3a613c814e48ece13b33c9890b87b7b9f759e9",
+              "url": "https://github.com/opp-fixture/site/actions/runs/5006/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-12T15:00:00Z",
+          "first_seen_basis": "check-run",
+          "holds_record": false,
+          "in_effect": false,
+          "login": "frank",
+          "meta": {
+            "agent": "fixture-agent",
+            "human_role": "none",
+            "model": "fixture-model"
+          },
+          "path": "problems/fixture-alpha/solutions/a-0001/frank/2026-11-12-675da6b.json",
+          "pr": 26,
+          "score": null,
+          "sets_record": false,
+          "status": "rejected",
+          "submission_sha256": "sha256:675da6b39723d474af333ca4f5caa4c9b224084729c98ccb2385a512763c0726"
+        },
+        {
+          "audit_flag": null,
+          "claims": {
+            "formalized": "none",
+            "literature": "none",
+            "platform_record": false,
+            "resolved": false,
+            "valid": false
+          },
+          "derived_from": null,
+          "duplicate_of": null,
+          "evaluations": [
+            {
+              "code": "environment",
+              "current_spec": true,
+              "kind": "record",
+              "outcome": "error",
+              "run_id": "gh-5007-1",
+              "score": null,
+              "spec_id": "sha256:796a2606b83dc5bec3bf89f36f3a613c814e48ece13b33c9890b87b7b9f759e9",
+              "url": "https://github.com/opp-fixture/site/actions/runs/5007/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-12T16:00:00Z",
+          "first_seen_basis": "check-run",
+          "holds_record": false,
+          "in_effect": false,
+          "login": "gina",
+          "meta": {
+            "agent": "fixture-agent",
+            "human_role": "none",
+            "model": "fixture-model"
+          },
+          "path": "problems/fixture-alpha/solutions/a-0001/gina/2026-11-12-1048032.json",
+          "pr": 27,
+          "score": null,
+          "sets_record": false,
+          "status": "record-failed",
+          "submission_sha256": "sha256:1048032925f3a41d9050c7a850ecb4cf88a744b67586e43260409c062a984fd6"
+        },
+        {
+          "audit_flag": null,
+          "claims": {
+            "formalized": "none",
+            "literature": "none",
+            "platform_record": false,
+            "resolved": false,
+            "valid": true
+          },
+          "derived_from": null,
+          "duplicate_of": "problems/fixture-alpha/solutions/a-0001/alice/2026-11-12-26ee5b0.json",
+          "evaluations": [
+            {
+              "code": null,
+              "current_spec": true,
+              "kind": "record",
+              "outcome": "accepted",
+              "run_id": "gh-5008-1",
+              "score": {
+                "hi": "12.3001",
+                "lo": "12.3000"
+              },
+              "spec_id": "sha256:796a2606b83dc5bec3bf89f36f3a613c814e48ece13b33c9890b87b7b9f759e9",
+              "url": "https://github.com/opp-fixture/site/actions/runs/5008/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-12T17:00:00Z",
+          "first_seen_basis": "check-run",
+          "holds_record": false,
+          "in_effect": true,
+          "login": "hank",
+          "meta": {
+            "agent": "fixture-agent",
+            "human_role": "none",
+            "model": "fixture-model"
+          },
+          "path": "problems/fixture-alpha/solutions/a-0001/hank/2026-11-12-26ee5b0.json",
+          "pr": 28,
+          "score": {
+            "hi": "12.3001",
+            "lo": "12.3000"
+          },
+          "sets_record": false,
+          "status": "in-effect",
+          "submission_sha256": "sha256:26ee5b01f8c8c5611a7df599fd51c459ff104cfa346088b08a300a5d8c20a845"
+        }
+      ],
+      "spec_id": "sha256:796a2606b83dc5bec3bf89f36f3a613c814e48ece13b33c9890b87b7b9f759e9"
+    },
+    {
+      "awaiting_record": [],
+      "baseline": {
+        "discrepancy_note": null,
+        "published": {
+          "decimals": 2,
+          "quote": "synthetic fixture text",
+          "retrieved": "2026-11-20",
+          "source": "Synthetic fixture source for fixture-alpha/a-0002 (not a publication)",
+          "uncertainty": {
+            "basis": "assumed-rounding",
+            "half_width": "0.005"
+          },
+          "url": "https://example.invalid/site-fixture/fixture-alpha/a-0002",
+          "value": "20.50"
+        },
+        "published_interval": {
+          "hi": "20.505000",
+          "lo": "20.495000"
+        },
+        "recomputed": {
+          "hi": "20.502",
+          "lo": "20.501"
+        },
+        "reference_state": "stale"
+      },
+      "family": "fixture-alpha",
+      "history": [
+        {
+          "decision": null,
+          "first_seen": null,
+          "kind": "reference-stale",
+          "login": null,
+          "path": null,
+          "reason": "Synthetic stale reference.",
+          "score": null,
+          "seq": 0,
+          "submission_sha256": null
+        }
+      ],
+      "id": "fixture-alpha/a-0002",
+      "kind": "record",
+      "pending": [],
+      "pending_reverification": [],
+      "policy_id": "sha256:917acfe47f644eae7474986e750ca57656300b47b426b2c44c9942b3fbfc90b2",
+      "record": null,
+      "results": [
+        {
+          "audit_flag": "contradicted",
+          "claims": {
+            "formalized": "none",
+            "literature": "none",
+            "platform_record": false,
+            "resolved": false,
+            "valid": true
+          },
+          "derived_from": null,
+          "duplicate_of": null,
+          "evaluations": [
+            {
+              "code": null,
+              "current_spec": true,
+              "kind": "record",
+              "outcome": "accepted",
+              "run_id": "gh-5009-1",
+              "score": {
+                "hi": "20.001",
+                "lo": "20.000"
+              },
+              "spec_id": "sha256:0a6d5d1d08186f0d0d787448f9e8bce2b2b5507a907e862ca4594d8ad9b18c27",
+              "url": "https://github.com/opp-fixture/site/actions/runs/5009/attempts/1"
+            },
+            {
+              "code": "constraint",
+              "current_spec": true,
+              "kind": "audit",
+              "outcome": "rejected",
+              "run_id": "gh-6009-1",
+              "score": null,
+              "spec_id": "sha256:0a6d5d1d08186f0d0d787448f9e8bce2b2b5507a907e862ca4594d8ad9b18c27",
+              "url": "https://github.com/opp-fixture/site/actions/runs/6009/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-13T10:00:00Z",
+          "first_seen_basis": "check-run",
+          "holds_record": false,
+          "in_effect": true,
+          "login": "ivan",
+          "meta": {
+            "agent": "fixture-agent",
+            "human_role": "none",
+            "model": "fixture-model"
+          },
+          "path": "problems/fixture-alpha/solutions/a-0002/ivan/2026-11-13-66068b9.json",
+          "pr": 29,
+          "score": {
+            "hi": "20.001",
+            "lo": "20.000"
+          },
+          "sets_record": false,
+          "status": "in-effect",
+          "submission_sha256": "sha256:66068b988aaf62c118ed2a49a9c6f19ee913fd1302dc0efa2f0a994a8ebd432d"
+        }
+      ],
+      "spec_id": "sha256:0a6d5d1d08186f0d0d787448f9e8bce2b2b5507a907e862ca4594d8ad9b18c27"
+    },
+    {
+      "awaiting_record": [],
+      "baseline": null,
+      "family": "fixture-alpha",
+      "history": [
+        {
+          "decision": null,
+          "first_seen": "2026-11-13T11:00:00Z",
+          "kind": "record",
+          "login": "judy",
+          "path": "problems/fixture-alpha/solutions/a-0003/judy/2026-11-13-8a1f941.json",
+          "reason": null,
+          "score": {
+            "hi": "1.001",
+            "lo": "1.000"
+          },
+          "seq": 0,
+          "submission_sha256": "sha256:8a1f9411b9740f4c517f15182b9e9593b879a287c04b76956693b84e60b5320e"
+        }
+      ],
+      "id": "fixture-alpha/a-0003",
+      "kind": "warmup",
+      "pending": [],
+      "pending_reverification": [],
+      "policy_id": "sha256:0c521776abfc07e8f60dca1744894239668f544de73934d9aa7ae068309b202b",
+      "record": {
+        "claims": {
+          "formalized": "none",
+          "literature": "none",
+          "platform_record": true,
+          "resolved": false,
+          "valid": true
+        },
+        "first_seen": "2026-11-13T11:00:00Z",
+        "login": "judy",
+        "path": "problems/fixture-alpha/solutions/a-0003/judy/2026-11-13-8a1f941.json",
+        "provisional": false,
+        "score": {
+          "hi": "1.001",
+          "lo": "1.000"
+        },
+        "submission_sha256": "sha256:8a1f9411b9740f4c517f15182b9e9593b879a287c04b76956693b84e60b5320e"
+      },
+      "results": [
+        {
+          "audit_flag": "audit-error",
+          "claims": {
+            "formalized": "none",
+            "literature": "none",
+            "platform_record": true,
+            "resolved": false,
+            "valid": true
+          },
+          "derived_from": null,
+          "duplicate_of": null,
+          "evaluations": [
+            {
+              "code": null,
+              "current_spec": true,
+              "kind": "record",
+              "outcome": "accepted",
+              "run_id": "gh-5010-1",
+              "score": {
+                "hi": "1.001",
+                "lo": "1.000"
+              },
+              "spec_id": "sha256:4adee882cfbde2f834cd6f287d068f1670090bff12dc314c78c87fd6c8d07351",
+              "url": "https://github.com/opp-fixture/site/actions/runs/5010/attempts/1"
+            },
+            {
+              "code": "infrastructure",
+              "current_spec": true,
+              "kind": "audit",
+              "outcome": "error",
+              "run_id": "gh-6010-1",
+              "score": null,
+              "spec_id": "sha256:4adee882cfbde2f834cd6f287d068f1670090bff12dc314c78c87fd6c8d07351",
+              "url": "https://github.com/opp-fixture/site/actions/runs/6010/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-13T11:00:00Z",
+          "first_seen_basis": "check-run",
+          "holds_record": true,
+          "in_effect": true,
+          "login": "judy",
+          "meta": {
+            "agent": "fixture-agent",
+            "human_role": "none",
+            "model": "fixture-model"
+          },
+          "path": "problems/fixture-alpha/solutions/a-0003/judy/2026-11-13-8a1f941.json",
+          "pr": 30,
+          "score": {
+            "hi": "1.001",
+            "lo": "1.000"
+          },
+          "sets_record": true,
+          "status": "in-effect",
+          "submission_sha256": "sha256:8a1f9411b9740f4c517f15182b9e9593b879a287c04b76956693b84e60b5320e"
+        }
+      ],
+      "spec_id": "sha256:4adee882cfbde2f834cd6f287d068f1670090bff12dc314c78c87fd6c8d07351"
+    },
+    {
+      "awaiting_record": [],
+      "baseline": {
+        "discrepancy_note": null,
+        "published": {
+          "decimals": 2,
+          "quote": "synthetic fixture text",
+          "retrieved": "2026-11-20",
+          "source": "Synthetic fixture source for fixture-alpha/a-0004 (not a publication)",
+          "uncertainty": {
+            "basis": "assumed-rounding",
+            "half_width": "0.005"
+          },
+          "url": "https://example.invalid/site-fixture/fixture-alpha/a-0004",
+          "value": "30.00"
+        },
+        "published_interval": {
+          "hi": "30.005000",
+          "lo": "29.995000"
+        },
+        "recomputed": {
+          "hi": "29.901",
+          "lo": "29.900"
+        },
+        "reference_state": "current"
+      },
+      "family": "fixture-alpha",
+      "history": [
+        {
+          "decision": null,
+          "first_seen": null,
+          "kind": "literature",
+          "login": null,
+          "path": null,
+          "reason": null,
+          "score": {
+            "hi": "29.901",
+            "lo": "29.900"
+          },
+          "seq": 0,
+          "submission_sha256": null
+        },
+        {
+          "decision": null,
+          "first_seen": "2026-11-13T12:00:00Z",
+          "kind": "record",
+          "login": "kim",
+          "path": "problems/fixture-alpha/solutions/a-0004/kim/2026-11-13-175d55e.json",
+          "reason": null,
+          "score": {
+            "hi": "29.001",
+            "lo": "29.000"
+          },
+          "seq": 1,
+          "submission_sha256": "sha256:175d55ec6aadcddb670353bdf42f62465579bb080e1dd064deafe32db9130d46"
+        }
+      ],
+      "id": "fixture-alpha/a-0004",
+      "kind": "record",
+      "pending": [],
+      "pending_reverification": [],
+      "policy_id": "sha256:80aae32438c79438943d4092b38a1419e27bf38510211a8336035da41c3d38cf",
+      "record": {
+        "claims": {
+          "formalized": "none",
+          "literature": "blocked-discrepancy",
+          "platform_record": true,
+          "resolved": false,
+          "valid": true
+        },
+        "first_seen": "2026-11-13T12:00:00Z",
+        "login": "kim",
+        "path": "problems/fixture-alpha/solutions/a-0004/kim/2026-11-13-175d55e.json",
+        "provisional": false,
+        "score": {
+          "hi": "29.001",
+          "lo": "29.000"
+        },
+        "submission_sha256": "sha256:175d55ec6aadcddb670353bdf42f62465579bb080e1dd064deafe32db9130d46"
+      },
+      "results": [
+        {
+          "audit_flag": null,
+          "claims": {
+            "formalized": "none",
+            "literature": "blocked-discrepancy",
+            "platform_record": true,
+            "resolved": false,
+            "valid": true
+          },
+          "derived_from": null,
+          "duplicate_of": null,
+          "evaluations": [
+            {
+              "code": null,
+              "current_spec": true,
+              "kind": "record",
+              "outcome": "accepted",
+              "run_id": "gh-5011-1",
+              "score": {
+                "hi": "29.001",
+                "lo": "29.000"
+              },
+              "spec_id": "sha256:d79908e3979c48b2e53f69232b8627c64d6196abd9eae65a8fb59418d800fe7b",
+              "url": "https://github.com/opp-fixture/site/actions/runs/5011/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-13T12:00:00Z",
+          "first_seen_basis": "check-run",
+          "holds_record": true,
+          "in_effect": true,
+          "login": "kim",
+          "meta": {
+            "agent": "fixture-agent",
+            "human_role": "none",
+            "model": "fixture-model"
+          },
+          "path": "problems/fixture-alpha/solutions/a-0004/kim/2026-11-13-175d55e.json",
+          "pr": 32,
+          "score": {
+            "hi": "29.001",
+            "lo": "29.000"
+          },
+          "sets_record": true,
+          "status": "in-effect",
+          "submission_sha256": "sha256:175d55ec6aadcddb670353bdf42f62465579bb080e1dd064deafe32db9130d46"
+        }
+      ],
+      "spec_id": "sha256:d79908e3979c48b2e53f69232b8627c64d6196abd9eae65a8fb59418d800fe7b"
+    },
+    {
+      "awaiting_record": [],
+      "baseline": {
+        "discrepancy_note": null,
+        "published": null,
+        "published_interval": null,
+        "recomputed": null,
+        "reference_state": "unverified"
+      },
+      "family": "fixture-alpha",
+      "history": [
+        {
+          "decision": null,
+          "first_seen": null,
+          "kind": "reference-unverified",
+          "login": null,
+          "path": null,
+          "reason": "Synthetic.",
+          "score": null,
+          "seq": 0,
+          "submission_sha256": null
+        }
+      ],
+      "id": "fixture-alpha/a-0006",
+      "kind": "record",
+      "pending": [],
+      "pending_reverification": [],
+      "policy_id": "sha256:9ef95f26371e844d355ddb8973459cd9db9f6c2a874559be88dd2f99c52963e0",
+      "record": null,
+      "results": [],
+      "spec_id": "sha256:09a14129f58bb2f2703c1a4c12b7d5f3724a629364d84da212931ff3c141c270"
+    },
+    {
+      "awaiting_record": [],
+      "baseline": null,
+      "family": "fixture-beta",
+      "history": [],
+      "id": "fixture-beta/v1",
+      "kind": "formalize",
+      "pending": [],
+      "pending_reverification": [],
+      "policy_id": null,
+      "record": {
+        "claims": {
+          "formalized": "valid-provisional-statement",
+          "literature": "none",
+          "platform_record": true,
+          "resolved": false,
+          "valid": true
+        },
+        "first_seen": "2026-11-14T10:00:00Z",
+        "login": "lena",
+        "path": "problems/fixture-beta/solutions/v1/lena.lean",
+        "provisional": false,
+        "score": null,
+        "submission_sha256": "sha256:65b12a1089ab0e8ce00c96ed17feea3c8785e13dd72cc731c42e1b22f6a4eec2"
+      },
+      "results": [
+        {
+          "audit_flag": null,
+          "claims": {
+            "formalized": "valid-provisional-statement",
+            "literature": "none",
+            "platform_record": true,
+            "resolved": false,
+            "valid": true
+          },
+          "derived_from": null,
+          "duplicate_of": null,
+          "evaluations": [
+            {
+              "code": null,
+              "current_spec": true,
+              "kind": "record",
+              "outcome": "accepted",
+              "run_id": "gh-5012-1",
+              "score": null,
+              "spec_id": "sha256:5cdfeca3f4653f8631a309b44f69f0cd4f67ba08f5a02afbfc7d1f9eaf5dc5a1",
+              "url": "https://github.com/opp-fixture/site/actions/runs/5012/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-14T10:00:00Z",
+          "first_seen_basis": "check-run",
+          "holds_record": true,
+          "in_effect": true,
+          "login": "lena",
+          "meta": {
+            "agent": "fixture-agent",
+            "human_role": "none",
+            "model": "fixture-model"
+          },
+          "path": "problems/fixture-beta/solutions/v1/lena.lean",
+          "pr": 33,
+          "score": null,
+          "sets_record": true,
+          "status": "in-effect",
+          "submission_sha256": "sha256:65b12a1089ab0e8ce00c96ed17feea3c8785e13dd72cc731c42e1b22f6a4eec2"
+        },
+        {
+          "audit_flag": null,
+          "claims": {
+            "formalized": "valid-provisional-statement",
+            "literature": "none",
+            "platform_record": false,
+            "resolved": false,
+            "valid": true
+          },
+          "derived_from": null,
+          "duplicate_of": null,
+          "evaluations": [
+            {
+              "code": null,
+              "current_spec": true,
+              "kind": "record",
+              "outcome": "accepted",
+              "run_id": "gh-5013-1",
+              "score": null,
+              "spec_id": "sha256:5cdfeca3f4653f8631a309b44f69f0cd4f67ba08f5a02afbfc7d1f9eaf5dc5a1",
+              "url": "https://github.com/opp-fixture/site/actions/runs/5013/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-14T11:00:00Z",
+          "first_seen_basis": "check-run",
+          "holds_record": false,
+          "in_effect": true,
+          "login": "mike",
+          "meta": {
+            "agent": "fixture-agent",
+            "human_role": "none",
+            "model": "fixture-model"
+          },
+          "path": "problems/fixture-beta/solutions/v1/mike.lean",
+          "pr": 34,
+          "score": null,
+          "sets_record": false,
+          "status": "in-effect",
+          "submission_sha256": "sha256:6350322010c6545db205186e1cf875bdec963ff4f61770c1e8c9df282890641d"
+        }
+      ],
+      "spec_id": "sha256:5cdfeca3f4653f8631a309b44f69f0cd4f67ba08f5a02afbfc7d1f9eaf5dc5a1"
+    },
+    {
+      "awaiting_record": [],
+      "baseline": null,
+      "family": "fixture-delta",
+      "history": [],
+      "id": "fixture-delta/d-0001",
+      "kind": "object",
+      "pending": [],
+      "pending_reverification": [],
+      "policy_id": "sha256:f6fd3e4ee5b2a7ea6b573a604b4c03c619b74c5dcd87461729df4c046fd6ad11",
+      "record": {
+        "claims": {
+          "formalized": "none",
+          "literature": "none",
+          "platform_record": true,
+          "resolved": true,
+          "valid": true
+        },
+        "first_seen": "2026-11-14T12:00:00Z",
+        "login": "nina",
+        "path": "problems/fixture-delta/solutions/d-0001/nina/2026-11-14-77581d0.json",
+        "provisional": false,
+        "score": null,
+        "submission_sha256": "sha256:77581d047b958a2e19c2fff015f97c1a24085e414edd6a9eac3acf4444a02229"
+      },
+      "results": [
+        {
+          "audit_flag": null,
+          "claims": {
+            "formalized": "none",
+            "literature": "none",
+            "platform_record": true,
+            "resolved": true,
+            "valid": true
+          },
+          "derived_from": null,
+          "duplicate_of": null,
+          "evaluations": [
+            {
+              "code": null,
+              "current_spec": true,
+              "kind": "record",
+              "outcome": "accepted",
+              "run_id": "gh-5014-1",
+              "score": null,
+              "spec_id": "sha256:291afd588dedc1b47b293ec7b97d67e05f2e2336ca12875de53733ba596f6883",
+              "url": "https://github.com/opp-fixture/site/actions/runs/5014/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-14T12:00:00Z",
+          "first_seen_basis": "check-run",
+          "holds_record": true,
+          "in_effect": true,
+          "login": "nina",
+          "meta": {
+            "agent": "fixture-agent",
+            "human_role": "none",
+            "model": "fixture-model"
+          },
+          "path": "problems/fixture-delta/solutions/d-0001/nina/2026-11-14-77581d0.json",
+          "pr": 35,
+          "score": null,
+          "sets_record": true,
+          "status": "in-effect",
+          "submission_sha256": "sha256:77581d047b958a2e19c2fff015f97c1a24085e414edd6a9eac3acf4444a02229"
+        }
+      ],
+      "spec_id": "sha256:291afd588dedc1b47b293ec7b97d67e05f2e2336ca12875de53733ba596f6883"
+    },
+    {
+      "awaiting_record": [],
+      "baseline": null,
+      "family": "selftest",
+      "history": [
+        {
+          "decision": null,
+          "first_seen": "2026-11-03T08:00:30Z",
+          "kind": "record",
+          "login": "early",
+          "path": "problems/selftest/solutions/n-0002/early/2026-11-03-ecb3152.json",
+          "reason": null,
+          "score": {
+            "hi": "98.996",
+            "lo": "98.995"
+          },
+          "seq": 0,
+          "submission_sha256": "sha256:ecb315232cbf86334c3fb494801f82cce5dfe4912bd758eb77a967085bdf0b1f"
+        }
+      ],
+      "id": "selftest/n-0002",
+      "kind": "record",
+      "pending": [],
+      "pending_reverification": [],
+      "policy_id": "sha256:47d2a3ccdb9f4774fa58bd922afecc027e210507db4d777a59baaaf52c9883aa",
+      "record": {
+        "claims": {
+          "formalized": "none",
+          "literature": "none",
+          "platform_record": true,
+          "resolved": false,
+          "valid": true
+        },
+        "first_seen": "2026-11-03T08:00:30Z",
+        "login": "early",
+        "path": "problems/selftest/solutions/n-0002/early/2026-11-03-ecb3152.json",
+        "provisional": false,
+        "score": {
+          "hi": "98.996",
+          "lo": "98.995"
+        },
+        "submission_sha256": "sha256:ecb315232cbf86334c3fb494801f82cce5dfe4912bd758eb77a967085bdf0b1f"
+      },
+      "results": [
+        {
+          "audit_flag": null,
+          "claims": {
+            "formalized": "none",
+            "literature": "none",
+            "platform_record": false,
+            "resolved": false,
+            "valid": true
+          },
+          "derived_from": null,
+          "duplicate_of": null,
+          "evaluations": [
+            {
+              "code": null,
+              "current_spec": true,
+              "kind": "record",
+              "outcome": "accepted",
+              "run_id": "gh-1001-1",
+              "score": {
+                "hi": "100.001",
+                "lo": "100.000"
+              },
+              "spec_id": "sha256:99c3147d143a6e4a232ca562b0e9b5ddce6c3760dc225b4244a2a7ab4183cbe6",
+              "url": "https://github.com/opp-fixture/step0/actions/runs/1001/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-01T08:00:30Z",
+          "first_seen_basis": "check-run",
+          "holds_record": false,
+          "in_effect": true,
+          "login": "ada",
+          "meta": {
+            "agent": "step0-fixture",
+            "human_role": "none",
+            "model": "none"
+          },
+          "path": "problems/selftest/solutions/n-0002/ada/2026-11-01-1455a21.json",
+          "pr": 1,
+          "score": {
+            "hi": "100.001",
+            "lo": "100.000"
+          },
+          "sets_record": false,
+          "status": "in-effect",
+          "submission_sha256": "sha256:1455a2197e434742a43b00776f0780c920ae967416b64880138c2073c62b7e12"
+        },
+        {
+          "audit_flag": null,
+          "claims": {
+            "formalized": "none",
+            "literature": "none",
+            "platform_record": true,
+            "resolved": false,
+            "valid": true
+          },
+          "derived_from": null,
+          "duplicate_of": null,
+          "evaluations": [
+            {
+              "code": null,
+              "current_spec": true,
+              "kind": "record",
+              "outcome": "accepted",
+              "run_id": "gh-1005-1",
+              "score": {
+                "hi": "98.996",
+                "lo": "98.995"
+              },
+              "spec_id": "sha256:99c3147d143a6e4a232ca562b0e9b5ddce6c3760dc225b4244a2a7ab4183cbe6",
+              "url": "https://github.com/opp-fixture/step0/actions/runs/1005/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-03T08:00:30Z",
+          "first_seen_basis": "check-run",
+          "holds_record": true,
+          "in_effect": true,
+          "login": "early",
+          "meta": {
+            "agent": "step0-fixture",
+            "human_role": "none",
+            "model": "none"
+          },
+          "path": "problems/selftest/solutions/n-0002/early/2026-11-03-ecb3152.json",
+          "pr": 7,
+          "score": {
+            "hi": "98.996",
+            "lo": "98.995"
+          },
+          "sets_record": true,
+          "status": "in-effect",
+          "submission_sha256": "sha256:ecb315232cbf86334c3fb494801f82cce5dfe4912bd758eb77a967085bdf0b1f"
+        },
+        {
+          "audit_flag": null,
+          "claims": {
+            "formalized": "none",
+            "literature": "none",
+            "platform_record": false,
+            "resolved": false,
+            "valid": true
+          },
+          "derived_from": null,
+          "duplicate_of": null,
+          "evaluations": [
+            {
+              "code": null,
+              "current_spec": true,
+              "kind": "record",
+              "outcome": "accepted",
+              "run_id": "gh-1004-1",
+              "score": {
+                "hi": "99.001",
+                "lo": "99.000"
+              },
+              "spec_id": "sha256:99c3147d143a6e4a232ca562b0e9b5ddce6c3760dc225b4244a2a7ab4183cbe6",
+              "url": "https://github.com/opp-fixture/step0/actions/runs/1004/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-04T08:00:30Z",
+          "first_seen_basis": "check-run",
+          "holds_record": false,
+          "in_effect": true,
+          "login": "late",
+          "meta": {
+            "agent": "step0-fixture",
+            "human_role": "none",
+            "model": "none"
+          },
+          "path": "problems/selftest/solutions/n-0002/late/2026-11-02-77f313f.json",
+          "pr": 5,
+          "score": {
+            "hi": "99.001",
+            "lo": "99.000"
+          },
+          "sets_record": false,
+          "status": "in-effect",
+          "submission_sha256": "sha256:77f313ff5797d472e4efd9eeff804e59354782cf5be6b72a40a119a4cd3046b7"
+        }
+      ],
+      "selftest": true,
+      "spec_id": "sha256:99c3147d143a6e4a232ca562b0e9b5ddce6c3760dc225b4244a2a7ab4183cbe6"
+    },
+    {
+      "awaiting_record": [],
+      "baseline": null,
+      "family": "selftest",
+      "history": [
+        {
+          "decision": null,
+          "first_seen": "2026-11-01T11:00:30Z",
+          "kind": "record",
+          "login": "sam",
+          "path": "problems/selftest/solutions/n-0004/sam/2026-11-01-48272b7.json",
+          "reason": null,
+          "score": {
+            "hi": "40.001",
+            "lo": "40.000"
+          },
+          "seq": 0,
+          "submission_sha256": "sha256:48272b75dce45458a8a2687d747588d2d3fceec95375f3524eefdfbfed52f960"
+        }
+      ],
+      "id": "selftest/n-0004",
+      "kind": "record",
+      "pending": [
+        {
+          "earliest_run": "2026-11-01T10:00:30Z",
+          "login": "pat",
+          "path": "problems/selftest/solutions/n-0004/pat/2026-11-01-d7aa7ed.json",
+          "pr": 3
+        }
+      ],
+      "pending_reverification": [],
+      "policy_id": "sha256:47d2a3ccdb9f4774fa58bd922afecc027e210507db4d777a59baaaf52c9883aa",
+      "record": {
+        "claims": {
+          "formalized": "none",
+          "literature": "none",
+          "platform_record": true,
+          "resolved": false,
+          "valid": true
+        },
+        "first_seen": "2026-11-01T11:00:30Z",
+        "login": "sam",
+        "path": "problems/selftest/solutions/n-0004/sam/2026-11-01-48272b7.json",
+        "provisional": true,
+        "score": {
+          "hi": "40.001",
+          "lo": "40.000"
+        },
+        "submission_sha256": "sha256:48272b75dce45458a8a2687d747588d2d3fceec95375f3524eefdfbfed52f960"
+      },
+      "results": [
+        {
+          "audit_flag": "audit-error",
+          "claims": {
+            "formalized": "none",
+            "literature": "none",
+            "platform_record": false,
+            "resolved": false,
+            "valid": true
+          },
+          "derived_from": null,
+          "duplicate_of": null,
+          "evaluations": [
+            {
+              "code": null,
+              "current_spec": true,
+              "kind": "record",
+              "outcome": "accepted",
+              "run_id": "gh-1002-1",
+              "score": {
+                "hi": "50.001",
+                "lo": "50.000"
+              },
+              "spec_id": "sha256:faee3083798080f42d5115f54237e611f44d079a74af3d18142d21f93f937d53",
+              "url": "https://github.com/opp-fixture/step0/actions/runs/1002/attempts/1"
+            },
+            {
+              "code": "infrastructure",
+              "current_spec": true,
+              "kind": "audit",
+              "outcome": "error",
+              "run_id": "gh-2001-1",
+              "score": null,
+              "spec_id": "sha256:faee3083798080f42d5115f54237e611f44d079a74af3d18142d21f93f937d53",
+              "url": "https://github.com/opp-fixture/step0/actions/runs/2001/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-01T09:00:30Z",
+          "first_seen_basis": "check-run",
+          "holds_record": false,
+          "in_effect": true,
+          "login": "eve",
+          "meta": {
+            "agent": "step0-fixture",
+            "human_role": "none",
+            "model": "none"
+          },
+          "path": "problems/selftest/solutions/n-0004/eve/2026-11-01-4df82f3.json",
+          "pr": 2,
+          "score": {
+            "hi": "50.001",
+            "lo": "50.000"
+          },
+          "sets_record": false,
+          "status": "in-effect",
+          "submission_sha256": "sha256:4df82f353c28321e812a66e12b1924ed7dd7699e69bc8c4f015b1ae369ffa395"
+        },
+        {
+          "audit_flag": "audit-inconclusive",
+          "claims": {
+            "formalized": "none",
+            "literature": "none",
+            "platform_record": true,
+            "resolved": false,
+            "valid": true
+          },
+          "derived_from": null,
+          "duplicate_of": null,
+          "evaluations": [
+            {
+              "code": null,
+              "current_spec": true,
+              "kind": "record",
+              "outcome": "accepted",
+              "run_id": "gh-1003-1",
+              "score": {
+                "hi": "40.001",
+                "lo": "40.000"
+              },
+              "spec_id": "sha256:faee3083798080f42d5115f54237e611f44d079a74af3d18142d21f93f937d53",
+              "url": "https://github.com/opp-fixture/step0/actions/runs/1003/attempts/1"
+            },
+            {
+              "code": "budget",
+              "current_spec": true,
+              "kind": "audit",
+              "outcome": "inconclusive",
+              "run_id": "gh-2001-1",
+              "score": null,
+              "spec_id": "sha256:faee3083798080f42d5115f54237e611f44d079a74af3d18142d21f93f937d53",
+              "url": "https://github.com/opp-fixture/step0/actions/runs/2001/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-01T11:00:30Z",
+          "first_seen_basis": "check-run",
+          "holds_record": true,
+          "in_effect": true,
+          "login": "sam",
+          "meta": {
+            "agent": "step0-fixture",
+            "human_role": "none",
+            "model": "none"
+          },
+          "path": "problems/selftest/solutions/n-0004/sam/2026-11-01-48272b7.json",
+          "pr": 4,
+          "score": {
+            "hi": "40.001",
+            "lo": "40.000"
+          },
+          "sets_record": true,
+          "status": "in-effect",
+          "submission_sha256": "sha256:48272b75dce45458a8a2687d747588d2d3fceec95375f3524eefdfbfed52f960"
+        }
+      ],
+      "selftest": true,
+      "spec_id": "sha256:faee3083798080f42d5115f54237e611f44d079a74af3d18142d21f93f937d53"
+    }
+  ],
+  "main_sha": "241fb9f37ae70cda71ff8428c250212b034b7a7c",
+  "pending_snapshot": "sha256:49cd67364c57c0ee296abc06e493cd2aca1df3c89b280b70adeb8877383f7f91",
+  "people": [
+    {
+      "bugs": 0,
+      "catalog": 0,
+      "formalized": 0,
+      "login": "alice",
+      "open_resolved": 0,
+      "problems": 0,
+      "records_held": 1,
+      "records_set": 1,
+      "statements": 0,
+      "verifiers": 0
+    },
+    {
+      "bugs": 0,
+      "catalog": 0,
+      "formalized": 0,
+      "login": "kim",
+      "open_resolved": 0,
+      "problems": 0,
+      "records_held": 1,
+      "records_set": 1,
+      "statements": 0,
+      "verifiers": 0
+    },
+    {
+      "bugs": 0,
+      "catalog": 0,
+      "formalized": 0,
+      "login": "nina",
+      "open_resolved": 1,
+      "problems": 0,
+      "records_held": 0,
+      "records_set": 0,
+      "statements": 0,
+      "verifiers": 0
+    },
+    {
+      "bugs": 0,
+      "catalog": 0,
+      "formalized": 0,
+      "login": "fixture-proposer",
+      "open_resolved": 0,
+      "problems": 3,
+      "records_held": 0,
+      "records_set": 0,
+      "statements": 0,
+      "verifiers": 0
+    },
+    {
+      "bugs": 0,
+      "catalog": 0,
+      "formalized": 0,
+      "login": "fixture-verifier",
+      "open_resolved": 0,
+      "problems": 0,
+      "records_held": 0,
+      "records_set": 0,
+      "statements": 0,
+      "verifiers": 2
+    },
+    {
+      "bugs": 0,
+      "catalog": 2,
+      "formalized": 0,
+      "login": "fixture-curator",
+      "open_resolved": 0,
+      "problems": 0,
+      "records_held": 0,
+      "records_set": 0,
+      "statements": 0,
+      "verifiers": 0
+    },
+    {
+      "bugs": 1,
+      "catalog": 0,
+      "formalized": 0,
+      "login": "bug-reporter",
+      "open_resolved": 0,
+      "problems": 0,
+      "records_held": 0,
+      "records_set": 0,
+      "statements": 0,
+      "verifiers": 0
+    }
+  ],
+  "records_sha": "365210a030848e16bbde12d6e2229debbf268f8c"
+}

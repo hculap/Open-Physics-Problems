@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_macros.html" import filter_bar, row_attrs, prize, state_badge %}
+{% block main %}
+<h1>Problems</h1>
+<p class="lede">The full list, grouped by the kind of work a problem needs, then by field and source.</p>
+<p class="counts"><span data-count="families">{{ counts.families }}</span> families · <span data-count="instances">{{ counts.instances }}</span> instances · <a href="{{ root }}catalog/"><span data-count="catalog_published">{{ counts.catalog_published }}</span> published catalog entries</a></p>
+<p class="note">Families and instances are counted separately: one verifier that serves many sizes is one family.</p>
+{{ filter_bar("problem-list", filters) }}
+{% for g in grouped %}
+<section class="group" id="group-{{ g.id }}">
+  <h2>{{ g.title }}</h2>
+  {% if g.info %}
+  <p class="group-counts"><span data-group-families="{{ g.id }}">{{ g.info.families }}</span> families · <span data-group-instances="{{ g.id }}">{{ g.info.instances }}</span> instances · {% if g.info.accepts_submissions %}accepts submissions{% else %}accepts no submissions{% endif %}{% if g.id == "warmup" %}, unranked{% endif %}{% if g.id == "open-unverifiable" %}; the contribution is the verifier or the Lean statement{% endif %}</p>
+  {% endif %}
+  {% if g.rows %}
+  <div class="table-wrap">
+  <table class="list" data-filterable="problem-list" data-sortable>
+    <thead><tr><th scope="col">Problem</th><th scope="col">Field</th><th scope="col">Source</th><th scope="col">Track</th><th scope="col">Difficulty</th><th scope="col">Scientific status</th><th scope="col">Activity</th><th scope="col">Record</th></tr></thead>
+    <tbody>
+    {% for r in g.rows %}
+      <tr {{ row_attrs(r) }}>
+        <td><a href="{{ root }}{{ r.href }}">{{ r.title }}</a> <code class="id">{{ r.id }}</code> {{ state_badge(r.state) }}{{ prize(r.prize_info) }}</td>
+        <td>{{ r.field_labels|join(", ") }}</td>
+        <td>{{ r.source_label }}</td>
+        <td>{{ r.track }}</td>
+        <td>{{ r.difficulty or "—" }}</td>
+        <td>{{ r.status_label }}</td>
+        <td>{{ r.activity_label }}</td>
+        <td>{% if r.record %}<span class="num">{{ r.record.score }}</span> {{ r.record.login }}{% if r.record.provisional %} <span class="badge">provisional</span>{% endif %}{% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">No published entries in this group yet.</p>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}
+{% block scripts %}<script src="{{ root }}assets/tables.js" defer></script>{% endblock %}

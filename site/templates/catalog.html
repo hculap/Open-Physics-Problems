@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import filter_bar, row_attrs, prize, state_badge %}
+{% block main %}
+<h1>Catalog</h1>
+<p class="lede">Open problems without a verifier or a Lean statement yet. Each entry names the slice that could be verified, so the catalog is a work queue for verifier and statement authors.</p>
+<p class="counts"><span data-count="catalog_published">{{ counts.catalog_published }}</span> published catalog entries</p>
+<p class="note">Entries researched or proposed but not yet read by a maintainer wait in the <a href="{{ root }}drafts/">draft queue</a>.</p>
+{{ filter_bar("catalog-list", filters) }}
+{% if rows %}
+<div class="table-wrap">
+<table class="list" data-filterable="catalog-list" data-sortable>
+  <thead><tr><th scope="col">Entry</th><th scope="col">Field</th><th scope="col">Scientific status</th><th scope="col">Verifiable slice</th><th scope="col">Sources</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr {{ row_attrs(r) }}>
+      <td><a href="{{ root }}{{ r.href }}">{{ r.title }}</a> {{ state_badge(r.state) }}{{ prize(r.prize_info) }}</td>
+      <td>{{ r.field_labels|join(", ") }}</td>
+      <td>{{ r.status_label }} (checked {{ r.status_checked }})</td>
+      <td data-slice>{{ r.slice }}</td>
+      <td>{% for s in r.sources %}<a href="{{ s }}" rel="nofollow">source {{ loop.index }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="empty">No published catalog entries yet.</p>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ root }}assets/tables.js" defer></script>{% endblock %}
