@@ -557,7 +557,8 @@
             "revoked",
             "reinstated",
             "credit-change",
-            "reference-stale"
+            "reference-stale",
+            "reference-unverified"
           ]
         },
         "login": {
