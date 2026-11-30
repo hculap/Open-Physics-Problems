@@ -1234,7 +1234,7 @@ def source_state() -> dict:
     """The commit the evidence was taken from, and whether the landing's files differed from it."""
     def git(*args: str) -> str:
         r = subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True, timeout=30)
-        return r.stdout.strip() if r.returncode == 0 else ""
+        return r.stdout.rstrip("\n") if r.returncode == 0 else ""   # keep porcelain's leading status column
     paths = ["site", "tools/build_site.py", "tools/dev/shoot.py"]
     return {"commit": git("rev-parse", "HEAD") or None,
             "uncommitted_changes_in": [line[3:] for line in git("status", "--porcelain", "--", *paths).splitlines()]}
