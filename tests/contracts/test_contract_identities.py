@@ -254,7 +254,10 @@ POLICY_CHANGES = {
 
 
 @pytest.mark.parametrize("change", [
-    pytest.param(c, marks=pytest.mark.req(POLICY_CHANGES[c][0], "R-B-105")) for c in sorted(POLICY_CHANGES)
+    pytest.param("baseline file", marks=pytest.mark.req("R-B-101", "R-B-105")),
+    pytest.param("instance override", marks=pytest.mark.req("R-B-100", "R-B-105")),
+    pytest.param("min_improvement", marks=pytest.mark.req("R-B-100", "R-B-105")),
+    pytest.param("objective", marks=pytest.mark.req("R-B-99", "R-B-105")),
 ])
 def test_each_policy_input_changes_policy_id_and_no_spec_id(repo, change):
     _, rel, old, new = POLICY_CHANGES[change]
@@ -267,6 +270,14 @@ def test_each_policy_input_changes_policy_id_and_no_spec_id(repo, change):
     assert {k for k in pre if pre[k] != after[k]} == {"objective": {"objective"}, "min_improvement": {"min_improvement"},
                                                       "instance override": {"min_improvement"},
                                                       "baseline file": {"baseline"}}[change]
+
+
+def test_every_policy_change_case_is_parametrized():
+    marked = test_each_policy_input_changes_policy_id_and_no_spec_id.pytestmark
+    [param] = [m for m in marked if m.name == "parametrize"]
+    cases = {p.values[0]: {a for mk in p.marks for a in mk.args} for p in param.args[1]}
+    assert set(cases) == set(POLICY_CHANGES)
+    assert all(POLICY_CHANGES[c][0] in rows for c, rows in cases.items())
 
 
 @pytest.mark.req("R-B-101", "R-B-102", "R-B-100")
