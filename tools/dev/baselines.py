@@ -21,9 +21,10 @@
 
 --recompute (diagnostic only, RULES 5.3 and DECISIONS D-021)
     Downloads each baseline's `reference_config.source` into the git-ignored cache `.opp/`,
-    checks its sha256 before reading it, converts it to a solution file with `payload_from_config`
-    (coordinates copied verbatim as decimal text, in file order) and runs the main-branch numeric
-    judge (`tools/judge_numeric.run_numeric`) on it. It prints the outcome, the enclosure, the
+    checks its sha256 before reading it, converts it with `tools/reference_convert.py` (the
+    converter the record workflow's reference job uses: coordinates copied verbatim as decimal
+    text, in file order), writes the canonical document bytes and runs the main-branch numeric
+    judge (`tools/judge_numeric.run_numeric`, kind `reference`) on them. It prints the outcome, the enclosure, the
     spec_id and whether the enclosure meets the published interval. It writes nothing into any
     baseline file: `recomputed` is filled only by copying a `reference` record that the `record`
     workflow's reference job writes on `records`. Exit 1 if a download, a hash or a judge run fails.
@@ -59,6 +60,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools"))
 import judge_numeric as jn  # noqa: E402
 import oppcore as o  # noqa: E402
+import reference_convert as rc  # noqa: E402
 
 USER_AGENT = "open-physics-problems-baselines/1"
 TIMEOUT_S = 60
@@ -70,8 +72,8 @@ CCD_THOMSON_SOURCE = "Cambridge Cluster Database, Thomson table"
 CCD_THOMSON_TITLE = "Global Minima for the Thomson Problem"
 WIKIPEDIA_THOMSON = "https://en.wikipedia.org/wiki/Thomson_problem"
 
-# Configuration formats a baseline's reference_config.format may name.
-CCD_XYZ = "ccd-thomson-xyz"
+# The reference_config.format these baselines name (tools/reference_convert.py reads it).
+CCD_XYZ = rc.CCD_THOMSON_XYZ
 
 Fetch = Callable[[str], bytes]
 
@@ -81,7 +83,7 @@ class FetchError(RuntimeError):
 
 
 class ConfigError(ValueError):
-    """A configuration file does not follow its declared format."""
+    """A downloaded configuration does not have the sha256 its baseline names."""
 
 
 # ---------------------------------------------------------------------------
@@ -186,63 +188,6 @@ def rows_for(table: SourceTable, page: str, key: str) -> tuple[Row | None, list[
 # ---------------------------------------------------------------------------
 # Configuration files
 # ---------------------------------------------------------------------------
-
-_COORD = re.compile(r"-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]{1,3})?", re.ASCII)  # schema.json grammar
-_LABEL = re.compile(r"[A-Za-z][A-Za-z0-9]{0,7}", re.ASCII)
-_COUNT = re.compile(r" *([1-9][0-9]{0,6}) *", re.ASCII)
-_PRINTABLE = re.compile(r"[\x20-\x7e]*", re.ASCII)
-MAX_COORD_CHARS = 120
-
-
-def payload_from_ccd_xyz(data: bytes, n: int) -> dict:
-    """Format `ccd-thomson-xyz`: ASCII, LF line ends; line 1 is the point count (must equal n);
-    line 2 is a free comment; then exactly n lines `<label> <x> <y> <z>` separated by spaces;
-    then only empty lines. Each coordinate token must already match the family schema's decimal
-    grammar and is copied verbatim, never through a float, so the judge reads exactly the
-    printed numbers in the file's order (the order fixes the summation order of the enclosure)."""
-    if len(data) > MAX_DOWNLOAD_BYTES:
-        raise ConfigError(f"configuration larger than {MAX_DOWNLOAD_BYTES} bytes")
-    try:
-        text = data.decode("ascii")
-    except UnicodeDecodeError:
-        raise ConfigError("configuration is not ASCII") from None
-    if "\r" in text:
-        raise ConfigError("configuration has CR line ends")
-    lines = text.split("\n")
-    if len(lines) < n + 2:
-        raise ConfigError(f"configuration has {len(lines)} lines, fewer than the {n + 2} it needs")
-    m = _COUNT.fullmatch(lines[0])
-    if not m or int(m.group(1)) != n:
-        raise ConfigError(f"first line {lines[0][:40]!r} is not the point count {n}")
-    if not _PRINTABLE.fullmatch(lines[1]):
-        raise ConfigError("comment line holds non-printable characters")
-    points = []
-    for k, line in enumerate(lines[2:2 + n], start=3):
-        tokens = line.split(" ")
-        tokens = [t for t in tokens if t != ""]
-        if len(tokens) != 4 or not _LABEL.fullmatch(tokens[0]):
-            raise ConfigError(f"line {k} is not '<label> <x> <y> <z>'")
-        for t in tokens[1:]:
-            if len(t) > MAX_COORD_CHARS or not _COORD.fullmatch(t):
-                raise ConfigError(f"line {k}: coordinate {t[:40]!r} is not a decimal in the schema grammar")
-        points.append(tokens[1:])
-    if any(line.strip(" ") for line in lines[2 + n:]):
-        raise ConfigError(f"configuration has content after its {n} points")
-    return {"points": points}
-
-
-CONFIG_FORMATS = {CCD_XYZ: payload_from_ccd_xyz}
-
-
-def payload_from_config(fmt: str, data: bytes, n: int) -> dict:
-    """Convert configuration bytes in a named format to a family payload. The trusted reference
-    job can import this so that it judges exactly what this diagnostic judges."""
-    try:
-        convert = CONFIG_FORMATS[fmt]
-    except KeyError:
-        raise ConfigError(f"unknown configuration format {str(fmt)[:80]!r}") from None
-    return convert(data, n)
-
 
 def header_energy(data: bytes) -> str | None:
     """The energy a CCD xyz file prints in its comment line ('Energy of minimum 1= <E> ...'), if any."""
@@ -409,22 +354,6 @@ def held_configuration(inst: o.Instance, ref: dict, fetch: Fetch, cache_dir: Pat
     return path
 
 
-def reference_solution(inst: o.Instance, ref: dict, data: bytes) -> dict:
-    return {
-        "problem": inst.problem_id,
-        "payload": payload_from_config(ref["format"], data, inst.params["n"]),
-        "claimed_score": None,
-        "meta": {
-            "agent": "tools/dev/baselines.py --recompute",
-            "model": "none",
-            "human_role": "none",
-            "method": f"reference configuration {ref['source']} ({ref['format']}), coordinates copied verbatim",
-            "derived_from": f"literature:{inst.problem_id}",
-            "notes": "local diagnostic; not a submission and not a record",
-        },
-    }
-
-
 def recompute(repo: Path = REPO, families: list[str] | None = None, problem_ids: list[str] | None = None,
               fetch: Fetch = http_get,
               cache_dir: Path = CACHE_DIR) -> list[dict]:
@@ -444,13 +373,14 @@ def recompute(repo: Path = REPO, families: list[str] | None = None, problem_ids:
         rep["config_sha256"] = ref["sha256"]
         try:
             path = held_configuration(inst, ref, fetch, cache_dir)
-            doc = reference_solution(inst, ref, path.read_bytes())
-        except (FetchError, ConfigError) as exc:
+            document = rc.document_bytes(rc.convert(inst.family, ref["format"], path.read_bytes()))
+        except (FetchError, ConfigError, o.ContractError) as exc:
             rep["message"] = str(exc)
             continue
         sol = path.parent / "reference-solution.json"
-        sol.write_text(json.dumps(doc, indent=1, ensure_ascii=True) + "\n", encoding="ascii")
-        out = jn.run_numeric(repo, pid, sol, "audit")
+        sol.write_bytes(document)
+        rep["payload_sha256"] = o.sha256_id(document)
+        out = jn.run_numeric(repo, pid, sol, "reference")
         rep.update({"outcome": out["outcome"], "code": out.get("code"), "reason": out.get("reason"),
                     "score": out.get("score"), "spec_id": out["spec_id"], "env_id": out["env_id"],
                     "seconds": out["seconds"]})
@@ -503,7 +433,8 @@ def create_baseline_text(inst: o.Instance, fetch: Fetch = http_get, today: _dt.d
     if not link or not config_url.startswith("https://") or not config_url.endswith(f"/xyz/{n}.xyz"):
         raise o.ContractError(f"{inst.problem_id}: the row links {link!r}, not the coordinate file for N={n}")
     data = fetch(config_url)
-    payload_from_ccd_xyz(data, n)                       # the file must be a valid N-point configuration
+    if rc.convert(inst.family, CCD_XYZ, data)["problem"] != inst.problem_id:   # a valid file for this N
+        raise o.ContractError(f"{inst.problem_id}: {config_url} is not a configuration of {n} points")
     longer = header_energy(data)
     if longer is not None and truncate(longer, decimals) != value:
         raise o.ContractError(f"{inst.problem_id}: the file header prints {longer}, which does not truncate "

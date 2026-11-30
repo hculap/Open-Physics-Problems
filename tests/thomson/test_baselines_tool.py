@@ -178,49 +178,14 @@ def test_http_get_refuses_anything_but_https():
 
 
 # ---------------------------------------------------------------------------
-# The ccd-thomson-xyz converter
-# ---------------------------------------------------------------------------
-
-OCTAHEDRON = (b"           6\nEnergy of minimum      1=        9.9852813742 first found at step 1\n"
-              b"LA  1.0000000000  0.0 0\nLA -1.0000000000 0.0 0\nLA 0 1e+00 0\nLA 0 -1E0 0\n"
-              b"LA 0 0 0.5\nLA 0 0 -2.5e-1\n\n")
-
-
-def test_converter_copies_coordinate_text_verbatim_in_file_order():
-    payload = b.payload_from_config("ccd-thomson-xyz", OCTAHEDRON, 6)
-    assert payload == {"points": [["1.0000000000", "0.0", "0"], ["-1.0000000000", "0.0", "0"], ["0", "1e+00", "0"],
-                                  ["0", "-1E0", "0"], ["0", "0", "0.5"], ["0", "0", "-2.5e-1"]]}
-    assert b.header_energy(OCTAHEDRON) == "9.9852813742"
-    assert b.truncate("9.9852813742", 7) == "9.9852813"
-
-
-@pytest.mark.parametrize("data,n,message", [
-    (OCTAHEDRON, 7, "is not the point count 7"),
-    (OCTAHEDRON.replace(b"-2.5e-1", b"-2.5D-1"), 6, "is not a decimal in the schema grammar"),
-    (OCTAHEDRON.replace(b"0.5", b"+0.5"), 6, "is not a decimal in the schema grammar"),
-    (OCTAHEDRON.replace(b"0.5", b".5"), 6, "is not a decimal in the schema grammar"),
-    (OCTAHEDRON.replace(b"0.5", b"0." + b"1" * 200), 6, "is not a decimal in the schema grammar"),
-    (OCTAHEDRON.replace(b"LA 0 0 0.5", b"LA 0 0"), 6, "is not '<label> <x> <y> <z>'"),
-    (OCTAHEDRON + b"LA 0 0 3\n", 6, "has content after its 6 points"),
-    (OCTAHEDRON.replace(b"\n", b"\r\n"), 6, "CR line ends"),
-    (OCTAHEDRON.replace(b"Energy", "Énergie".encode()), 6, "not ASCII"),
-    (b"6\n\nLA 0 0 1\n", 6, "fewer than the 8 it needs"),
-], ids=["wrong-count", "fortran-exponent", "plus-sign", "bare-fraction", "too-long", "missing-coordinate",
-        "trailing-point", "crlf", "non-ascii", "truncated"])
-def test_converter_refuses_anything_outside_the_format(data, n, message):
-    with pytest.raises(b.ConfigError, match=re.escape(message)):
-        b.payload_from_config("ccd-thomson-xyz", data, n)
-
-
-def test_converter_refuses_an_unknown_format():
-    with pytest.raises(b.ConfigError, match="unknown configuration format 'xyz'"):
-        b.payload_from_config("xyz", OCTAHEDRON, 6)
-
-
-# ---------------------------------------------------------------------------
 # --recompute on a throw-away repository (no network)
 # ---------------------------------------------------------------------------
 
+# A synthetic configuration in the ccd-thomson-xyz format: the CCD files state no reuse terms, so
+# none is stored (the converter's own tests are in test_reference_convert.py).
+OCTAHEDRON = (b"           6\nsynthetic test file: the six signed axis vectors, scaled\n"
+              b"LA  1.0000000000  0.0 0\nLA -1.0000000000 0.0 0\nLA 0 1e+00 0\nLA 0 -1E0 0\n"
+              b"LA 0 0 0.5\nLA 0 0 -2.5e-1\n\n")
 CONFIG_URL = "https://example.invalid/octahedron.xyz"
 
 
@@ -259,7 +224,10 @@ def test_recompute_judges_the_held_configuration_and_writes_no_baseline(tmp_path
     assert _tree(repo) == before, "recompute must write nothing into the repository"
     held = cache / "thomson" / "n-0006" / f"{hashlib.sha256(OCTAHEDRON).hexdigest()}.config"
     assert held.read_bytes() == OCTAHEDRON
-    sol = json.loads((held.parent / "reference-solution.json").read_text(encoding="ascii"))
+    written = (held.parent / "reference-solution.json").read_bytes()
+    assert written == b.rc.document_bytes(b.rc.convert("thomson", "ccd-thomson-xyz", OCTAHEDRON))
+    assert rep["payload_sha256"] == o.sha256_id(written)
+    sol = json.loads(written)
     assert sol["meta"]["derived_from"] == "literature:thomson/n-0006" and sol["payload"]["points"][2][1] == "1e+00"
 
     def offline(url):

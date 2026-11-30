@@ -54,17 +54,18 @@ The PRD's baseline example shows `n-0282` with `assumed-rounding` and `half_widt
 
 Each baseline's `reference_config` names the coordinate file that its table row links. It records the https URL, the file's `sha256`, the format `ccd-thomson-xyz`, `redistributed: false` and `path: null`. The files are not committed. The table states no terms of reuse. The CCD home page states no licence either: its only usage notice says "PLEASE NOTE THAT LINKS FROM ANY COMMERCIAL ORGANISATIONS TO THIS SITE ARE ENTIRELY UNAUTHORISED AND UNWELCOME." Redistribution therefore waits for the maintainers' consent (gate 5).
 
-The `ccd-thomson-xyz` format, as `tools/dev/baselines.py` (`payload_from_ccd_xyz`) reads it:
+The `ccd-thomson-xyz` format, as `tools/reference_convert.py` reads it:
 
 - The file is ASCII with LF line ends.
 - Line 1 is the point count, which must equal N. Line 2 is a free comment.
 - Then come exactly N lines `<label> <x> <y> <z>`, followed only by empty lines.
 - Each coordinate must already match the family schema's decimal grammar. It is copied verbatim as decimal text, never through a float.
 - File order is kept, because the order fixes the summation order of the enclosure.
+- The count line decides the instance: the document is for `thomson/n-<N as 4 digits>`. A file with the wrong count is judged `rejected` (`problem-mismatch`) for the instance referenced, never re-targeted.
 
-The trusted reference job should use the same conversion, so that it judges exactly the payload this diagnostic judges.
+`convert(family, fmt, data)` returns the solution document, and `document_bytes(doc)` gives its canonical JSON, the bytes that are judged and whose sha256 is a reference record's `payload_sha256`. The record workflow's reference job and `--recompute` both call it, so they judge the same payload. The module is a runner file of `opp-judge-numeric/1` (RULES 11).
 
-`recomputed` is `null` in every baseline. It is filled only by copying a `reference` record that the `record` workflow's reference job writes on `records` (RULES 5.3, DECISIONS D-021), and a maintainer does that in Phase 6. `uv run tools/dev/baselines.py --recompute` is the local diagnostic. It downloads each file into the git-ignored `.opp/baselines/`, checks the hash before reading the file, and runs the main-branch judge. It prints the outcome, the enclosure and the spec_id, and it writes nothing into the baselines. Run on 2026-11-30, local aarch64:
+`recomputed` is `null` in every baseline. It is filled only by copying a `reference` record that the `record` workflow's reference job writes on `records` (RULES 5.3, DECISIONS D-021), and a maintainer does that in Phase 6. `uv run tools/dev/baselines.py --recompute` is the local diagnostic. It downloads each file into the git-ignored `.opp/baselines/`, checks the hash before reading the file, converts it, and runs the main-branch judge with kind `reference`. It prints the outcome, the enclosure and the spec_id, and it writes nothing into the baselines. Run on 2026-11-30, local aarch64:
 
 | instance | enclosure lo | enclosure hi | inside the truncation interval |
 | --- | --- | --- | --- |
