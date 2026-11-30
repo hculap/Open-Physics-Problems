@@ -103,9 +103,9 @@ def _step0():
     return repos
 
 
-def _pending() -> dict:
-    """The frozen pending.json snapshot (open PR 3 on selftest/n-0004)."""
-    return json.loads((FIX / "step0" / "pending.json").read_bytes())
+def _pending() -> bytes:
+    """The frozen pending.json snapshot (open PR 3 on selftest/n-0004), as exact bytes (PLAN 2.4)."""
+    return (FIX / "step0" / "pending.json").read_bytes()
 
 
 def _build(main_dir: Path, records_dir: Path) -> dict:
@@ -155,7 +155,7 @@ def test_f4_two_spec_versions_both_kept(tmp_path):
     assert {(e["spec_id"], e["kind"], e["outcome"], e["current_spec"]) for e in r["evaluations"]} == \
         {(v1, "record", "accepted", False), (v2, "reverify", "accepted", True)}
     for e in r["evaluations"]:  # each retrievable by submission hash, spec_id and run_id
-        assert (records_dir / o.record_path(pid, s.SUB_F4, e["spec_id"], e["run_id"])).is_file()
+        assert (records_dir / o.record_path(pid, s.SUB_F4, e["spec_id"], e["run_id"], r["path"])).is_file()
 
 
 # F5: accepted result whose later audit ends as error -> acceptance still counts, audit error shown
@@ -264,6 +264,8 @@ def test_f10_index_names_commits_and_is_reproducible(tmp_path):
     b = _build(main_clone, records_clone)
     for name in ("problems.json", "leaderboard.json", "feed.xml"):
         assert a[name] == b[name], name
-    _leaderboard(a, main_sha, records_sha)
+    lb = _leaderboard(a, main_sha, records_sha)
+    assert lb["generated"] == s.records_time("v1")                    # commit time of records_sha (RULES 7)
+    assert lb["pending_snapshot"] == o.sha256_id(_pending())          # sha256 of the exact bytes (PLAN 2.4)
     problems = json.loads(a["problems.json"])
     assert (problems["main_sha"], problems["records_sha"]) == (main_sha, records_sha)
