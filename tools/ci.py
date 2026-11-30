@@ -1,6 +1,8 @@
 # /// script
 # requires-python = ">=3.12"
 # dependencies = ["pyyaml==6.0.2", "jsonschema==4.23.0", "referencing==0.35.1"]
+# [tool.uv]
+# exclude-newer = "2026-11-01T00:00:00Z"
 # ///
 """Trusted CI entry point for the four production workflows (docs/build/PLAN.md 2.5, 2.7).
 
@@ -72,6 +74,8 @@ MAX_REPORT_BYTES = 1024 * 1024
 MAX_REFERENCE_BYTES = 50 * 1024 * 1024
 MAX_TARGETS = 5000
 PR_COMMIT_LIMIT = 250                # the pulls/{n}/commits listing stops at 250 commits
+PATH_COMMIT_CAP = 10                 # SEC-03: commits read per path when ordering another author's PR
+MAX_RECORD_FILES = 500               # RULES 2.1: record files read per (path, hash) by the gate
 BOT_NAME = "github-actions[bot]"
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
 
@@ -79,6 +83,10 @@ SHA40 = re.compile(r"[0-9a-f]{40}")
 SHA256_ID = re.compile(r"sha256:[0-9a-f]{64}")
 UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}")
+BOT_LOGIN = re.compile(r"[A-Za-z0-9-]{1,39}\[bot\]")     # SEC-10: an app account; never credited, never a reviewer
+# SEC-11: the one host family an artifact download may redirect to (GitHub's artifact blob storage, read
+# from a real 302 on 2026-11-30); the token is never sent there and a second redirect is never followed.
+ARTIFACT_HOST = re.compile(r"productionresultssa[0-9]{1,3}\.blob\.core\.windows\.net")
 RUN_ID = re.compile(r"gh-[0-9]{1,20}-[0-9]{1,6}")
 CODE = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 JUDGE_KINDS = ("pr-check", "record", "reverify", "audit", "reference")
@@ -88,12 +96,18 @@ TRACK_RUNNER = {"numeric": o.RUNNER_NUMERIC, "formal": o.RUNNER_LEAN}
 REQUIREMENTS = {
     "solution-numeric": ("gate", "numeric-judge"),
     "solution-formal": ("gate", "lean-judge"),
-    "problem": ("gate", "problem-checks"),
+    "problem": ("gate", "problem-approvals", "problem-tests"),      # SEC-01: token job, then PR-code job
     "formal-env": ("gate", "formal-env-checks"),
     "catalog": ("gate", "catalog"),
     "decision": ("gate", "decision"),
     "platform": ("gate", "platform-checks"),
 }
+# SEC-01: what the gate job exports (check-pr.yml `gate.outputs`). verdict authorizes on these values
+# only; the `gate` artifact must equal them field by field.
+GATE_OUTPUTS = ("route", "routes", "judge", "ok", "head_sha", "main_sha", "problem_id", "path", "sha256")
+GATE_BOUND = ("route", "routes", "judge", "ok", "head_sha", "base_sha", "problem_id", "path", "sha256")
+SPLIT_PLATFORM = ("This PR mixes a decision or formal/ change with a platform change. Split it: one PR for the "
+                  "decision or formal/ change, one for everything else.")
 JUDGE_JOB = {"solution-numeric": ("numeric-judge", o.RUNNER_NUMERIC),
              "solution-formal": ("lean-judge", o.RUNNER_LEAN)}
 
@@ -169,6 +183,18 @@ def v_login(x: Any, what: str = "login") -> str:
     return x
 
 
+def v_actor(x: Any, what: str = "actor") -> str:
+    """A login or a bot account (SEC-10): bots trigger runs, open and merge PRs. `is_bot` keeps them out
+    of credit, review and the roster."""
+    if isinstance(x, str) and (LOGIN.fullmatch(x) or BOT_LOGIN.fullmatch(x)):
+        return x
+    raise CIError(f"{what} is not a GitHub login")
+
+
+def is_bot(login: Any) -> bool:
+    return isinstance(login, str) and BOT_LOGIN.fullmatch(login) is not None
+
+
 def v_utc(x: Any, what: str = "timestamp") -> str:
     if not isinstance(x, str) or not UTC.fullmatch(x):
         raise CIError(f"{what} is not a UTC timestamp")
@@ -207,6 +233,24 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+REDIRECTS = (301, 302, 303, 307, 308)
+
+
+def artifact_location_ok(location: Any) -> bool:
+    """SEC-11: an artifact download may follow one redirect, only to GitHub's artifact storage over https,
+    with no credentials or port in the URL."""
+    if not isinstance(location, str):
+        return False
+    try:
+        u = urllib.parse.urlsplit(location)
+        port = u.port
+    except ValueError:
+        return False
+    return (u.scheme == "https" and port is None and u.username is None and u.password is None
+            and isinstance(u.hostname, str) and u.netloc == u.hostname
+            and ARTIFACT_HOST.fullmatch(u.hostname) is not None)
+
+
 class GitHub:
     def __init__(self, repo: str, token: str | None = None, base: str = "https://api.github.com",
                  timeout: int = 30):
@@ -224,9 +268,14 @@ class GitHub:
                    env.get("GITHUB_API_URL", "https://api.github.com"))
 
     def url(self, path: str) -> str:
-        if path.startswith("https://"):
+        """A repository path (`""` is the repository itself, as tools/dev/lockdown.py reads and patches it),
+        or an absolute URL under the API base (an artifact's archive_download_url). Anything else is
+        refused, so the token only ever goes to the API (SEC-11)."""
+        if path == "" or path.startswith("/"):
+            return f"{self.base}/repos/{self.repo}{path}"
+        if path.startswith(self.base + "/"):
             return path
-        return f"{self.base}/repos/{self.repo}{path}"
+        raise CIError("an absolute URL outside the API base is refused")
 
     def _request(self, method: str, path: str, params: dict | None, body: Any) -> tuple[int, Any]:
         url = self.url(path)
@@ -239,13 +288,16 @@ class GitHub:
             headers["Authorization"] = f"Bearer {self.token}"
         if data is not None:
             headers["Content-Type"] = "application/json"
+        opener = urllib.request.build_opener(_NoRedirect)     # SEC-11: a redirect would carry the token
         for attempt in range(3):
             req = urllib.request.Request(url, data=data, method=method, headers=headers)
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                with opener.open(req, timeout=self.timeout) as r:
                     raw = r.read(MAX_API_BYTES + 1)
                     return r.status, (load_api_json(raw) if raw else None)
             except urllib.error.HTTPError as exc:
+                if exc.code in REDIRECTS:
+                    raise APIError(f"{method} {path}: HTTP {exc.code} redirect refused", exc.code) from None
                 raw = exc.read(MAX_API_BYTES + 1) if exc.fp else b""
                 if exc.code in (502, 503, 504) and attempt < 2:
                     time.sleep(2 * (attempt + 1))
@@ -314,8 +366,9 @@ class GitHub:
         return out
 
     def download(self, url: str, limit: int = 20 * 1024 * 1024) -> bytes:
-        """Artifact archives: the API answers with a redirect to signed storage; the token is
-        not forwarded there."""
+        """Artifact archives: the API answers with one redirect to signed storage. It is followed only to
+        GitHub's artifact storage (`artifact_location_ok`), without the token, and a second redirect is
+        never followed (SEC-11)."""
         self.calls += 1
         headers = {"Accept": "application/vnd.github+json", "User-Agent": "opp-ci"}
         if self.token:
@@ -325,15 +378,19 @@ class GitHub:
             with opener.open(urllib.request.Request(self.url(url), headers=headers), timeout=self.timeout) as r:
                 return _read_capped(r, limit)
         except urllib.error.HTTPError as exc:
-            if exc.code not in (301, 302, 303, 307, 308):
+            if exc.code not in REDIRECTS:
                 raise APIError(f"download: HTTP {exc.code}", exc.code) from None
             location = exc.headers.get("Location", "")
-        if not location.startswith("https://"):
-            raise APIError("download: redirect is not https")
+        except (urllib.error.URLError, OSError) as exc:
+            raise APIError(f"download: {type(exc).__name__}") from None
+        if not artifact_location_ok(location):
+            raise APIError("download: the redirect does not lead to GitHub's artifact storage")
         try:
-            with urllib.request.urlopen(urllib.request.Request(location, headers={"User-Agent": "opp-ci"}),
-                                        timeout=self.timeout) as r:
+            with opener.open(urllib.request.Request(location, headers={"User-Agent": "opp-ci"}),
+                             timeout=self.timeout) as r:
                 return _read_capped(r, limit)
+        except urllib.error.HTTPError as exc:
+            raise APIError(f"download: HTTP {exc.code} from the artifact storage", exc.code) from None
         except (urllib.error.URLError, OSError) as exc:
             raise APIError(f"download: {type(exc).__name__}") from None
 
@@ -386,7 +443,7 @@ def load_event(env) -> Event:
     actor = env.get("GITHUB_TRIGGERING_ACTOR") or env.get("GITHUB_ACTOR")
     ev = Event(name=name, repo=repo, head_sha=v_sha40(env.get("GITHUB_SHA", ""), "GITHUB_SHA"), run_id=run_id,
                run_url=run_url, action=data.get("action") if isinstance(data.get("action"), str) else None,
-               actor=v_login(actor, "actor") if actor else None, ref=env.get("GITHUB_REF", ""))
+               actor=v_actor(actor, "actor") if actor else None, ref=env.get("GITHUB_REF", ""))
     repo_obj = data.get("repository")
     if isinstance(repo_obj, dict) and isinstance(repo_obj.get("default_branch"), str) \
             and re.fullmatch(r"[A-Za-z0-9._/-]{1,100}", repo_obj["default_branch"]):
@@ -431,7 +488,11 @@ def summary(env, lines: Iterable[str]) -> None:
 
 
 def write_json(path: Path, doc: Any) -> bytes:
-    data = (json.dumps(doc, sort_keys=True, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    try:
+        text = json.dumps(doc, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False)
+    except ValueError:
+        raise CIError(f"{path.name} would hold a non-finite number") from None      # SEC-09
+    data = (text + "\n").encode("utf-8")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
     return data
@@ -527,7 +588,7 @@ def load_roster(base: Path) -> dict:
 
 
 def roster_roles(roster: dict, login: str | None) -> set[str]:
-    if not login:
+    if not login or is_bot(login):        # SEC-10: a bot never holds a role
         return set()
     for p in roster["people"]:
         if isinstance(p, dict) and str(p.get("login", "")).casefold() == login.casefold():
@@ -590,9 +651,11 @@ class Priority:
                 if isinstance(path, str) and (path == CHECK_PR_PATH or path.startswith(CHECK_PR_PATH + "@")) \
                         and r.get("head_sha") == head_sha and r.get("event") == "pull_request":
                     prs = r.get("pull_requests") if isinstance(r.get("pull_requests"), list) else []
+                    prs = [x for x in prs if isinstance(x, dict)]
                     keep.append({"id": v_int(r.get("id"), "run id"), "created_at": v_utc(r.get("created_at")),
-                                 "head_sha": head_sha,
-                                 "prs": [x.get("number") for x in prs if isinstance(x, dict)]})
+                                 "head_sha": head_sha, "prs": [x.get("number") for x in prs],
+                                 "pr_bases": {x.get("number"): (x.get("base") or {}).get("ref")
+                                              if isinstance(x.get("base"), dict) else None for x in prs}})
             self._runs[head_sha] = keep
         return self._runs[head_sha]
 
@@ -601,6 +664,27 @@ class Priority:
         on a commit still in the PR whose tree has `path` with blob `blob_sha`."""
         best = None
         for c in self.pr_commits(pr):
+            if self.blob_at(c, path) != blob_sha:
+                continue
+            for run in self.check_runs(c):
+                if best is None or run["created_at"] < best:
+                    best = run["created_at"]
+        return best
+
+    def earliest_run_bounded(self, path: str, blob_sha: str, head: str) -> str | None:
+        """SEC-03: the RULES 5.6 earliest run for another author's PR within a fixed API budget. The
+        candidates are the head and the commits of its history that change `path` (GET /commits with a
+        path filter, at most PATH_COMMIT_CAP of them); a run on a commit that does not change the path
+        and is not the head is missed, which only makes the answer later. More commits than the cap, or
+        any API error, raises: the caller reads that as "unknown", which is never earlier."""
+        listed = self.api.get("/commits", {"sha": v_sha40(head, "head sha"), "path": path,
+                                           "per_page": PATH_COMMIT_CAP + 1})
+        if not isinstance(listed, list):
+            raise APIError("the commit listing is not a list")
+        if len(listed) > PATH_COMMIT_CAP:
+            raise APIError(f"more than {PATH_COMMIT_CAP} commits change {path}")
+        best = None
+        for c in dict.fromkeys([head] + [v_sha40(x.get("sha") if isinstance(x, dict) else None) for x in listed]):
             if self.blob_at(c, path) != blob_sha:
                 continue
             for run in self.check_runs(c):
@@ -643,8 +727,11 @@ def submission_origin(api: GitHub, prio: Priority, main: Path, main_sha: str, pa
         raise APIError("pull request is not an object")
     merged_at = v_utc(pull.get("merged_at"), "merged_at")
     merged_by = pull.get("merged_by")
-    merged_by = v_login(merged_by.get("login")) if isinstance(merged_by, dict) and merged_by.get("login") else None
-    pr_author = v_login((pull.get("user") or {}).get("login"), "pull request author")
+    merged_by = v_actor(merged_by.get("login"), "merged_by") if isinstance(merged_by, dict) and merged_by.get("login") \
+        else None
+    if is_bot(merged_by):
+        merged_by = None        # SEC-10: a bot that merged is not a reviewer
+    pr_author = v_actor((pull.get("user") or {}).get("login"), "pull request author")
     first = prio.earliest_run(n, path, blob_sha)
     head = v_sha40((pull.get("head") or {}).get("sha"), "head sha")
     if prio.blob_at(head, path) != blob_sha:
@@ -713,6 +800,14 @@ class GateFail(Exception):
     pass
 
 
+def gate_outputs(doc: dict) -> dict[str, str]:
+    """The gate job's outputs (SEC-01). Job outputs are strings; a null field is the empty string."""
+    return {"route": str(doc["route"]), "routes": json.dumps(doc["routes"]), "judge": str(doc["judge"]),
+            "ok": "true" if doc["ok"] is True else "false", "head_sha": doc["head_sha"] or "",
+            "main_sha": doc["base_sha"] or "", "problem_id": doc["problem_id"] or "", "path": doc["path"] or "",
+            "sha256": doc["sha256"] or ""}
+
+
 def lean_cheap_gate(text: str, family: str, version: str, policy: dict) -> None:
     """Header (RULES 8) and banned tokens. Raises ContractError with the reason."""
     try:
@@ -756,15 +851,19 @@ def run_gate(base: Path, head: Path, ev: Event, api: GitHub | None, now: str | N
     try:
         if not r.ok:
             raise GateFail(r.message)
+        if "platform" in r.routes and {"decision", "formal-env"} & set(r.routes):
+            raise GateFail(SPLIT_PLATFORM)
         if ev.pr is not None:
             if api is None:
                 raise GateFail("the gate needs the GitHub API for a pull request")
             pull = api.get(f"/pulls/{ev.pr}")
-            author = v_login((pull.get("user") or {}).get("login") if isinstance(pull, dict) else None, "PR author")
+            author = v_actor((pull.get("user") or {}).get("login") if isinstance(pull, dict) else None, "PR author")
             if (pull.get("base") or {}).get("ref") != ev.default_branch:
                 raise GateFail(f"a pull request must target `{ev.default_branch}`")
         else:
             author = ev.actor
+        if r.solution is not None and is_bot(author):
+            raise GateFail("a bot account cannot submit a solution")
         if r.solution is not None:
             data = _solution_checks(base, head, head_sha, changes[0], r.solution, author, ev, policy, res, prio, now)
         if ev.pr is not None:
@@ -873,9 +972,70 @@ def _solution_checks(base: Path, head: Path, head_sha: str, change: o.Change, pa
     else:
         same = [p for p in _formal_solutions(base, family, parsed["version"]) if o.sha256_hex((base / p).read_bytes()) == o.sha256_hex(data)]
     if same:
-        raise GateFail(msgs["duplicate-content"])
-    res.checks.append("no identical file under this instance on main")
+        _base_copies(prio, ev, path, data, pid, res, same, msgs, now)
+    else:
+        res.checks.append("no identical file under this instance on main")
     return data
+
+
+RECORD_NAME = re.compile(r"[0-9a-f]{64}\.gh-[0-9]{1,20}-[0-9]{1,6}\.[0-9a-f]{12}\.json")
+
+
+def record_first_seen(api: GitHub, problem_id: str, sha256: str, path: str) -> str | None:
+    """RULES 2.1 (D-033): the priority of a file on main, the `first_seen` of its record on `records`, read
+    through the API (never from the PR). The earliest valid record of (path, hash) counts; None when the
+    path has no record yet. An API error raises."""
+    family, _, inst = problem_id.partition("/")
+    folder = f"records/{family}/{inst}/{o.bare_hex(sha256)}"
+    listing = api.get_or_none(f"/contents/{folder}", {"ref": "records"})
+    if listing is None:
+        return None
+    if not isinstance(listing, list):
+        raise APIError("the records listing is not a list")
+    p12 = o.sha256_hex(path.encode("utf-8"))[:12]
+    files = [e for e in listing if isinstance(e, dict) and e.get("type") == "file" and isinstance(e.get("name"), str)
+             and RECORD_NAME.fullmatch(e["name"]) and e["name"].endswith(f".{p12}.json")]
+    if len(files) > MAX_RECORD_FILES:
+        raise APIError(f"{path} has more than {MAX_RECORD_FILES} record files")
+    seen = []
+    for e in files:
+        b = api.get(f"/git/blobs/{v_sha40(e.get('sha'), 'record blob sha')}")
+        if not isinstance(b, dict) or not isinstance(b.get("content"), str):
+            raise APIError("a record blob has no content")
+        try:
+            doc = o.load_untrusted_json(base64.b64decode(b["content"]), 2_000_000)
+        except (o.ContractError, ValueError):
+            continue
+        if o.validate(doc, "record") or doc["run"]["kind"] == "reference":
+            continue
+        sub = doc["submission"]
+        try:
+            want = o.record_path(doc["problem"], sub["sha256"], doc["spec"]["spec_id"], doc["run"]["run_id"], sub["path"])
+        except o.ContractError:
+            continue
+        if want == f"{folder}/{e['name']}" and doc["problem"] == problem_id and sub["path"] == path \
+                and sub["sha256"] == sha256:
+            seen.append(v_utc(sub["first_seen"], "first_seen"))
+    return min(seen) if seen else None
+
+
+def _base_copies(prio: Priority | None, ev: Event, path: str, data: bytes, pid: str, res: GateResult,
+                 same: list[str], msgs: dict, now: str | None) -> None:
+    """RULES 2.1 (a), D-033: a file with these bytes already on main blocks this PR only when its priority
+    (its record's first_seen) is not later than this PR's earliest run. A file with no record yet fails
+    with the re-run message; a later copy never blocks the original."""
+    if prio is None:
+        raise GateFail("the gate needs the GitHub API to read the records of an identical file on main")
+    mine = prio.earliest_run(ev.pr, path, git_blob_sha(data)) if ev.pr is not None else None
+    mine = mine or now or now_utc()
+    for other in same:
+        first = record_first_seen(prio.api, pid, res.sha256, other)
+        if first is None:
+            raise GateFail(f"an identical file at {other} is waiting for its record; re-run the check once it is written")
+        if first <= mine:
+            raise GateFail(msgs["duplicate-content"])
+    res.checks.append(f"{len(same)} identical file(s) on main came later by priority (first seen after {mine}); "
+                      "replay marks them as copies")
 
 
 def _formal_solutions(base: Path, family: str, version: str) -> list[str]:
@@ -932,7 +1092,10 @@ def _open_pr_duplicates(api: GitHub, prio: Priority, pr: int, res: GateResult, d
             raw = base64.b64decode(content.get("content", "")) if isinstance(content, dict) else b""
             if o.sha256_id(raw) != res.sha256:
                 continue
-            theirs = prio.earliest_run(n, name, blob)
+            try:      # SEC-03: another author's PR is read within a budget; unknown is never earlier
+                theirs = prio.earliest_run_bounded(name, blob, (p.get("head") or {}).get("sha"))
+            except CIError:
+                theirs = None
             if mine_er is None:
                 mine_er = prio.earliest_run(pr, res.path, blob) or now_utc()
             if theirs is not None and (theirs, n) < (mine_er, pr):
@@ -1016,11 +1179,10 @@ def cmd_gate(a, env, api) -> int:
         write_targets(out / "targets", res.head_sha, "pr-check",
                       [{"problem_id": res.problem_id, "path": res.path, "sha256": res.sha256, "track": res.track}],
                       {res.path: data}, policy)
-    write_json(out / "gate.json", res.doc())
-    set_output(env, "route", res.route)
-    set_output(env, "routes", json.dumps(res.routes))
-    set_output(env, "judge", res.judge)
-    set_output(env, "ok", "true" if res.ok else "false")
+    doc = res.doc()
+    write_json(out / "gate.json", doc)
+    for key, value in gate_outputs(doc).items():
+        set_output(env, key, value)
     lines = ["## gate", "", f"- route: `{md(res.route)}` ({', '.join(md(x) for x in res.routes) or 'none'})",
              f"- head: `{res.head_sha}`", f"- result: {'pass' if res.ok else 'FAIL'}"]
     if res.message:
@@ -1180,13 +1342,27 @@ def _read_reports(d: Path | None) -> list[dict]:
     return out
 
 
-def earlier_lean_report(api: GitHub, pr: int, head_sha: str, gate: dict, current_run: int | None) -> dict | None:
+def _ancestor(api: GitHub, older: str, newer: str) -> bool:
+    """True when `older` is `newer` or an ancestor of it (GET /compare). A 404 (a commit the repository
+    does not have) is False; any other API error raises."""
+    if older == newer:
+        return True
+    cmp_ = api.get_or_none(f"/compare/{older}...{newer}")
+    return isinstance(cmp_, dict) and cmp_.get("status") in ("ahead", "identical") \
+        and isinstance(cmp_.get("merge_base_commit"), dict) and cmp_["merge_base_commit"].get("sha") == older
+
+
+def earlier_lean_report(api: GitHub, pr: int, head_sha: str, gate: dict, current_run: int | None,
+                        default_branch: str = "main") -> dict | None:
     """RULES 6 and 12: on a non-judge label or a review event, a lean-judge success from an earlier
     check-pr run counts. This is the one cross-run read in the system, and it lives only here, never
-    in a workflow step (W6 R11). A run counts only when every check holds:
+    in a workflow step (W6 R11). `gate` is the current gate as its job exported it (SEC-01). A run
+    counts only when every check holds:
       - it is a `pull_request` run of .github/workflows/check-pr.yml on the same head SHA (and, when
-        the API lists its pull requests, one of them is this PR);
-      - its own `gate` artifact passed and names this PR number, head SHA, problem, path and file hash;
+        the API lists its pull requests, one of them is this PR and its base branch is the default
+        branch: RT-04);
+      - its own `gate` artifact passed and names this PR number, head SHA, problem, path and file hash,
+        and its base commit is the current gate's base or an ancestor of it (SEC-08, RT-04);
       - its `gate` and `lean-judge` jobs succeeded;
       - its `lean-reports` artifact holds exactly one report, an accepted opp-judge-lean/1 pr-check
         for this head SHA, problem, path and file hash.
@@ -1196,10 +1372,15 @@ def earlier_lean_report(api: GitHub, pr: int, head_sha: str, gate: dict, current
             "sha256": gate.get("sha256")}
     if not isinstance(pr, int) or any(not isinstance(v, (str, int)) for v in want.values()):
         return None
+    base = gate.get("base_sha")
+    if not isinstance(base, str) or not SHA40.fullmatch(base):
+        return None
     prio = Priority(api)
     for run in sorted(prio.check_runs(head_sha), key=lambda r: r["created_at"], reverse=True):
         if run["id"] == current_run or (run["prs"] and pr not in run["prs"]):
             continue
+        if run["prs"] and run["pr_bases"].get(pr) != default_branch:
+            continue          # RT-04: judged against another upstream branch
         jobs = api.paginate(f"/actions/runs/{run['id']}/jobs", key="jobs")
         concl: dict[str, list] = {}
         for j in jobs:
@@ -1220,6 +1401,9 @@ def earlier_lean_report(api: GitHub, pr: int, head_sha: str, gate: dict, current
         if g.get("ok") is not True or g.get("routes") != ["solution-formal"] \
                 or any(g.get(k) != v for k, v in want.items()):
             continue
+        g_base = g.get("base_sha")
+        if not isinstance(g_base, str) or not SHA40.fullmatch(g_base) or not _ancestor(api, g_base, base):
+            continue          # SEC-08: that run's tools and policy were not the current base or an ancestor
         reps = _artifact_json(api, arts.get("lean-reports"), None)
         if len(reps) != 1:
             continue
@@ -1263,30 +1447,57 @@ def _zip_reports(blob: bytes, only: str | None = None) -> list[dict]:
     return out
 
 
+def trusted_gate(needs: Any) -> tuple[dict | None, str]:
+    """SEC-01: the gate's result as the gate job exported it (needs.gate.outputs, set by the workflow,
+    never by a later job). Returns the gate.json-shaped fields, or None and why."""
+    g = needs.get("gate") if isinstance(needs, dict) else None
+    out = g.get("outputs") if isinstance(g, dict) else None
+    if not isinstance(out, dict) or not out:
+        return None, "the gate job exported no outputs"
+    if any(not isinstance(out.get(k), str) for k in GATE_OUTPUTS):
+        return None, "the gate job's outputs are incomplete"
+    try:
+        routes = load_api_json(out["routes"].encode("utf-8"), 100_000)
+    except CIError:
+        routes = None
+    if not isinstance(routes, list) or not all(isinstance(x, str) for x in routes) or out["ok"] not in ("true", "false"):
+        return None, "the gate job's outputs are malformed"
+    return {"route": out["route"], "routes": routes, "judge": out["judge"], "ok": out["ok"] == "true",
+            "head_sha": out["head_sha"] or None, "base_sha": out["main_sha"] or None,
+            "problem_id": out["problem_id"] or None, "path": out["path"] or None,
+            "sha256": out["sha256"] or None}, ""
+
+
 def cmd_verdict(a, env, api) -> int:
     ev = load_event(env)
     head_sha = ev.head_sha
     try:
-        needs = json.loads(env.get("OPP_NEEDS", "") or "null")
-    except json.JSONDecodeError:
+        needs = load_api_json((env.get("OPP_NEEDS", "") or "null").encode("utf-8"), MAX_EVENT_BYTES)
+    except CIError:
         needs = None
     jobs = {k: v.get("result") for k, v in needs.items() if isinstance(v, dict)} if isinstance(needs, dict) else {}
-    gate = None
+    gate, why_gate = trusted_gate(needs)
+    artifact = None
     gf = Path(a.gate) / "gate.json"
-    if gf.is_file():
+    if gf.is_file() and not gf.is_symlink():
         try:
-            gate = o.load_untrusted_json(gf.read_bytes(), 1_000_000)
+            artifact = o.load_untrusted_json(gf.read_bytes(), 1_000_000)
         except o.ContractError:
-            gate = None
-    routes = gate.get("routes") if isinstance(gate, dict) else None
-    file_sha = gate.get("sha256") if isinstance(gate, dict) else None
+            artifact = None
+    routes = gate["routes"] if gate else None
+    file_sha = gate["sha256"] if gate else None
     reports: dict = {}
     ok_extra, why = True, ""
-    if not isinstance(gate, dict):
+    if gate is None:
+        ok_extra, why = False, why_gate
+    elif not isinstance(artifact, dict):
         ok_extra, why = False, "no gate result"
-    elif gate.get("head_sha") != head_sha:
+    elif any(artifact.get(k) != gate[k] for k in GATE_BOUND):
+        field_ = next(k for k in GATE_BOUND if artifact.get(k) != gate[k])
+        ok_extra, why = False, f"the gate artifact differs from the gate job's outputs (`{field_}`)"
+    elif gate["head_sha"] != head_sha:
         ok_extra, why = False, "the gate ran on another revision"
-    elif gate.get("ok") is not True:
+    elif gate["ok"] is not True:
         ok_extra, why = False, "the gate failed"
     for job, sub in (("numeric-judge", "numeric-reports"), ("lean-judge", "lean-reports")):
         reps = _read_reports(Path(a.reports) / sub)
@@ -1294,20 +1505,21 @@ def cmd_verdict(a, env, api) -> int:
             reports[job] = reps[0]
         elif len(reps) > 1:
             ok_extra, why = False, f"`{job}` produced {len(reps)} reports for one solution"
-        if reports.get(job) is not None and isinstance(gate, dict):
-            if reports[job].get("problem") != gate.get("problem_id") or reports[job].get("path") != gate.get("path"):
+        if reports.get(job) is not None and gate is not None:
+            if reports[job].get("problem") != gate["problem_id"] or reports[job].get("path") != gate["path"]:
                 ok_extra, why = False, f"the `{job}` report is for another problem or path"
-    if isinstance(routes, list) and routes == ["solution-formal"] and jobs.get("lean-judge") == "skipped" \
+    if gate is not None and routes == ["solution-formal"] and jobs.get("lean-judge") == "skipped" \
             and ev.pr is not None and not is_judge_label(ev) \
             and (ev.name == "pull_request_review" or (ev.name == "pull_request" and ev.action == "labeled")):
         if api is None:
             raise CIError("the verdict needs the GitHub API to look up an earlier Lean judge run")
-        rep = earlier_lean_report(api, ev.pr, head_sha, gate, int(env.get("GITHUB_RUN_ID", "0") or 0))
+        rep = earlier_lean_report(api, ev.pr, head_sha, gate, int(env.get("GITHUB_RUN_ID", "0") or 0),
+                                  ev.default_branch)
         if rep is not None:
             jobs["lean-judge"] = "success"
             reports["lean-judge"] = rep
     ok, msg = verdict_decision(routes if isinstance(routes, list) else [], jobs, head_sha, file_sha, reports)
-    if ok and not ok_extra:
+    if not ok_extra and (ok or gate is None):
         ok, msg = False, why
     need = []
     for r in routes if isinstance(routes, list) else []:
@@ -1316,8 +1528,8 @@ def cmd_verdict(a, env, api) -> int:
              f"- route: `{md('+'.join(routes) if isinstance(routes, list) and routes else 'none')}`", "",
              "| required check | result |", "| --- | --- |"]
     lines += [f"| {md(j)} | {md(str(jobs.get(j, 'missing')))} |" for j in need] or ["| (none) | |"]
-    if isinstance(gate, dict) and gate.get("message"):
-        lines.append(f"\n- gate: {md(gate['message'])}")
+    if isinstance(artifact, dict) and isinstance(artifact.get("message"), str) and artifact["message"]:
+        lines.append(f"\n- gate: {md(artifact['message'][:500])}")
     lines.append(f"\n**{'PASS' if ok else 'FAIL'}**: {md(msg)}")
     summary(env, lines)
     return 0 if ok else 1
@@ -2083,11 +2295,14 @@ def _run_block(rep: dict, run_id: str, run_url: str, kind: str) -> dict:
 
 
 def solution_meta(data: bytes, track: str, max_bytes: int) -> dict | None:
-    """The author's self-reported meta block (numeric) or Lean header, copied as data."""
+    """The author's self-reported meta block (numeric) or Lean header, copied as data, and only from a
+    file that validates against the solution contract (SEC-09)."""
     try:
         if track == "numeric":
             doc = o.load_untrusted_json(data, max_bytes)
-            return to_plain(doc.get("meta")) if isinstance(doc, dict) and isinstance(doc.get("meta"), dict) else None
+            if not isinstance(doc, dict) or o.validate(doc, "solution"):
+                return None
+            return to_plain(doc["meta"])
         h = o.parse_lean_header(data.decode("utf-8"))
         return {k: h[k] for k in ("agent", "model", "human_role", "derived_from")}
     except (o.ContractError, UnicodeDecodeError):
@@ -2100,6 +2315,7 @@ class Writes:
     manifests: dict[str, dict] = field(default_factory=dict)         # specs/<hex>.json -> stored manifest
     issues: list[tuple[str, list[str]]] = field(default_factory=list)
     rejected: list[str] = field(default_factory=list)
+    withheld: list[str] = field(default_factory=list)     # targets written for nobody (RT-02), each with an issue
 
 
 def manifest_conflict(existing: Any, ours: dict) -> bool:
@@ -2227,7 +2443,7 @@ def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[Any], reco
                 continue
             bl = o.load_baseline(main, t["problem_id"]) or {}
             rc = bl.get("reference_config") or {}
-            doc = {"contract": "opp-record/1", "problem": t["problem_id"], "submission": None,
+            doc = {"contract": o.CONTRACT_RECORD, "problem": t["problem_id"], "submission": None,
                    "spec": {"spec_id": spec, "env_id": stored["env_id"], "main_sha": main_sha},
                    "run": _run_block(rep, run_id, run_url, "reference"), "result": _result_block(rep),
                    "review": None,
@@ -2255,11 +2471,24 @@ def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[Any], reco
                 if api is None:
                     raise CIError("first_seen needs the GitHub API")
                 info = submission_origin(api, prio, main, main_sha, t["path"], git_blob_sha(data), run_created_at)
+                if info["pr_author"] is not None and info["pr_author"] != login:
+                    # RT-02: the gate is not the only check that the path login opened the PR
+                    short = o.bare_hex(t["sha256"])[:12]
+                    w.withheld.append(f"{t['problem_id']} {t['path']}: the path names {login}, the pull request "
+                                      f"#{info['pr']} was opened by {info['pr_author']}")
+                    w.issues.append((f"author mismatch: {t['problem_id']} {short}", [
+                        f"- problem: `{t['problem_id']}`", f"- solution path: `{t['path']}`",
+                        f"- submission: `{t['sha256']}`",
+                        f"- the path names `{login}`, but pull request #{info['pr']} was opened by `{info['pr_author']}`",
+                        f"- run: {run_url}",
+                        "\nOpened by the trusted writing job from validated data only. No record was written and "
+                        "nobody is credited; a maintainer resolves this with a decision file."]))
+                    continue
                 sub = {"sha256": t["sha256"], "path": t["path"], "author": login, "pr": info["pr"],
                        "head_sha": info["head_sha"], "first_seen": info["first_seen"],
                        "first_seen_basis": info["first_seen_basis"], "meta": solution_meta(data, t["track"], max_bytes)}
                 review = info["review"]
-            doc = {"contract": "opp-record/1", "problem": t["problem_id"], "submission": sub,
+            doc = {"contract": o.CONTRACT_RECORD, "problem": t["problem_id"], "submission": sub,
                    "spec": {"spec_id": spec, "env_id": stored["env_id"], "main_sha": main_sha},
                    "run": _run_block(rep, run_id, run_url, kind), "result": _result_block(rep),
                    "review": review, "reference": None}
@@ -2270,9 +2499,14 @@ def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[Any], reco
             continue
         if doc["result"].get("score") is not None:
             o.Enclosure.of(doc["result"]["score"])
+        try:
+            text = json.dumps(doc, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False)
+        except ValueError:
+            w.rejected.append(f"report {n} ({t['problem_id']}): the record would hold a non-finite number")   # SEC-09
+            continue
         if rpath in existing or rpath in w.files:
             raise CIError(f"{rpath} already exists; records are append-only")
-        w.files[rpath] = (json.dumps(doc, sort_keys=True, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+        w.files[rpath] = (text + "\n").encode("utf-8")
         _issues_for(w, doc, rpath, records, run_url)
     return w
 
@@ -2361,6 +2595,7 @@ def write_run(a, env, api, expect_kinds: tuple[str, ...], title: str) -> int:
              f"- wrote {len(writes.files)} record(s) and {len(writes.manifests)} manifest(s) (new or confirmed)",
              f"- {missing} planned target(s) without a valid report (retried on the next run)",
              f"- {len(writes.issues)} issue(s) opened or updated"]
+    lines += [f"- WITHHELD (nobody credited, issue opened) {md(x)}" for x in writes.withheld]
     lines += [f"- REJECTED {md(x)}" for x in writes.rejected]
     summary(env, lines)
     return 1 if writes.rejected else 0
@@ -2391,9 +2626,15 @@ STATUS = {"added": "A", "removed": "D", "modified": "M", "renamed": "R", "copied
           "unchanged": "M"}
 
 
-def pending_snapshot(api: GitHub, repo_name: str, policy: dict, fetched_at: str) -> dict:
+def pending_snapshot(api: GitHub, repo_name: str, policy: dict, fetched_at: str,
+                     errors: list[str] | None = None) -> dict:
     """pending.json (contracts/schemas/pending.schema.json): open PRs that touch a solutions/ folder,
-    with each solution file's sha256 and RULES 5.6 earliest_run."""
+    with each solution file's sha256 and RULES 5.6 earliest_run. SEC-03: every PR is read on its own
+    within a fixed API budget. A lookup that fails or runs over the budget leaves that file's
+    earliest_run null (unknown, never earlier) and a PR whose files cannot be read is left out; each
+    such case is appended to `errors` (the job summary) and the file never fails for one PR. Only the
+    open-PR listing itself failing fails the snapshot."""
+    errors = errors if errors is not None else []
     prio = Priority(api)
     sol_area = re.compile(policy["solutions_area"])
     prs = []
@@ -2406,7 +2647,11 @@ def pending_snapshot(api: GitHub, repo_name: str, policy: dict, fetched_at: str)
             created = v_utc(p.get("created_at"), "created_at")
         except CIError:
             continue
-        files = _pr_files(api, n)
+        try:
+            files = _pr_files(api, n)
+        except CIError as exc:
+            errors.append(f"#{n}: its files could not be read ({str(exc)[:200]}); left out of the snapshot")
+            continue
         if not any(isinstance(f.get("filename"), str) and sol_area.match(f["filename"]) for f in files):
             continue
         entries = []
@@ -2420,18 +2665,22 @@ def pending_snapshot(api: GitHub, repo_name: str, policy: dict, fetched_at: str)
             if parsed:
                 blob = f.get("sha")
                 if isinstance(blob, str) and SHA40.fullmatch(blob):
-                    b = api.get(f"/git/blobs/{blob}")
-                    if isinstance(b, dict) and isinstance(b.get("content"), str) \
-                            and isinstance(b.get("size"), int) and b["size"] <= 5_000_000:
-                        sha256 = o.sha256_id(base64.b64decode(b["content"]))
-                        problem = problem_id_of(parsed)
-                        er = prio.earliest_run(n, path, blob)
+                    try:
+                        b = api.get(f"/git/blobs/{blob}")
+                        if isinstance(b, dict) and isinstance(b.get("content"), str) \
+                                and isinstance(b.get("size"), int) and b["size"] <= 5_000_000:
+                            sha256 = o.sha256_id(base64.b64decode(b["content"]))
+                            problem = problem_id_of(parsed)
+                            er = prio.earliest_run_bounded(path, blob, head)
+                    except (CIError, ValueError) as exc:
+                        er = None
+                        errors.append(f"#{n} {path}: earliest run unknown ({str(exc)[:200]})")
             entries.append({"path": path, "status": status, "sha256": sha256, "problem": problem, "earliest_run": er})
         labels = [x.get("name") for x in p.get("labels") or [] if isinstance(x, dict)]
         prs.append({"number": n, "author": author, "head_sha": head, "created_at": created,
                     "draft": p.get("draft") is True, "judge_label": JUDGE_LABEL in labels,
                     "files": sorted(entries, key=lambda e: e["path"])})
-    doc = {"contract": "opp-pending/1", "repo": repo_name, "fetched_at": v_utc(fetched_at), "prs": prs}
+    doc = {"contract": o.CONTRACT_PENDING, "repo": repo_name, "fetched_at": v_utc(fetched_at), "prs": prs}
     errs = o.validate(doc, "pending")
     if errs:
         raise CIError(f"pending.json would not validate: {errs[0][:200]}")
@@ -2440,9 +2689,12 @@ def pending_snapshot(api: GitHub, repo_name: str, policy: dict, fetched_at: str)
 
 def cmd_pending_snapshot(a, env, api) -> int:
     policy = o.load_path_policy(Path(a.base))
-    doc = pending_snapshot(api, env.get("GITHUB_REPOSITORY", ""), policy, now_utc())
+    errors: list[str] = []
+    doc = pending_snapshot(api, env.get("GITHUB_REPOSITORY", ""), policy, now_utc(), errors)
     data = write_json(Path(a.out), doc)
-    summary(env, ["## pending snapshot", "", f"- {len(doc['prs'])} open solution PR(s)", f"- sha256:{o.sha256_hex(data)}"])
+    summary(env, ["## pending snapshot", "", f"- {len(doc['prs'])} open solution PR(s)", f"- sha256:{o.sha256_hex(data)}",
+                  f"- {len(errors)} lookup(s) left unknown (shown with no earliest run, never as earlier)"]
+            + [f"- {md(e)}" for e in errors[:200]])
     return 0
 
 
@@ -2577,11 +2829,12 @@ def cmd_audit_report(a, env, api) -> int:
 # ---------------------------------------------------------------------------
 
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="ci.py", description=__doc__.split("\n\n")[0])
+    # SEC-02: no option abbreviations, so a workflow line means exactly what W6 reads in it
+    ap = argparse.ArgumentParser(prog="ci.py", description=__doc__.split("\n\n")[0], allow_abbrev=False)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def add(name, fn, *args):
-        p = sub.add_parser(name)
+        p = sub.add_parser(name, allow_abbrev=False)
         p.set_defaults(fn=fn)
         for a in args:
             a(p)

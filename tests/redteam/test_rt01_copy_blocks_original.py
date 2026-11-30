@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 
 import pytest
-from ci_helpers import Repo, check_run, ci, gate_api, make_pr, o, pr_env, solution_doc, solution_path
+from ci_helpers import Repo, check_run, ci, gate_api, make_pr, o, pr_env, serve_records, solution_doc, solution_path
 
 PID = "selftest/n-0002"
 ALICE_RUN = "2026-11-19T09:00:00Z"        # T1: alice's earliest check-pr run on a commit with her file
@@ -65,6 +65,8 @@ def _alice_gate(tmp_path, with_bob_copy: bool):
     blob = ci.git_blob_sha(data)
     api = gate_api(pr, author="alice", runs=runs, contents={(pr.head_sha, alice_path): blob},
                    files={pr.number: []}, blobs={blob: data})
+    # the gate reads the base copy's priority from the records branch through the API (RULES 2.1)
+    serve_records(api, {rec_path: rec_bytes} if with_bob_copy else {})
     res, _ = ci.run_gate(pr.base, pr.head, ci.load_event(pr_env(tmp_path, pr)), api)
     return res
 
@@ -74,7 +76,6 @@ def test_control_the_fixture_passes_the_gate_without_the_copy(tmp_path):
     assert res.ok, res.message
 
 
-@pytest.mark.xfail(strict=True, reason="RT-01 open")
 def test_a_later_copy_on_main_never_blocks_the_original(tmp_path):
     res = _alice_gate(tmp_path, with_bob_copy=True)
     # alice was first (T1 < T2): her file is the original and must reach the judge and replay

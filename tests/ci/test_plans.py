@@ -465,7 +465,7 @@ def test_the_pending_snapshot_lists_open_solution_prs_and_validates(tmp_path):
     api.on("GET", "/pulls/3/files", [{"filename": path, "status": "added", "sha": blob}])
     api.on("GET", "/pulls/4/files", [{"filename": "README.md", "status": "modified", "sha": "0" * 40}])
     api.on("GET", f"/git/blobs/{blob}", {"content": base64.b64encode(data).decode(), "size": len(data)})
-    api.on("GET", "/pulls/3/commits", [{"sha": head}])
+    api.on("GET", "/commits", lambda p, b: [{"sha": head}] if (p.get("sha"), p.get("path")) == (head, path) else [])
     api.on("GET", f"/contents/{path}", {"type": "file", "sha": blob})
     api.on("GET", "/actions/runs", lambda p, b: runs_payload([check_run(1, head, "2026-11-20T00:00:00Z")]
                                                                if p.get("head_sha") == head else []))

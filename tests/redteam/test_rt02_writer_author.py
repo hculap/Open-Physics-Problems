@@ -40,7 +40,6 @@ def test_control_the_pr_author_is_credited_when_it_matches_the_path(tmp_path):
     assert credited == ["alice"]
 
 
-@pytest.mark.xfail(strict=True, reason="RT-02 open")
 def test_a_path_login_that_is_not_the_pr_author_is_never_credited(tmp_path):
     rc, credited, _ = _write_with_pr_author(tmp_path, "mallory")
     # PR #12 was opened by mallory; the path says alice. No record may credit alice for it.

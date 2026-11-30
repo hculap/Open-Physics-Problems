@@ -116,7 +116,23 @@ def gate_doc(rep: dict, route="solution-numeric", head=HEAD, ok=True) -> dict:
             "judge": "numeric"}
 
 
-def run_verdict(tmp_path, gate, reports, needs, event="pull_request", action="synchronize", label=None, api=None):
+def outputs_of(gate: dict) -> dict[str, str]:
+    """needs.gate.outputs as check-pr.yml's gate job exports them (job outputs are strings; null is "")."""
+    return {"route": gate["route"], "routes": json.dumps(gate["routes"]), "judge": gate["judge"],
+            "ok": "true" if gate["ok"] is True else "false", "head_sha": gate["head_sha"] or "",
+            "main_sha": gate["base_sha"] or "", "problem_id": gate["problem_id"] or "",
+            "path": gate["path"] or "", "sha256": gate["sha256"] or ""}
+
+
+def run_verdict(tmp_path, gate, reports, needs, event="pull_request", action="synchronize", label=None, api=None,
+                outputs="from-gate"):
+    """`outputs` is what needs.gate.outputs carries when `needs` leaves it empty: by default the outputs
+    of the gate that wrote `gate`, None to leave it empty, or a dict (SEC-01: verdict trusts only these)."""
+    if outputs == "from-gate":
+        outputs = outputs_of(gate) if gate is not None else None
+    if isinstance(needs, dict) and isinstance(needs.get("gate"), dict) and not needs["gate"].get("outputs") \
+            and outputs is not None:
+        needs = dict(needs, gate=dict(needs["gate"], outputs=outputs))
     gdir, rdir = tmp_path / "gate", tmp_path / "reports"
     shutil.rmtree(gdir, ignore_errors=True)
     shutil.rmtree(rdir, ignore_errors=True)
@@ -303,7 +319,8 @@ def test_an_earlier_lean_judge_result_counts_only_when_every_check_matches(tmp_p
 def test_the_run_of_this_pr_is_accepted_when_the_api_lists_it(tmp_path, numeric_report):
     rep = lean_report(numeric_report)
     gate = gate_doc(rep, route="solution-formal")
-    run = dict(check_run(4001, HEAD, "2026-11-20T10:00:00Z"), pull_requests=[{"number": 7}])
+    run = dict(check_run(4001, HEAD, "2026-11-20T10:00:00Z"),
+               pull_requests=[{"number": 7, "base": {"ref": "main", "sha": "3" * 40}}])
     rc, text = run_verdict(tmp_path, gate, {}, needs_of(FORMAL_NEEDS), event="pull_request_review",
                            action="submitted", api=lean_api(rep, run=run))
     assert rc == 0, text
