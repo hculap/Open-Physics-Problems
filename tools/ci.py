@@ -118,6 +118,8 @@ LEAN_LOOKUP_CALLS = 40
 # SR5 sweep: anyone can review a public PR, so the route checks read at most REVIEW_PAGES pages of a PR's
 # reviews (100 a page), once a job and within as many calls; a longer listing is a read limit.
 REVIEW_PAGES = 10
+# SR5-03: the writer lists its own open issues (opened by BOT_NAME) once a run, at most ISSUE_PAGES pages.
+ISSUE_PAGES = 10
 BOT_NAME = "github-actions[bot]"
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
 
@@ -702,6 +704,9 @@ class Priority:
         self._commits: dict[int, list[str]] = {}
         self._blob: dict[tuple[str, str], str | None] = {}
         self._runs: dict[str, list[dict]] = {}
+        # SR5-01: the commit whose contents or check runs are being read; it stays set when that read
+        # raises, so the writer can name the commit a read stopped on.
+        self.reading: str | None = None
 
     def pr_commits(self, pr: int) -> list[str]:
         """SR3-01: a PR's commits in one call. More than PR_COMMIT_CAP raises TooManyCommits: the gate
@@ -718,11 +723,13 @@ class Priority:
     def blob_at(self, commit: str, path: str) -> str | None:
         key = (commit, path)
         if key not in self._blob:
+            self.reading = commit
             r = self.api.get_or_none(f"/contents/{urllib.parse.quote(path, safe='/')}", {"ref": commit})
             if r is None or not isinstance(r, dict) or r.get("type") != "file":
                 self._blob[key] = None
             else:
                 self._blob[key] = v_sha40(r.get("sha"), "blob sha")
+            self.reading = None
         return self._blob[key]
 
     def check_runs(self, head_sha: str) -> list[dict]:
@@ -730,6 +737,7 @@ class Priority:
         runs of a filtered listing, newest first, and anyone can add runs to any commit; a listing that
         reaches the cap raises ReadLimit, never read as complete or as "unknown"."""
         if head_sha not in self._runs:
+            self.reading = head_sha
             runs = self.api.paginate("/actions/runs", {"head_sha": head_sha, "event": "pull_request"},
                                      key="workflow_runs", cap=RUN_LISTING_CAP)
             keep = []
@@ -746,6 +754,7 @@ class Priority:
                                  "pr_bases": {x.get("number"): (x.get("base") or {}).get("ref")
                                               if isinstance(x.get("base"), dict) else None for x in prs}})
             self._runs[head_sha] = keep
+            self.reading = None
         return self._runs[head_sha]
 
     def earliest_run(self, pr: int, path: str, blob_sha: str) -> str | None:
@@ -795,21 +804,25 @@ def git_blob_sha(data: bytes) -> str:
 
 
 def submission_origin(api: GitHub, prio: Priority, main: Path, main_sha: str, path: str, blob_sha: str,
-                      run_created_at: str) -> dict:
+                      run_created_at: str, where: dict | None = None) -> dict:
     """The PR, head commit, review and first_seen of a merged solution path (RULES 5.6, D-008), read in at
     most ORIGIN_CALLS calls (SR3-01). A merged PR over PR_COMMIT_CAP commits (the gate refuses those) or
     a read past the budget raises ReadLimit: the write job fails and is retried (RULES 5.6), and no record
-    is written, so nobody is credited on a partial read."""
+    is written for this path, so nobody is credited on a partial read. `where` receives, as the read goes,
+    the commit that added the path on main (`add_commit`) and the merged PR's number (`pr`), validated, so
+    the writer can name them when a read stops (SR5-01)."""
     with call_budget(api, ORIGIN_CALLS):
-        return _submission_origin(api, prio, main, main_sha, path, blob_sha, run_created_at)
+        return _submission_origin(api, prio, main, main_sha, path, blob_sha, run_created_at,
+                                  where if where is not None else {})
 
 
 def _submission_origin(api: GitHub, prio: Priority, main: Path, main_sha: str, path: str, blob_sha: str,
-                       run_created_at: str) -> dict:
+                       run_created_at: str, where: dict) -> dict:
     out = git(main, "log", "--format=%H", "--diff-filter=A", main_sha, "--", path).decode().split()
     if not out:
         raise CIError("the solution path has no adding commit on main")
     add_commit = v_sha40(out[-1])
+    where["add_commit"] = add_commit
     prs = api.get(f"/commits/{add_commit}/pulls")
     if not isinstance(prs, list):
         raise APIError("commit pulls listing is not a list")
@@ -820,6 +833,7 @@ def _submission_origin(api: GitHub, prio: Priority, main: Path, main_sha: str, p
         return {"pr": None, "head_sha": None, "first_seen": v_utc(run_created_at), "first_seen_basis": "record-run",
                 "review": None, "pr_author": None}
     n = v_int(pick.get("number"), "pull request number")
+    where["pr"] = n
     pull = api.get(f"/pulls/{n}")
     if not isinstance(pull, dict):
         raise APIError("pull request is not an object")
@@ -3229,6 +3243,9 @@ class Writes:
     issues: list[tuple[str, list[str]]] = field(default_factory=list)
     rejected: list[str] = field(default_factory=list)
     withheld: list[str] = field(default_factory=list)     # targets written for nobody (RT-02), each with an issue
+    # SR5-01: targets whose origin (RULES 5.6) could not be read: nothing written, an alert issue each,
+    # the job fails and the next run retries them
+    stuck: list[dict] = field(default_factory=list)
 
 
 def manifest_conflict(existing: Any, ours: dict) -> bool:
@@ -3283,19 +3300,63 @@ def _current_head(rec: Path) -> str | None:
     return out.decode() if out else None
 
 
-def open_issue(api: GitHub | None, title: str, body: list[str], dry: list | None = None) -> None:
-    """One open issue per title; a repeat adds a comment. Title and body carry only validated ids,
+def bot_issues(api: GitHub) -> dict[str, int]:
+    """SR5-03: the open issues the writer itself opened, title -> number (the newest of a title first, as
+    GitHub lists them). Anyone can open an issue with the writer's title, so only an issue whose author is
+    BOT_NAME counts; the listing asks GitHub for those only (`creator`, observed to filter on the bot's
+    login on 2026-11-30) and checks each author again. At most ISSUE_PAGES pages within as many calls; a
+    longer listing raises ReadLimit."""
+    out: dict[str, int] = {}
+    with call_budget(api, ISSUE_PAGES):
+        listing = api.paginate("/issues", {"state": "open", "creator": BOT_NAME}, max_pages=ISSUE_PAGES)
+    for issue in listing:
+        if not isinstance(issue, dict) or "pull_request" in issue or not isinstance(issue.get("title"), str):
+            continue
+        user = issue.get("user")
+        number = issue.get("number")
+        if isinstance(user, dict) and user.get("login") == BOT_NAME and isinstance(number, int) and number >= 1:
+            out.setdefault(issue["title"], number)
+    return out
+
+
+def open_issue(api: GitHub | None, title: str, body: list[str], dry: list | None = None,
+               known: dict[str, int] | None = None) -> None:
+    """One open issue per title; a repeat adds a comment to the writer's own open issue of that title
+    (`known`, from bot_issues; listed here when not given). Title and body carry only validated ids,
     enums and codes."""
     text = "\n".join(body) + "\n"
     if dry is not None:
         dry.append((title, text))
     if api is None:
         return
-    for issue in api.paginate("/issues", {"state": "open"}):
-        if isinstance(issue, dict) and issue.get("title") == title and "pull_request" not in issue:
-            api.post(f"/issues/{v_int(issue.get('number'))}/comments", {"body": text})
-            return
-    api.post("/issues", {"title": title, "body": text})
+    if known is None:
+        known = bot_issues(api)
+    n = known.get(title)
+    if n is not None:
+        api.post(f"/issues/{n}/comments", {"body": text})
+        return
+    made = api.post("/issues", {"title": title, "body": text})
+    if isinstance(made, dict) and isinstance(made.get("number"), int) and made["number"] >= 1:
+        known[title] = made["number"]
+
+
+def open_issues(api: GitHub | None, issues: list[tuple[str, list[str]]]) -> list[str]:
+    """Every issue of one write run (SR5 sweep): the writer's open issues are listed once, and each issue
+    is posted on its own, so one failure never drops the others. Returns the titles that could not be
+    opened or updated, with why; the caller fails the job on any."""
+    if api is None or not issues:
+        return []
+    try:
+        known = bot_issues(api)
+    except APIError as exc:
+        return [f"{title}: the writer's open issues could not be listed ({exc})" for title, _ in issues]
+    failed = []
+    for title, body in issues:
+        try:
+            open_issue(api, title, body, known=known)
+        except APIError as exc:
+            failed.append(f"{title}: {exc}")
+    return failed
 
 
 def _issue_lines(pid: str, path: str | None, sha: str | None, spec: str, outcome: str, code: Any, run_url: str,
@@ -3316,9 +3377,14 @@ def _issue_lines(pid: str, path: str | None, sha: str | None, spec: str, outcome
 def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[tuple[str | None, Any]],
                  records: list[tuple[str, dict]], run_id: str, run_url: str, run_created_at: str,
                  api: GitHub | None, recomputed: dict[str, str] | None = None) -> Writes:
-    """Everything one record/audit/reference run adds, validated, before anything is pushed. An API
-    error raises (first_seen never falls back). For a reference run, `recomputed` maps each problem id
-    to the payload hash the write job computed itself from a fresh download (RULES 3.2).
+    """Everything one record/audit/reference run adds, validated, before anything is pushed. For a reference
+    run, `recomputed` maps each problem id to the payload hash the write job computed itself from a fresh
+    download (RULES 3.2).
+
+    SR5-01: an API error or a read limit while reading one target's origin (RULES 5.6) stops that target
+    only: nothing is written for it (first_seen never falls back), it goes to `stuck` with an alert issue
+    naming its PR, commit and path, and the job fails and retries it on the next run. The other targets
+    are written. A stored manifest is added only beside a record that is written.
 
     `reports` pairs each report with the track of the job directory it came from (`_gather_reports`).
     SR2-01: a report counts only for a target of that track, and a target named by two or more such
@@ -3367,7 +3433,6 @@ def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[tuple[str 
             continue
         stored = o.stored_manifest(main, t["problem_id"], main_sha)
         spec = stored["spec_id"]
-        w.manifests[o.manifest_path(spec)] = stored
         kind = t.get("kind", tdoc["kind"])
         if tdoc["kind"] == "reference":
             if rep["submission_sha256"] != (recomputed or {}).get(t["problem_id"]):
@@ -3403,7 +3468,14 @@ def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[tuple[str 
             else:
                 if api is None:
                     raise CIError("first_seen needs the GitHub API")
-                info = submission_origin(api, prio, main, main_sha, t["path"], git_blob_sha(data), run_created_at)
+                where: dict = {}
+                prio.reading = None
+                try:
+                    info = submission_origin(api, prio, main, main_sha, t["path"], git_blob_sha(data),
+                                             run_created_at, where)
+                except APIError as exc:          # ReadLimit included: this target only (SR5-01)
+                    _stuck(w, t, where, prio.reading, exc, run_url)
+                    continue
                 if info["pr_author"] is not None and info["pr_author"] != login:
                     # RT-02: the gate is not the only check that the path login opened the PR
                     short = o.bare_hex(t["sha256"])[:12]
@@ -3440,8 +3512,35 @@ def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[tuple[str 
         if rpath in existing or rpath in w.files:
             raise CIError(f"{rpath} already exists; records are append-only")
         w.files[rpath] = (text + "\n").encode("utf-8")
+        w.manifests[o.manifest_path(spec)] = stored
         _issues_for(w, doc, rpath, records, run_url)
     return w
+
+
+def _stuck(w: Writes, t: dict, where: dict, commit: str | None, exc: APIError, run_url: str) -> None:
+    """SR5-01: one target whose origin read stopped. The issue carries only validated values: the PR
+    number, the commits (the one that added the path on main, and the one being read when the read
+    stopped), the path, the hash and the kind of stop; the error text goes to the job summary only."""
+    pid, path, sha = t["problem_id"], t["path"], t["sha256"]
+    pr, add = where.get("pr"), where.get("add_commit")
+    w.stuck.append({"problem_id": pid, "path": path, "pr": pr, "commit": commit or add, "error": str(exc)})
+    if isinstance(exc, ReadLimit):
+        stop = "a read limit (GitHub's 1,000-run listing cap, a listing longer than the writer reads, or its call budget)"
+    else:
+        stop = "an API error" + (f" (HTTP {exc.status})" if isinstance(exc.status, int) else "")
+    lines = [f"- problem: `{pid}`", f"- solution path: `{path}`", f"- submission: `{sha}`",
+             f"- pull request: #{pr}" if pr is not None else
+             "- pull request: not identified (the read stopped before it was found)"]
+    if add:
+        lines.append(f"- commit that added the path on main: `{add}`")
+    if commit:
+        lines.append(f"- the read stopped on commit `{commit}`")
+    lines += [f"- stopped at: {stop}", f"- run: {run_url}",
+              "\nOpened by the trusted writing job from validated data only. No record was written for this "
+              "target and nobody is credited; the write job fails and every run retries it (RULES 5.6), never "
+              "with a fallback first_seen. A commit at GitHub's 1,000-run cap stays stuck until a maintainer "
+              "deletes the extra check-pr runs on it."]
+    w.issues.append((f"record write stopped: {pid} {o.bare_hex(sha)[:12]}", lines))
 
 
 def _issues_for(w: Writes, doc: dict, rpath: str, records: list[tuple[str, dict]], run_url: str) -> None:
@@ -3532,21 +3631,31 @@ def write_run(a, env, api, expect_kinds: tuple[str, ...], title: str) -> int:
     writes = build_writes(main, main_sha, tdoc, [(tr, r if r is not None else {}) for tr, r in reports], records,
                           ev.run_id, ev.run_url, created, api, recomputed)
     planned = {(t["path"], t["sha256"]) for t in tdoc["targets"]}
-    missing = len(planned) - (len(writes.files))
+    missing = len(planned) - len(writes.files) - len(writes.stuck)
     new_sha = push_records(rec, remote, auth, writes,
                            f"records: add {len(writes.files)} evaluation(s) from {ev.run_id}")
     head = new_sha or _current_head(rec) or ""
-    for t, body in writes.issues:
-        open_issue(api, t, body)
+    not_opened = open_issues(api, writes.issues)
     set_output(env, "records_sha", head)
     lines = [f"## {title}", "", f"- main `{main_sha}`", f"- records `{head or 'none yet'}`",
              f"- wrote {len(writes.files)} record(s) and {len(writes.manifests)} manifest(s) (new or confirmed)",
              f"- {missing} planned target(s) without a valid report (retried on the next run)",
-             f"- {len(writes.issues)} issue(s) opened or updated"]
+             f"- {len(writes.issues) - len(not_opened)} issue(s) opened or updated"]
     lines += [f"- WITHHELD (nobody credited, issue opened) {md(x)}" for x in writes.withheld]
     lines += [f"- REJECTED {md(x)}" for x in writes.rejected]
+    lines += [f"- STUCK (nothing written, nobody credited, retried on the next run) {md(s['problem_id'])} "
+              f"{md(s['path'])}: {md(s['error'][:500])}" for s in writes.stuck]
+    lines += [f"- ISSUE NOT OPENED {md(x[:500])}" for x in not_opened]
+    if writes.stuck:
+        lines.append(f"\n**FAIL** ({md(title)}): {len(writes.stuck)} target(s) not written, their origin could not "
+                     "be read (RULES 5.6; the next run retries them): "
+                     + "; ".join(md(f"{s['problem_id']} {s['path']} (pull request "
+                                    f"{'#' + str(s['pr']) if s['pr'] is not None else 'not identified'}, "
+                                    f"commit {s['commit'] or 'unknown'})") for s in writes.stuck))
+    if not_opened:
+        lines.append(f"\n**FAIL** ({md(title)}): {len(not_opened)} issue(s) could not be opened or updated")
     summary(env, lines)
-    return 1 if writes.rejected else 0
+    return 1 if writes.rejected or writes.stuck or not_opened else 0
 
 
 def cmd_write_records(a, env, api) -> int:

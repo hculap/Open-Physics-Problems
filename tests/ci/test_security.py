@@ -1194,6 +1194,149 @@ def test_a_records_folder_listed_at_the_contents_apis_cap_is_a_read_limit(tmp_pa
 
 
 # ---------------------------------------------------------------------------
+# SR5-01: one target whose origin stops at a read limit never stops the others from being written
+# ---------------------------------------------------------------------------
+
+def _flooded_and_clean(tmp_path):
+    """Two merged paths of PR #12 (the reviewer's writer_blast.py). Path A's bytes first appear at
+    `early`; path B's only at the head, which carries one run."""
+    a, b = solution_doc(note="flooded"), solution_doc(note="clean")
+    pa, pb = solution_path(a, "alice"), solution_path(b, "alice")
+    pl = Pipeline(tmp_path, solutions={pa: a, pb: b})
+    contents = {(pl.early, pa): ci.git_blob_sha(a), (pl.pr_head, pa): ci.git_blob_sha(a),
+                (pl.pr_head, pb): ci.git_blob_sha(b)}
+    return pl, (pa, a), (pb, b), contents
+
+
+def _records_of(pl: Pipeline) -> dict[str, dict]:
+    return {json.loads(v)["submission"]["path"]: json.loads(v) for k, v in pl.records().items()
+            if k.startswith("records/")}
+
+
+def _records_head(pl: Pipeline) -> str:
+    from ci_helpers import git
+    return git(pl.remote, "rev-parse", "records")
+
+
+def test_a_flooded_target_never_stops_the_other_targets_from_being_written(tmp_path):
+    """SR5-01: build_writes read every target's origin with no handler, so one ReadLimit (here `early`
+    carries 2,500 runs and GitHub serves the newest 1,000) failed the whole write: nothing was written
+    for any target, and every later run failed the same way. Now the flooded target alone is left
+    unwritten (no fallback first_seen), the job fails, the FAIL line and an alert issue name its PR,
+    commit and path, and the clean target's record is pushed. Once the runs are gone the retry writes
+    the flooded target with its true first_seen."""
+    pl, (pa, a), (pb, b), contents = _flooded_and_clean(tmp_path)
+    earliest = "2026-11-18T00:00:00Z"
+    head_runs = [check_run(2, pl.pr_head, FIRST_RUN)]
+    plan_out, out = pl.plan()
+    assert out["count"] == "2"
+    rdir = pl.judge(plan_out)
+    api = pl.api(runs={pl.early: _capped_runs(pl.early, FIRST_RUN, earliest), pl.pr_head: head_runs},
+                 contents=contents)
+    rc, env, api = pl.write(plan_out, rdir, api=api)
+    text = summary_text(env)
+    assert rc == 1, text
+    recs = _records_of(pl)
+    assert set(recs) == {pb}, text                        # the clean target is written and pushed
+    assert recs[pb]["submission"]["first_seen"] == FIRST_RUN
+    assert o.manifest_path(o.spec_id(pl.main.root, "selftest/n-0002")) in pl.records()    # its manifest
+    assert outputs(env)["records_sha"] == _records_head(pl)
+    fail = [line for line in text.splitlines() if line.startswith("**FAIL**")]
+    assert len(fail) == 1 and f"pull request #{PR_N}" in fail[0] and pl.early in fail[0] and pa in fail[0], fail
+    assert pb not in fail[0] and "the most GitHub serves" in text, text
+    (issue,) = api.posts("/issues")
+    assert issue["title"] == f"record write stopped: selftest/n-0002 {o.bare_hex(o.sha256_id(a))[:12]}"
+    assert f"#{PR_N}" in issue["body"] and f"the read stopped on commit `{pl.early}`" in issue["body"]
+    assert f"`{pa}`" in issue["body"] and "a read limit" in issue["body"]
+    assert "the most GitHub serves" not in issue["body"]          # validated values only, no error text
+    # the next run plans the flooded target alone and, the runs deleted, writes it with its earliest run
+    plan2, out2 = pl.plan("plan2")
+    assert out2["count"] == "1"
+    rdir2 = pl.judge(plan2, "reports2")
+    pl.run = 7001
+    api = pl.api(runs={pl.early: [check_run(1, pl.early, earliest)], pl.pr_head: head_runs}, contents=contents)
+    rc, env, _ = pl.write(plan2, rdir2, api=api)
+    assert rc == 0, summary_text(env)
+    sub = _records_of(pl)[pa]["submission"]
+    assert (sub["first_seen"], sub["first_seen_basis"], sub["pr"]) == (earliest, "check-run", PR_N)
+
+
+@pytest.mark.parametrize("where", ["contents", "pulls-of-commit"])
+def test_an_api_error_on_one_targets_origin_is_isolated_and_named(tmp_path, where):
+    """SR5-01: an API error isolates the same way. A 502 on path A's contents stops A only, naming PR
+    #12 and the commit it read; a 502 on the merge commit's pull listing stops both targets (that commit
+    added both) before any PR is known, and the alerts name the adding commit."""
+    pl, (pa, a), (pb, b), contents = _flooded_and_clean(tmp_path)
+    plan_out, _ = pl.plan()
+    rdir = pl.judge(plan_out)
+    api = pl.api(contents=contents)
+    if where == "contents":
+        api.on("GET", f"/contents/{pa}", Resp(502, {"message": "bad gateway"}))
+    else:
+        api.on("GET", f"/commits/{pl.merge_sha}/pulls", Resp(502, {"message": "bad gateway"}))
+    rc, env, api = pl.write(plan_out, rdir, api=api)
+    text = summary_text(env)
+    assert rc == 1, text
+    issues = api.posts("/issues")
+    assert issues and all("an API error (HTTP 502)" in i["body"] for i in issues), issues
+    if where == "contents":
+        assert set(_records_of(pl)) == {pb}
+        (issue,) = issues
+        assert f"#{PR_N}" in issue["body"] and f"the read stopped on commit `{pl.early}`" in issue["body"]
+    else:
+        assert pl.records() == {}                 # nothing written, no manifest without a record either
+        assert len(issues) == 2
+        assert all("not identified" in i["body"] and pl.merge_sha in i["body"] for i in issues), issues
+        assert "pull request not identified" in text and pl.merge_sha in text, text
+
+
+def test_one_issue_that_cannot_be_posted_never_drops_the_others():
+    """SR5 sweep: write_run opened its issues in a loop after the push, and the first API error dropped
+    the rest (and the records_sha output). Each issue is posted on its own now; the failures come back
+    so the job fails."""
+    api = FakeGitHub().on("GET", "/issues", [])
+    api.on("POST", "/issues", lambda p, body: Resp(502, {"message": "bad gateway"}) if body["title"] == "first"
+           else {"number": 9})
+    failed = ci.open_issues(api, [("first", ["- a"]), ("second", ["- b"])])
+    assert [i["title"] for i in api.posts("/issues")] == ["first", "second"]
+    assert len(failed) == 1 and failed[0].startswith("first: ") and "502" in failed[0], failed
+
+
+# ---------------------------------------------------------------------------
+# SR5-03: the writer comments only on an issue it opened itself
+# ---------------------------------------------------------------------------
+
+def test_an_outsiders_issue_with_the_writers_title_is_never_commented_on():
+    """SR5-03 (the reviewer's issue_title.py): open_issue commented on any open issue whose title equalled
+    the writer's, whoever opened it, so an outsider's issue caught the writer's alerts. Only an issue
+    github-actions[bot] opened counts now, and GitHub is asked for those only."""
+    title = "record: the record run rejected selftest/n-0002 0123456789ab"
+    api = FakeGitHub()
+    api.on("GET", "/issues", [{"number": 5, "title": title, "user": {"login": "mallory"}, "author_association": "NONE"},
+                              {"number": 4, "title": title, "user": ci.BOT_NAME}])      # not an object: not the bot's
+    api.on("POST", "/issues", {"number": 99})
+    ci.open_issue(api, title, ["- body"])
+    assert [(m, p) for m, p, _, _ in api.log] == [("GET", "/issues"), ("POST", "/issues")]
+    assert api.log[0][2] == {"state": "open", "creator": ci.BOT_NAME}
+    # the writer's own open issue of that title gets the comment
+    api.on("GET", "/issues", [{"number": 5, "title": title, "user": {"login": "mallory"}},
+                              {"number": 3, "title": title, "user": {"login": ci.BOT_NAME}}])
+    api.on("POST", "/issues/3/comments", {"id": 2})
+    ci.open_issue(api, title, ["- body"])
+    assert len(api.posts("/issues/3/comments")) == 1 and len(api.posts("/issues")) == 1
+
+
+def test_the_writers_issue_listing_is_bounded_and_fails_closed():
+    """SR5-03, SR5 sweep: the writer's open issues are listed once a run within ISSUE_PAGES calls. Past
+    that no issue is posted (none could be matched to the writer's open one) and each is reported."""
+    many = [{"number": n, "title": f"t{n}", "user": {"login": ci.BOT_NAME}} for n in range(1, 1501)]
+    api = FakeGitHub().on("GET", "/issues", many)
+    failed = ci.open_issues(api, [("a", ["- a"]), ("b", ["- b"])])
+    assert len(failed) == 2 and all("could not be listed" in f for f in failed), failed
+    assert api.posts() == [] and api.calls <= ci.ISSUE_PAGES
+
+
+# ---------------------------------------------------------------------------
 # SR5-02: the verdict's lookup of an earlier Lean judge run is bounded
 # ---------------------------------------------------------------------------
 
