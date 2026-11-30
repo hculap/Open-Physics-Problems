@@ -1,6 +1,8 @@
 # /// script
 # requires-python = ">=3.12"
 # dependencies = ["pyyaml==6.0.2", "jsonschema==4.23.0", "referencing==0.35.1"]
+# [tool.uv]
+# exclude-newer = "2026-11-01T00:00:00Z"
 # ///
 """Lock-down (PLAN 3, Phase 7): repository settings, branch protection and the Actions approval policy.
 
@@ -21,6 +23,9 @@ Settings (RULES 3.2 and 6, R-B-88, R-C-41, R-E-180, R-E-196, R-E-202):
     automation needs an organization repository (gap otherwise).
   - Actions: default workflow token read-only and unable to approve reviews; approval required before
     workflows run for first-time outside contributors.
+  - the `production` environment (the Netlify secrets, build-deploy.yml's deploy job) deploys only from
+    the branch `main`: a custom deployment-branch policy with the one pattern `main` (SEC-07).
+  - private vulnerability reporting on (R-D-253), so a security report never has to be a public issue.
   - read-back only: no Actions cache entry exists, and none under a `refs/pull/*` ref (RULES 12, R-B-49);
     no workflow saves one, so an entry means something outside the four workflows wrote it.
 """
@@ -38,6 +43,8 @@ import ci  # noqa: E402  (tools/ci.py: the same API client the workflows use)
 ACTIONS_APP_ID = 15368          # the GitHub Actions app; binds the required check to it
 REQUIRED_CHECK = "verdict"
 APPROVAL_POLICY = "first_time_contributors"
+DEPLOY_ENV = "production"
+DEPLOY_BRANCHES = [("main", "branch")]
 
 
 def wanted_repo() -> dict:
@@ -67,13 +74,22 @@ def wanted_workflow_permissions() -> dict:
     return {"default_workflow_permissions": "read", "can_approve_pull_request_reviews": False}
 
 
-def plan(enforce_admins: bool = True) -> list[tuple[str, str, dict]]:
+def wanted_environment() -> dict:
+    """PUT /environments/production: only branches matching the custom policies below may deploy."""
+    return {"deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True}}
+
+
+def plan(enforce_admins: bool = True) -> list[tuple[str, str, dict | None]]:
     return [
         ("PATCH", "", wanted_repo()),
         ("PUT", "/branches/main/protection", wanted_main(enforce_admins)),
         ("PUT", "/branches/records/protection", wanted_records(enforce_admins)),
         ("PUT", "/actions/permissions/workflow", wanted_workflow_permissions()),
         ("PUT", "/actions/permissions/fork-pr-contributor-approval", {"approval_policy": APPROVAL_POLICY}),
+        ("PUT", f"/environments/{DEPLOY_ENV}", wanted_environment()),
+        *[("POST", f"/environments/{DEPLOY_ENV}/deployment-branch-policies", {"name": n, "type": t})
+          for n, t in DEPLOY_BRANCHES],
+        ("PUT", "/private-vulnerability-reporting", None),
     ]
 
 
@@ -159,6 +175,32 @@ def read_back(api: ci.GitHub, enforce_admins: bool = True) -> tuple[dict, list[s
                     "first-time contributors\" in Settings > Actions (R-E-180)")
     elif ap.get("approval_policy") not in (APPROVAL_POLICY, "all_external_contributors"):
         gaps.append(f"first-run approval policy is {ap.get('approval_policy')!r}, wanted {APPROVAL_POLICY!r}")
+
+    env, err = _get(api, f"/environments/{DEPLOY_ENV}")
+    out["environment"] = env or {"error": err}
+    want_policy = wanted_environment()["deployment_branch_policy"]
+    if env is None:
+        gaps.append(f"the `{DEPLOY_ENV}` environment is unreadable: {err}")
+    elif env.get("deployment_branch_policy") != want_policy:
+        gaps.append(f"`{DEPLOY_ENV}` deployment branch policy is {env.get('deployment_branch_policy')!r}, wanted "
+                    f"{want_policy!r} (SEC-07: only `main` may deploy)")
+    pol, err = _get(api, f"/environments/{DEPLOY_ENV}/deployment-branch-policies")
+    out["deployment_branch_policies"] = pol or {"error": err}
+    if pol is None:
+        gaps.append(f"the `{DEPLOY_ENV}` deployment branch policies are unreadable: {err}")
+    else:
+        items = pol.get("branch_policies") if isinstance(pol.get("branch_policies"), list) else []
+        found = sorted((i.get("name"), i.get("type")) for i in items if isinstance(i, dict))
+        if found != sorted(DEPLOY_BRANCHES) or pol.get("total_count") != len(DEPLOY_BRANCHES):
+            gaps.append(f"`{DEPLOY_ENV}` deploys from {found} ({pol.get('total_count')!r} in all), wanted only "
+                        f"{DEPLOY_BRANCHES}")
+
+    pvr, err = _get(api, "/private-vulnerability-reporting")
+    out["private_vulnerability_reporting"] = pvr or {"error": err}
+    if pvr is None:
+        gaps.append(f"private vulnerability reporting is unreadable: {err} (R-D-253)")
+    elif pvr.get("enabled") is not True:
+        gaps.append(f"private vulnerability reporting is {pvr.get('enabled')!r}, wanted True (R-D-253)")
     try:
         caches = api.paginate("/actions/caches", key="actions_caches")
         out["actions_caches"] = len(caches)

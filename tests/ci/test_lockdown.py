@@ -1,5 +1,5 @@
 """tools/dev/lockdown.py against fake API JSON: the planned calls, the read-back and every gap
-(R-B-88, R-C-41, R-E-180, R-E-196, R-B-49). The live run is the lead's (Phase 7)."""
+(R-B-88, R-C-41, R-E-180, R-E-196, R-B-49, R-D-253, SEC-07). The live run is the lead's (Phase 7)."""
 from __future__ import annotations
 
 import copy
@@ -42,6 +42,11 @@ def state(**over) -> dict:
         "workflow": {"default_workflow_permissions": "read", "can_approve_pull_request_reviews": False},
         "approval": {"approval_policy": "first_time_contributors"},
         "caches": [],
+        "environment": {"name": "production", "protection_rules": [],
+                        "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True}},
+        "branch_policies": {"total_count": 1, "branch_policies": [{"id": 3, "node_id": "x", "name": "main",
+                                                                   "type": "branch"}]},
+        "pvr": {"enabled": True},
     }
     s.update(over)
     return s
@@ -56,6 +61,9 @@ def api_for(s: dict, writes: bool = False) -> FakeGitHub:
     api.on("GET", "/actions/permissions/fork-pr-contributor-approval", s["approval"])
     api.on("GET", "/actions/caches", s["caches"] if isinstance(s["caches"], Resp)
            else {"total_count": len(s["caches"]), "actions_caches": s["caches"]})
+    api.on("GET", "/environments/production", s["environment"])
+    api.on("GET", "/environments/production/deployment-branch-policies", s["branch_policies"])
+    api.on("GET", "/private-vulnerability-reporting", s["pvr"])
     if writes:
         for method, path, _ in lockdown.plan():
             api.on(method, path, {})
@@ -72,7 +80,7 @@ def test_a_dry_run_makes_no_write_call_and_reads_everything_back():
     api = api_for(state())                 # no PUT/PATCH route: any write call fails the test
     rc, out = run(api)
     assert rc == 0, out
-    assert "0 gap(s)" in out and out.count("PLAN ") == 5 and "CALL " not in out
+    assert "0 gap(s)" in out and out.count("PLAN ") == 8 and "CALL " not in out
     assert {m for m, *_ in api.log} == {"GET"}
 
 
@@ -96,6 +104,44 @@ def test_apply_makes_exactly_the_planned_calls():
                                                                "can_approve_pull_request_reviews": False}
     assert calls[("PUT", "/actions/permissions/fork-pr-contributor-approval")] == {
         "approval_policy": "first_time_contributors"}
+    assert calls[("PUT", "/environments/production")] == {
+        "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True}}
+    assert calls[("POST", "/environments/production/deployment-branch-policies")] == {"name": "main", "type": "branch"}
+    assert calls[("PUT", "/private-vulnerability-reporting")] is None
+    assert len(calls) == len(lockdown.plan()) == 8
+
+
+def _policies(*items) -> dict:
+    return {"total_count": len(items), "branch_policies": [{"id": n, "name": nm, "type": t}
+                                                           for n, (nm, t) in enumerate(items)]}
+
+
+@pytest.mark.parametrize("over, gap", [
+    ({"environment": {"deployment_branch_policy": None}}, "`production` deployment branch policy is None"),
+    ({"environment": {"deployment_branch_policy": {"protected_branches": True, "custom_branch_policies": False}}},
+     "`production` deployment branch policy is {'protected_branches': True"),
+    ({"environment": Resp(404, {"message": "Not Found"})}, "the `production` environment is unreadable"),
+    ({"branch_policies": _policies()}, "`production` deploys from [] (0 in all), wanted only [('main', 'branch')]"),
+    ({"branch_policies": _policies(("main", "branch"), ("*", "branch"))}, "`production` deploys from [('*', 'branch'), ('main', 'branch')]"),
+    ({"branch_policies": _policies(("main", "tag"))}, "`production` deploys from [('main', 'tag')]"),
+    ({"branch_policies": dict(_policies(("main", "branch")), total_count=31)}, "`production` deploys from [('main', 'branch')] (31 in all)"),
+    ({"branch_policies": Resp(404, {"message": "Not Found"})}, "the `production` deployment branch policies are unreadable"),
+])
+def test_production_deploys_only_from_main(over, gap):
+    """SEC-07: without a deployment-branch policy any branch's workflow run could use the Netlify secrets."""
+    rc, out = run(api_for(state(**over)))
+    assert rc == 1 and f"GAP {gap}" in out, out
+
+
+@pytest.mark.req("R-D-253")
+@pytest.mark.parametrize("pvr, gap", [
+    ({"enabled": False}, "private vulnerability reporting is False, wanted True (R-D-253)"),
+    ({}, "private vulnerability reporting is None, wanted True"),
+    (Resp(403, {"message": "Must have admin rights"}), "private vulnerability reporting is unreadable"),
+])
+def test_private_vulnerability_reporting_is_read_back(pvr, gap):
+    rc, out = run(api_for(state(pvr=pvr)))
+    assert rc == 1 and f"GAP {gap}" in out, out
 
 
 def _main(**kw):
