@@ -289,6 +289,65 @@ def test_live_reference_configurations_match_their_hashes_and_pass_the_judge(liv
     assert _tree(REPO / "problems" / "thomson" / "baselines") == before, "recompute wrote into baselines/"
 
 
+RECORDS_REF = "refs/remotes/origin/records"
+
+
+def _records_reference_docs(pid: str) -> dict[str, dict]:
+    """Every reference record of `pid` on the records branch of this clone, by path. Fails (never
+    skips) when the clone has no records branch."""
+    have = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--verify", "--quiet", RECORDS_REF + "^{commit}"],
+                          capture_output=True, text=True, check=False)
+    if have.returncode != 0:
+        pytest.fail(f"{RECORDS_REF} is not in this clone, so the reference records cannot be read; "
+                    "run `git fetch origin records` first")
+    folder = f"records/{pid}/reference/"
+    names = subprocess.run(["git", "-C", str(REPO), "ls-tree", "-r", "--name-only", RECORDS_REF, "--", folder],
+                           capture_output=True, text=True, check=True).stdout.split()
+    out = {}
+    for name in names:
+        data = subprocess.run(["git", "-C", str(REPO), "show", f"{RECORDS_REF}:{name}"], capture_output=True,
+                              check=True).stdout
+        out[name] = o.load_untrusted_json(data, 1_000_000)
+    return out
+
+
+@pytest.mark.req("R-B-173", "R-D-191", "R-D-240")
+def test_live_recomputed_baselines_are_the_judge_on_the_held_configuration(live_reports):
+    """Each Thomson baseline's `recomputed` block is reproduced here: the configuration fetched from
+    `reference_config.source` has the SHA-256 that `recomputed.config_sha256` names (recompute
+    refuses any other bytes before reading them), the main-branch judge on it gives exactly `lo`
+    and `hi` under the current spec_id, the reference record it was copied from is on `records`
+    with the same values, and the reference is `current`. The configuration is held only in the
+    test's cache, never in the repository (R-D-100 checks the tracked files)."""
+    reports, cache, _ = live_reports
+    by_pid = {r["problem"]: r for r in reports}
+    assert sorted(by_pid) == sorted(i.problem_id for i in THOMSON) and len(THOMSON) == 8
+    for inst in THOMSON:
+        pid, rep = inst.problem_id, by_pid[inst.problem_id]
+        base = o.load_baseline(REPO, pid)
+        ref, rec = base["reference_config"], base["recomputed"]
+        assert rec is not None, f"{pid}: no recomputed reference"
+        assert ref["redistributed"] is False and ref["path"] is None, pid
+        assert rec["config_sha256"] == ref["sha256"] == rep["config_sha256"], pid
+        held = cache / inst.family / inst.id / f"{o.bare_hex(ref['sha256'])}.config"
+        assert "sha256:" + hashlib.sha256(held.read_bytes()).hexdigest() == rec["config_sha256"], pid
+        assert rep["ok"] and rep["outcome"] == "accepted", rep
+        spec = o.spec_id(REPO, pid)
+        assert rep["spec_id"] == rec["spec_id"] == spec, pid
+        assert rep["score"] == {"lo": rec["lo"], "hi": rec["hi"]}, (pid, rep["score"], rec)
+        docs = _records_reference_docs(pid)
+        path = o.reference_record_path(pid, rec["spec_id"], rec["run_id"])
+        assert path in docs, f"{pid}: {path} is not on {RECORDS_REF}"
+        doc = docs[path]
+        assert o.validate(doc, "record") == [], pid
+        assert doc["run"]["kind"] == "reference" and doc["run"]["run_id"] == rec["run_id"], pid
+        assert doc["spec"]["spec_id"] == spec and doc["result"]["outcome"] == "accepted", pid
+        assert doc["reference"]["config_sha256"] == rec["config_sha256"], pid
+        assert doc["reference"]["config_source"] == ref["source"], pid
+        assert doc["result"]["score"] == rep["score"], pid
+        assert o.reference_state(base, spec, list(docs.values())) == (o.Enclosure.of(rec), "current"), pid
+
+
 @pytest.mark.req("R-D-100", "R-D-279")
 def test_live_no_tracked_file_holds_reference_coordinates(live_reports):
     _, cache, _ = live_reports
