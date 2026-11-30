@@ -101,7 +101,7 @@ def test_counts_show_families_and_instances_separately(built):
     assert "one verifier that serves many sizes is one family" in doc.text
 
 
-@pytest.mark.req("R-A-80", "R-D-16")
+@pytest.mark.req("R-A-80", "R-D-16", "R-D-15")
 def test_published_entries_appear_in_the_list_and_the_catalog(built):
     problems = built.doc("problems/index.html")
     for p in INDEX["problems"]:
@@ -409,7 +409,7 @@ def test_records_are_shown_per_family_next_to_per_instance(built):
     assert len(re.findall(r"<tr>", inst)) == 4
 
 
-@pytest.mark.req("R-E-86")
+@pytest.mark.req("R-E-86", "R-E-118", "R-E-129", "R-D-145")
 def test_lean_page_says_browse_only_when_the_formal_track_is(built):
     doc = built.doc("lean/index.html")
     assert 'data-track-formal="browse-only"' in doc.raw and 'data-track-formal="open"' not in doc.raw

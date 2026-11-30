@@ -87,6 +87,7 @@ def test_list_filters_by_kind_field_and_track(world):
     assert listed(world, "--kind", "warmup", "--drafts") == {"cli-formal-draft/v1"}
 
 
+@pytest.mark.req("R-D-111")
 def test_list_open_means_accepts_submissions_now(world):
     # R-D-111 leaves --open undefined; here it means "accepts submissions" (problems.json field).
     assert listed(world, "--open", "--drafts") == VISIBLE

@@ -18,11 +18,13 @@ from docs_helpers import ALL_DOCUMENTS, DOCS, REPO, prose, read
 ALLOWED_NON_ASCII = set("·–—’“”…→×≈≤≥±")
 
 
+@pytest.mark.req("R-B-62")
 def test_root_documents_exist():
     for name in ALL_DOCUMENTS:
         assert (REPO / name).is_file(), name
 
 
+@pytest.mark.req("R-A-01")
 @pytest.mark.parametrize("name", DOCS)
 def test_product_name(name):
     first = read(name).splitlines()[0]
@@ -59,7 +61,7 @@ def test_no_lean_throughput_figure_in_the_docs_or_on_the_site():
         assert not found, f"{name}: a Lean throughput figure before it is measured: {found}"
 
 
-@pytest.mark.req("R-E-205", "R-D-154")
+@pytest.mark.req("R-E-205", "R-D-154", "R-D-149", "R-D-150")
 def test_no_page_promises_an_unconfirmed_lean_route():
     """Until a recorded run shows Bubblewrap starting under WSL2 (and the outside-account test confirms
     the macOS VM and fork routes), no site page and no join.txt text promises them. The documents may

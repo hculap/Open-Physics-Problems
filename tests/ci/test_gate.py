@@ -203,7 +203,7 @@ def test_descriptive_or_non_json_solutions_fail_the_schema_rule(tmp_path, data, 
             or "schema.json" in res.message), res.message
 
 
-@pytest.mark.req("R-C-57")
+@pytest.mark.req("R-C-57", "R-B-232")
 def test_the_problem_field_must_name_the_path_instance(tmp_path):
     data = solution_doc(problem="selftest/n-0003")
     path = solution_path(data, "alice", instance="n-0002")
@@ -211,6 +211,7 @@ def test_the_problem_field_must_name_the_path_instance(tmp_path):
     assert not res.ok and "does not name selftest/n-0002" in res.message
 
 
+@pytest.mark.req("R-B-244")
 def test_the_file_name_must_carry_the_content_hash(tmp_path):
     data = solution_doc()
     wrong = hashlib.sha256(b"other").hexdigest()[:7]
@@ -219,6 +220,7 @@ def test_the_file_name_must_carry_the_content_hash(tmp_path):
     assert not res.ok and "first 7 hex" in res.message
 
 
+@pytest.mark.req("R-B-244")
 def test_the_file_date_may_not_be_later_than_the_first_check_run_plus_one_day(tmp_path):
     data = solution_doc()
     late = solution_path(data, "alice", date="2026-11-22")      # first check run 2026-11-20
@@ -292,7 +294,7 @@ def test_a_browse_only_track_refuses_solutions_except_for_self_test_families(tmp
     assert any("self-test family exempt" in c for c in res.checks)
 
 
-@pytest.mark.req("R-A-07")
+@pytest.mark.req("R-A-07", "R-E-118", "R-E-129")
 def test_the_formal_track_is_browse_only_for_a_real_family(tmp_path):
     def prepare(origin):
         add_formal_family(origin, selftest=False, state="published", name="realthm")

@@ -211,6 +211,7 @@ def _tree(root: Path) -> dict[str, str]:
             for p in sorted(root.rglob("*")) if p.is_file()}
 
 
+@pytest.mark.req("R-A-156")
 def test_recompute_judges_the_held_configuration_and_writes_no_baseline(tmp_path):
     repo, cache = _scratch_repo(tmp_path, OCTAHEDRON), tmp_path / "cache"
     before = _tree(repo)
@@ -237,6 +238,7 @@ def test_recompute_judges_the_held_configuration_and_writes_no_baseline(tmp_path
     assert again["ok"] and again["score"] == rep["score"]
 
 
+@pytest.mark.req("R-A-156")
 def test_recompute_refuses_a_configuration_whose_hash_does_not_match(tmp_path):
     repo, cache = _scratch_repo(tmp_path, OCTAHEDRON), tmp_path / "cache"
     tampered = OCTAHEDRON.replace(b"0.5", b"0.25")

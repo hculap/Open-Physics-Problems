@@ -113,6 +113,7 @@ def test_a_pr_may_not_remove_an_instance_or_delete_a_family(tmp_path):
 
 
 @pytest.mark.W3
+@pytest.mark.req("R-C-63")
 @pytest.mark.parametrize("approvers, ok", [([], False), ([SCI], True), (["hculap"], False)])
 def test_a_numeric_family_change_needs_a_scientific_approval_on_the_head_commit(tmp_path, approvers, ok):
     pr = make_pr(tmp_path, {"problems/selftest/statement.md": "# new\n"}, prepare=with_solution)
@@ -140,6 +141,7 @@ def _formal_env(origin):
         origin.write(rel, f"{rel}\n")
 
 
+@pytest.mark.req("R-C-63")
 @pytest.mark.parametrize("approvers, ok", [([SCI], False), ([LEAN_REV], False), ([SCI, LEAN_REV], True)])
 def test_a_formal_family_change_needs_scientific_and_lean_approvals(tmp_path, approvers, ok):
     def prepare(origin):
@@ -216,7 +218,7 @@ def test_the_problem_checks_job_writes_the_reverify_list(tmp_path):
 # formal-env route (fails closed until the Lean judge is on main)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.req("R-C-66")
+@pytest.mark.req("R-C-66", "R-E-186")
 def test_a_formal_env_change_fails_closed_and_lists_every_formal_result(tmp_path):
     def prepare(origin):
         roster_with_reviewers(origin)
@@ -422,6 +424,7 @@ def decision_check(tmp_path, files, existing=None, approvers=(SCI,), records=REC
 
 
 @pytest.mark.W3
+@pytest.mark.req("R-B-61")
 def test_a_valid_decision_passes(tmp_path):
     oks, errors = decision_check(tmp_path, {DEC_PATH: decision([entry()])})
     assert errors == [], errors
@@ -440,6 +443,7 @@ def test_decisions_are_append_only(tmp_path):
     assert any("append-only" in e for e in errors), errors
 
 
+@pytest.mark.req("R-B-61", "R-C-69")
 @pytest.mark.parametrize("files, why", [
     ({f"decisions/selftest/n-0002/{'c' * 64}.yaml": decision([entry()], sub="sha256:" + "c" * 64)},
      "no solution file on main has that sha256"),
@@ -477,6 +481,7 @@ def with_copy(existing=None):
     return prepare
 
 
+@pytest.mark.req("R-C-69")
 def test_a_path_bound_entry_needs_a_record_for_that_path(tmp_path):
     """RULES 3.3/6: the entry references the result at its path; a record for the same bytes at
     another path is not that result's record."""
@@ -506,6 +511,7 @@ def test_a_null_path_entry_applies_to_every_copy(tmp_path):
     assert f"{DEC_PATH}: after this PR, {SUB_PATH} is revoked" in oks
 
 
+@pytest.mark.req("R-C-69")
 def test_a_decision_needs_a_record_on_the_records_branch(tmp_path):
     _, errors = decision_check(tmp_path, {DEC_PATH: decision([entry()])}, records=None)
     assert any("no record for that submission" in e for e in errors), errors

@@ -70,7 +70,7 @@ def test_item_2_budget():
     has_all(text, "write the attempt log", "report to your owner")
 
 
-@pytest.mark.req("R-D-166", "R-D-167")
+@pytest.mark.req("R-D-166", "R-D-167", "R-E-118", "R-E-129")
 def test_item_3_requirements_and_setup_per_track():
     text = item(3)
     has_all(text, "git", "uv", "gh", "Numeric track:", "Formal (Lean) track:")
