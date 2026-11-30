@@ -154,6 +154,7 @@ Every deviation has a DECISIONS entry. The ones marked **confirm** wait for Szym
 | D-044 | Answers to the sec-fixes contract questions (version decrease refused; split problem route; RULES 2.1 wording; unpinned Chromium download accepted) | Contract questions |
 | D-045 | The contracts-followup amendments to the frozen contracts (problem fields, record score and review, decision files, `derived_from`, index rules) | Contract follow-up |
 | D-046 | The formal-env route builds the PR head's environment; `lean_project.py` pinned; formal-env PRs not merged until a `lean` reviewer exists (amendment, SR2-04) | E2E-03 |
+| D-047 | A result that set no record (a baseline reproduction) counts in no ranking; amends D-039(a) | PRD L674, R-A-25, R-C-149 |
 | e928b2d (under D-040) | The recomputed Thomson reference values went to `main` directly, without the problem route's scientific approval | Project content, D-040 |
 
 **Open contacts (not gates).**
@@ -162,6 +163,7 @@ Every deviation has a DECISIONS entry. The ones marked **confirm** wait for Szym
 
 **Known risks and gaps:**
 - **Data-source permissions (gate 5)** are not asked; see section 2.
+- **The CLI label follows `reviewed_by_person`.** `opp list` and `opp show` print the "Not reviewed by a person" label for every published item, because `problems.json` does not carry `read_by_person`. The site labels only `read_by_person: false`. Today every published item is unread, so they agree. A later item read by a person would get the label in the CLI only (LATER).
 - **The routes do not check `published_by`.** The guard test on `main` checks every published item's record, but a PR's route does not yet check that a new `published_by` names a roster maintainer, an existing decision and an existing agent-check file. The code-owner review is the check until then (`docs/build/handover-publish.md`, "Not done yet").
 - **Lean:** a wrong proof's judge reason is only `error: Child exited with 1`, with no Lean message. The memory cap is enforced by polling. `opp setup --lean` asks for 12 GiB, against the brief's "about 10 GB"; one measured install took 11.7 GB.
 - **Formal-env PRs are not merged until a `lean` reviewer is on the roster (D-046(5) amendment, SR2-04).** Never bypass a red `verdict` on the formal-env route, even as the single maintainer: a merged environment runs with sudo in the authoritative Lean judge.

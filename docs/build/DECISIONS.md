@@ -433,3 +433,17 @@ Note to D-041 (2026-11-30, from the lock-down dry run on 9158490):
 - **PRD section:** Workflows; Lean judge; RULES 6 and 11.
 
 Note to D-043 (2026-11-30, from the site-followup slice): `reviewed_by_person` is true exactly for `state: reviewed`. A `published` item is false whatever its `published_by` says: `read_by_person: true`, or no `published_by` at all, still records no person's review decision, so it shows no "Scientifically reviewed" claim. The "Not reviewed by a person" label appears exactly on a `published` item whose `published_by.read_by_person` is false. The problems-index schema descriptions say the same (d454363).
+
+## D-047 A baseline reproduction counts in no ranking (amends D-039(a))
+- **Decision:**
+  - On a record instance (objective `minimize` or `maximize`), a result counts as an *original* or an *improvement* only if it set a record in the priority-order replay: at its priority time it was certified better than the frontier (RULES 5.2).
+  - An accepted result that set no record counts in no ranking. This covers a baseline reproduction and any result not certified better than the frontier at its time. It still appears in Recent results and on the problem page.
+  - On `satisfy`, theorem and formalize instances, every accepted result in effect counts, as before. There is no baseline to reproduce there.
+  - Warm-ups count in no ranking, as before.
+  - `derived_from` still decides between original and improvement, as D-039(a) says.
+  - Consequences, accepted: on an instance with no baseline, the first result seeds the frontier without a record (D-015), so it counts in no ranking. While an instance's reference is stale or unverified, no result sets a record (RULES 5.3), so none counts until the reference is recomputed. Every published record instance (Thomson) has a current reference.
+  - The site labels such a result "Set no record, so it counts as neither an original discovery nor an improvement". The index cannot tell a baseline reproduction from a near miss, so the label does not say "reproduction" (R-A-25's display half stays open, LATER).
+- **Reason:** PRD L674 ("Warm-ups and baseline reproductions are counted in no ranking") and R-A-25 ("shown as a reproduction, not an improvement"). The conformance re-review (CONF-13, R-C-149) found that D-039(a) counted a reproduction as an original or an improvement. The PRD leaves open how a reproduction is marked (R-C-149). This entry marks it by the replay, which needs no new field.
+- **PRD section:** Leaderboard, counting rules (L674); Goals (L59, L76).
+
+Note to RULES 7 (2026-11-30, CONF2-09): `generated` and the feed's `<updated>` stay the records commit time, as RULES 7 and PLAN 2 fix them, even when `main` is newer. The conformance nit that asked for the later of the two is declined; a change needs a contract amendment (LATER).
