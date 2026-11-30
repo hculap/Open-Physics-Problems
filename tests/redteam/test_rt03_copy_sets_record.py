@@ -10,8 +10,6 @@ bytes: records_set and records_held move to the login that copied them. Expected
 """
 from __future__ import annotations
 
-import pytest
-
 PID = "fam/n-0001"
 
 
@@ -35,7 +33,6 @@ def test_control_the_copy_sets_nothing_while_the_original_is_in_effect(sc):
     assert out.holder(PID) == "ann" and not out.result(cat)["sets_record"]
 
 
-@pytest.mark.xfail(strict=True, reason="RT-03 open")
 def test_a_copy_never_sets_a_record_even_when_the_original_is_revoked(sc):
     out, ann, cat = _scenario(sc, revoke_original=True)
     rc = out.result(cat)

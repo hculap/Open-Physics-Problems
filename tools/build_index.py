@@ -617,7 +617,10 @@ def _derive_instance(it: Inst) -> None:
         for r in group[1:]:
             r.duplicate_of = group[0].path
 
-    eff = sorted((r for r in it.results if r.in_effect), key=Res.priority)
+    # RULES 2.1 as amended by D-033: a copy never sets or holds a record and is never credited, also
+    # once the earlier file is revoked by path. It stays in effect and visible with its evaluations,
+    # but it takes no part in the replay, the credit history or any count.
+    eff = sorted((r for r in it.results if r.in_effect and r.duplicate_of is None), key=Res.priority)
     setters, holder = _replay(it, eff)
     for r in eff:
         r.sets_record = r.key in setters
@@ -637,8 +640,8 @@ def _derive_instance(it: Inst) -> None:
         formalized = "none"
         if r.in_effect and it.track == "formal":
             formalized = "formalized" if it.reviewed_statement else "valid-provisional-statement"
-        resolved = r.in_effect and (bool(_applies(r.decisions, "resolved"))
-                                    or (resolved_instance and r.holds_record and not it.ordered))
+        resolved = r.in_effect and r.duplicate_of is None and (
+            bool(_applies(r.decisions, "resolved")) or (resolved_instance and r.holds_record and not it.ordered))
         if it.track == "formal" and not it.reviewed_statement:
             resolved = False          # PRD Formal track: no credit before the statement is reviewed
         r.claims = {"valid": r.in_effect, "platform_record": it.ordered and r.holds_record,
@@ -687,7 +690,7 @@ def _history(it: Inst, eff: list[Res], setters: set[tuple[str, str]]) -> None:
                                    "was recorded later but has priority"))
         before = now
     # revocations and reinstatements, and the credit they move
-    revoked = [r for r in it.results if r.revoked and r.score is not None]
+    revoked = [r for r in it.results if r.revoked and r.score is not None and r.duplicate_of is None]
     if revoked:
         with_all, _ = _replay(it, sorted(eff + revoked, key=Res.priority))
         gained = sorted((r for r in eff if r.key in setters - with_all), key=Res.priority)
