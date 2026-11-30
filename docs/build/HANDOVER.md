@@ -1,3 +1,139 @@
 # Handover
 
-Draft; completed in Phase 7.
+**Status: draft, written 2026-11-30.** Phase 7 rewrites the status column against the final commit and the final fresh-clone acceptance run. Every status below names its evidence. Anything without evidence says so.
+
+Read this first if you are Szymon. Your first decisions are:
+- **Netlify (gate 6):** connect the hosting account. S5, and the deploy step of W5, cannot pass without it.
+- **Gate 7:** pick the landing background.
+- **Gate 8:** name a scientific reviewer and a Lean reviewer, and a second maintainer.
+
+Nothing in the repository is published. Every problem, statement and catalog entry is a draft until a person decides otherwise. The decision format comes from the contracts-followup slice; see "Publishing" below.
+
+---
+
+## 1. The PRD's launch gates
+
+PRD "Launch gates": a track accepts submissions once gates 1, 3, 5 and 6 hold, plus gate 2 on the numeric track and gate 4 on the formal track. Browsing needs gate 7.
+
+| # | Gate (PRD wording, shortened) | Status | Evidence |
+| --- | --- | --- | --- |
+| 1 | An outside account completes the loop | **HUMAN (brief gate 1).** No second account token was provided. | W9 prints the steps. See section 2, gate 1. |
+| 2 | Every live verifier passes its tests, hostile inputs, duplicates, near-threshold; every baseline has provenance, kind and uncertainty basis | **Holds for the verifier that exists (Thomson).** No verifier is *live*: nothing is published. | N1–N8 PASS (`docs/build/evidence/N*/`). N8 re-fetched 12/12 baseline values from their sources. |
+| 3 | Fork tests: code-owner approval, stale approval dismissed, skipped/cancelled/wrong-revision judge never satisfies `verdict`, a verifier change cannot ride an earlier green, catalog and decision PRs pass on their own route | **Partly shown; fork half is HUMAN (gate 1); settings half is Phase 7 (W10).** | W2 and W4 ran live from in-repo branches (`evidence/W2`, `W4`). W3 needs the platform-route fix (E2E-01). W10 needs lock-down. |
+| 4 | The Lean judge passes Step 1 on the runner | **Holds.** The formal track stays `browse-only` until a person opens it (D-010). | W7 hosted runs 46333436457 and 46345017126, and 46350864381 with the four draft formal families (14 min of a 30 min job). |
+| 5 | No job that executes submission code holds write or publish permission | **Holds statically and live.** | W6: 5 workflows, 0 violations. W5 judge job log: `Contents: read`, `Metadata: read`. |
+| 6 | A person has read every live verifier and every live Lean statement | **HUMAN (brief gate 3).** Nothing is live yet. | Section 2, gate 3. |
+| 7 | Every published entry has a source link and a "report an error" link; drafts are visibly separate | **Holds for drafts:** 0 published entries, and every draft is labelled in `/drafts/`. | S4 PASS (`evidence/S4/`). |
+
+## 2. Human gates (brief section 8), with exact steps
+
+### Gate 1: outside-account loop and fork tests (W9)
+1. Create or use a second GitHub account that is not a collaborator.
+2. While the repository is private, invite it with read access only. Once it is public, skip this step.
+3. Make a fine-grained token for that account with `Contents: read/write` and `Pull requests: read/write` on its own fork only.
+4. On this machine, in this checkout: `export OPP_E2E_OUTSIDE_TOKEN=<token>` (shell only, never in a file), then `uv run tools/dev/e2e.py w9`.
+5. Approve the first-run workflow when GitHub asks: Actions tab, the run, "Approve and run".
+6. Review and squash-merge the PR as a maintainer. Wait for `record` and `build-deploy`.
+7. `uv run tools/dev/accept.py --only W9` must print PASS.
+
+### Gate 2: repository settings (W10); organization, team and CODEOWNERS
+1. **Decide the organization.** Transfer the repository: Settings → General → Transfer. Then update `.github/CODEOWNERS`, which today names only `@hculap`, with the team and the second maintainer.
+2. **Apply the lock-down:** `uv run tools/dev/lockdown.py --apply`. It sets:
+   - squash merges only and auto-merge off;
+   - `verdict` as a required check;
+   - code-owner review required and stale approvals dismissed;
+   - `enforce_admins`;
+   - protection on `records` (no force-push, no deletion);
+   - the `production` environment restricted to `main`;
+   - private vulnerability reporting enabled;
+   - first-run approval for outside contributors.
+
+   It reads every setting back.
+3. `uv run tools/dev/accept.py --only W10` must print PASS.
+4. After this, nobody can merge their own PR alone. With one maintainer, every merge needs a second person (gate 8).
+
+### Gate 3: read every live verifier and every Lean statement; move a statement to `reviewed`
+- **What to read:**
+  - `problems/thomson/verifier.py`, `schema.json` and `statement.md`;
+  - the four draft formal families' `Challenge.lean` and `statement.md`:
+    - `lorentz-restricted-connected`
+    - `solid-sphere-inertia-tensor`
+    - `qho-hamiltonian-essentially-self-adjoint`
+    - `qho-number-operators-essentially-self-adjoint`
+  - `formal/SHORTLIST.yaml`, which has 35 entries. Its absence claims rest on repo-wide greps at the pin.
+- **How to approve:** each read is recorded as a decision in the format the contracts-followup slice adds, with your login and roster role, through a PR on the `decision` route. Formal families need both a `lean` and a `scientific` approval (D-027).
+
+### Gate 4: catalog entries and launch Thomson sizes
+- **Catalog:** 25 draft entries, each with a source fetched in-session. Three report a claimed resolution: MUBs in dimension 6, Euler's 36 entangled officers, and two-copy distillability of Werner states. Read each against its source before publishing.
+- **Thomson sizes:** the launch sizes proposed in `problems/thomson/problem.yaml` are 8 instances, 6 record and 2 warm-up. Confirm them or change them through a reviewed PR.
+
+### Gate 5: data-source permissions
+- The Thomson baselines read the CCD table as truncated (D-026, confirm).
+- Confirm that reusing the CCD table values and the catalog sources' quoted facts is permitted. The URLs and dates are recorded in `problems/thomson/baselines/*.yaml` and `catalog/*.yaml`.
+
+### Gate 6: domain, DNS and hosting (Netlify replaces Pages, D-001)
+- **Option A, the lead does it with your OK:** say so. The lead uses the Netlify CLI login on this machine to create the site and sets the `production` secrets and `OPP_SITE_URL`.
+- **Option B, you do it:**
+  1. Create the site: `netlify sites:create --name <name>`, or use the Netlify web UI.
+  2. Make a personal access token: Netlify → User settings → Applications.
+  3. In the repository settings → Environments → `production`, add the secrets `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID`.
+  4. Settings → Variables → add `OPP_SITE_URL=https://<site>.netlify.app/`.
+- **Then, either way:**
+  1. Run `gh workflow run build-deploy.yml --ref main`.
+  2. Run `uv run tools/dev/e2e.py w5`, then `uv run tools/dev/accept.py --only W5,S5`. Both must PASS.
+- A custom domain and its DNS are a later step. Point a CNAME at the Netlify site, then update `OPP_SITE_URL`.
+
+### Gate 7: the landing background
+See section 4.
+
+### Gate 8: second maintainer, reviewers, and the decision to publish
+- **Name the people:** a second maintainer, and at least one `scientific` and one `lean` reviewer. Add them to the roster file and to CODEOWNERS through a reviewed PR.
+- **Pending on a scientific reviewer:**
+  - Copying the recomputed Thomson reference values into `problems/thomson/baselines/*.yaml`. The lead dispatches the reference chain; the copy PR is on the problem route and needs a scientific approval.
+  - Every later problem-route merge.
+- **Publishing:** only you decide to publish a family or a catalog entry, recorded as a decision (section 2, gate 3).
+
+## 3. Deviations from the PRD
+
+Every deviation has a DECISIONS entry. The ones marked **confirm** wait for Szymon.
+
+| ID | Deviation | Why |
+| --- | --- | --- |
+| D-001 (confirm) | Netlify instead of GitHub Pages | Szymon's instruction: private repo first |
+| D-002 (confirm) | Private personal repository; the organization comes later | Szymon's instruction |
+| D-008 (confirm) | `first_seen` fallbacks | When no check run exists |
+| D-014 (confirm) | The record holder is the last record-setter | PRD silent on ties over time |
+| D-020, D-023 | No caches in any workflow | Stricter than the PRD (cache poisoning) |
+| D-022 | Record paths carry a path discriminator; reference records have their own folder | Two files with the same bytes are two results |
+| D-024 (confirm) | Runner fingerprints re-pinned without a runner-id bump, each move listed | Fixes landed after the freeze |
+| D-026 (confirm) | Thomson baselines read the CCD table as truncated | n-0010, n-0032, n-0282 |
+| D-027 | Formal families need a Lean and a scientific reviewer | — |
+| D-028 (confirm) | CLI receipt fields; the bundle download (`opp get --site`) | — |
+| D-029 | KaTeX not vendored; EinsteinArena links not built; feed format | Scope; see D-034/CONF-12 for the feed |
+| D-030 | Workflow, Lean and catalog contract answers, including `catalog/README.md` routing as platform | — |
+| D-031 | Originals and improvements counted separately (schema extension) | PRD L643/L865 |
+| D-032 | The agent line uses `OPP_SITE_URL`; the build refuses to deploy without it | — |
+| D-033 | RULES 2.1 copy contradiction resolved: a later copy never blocks the original, and a copy is never credited | Red team RT-01/RT-03 |
+| D-034 | Landing: two scripts (field.js on `/` only); chips have no border; pending PRs on the landing | — |
+| D-035 | `platform-checks` deselects the two host-sandbox tests (run by accept C2/N5 instead); W3 allowlist; two self-test bumps merged red before lock-down | Hosted runners have no Bubblewrap |
+| D-036 | S5 and the W5 deploy step are HUMAN (gate 6) while the hosting account is not connected | Hosting credentials are Szymon's |
+
+**Other known gaps, to be closed or recorded by Phase 7:**
+- **Lean:** a wrong proof's judge reason is only `error: Child exited with 1`, with no Lean message. The memory cap is enforced by polling. `opp setup --lean` asks for 12 GiB, against the brief's "about 10 GB"; one measured install took 11.7 GB.
+- **Formal-env route (E2E-03):** it cannot pass until the Lean environment build is wired into check-pr. The lean-env-route slice covers it.
+- **Catalog live test:** it can flake on third-party outages. It passes on rerun.
+- **Review times (R-E-167):** measured by `tools/dev/review_times.py`, not shown on the site.
+
+## 4. Landing variants (gate 7)
+
+The three variants are selectable with `?bg=orbits|tracks|lensing`. The design critic, a fresh read-only subagent, ranked them in `docs/build/evidence/landing/critic.yaml`:
+
+1. **tracks (recommended default).** A slow, sparse bubble-chamber plate with the faintest grid. It is the cheapest to run: p95 11.1 ms at 1440×900, DPR 2. Weaknesses: gravity barely visible, pair marks frequent, the mobile strip sparse.
+2. **orbits.** The strongest gravity read, but the densest; whirlpools ring the text. p95 13.4 ms.
+3. **lensing.** The most literal lensing and the best on mobile, but the heaviest grid, which reads as graph paper. p95 12.2 ms.
+
+- **Evidence:** screenshots at 390×844, 1440×900 and 1920×1080 per variant, plus recordings, under `docs/build/evidence/landing/<variant>/`. The landing-polish slice adds DPR 2 stills and recordings of 10 s or more.
+- **To choose a variant:** set `DEFAULT_VARIANT` in `site/assets/field.js`. The test reads the default from `critic.yaml`, so record your choice there as `default:` with a line saying it is yours.
+
+## 5. Publishing (after gates 1–8)
+See `docs/build/handover-publish.md` (from the contracts-followup slice) for the decision file a maintainer writes to publish a family or a catalog entry. No agent ever writes one.
