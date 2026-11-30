@@ -157,11 +157,17 @@ PUBLISHED_BY_LINES = ["published_by:", "  login: opp-maintainer", "  decision: D
                       "  agent_check: docs/build/evidence/content-check/fixture.yaml"]
 
 
+def without_published_by(text: str) -> str:
+    """A published fixture problem.yaml or catalog entry without its `published_by` block, for a
+    test that writes its own (or turns the item back into a draft)."""
+    assert "\n".join(PUBLISHED_BY_LINES) + "\n" in text, "a published fixture carries its record"
+    return text.replace("\n".join(PUBLISHED_BY_LINES) + "\n", "")
+
+
 def as_draft(text: str) -> str:
     """A published fixture problem.yaml or catalog entry turned back into a draft, which carries no
     `published_by` (RULES 1.3)."""
-    assert "\n".join(PUBLISHED_BY_LINES) + "\n" in text, "a published fixture carries its record"
-    return text.replace("\n".join(PUBLISHED_BY_LINES) + "\n", "").replace("state: published", "state: draft")
+    return without_published_by(text).replace("state: published", "state: draft")
 
 
 def problem_yaml(fid: str, spec: dict) -> str:

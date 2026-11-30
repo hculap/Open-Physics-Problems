@@ -19,7 +19,7 @@ ENTRY = (f"# Site test fixture catalog entry: synthetic, with no optional field.
          "fields: [quantum-mechanics]\nstate: published\nstatus: open\n"
          "summary: \"Synthetic catalog summary for the site tests.\"\n"
          f"sources: [\"{fd.SOURCE}{CID}\"]\nverifiable_slice: \"Synthetic verifiable slice: check a finite case.\"\n"
-         "status_checked: \"2026-11-20\"\nadded_by: fixture-curator\n")
+         "status_checked: \"2026-11-20\"\nadded_by: fixture-curator\n" + "\n".join(fd.PUBLISHED_BY_LINES) + "\n")
 
 
 @pytest.fixture(scope="module")

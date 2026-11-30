@@ -3,8 +3,9 @@
 without JavaScript and unlike the draft label, with "Report an error" linking to the item's own
 report_url. problems.json carries the same fact as `reviewed_by_person`.
 
-The fixture adds `published_by` (the D-040 (b) field names, read from the YAML) to a fresh copy of
-the site fixture main and rebuilds through the real index builder. Everything in it is synthetic:
+The fixture replaces the site fixture's `published_by` (the D-040 (b) field names, read from the
+YAML) with its own in a fresh copy of the site fixture main and rebuilds through the real index
+builder. Everything in it is synthetic:
 these are a test repository's states, never the project's, and no real file is touched."""
 from __future__ import annotations
 
@@ -78,7 +79,7 @@ def unread(tmp_path_factory):
     main, records, _m, records_sha = fd.make_repos(tmp / "repos")
     for fid in UNREAD_FAMILIES:
         path = main / "problems" / fid / "problem.yaml"
-        text = path.read_text(encoding="utf-8")
+        text = fd.without_published_by(path.read_text(encoding="utf-8"))
         assert "\nstate: published\n" in text and "published_by" not in text
         text = text.replace("\nstate: published\n", "\nstate: published\n" + _block(published_by(fid, False))
                             + _gaps(fid), 1)
@@ -95,7 +96,7 @@ def unread(tmp_path_factory):
     old = (cat / "fixture-cat-reviewed.yaml").read_text(encoding="utf-8")
     _write_checked(cat / "fixture-cat-reviewed.yaml", old + _block(published_by("fixture-cat-reviewed", False)),
                    "catalog", published_by("fixture-cat-reviewed", False), "reviewed")
-    text = (cat / f"{UNREAD_CATALOG}.yaml").read_text(encoding="utf-8")
+    text = fd.without_published_by((cat / f"{UNREAD_CATALOG}.yaml").read_text(encoding="utf-8"))
     _write_checked(cat / f"{UNREAD_CATALOG}.yaml", text + _block(published_by(UNREAD_CATALOG, False)) + _gaps(UNREAD_CATALOG),
                    "catalog",
                    published_by(UNREAD_CATALOG, False))
