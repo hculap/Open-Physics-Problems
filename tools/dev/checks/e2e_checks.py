@@ -274,38 +274,43 @@ def check_w3(ctx, rep: Report):
                      f"mixed PR #{r['pr']}: gate {gate.get('route')} ok {gate.get('ok')}, message is the policy's split "
                      f"message: {gate.get('message') == msg}")
             rep.need(jobs.get("gate") == "failure" and jobs.get("verdict") == "failure"
-                     and all(jobs.get(n) == "skipped" for n in list(e2e.ROUTE_JOBS.values()) + ["numeric-judge", "lean-judge"]),
+                     and all(jobs.get(n) == "skipped" for n in e2e.route_job_names() + ["numeric-judge", "lean-judge"]),
                      f"mixed PR #{r['pr']}: gate {jobs.get('gate')}, verdict {jobs.get('verdict')}, every route job skipped")
             continue
-        own = e2e.ROUTE_JOBS[route]
-        others = [n for k, n in e2e.ROUTE_JOBS.items() if k != route] + ["numeric-judge", "lean-judge"]
-        rep.need(gate.get("routes") == [route] and jobs.get(own) in ("success", "failure")
+        owns = e2e.ROUTE_JOBS[route]
+        others = [n for n in e2e.route_job_names() if n not in owns] + ["numeric-judge", "lean-judge"]
+        rep.need(gate.get("routes") == [route] and all(jobs.get(o) in ("success", "failure") for o in owns)
                  and all(jobs.get(o) == "skipped" for o in others),
-                 f"{route} PR #{r['pr']} ({', '.join(r['files'])}): routes {gate.get('routes')}, {own} {jobs.get(own)}, "
-                 f"others skipped; verdict {jobs.get('verdict')}")
-        # the route job's own report, re-read from its log: only the expected red lines may appear
-        job = jobs_of_role(doc, live, f"{route}-opened").get(own) or {}
-        if job.get("id") and jobs.get(own) == "failure":
+                 f"{route} PR #{r['pr']} ({', '.join(r['files'])}): routes {gate.get('routes')}, "
+                 + ", ".join(f"{o} {jobs.get(o)}" for o in owns) + f", others skipped; verdict {jobs.get('verdict')}")
+        # each route job's own report, re-read from its log: only that job's expected red lines may appear
+        for own in owns:
+            job = jobs_of_role(doc, live, f"{route}-opened").get(own) or {}
+            if not (job.get("id") and jobs.get(own) == "failure"):
+                continue
             log = api.raw(f"/actions/jobs/{job['id']}/logs").decode("utf-8", "replace")
             lines = e2e.report_fail_lines(log)
-            bad = e2e.w3_unexpected(route, lines, log)
+            bad = e2e.w3_unexpected(own, lines, log)
             ok = [l for l in lines if l not in bad]
             rep.need(bool(lines) and not bad,
                      f"{route} PR #{r['pr']} run {r['run']} {own} job {job['id']}: "
                      + (f"unexpected red: {' | '.join(bad)[:600]}" if bad else "no report found in the log" if not lines
                         else f"red only for reasons outside the route ({len(ok)} expected line(s))")
                      + (f"; failed tests: {', '.join(e2e.failed_tests(log))[:400]}" if bad and e2e.failed_tests(log) else ""))
-    # R-B-54 (information, not part of W3): the timing tests' progress characters, re-read from the live log
+    # R-B-54 (information, not part of W3): the timing tests' PASSED lines in the `-rA` short summary,
+    # by name, re-read from the live log against the ids collected at the platform PR's head
     rb = doc["claims"].get("r_b_54") or {}
     if rb.get("job"):
         log = api.raw(f"/actions/jobs/{rb['job']}/logs").decode("utf-8", "replace")
-        chars = "".join(c for _, c in e2e.progress_lines(log))
-        att = rb.get("attributed") or []
-        live = [(a["id"], chars[a["index"]] if a["index"] < len(chars) else None) for a in att]
-        rep.lines.append(f"R-B-54: platform-checks job {rb['job']}: {len(chars)} progress characters, "
-                         f"{rb.get('collected_at_head')} tests collected at {str(rb.get('head'))[:12]}; "
-                         + (", ".join(f"{i} -> {c!r}" for i, c in live) if live else f"{e2e.TIMING_FILE} not attributed")
-                         + "; the log names the file: " + ("yes" if rb.get("named_in_log") else "no"))
+        ids = rb.get("collected_at_head") if isinstance(rb.get("collected_at_head"), list) else None
+        res = e2e.named_results(log, e2e.TIMING_FILE, ids, "summary")
+        printed = e2e.passes_output(log, [i.split("::", 1)[1] for i in ids or []])
+        rep.lines.append(f"R-B-54: platform-checks job {rb['job']} at {str(rb.get('head'))[:12]}: "
+                         + (" | ".join(res["lines"]) if res["lines"] else f"no PASSED line for {e2e.TIMING_FILE}")
+                         + ("; all passed by name" if res["ok"] else
+                            f"; NOT shown: collected {ids}, missing {res['missing']}, other {res['other']}, "
+                            f"unexpected {res['unexpected']}")
+                         + ("; printed: " + " | ".join(l for ls in printed.values() for l in ls) if printed else ""))
     return finish(rep, "each PR took its own route and failed only on the listed expected red lines (missing approvals, "
                        "the formal-env stub, the self-test copy test); the mixed PR failed with the split message")
 
@@ -347,9 +352,18 @@ def check_w4(ctx, rep: Report):
     if not (gate_b and rep_a and rep_b):
         raise Stale("the artifacts of the W4 runs have expired (30 days): rerun tools/dev/e2e.py w4")
     base = doc["prs"][0]["base_sha"]
+    # the needs verdict ran with on B (SEC-01: they carry the gate job's outputs), from its live log
+    vb = _verdict(jobs_of_role(doc, live, "B-synchronize"))
+    needs_b = (e2e.needs_from_verdict_log(api.raw(f"/actions/jobs/{vb['id']}/logs").decode("utf-8", "replace"))
+               if vb.get("id") else None)
+    rep.need(needs_b is not None and needs_b == c.get("needs_b"),
+             f"B-synchronize verdict job {vb.get('id')}: OPP_NEEDS read from its log "
+             + ("equals the recorded needs" if needs_b is not None and needs_b == c.get("needs_b")
+                else "is missing" if needs_b is None else "differs from the recorded needs"))
+    needs_b = needs_b or {}
     run = (lambda cmd, env: ctx.sh(cmd, env=env, timeout=600))
-    wrong = e2e.verdict_replay(base, c["pr"], c["revision_b"], arts["gate_of_b"], c["needs_b"], gate_b, rep_a, run)
-    ctrl = e2e.verdict_replay(base, c["pr"], c["revision_b"], arts["gate_of_b"], c["needs_b"], gate_b, rep_b, run)
+    wrong = e2e.verdict_replay(base, c["pr"], c["revision_b"], arts["gate_of_b"], needs_b, gate_b, rep_a, run)
+    ctrl = e2e.verdict_replay(base, c["pr"], c["revision_b"], arts["gate_of_b"], needs_b, gate_b, rep_b, run)
     rep.need(wrong["exit"] == 1 and any("judged another revision" in l for l in wrong["lines"]),
              "replay with revision A's judge report: exit " + str(wrong["exit"]) + ": "
              + " | ".join(l for l in wrong["lines"] if "FAIL" in l or "PASS" in l)[:300])
@@ -442,7 +456,7 @@ def check_w5(ctx, rep: Report):
              f"first_seen {sub.get('first_seen')} equals the API's earliest check-pr run {first}")
     writer = ctx.sh(["git", "log", "--format=%H", f"--grep={c['run_id']}", ref]).stdout.decode().split()
     rec_sha = writer[0] if writer else None
-    build = jobs.get("publish / build") or {}
+    build = jobs.get(e2e.RECORD_BUILD_JOB) or {}
     inputs = e2e.workflow_inputs(api.raw(f"/actions/jobs/{build['id']}/logs").decode("utf-8", "replace")) if build.get("id") else {}
     rep.need(inputs.get("main_sha") == c["merge_sha"] and inputs.get("records_sha") == rec_sha and rec_sha is not None,
              f"build-deploy inputs: main_sha {inputs.get('main_sha')}, records_sha {inputs.get('records_sha')} "
@@ -457,7 +471,7 @@ def check_w5(ctx, rep: Report):
         rep.ok("the site artifact has expired; the recorded leaderboard.json ids are used")
     rep.need(lb.get("main_sha") == c["merge_sha"] and lb.get("records_sha") == rec_sha,
              f"the built site's {lb.get('member')} names main_sha {lb.get('main_sha')} and records_sha {lb.get('records_sha')}")
-    dep = jobs.get("publish / deploy") or {}
+    dep = jobs.get(e2e.RECORD_DEPLOY_JOB) or {}
     if dep.get("conclusion") == "success":
         url = os.environ.get("OPP_SITE_URL")
         if not url:
@@ -506,11 +520,17 @@ def check_w7(ctx, rep: Report):
              f"lean-judge.yml dispatched on main (fixture mode): job {j.get('id')} {j.get('conclusion')}")
     log = api.raw(f"/actions/jobs/{j['id']}/logs").decode("utf-8", "replace") if j.get("id") else ""
     res = e2e.pytest_outcomes(log)
-    n = e2e.collected_count(REPO, run=lambda cmd, cwd: ctx.sh(cmd, cwd=cwd, timeout=600))
-    rep.need(bool(n) and res["counts"] == {"passed": n} and res["progress"] == "." * n,
-             f"{e2e.W7_FILE}: {n} test(s) collected in this tree; the job log says {res['summary']!r}, "
-             f"progress {res['progress']!r}")
-    rep.lines += [f"log: {t}" for t in res["verbose"]]
+    # -vv (E2E-04): exactly one `<id> PASSED` line for each test this tree's file defines, by name
+    ids = e2e.collected_ids(REPO, run=lambda cmd, cwd: ctx.sh(cmd, cwd=cwd, timeout=600), test_file=e2e.W7_FILE)
+    named = e2e.named_results(log, e2e.W7_FILE, ids, "verbose")
+    rep.need(named["ok"] and res["counts"] == {"passed": len(ids or [])},
+             f"{e2e.W7_FILE}: {len(ids or [])} test(s) collected in this tree, "
+             f"{sum(o == ['PASSED'] for o in named['results'].values())} with exactly one PASSED line in the job log"
+             + (f"; missing {named['missing']}" if named["missing"] else "")
+             + (f"; other outcomes {named['other']}" if named["other"] else "")
+             + (f"; not collected here {named['unexpected']}" if named["unexpected"] else "")
+             + f"; the log says {res['summary']!r}")
+    rep.lines += [f"log: {t}" for t in named["lines"]]
     lean = load("lean")
     fresh(lean, rep)
     _, llive = refetch(api, lean, rep)

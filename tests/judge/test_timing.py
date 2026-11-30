@@ -20,6 +20,7 @@ def _live_sizes() -> tuple[list[int], int]:
 SIZES, LIMIT = _live_sizes()
 
 
+@pytest.mark.req("R-B-54")
 @pytest.mark.parametrize("n", sorted({SIZES[0], SIZES[-1]}))
 def test_instance_verifies_within_the_budget(tmp_path, n):
     iid = f"n-{n:04d}"
