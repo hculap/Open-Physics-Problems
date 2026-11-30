@@ -464,6 +464,28 @@ def test_disagreeing_reference_runs_are_unverified():
     assert o.reference_state(base, SPEC_C, [good, ref("gh-10-1", "accepted", "1.5", "1.6")])[1] == "current"
 
 
+def test_reference_runs_of_an_earlier_configuration_are_ignored():
+    """P2R4-04: after a baseline correction to a new reference_config, the append-only record of the
+    old configuration must not keep the instance unverified."""
+    old = dict(CFG_X)
+    new = dict(CFG_X, sha256="sha256:" + "b" * 64, source="https://example.org/new.xyz")
+    base = {"reference_config": new, "recomputed": {"lo": "5", "hi": "6", "spec_id": SPEC_C, "run_id": "gh-20-1",
+                                                    "config_sha256": new["sha256"]}}
+    def ref(run, outcome, cfg, lo=None, hi=None):
+        r = _rec("reference", outcome, run, lo, hi)
+        r["submission"] = None
+        r["reference"] = {"config_sha256": cfg["sha256"], "config_source": cfg["source"], "payload_sha256": "sha256:" + "9" * 64}
+        return r
+    b = ref("gh-20-1", "accepted", new, "5", "6")
+    assert o.reference_state(base, SPEC_C, [b])[1] == "current"
+    assert o.reference_state(base, SPEC_C, [ref("gh-9-1", "accepted", old, "10", "11"), b])[1] == "current"
+    assert o.reference_state(base, SPEC_C, [ref("gh-8-1", "rejected", old), b])[1] == "current"
+    # the same configuration hash from another source is not the configuration in force either
+    other_src = dict(new, source="https://example.org/mirror.xyz")
+    assert o.reference_state(base, SPEC_C, [ref("gh-21-1", "rejected", other_src), b])[1] == "current"
+    assert o.reference_state(base, SPEC_C, [ref("gh-21-1", "rejected", new), b])[1] == "unverified"
+
+
 def test_applicable_entries_and_revocation_by_path():
     p, q = "problems/a/solutions/i/x/2026-12-01-aaaaaaa.json", "problems/a/solutions/i/y/2026-12-01-aaaaaaa.json"
     entries = [{"kind": "revocation", "path": None}, {"kind": "reinstatement", "path": p}, {"kind": "correction", "path": q}]

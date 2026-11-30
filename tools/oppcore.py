@@ -656,7 +656,9 @@ def reference_state(baseline: dict | None, current_spec: str,
     instance's reference record dicts (required; pass [] when there are none).
     A baseline that names a `reference_config` but has no `recomputed` yet is
     `unverified`, never `none`: it must not seed records (D-015 applies only when
-    the baseline has no reference configuration at all)."""
+    the baseline has no reference configuration at all). Current-spec runs of the same
+    configuration (hash and source) that disagree make it `unverified`; runs of another
+    configuration are ignored."""
     if reference_records is None:
         raise ContractError("reference_records is required; pass [] when there are none")
     cfg = (baseline or {}).get("reference_config")
@@ -669,8 +671,12 @@ def reference_state(baseline: dict | None, current_spec: str,
         return None, "stale"
     if rec.get("config_sha256") != cfg.get("sha256"):
         return None, "unverified"
+    # Only runs of the configuration in force count: an append-only record of an earlier
+    # configuration (before a baseline correction, PRD L859) never wedges the instance (P2R4-04).
     cur_refs = [r for r in reference_records if r.get("run", {}).get("kind") == "reference"
-                and r.get("spec", {}).get("spec_id") == current_spec]
+                and r.get("spec", {}).get("spec_id") == current_spec
+                and (r.get("reference") or {}).get("config_sha256") == cfg.get("sha256")
+                and (r.get("reference") or {}).get("config_source") == cfg.get("source")]
     outcomes = {r.get("result", {}).get("outcome") for r in cur_refs} & {"accepted", "rejected"}
     scores = []
     for r in cur_refs:

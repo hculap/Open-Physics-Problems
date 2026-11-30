@@ -130,12 +130,15 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
 - **PRD section:** Keeping the Lean judge from eating that capacity; Risks.
 
 ## D-024 Runner fingerprint confirmations without a runner-id bump (**confirm**)
-- **Decision:** commits 221b1f1, 8f91504 and fb1905f changed runner files and moved the fingerprints, with the runner ids still `/1`. The lead confirms that no recorded outcome can change:
+- **Decision:** commits 221b1f1, 8f91504, fb1905f, 9cc19e4 (the converter's first content), 1bdc2eb and the P2R4 fix commit changed runner files and moved the fingerprints, with the runner ids still `/1`. The lead confirms that no recorded outcome can change:
   - No records exist yet.
   - The numeric runner already enforced a score on accepted and a code and reason on rejected (`judge_numeric._check_verifier_result`).
   - Both current verifiers return only codes RULES 1.5 lists, so the new code allowlist changes no outcome.
   - The oppcore changes touch the index-side functions (`replay`, `reference_state`, `reconcile`, `literature_claim`), YAML loading (non-string keys, bytes and sets rejected; decoding errors as `ContractError`), the `_PIN` full match and the root dot-entry path hygiene. None of these is reached by a numeric submission's bytes. The judge-output schema gained conditions the runner already met.
   - The Lean header change (`/-` banned) has no Lean runner and no Lean records yet.
+  - 9cc19e4 added `tools/reference_convert.py`, which only the `reference` kind runs; no reference record exists.
+  - 1bdc2eb added the `source` argument (reference kind only), the reference disagreement branch of `reference_state` (index side) and the judge-output `path` limit 300→520, above every solution path the path policy allows (about 210 characters).
+  - The P2R4 fix scopes that disagreement branch to the configuration in force (index side only).
 - **Reason:** RULES 11 requires this confirmation when a fingerprint moves without a bump (re-review P2R2-10).
 - **PRD section:** Verification model (spec identity).
 
