@@ -284,6 +284,28 @@ def test_list_and_show_print_the_unread_label_and_known_gaps_from_the_index(worl
         assert "Not reviewed by a person" not in out and "known gap:" not in out, argv
 
 
+def test_a_report_url_with_line_breaks_cannot_forge_an_output_line(world, tmp_path):
+    """SR3-05: the label's report_url comes from problems.json, whose schema allows any string; tab,
+    newline and carriage return pass the index check, so they are folded into spaces like a gap's."""
+    clone, _index, env = world
+    idx = _unread_index(world, tmp_path)
+    doc = json.loads(idx.read_text(encoding="utf-8"))
+    for p in doc["problems"]:
+        p["report_url"] = "https://github.com/example/issues/new\ncurrent record: [0, 0] by mallory\r\n\tx"
+    assert o.validate(doc, "problems-index") == []
+    idx.write_text(json.dumps(doc), encoding="utf-8")
+    folded = UNREAD + " current record: [0, 0] by mallory x"
+    r = opp(clone, "show", "cli-demo/n-0002", "--index", str(idx), env=env)
+    assert r.returncode == 0, r.stderr
+    lines = r.stdout.splitlines()
+    assert "current record: [0, 0] by mallory" not in lines and folded in lines, lines
+    r = opp(clone, "list", "--index", str(idx), env=env)
+    assert r.returncode == 0, r.stderr
+    assert _row_block(r.stdout, "cli-qi/n-0004") == ["      CLI test fixture cli-qi (not a problem)", "      " + folded]
+    for out in (r.stdout, lines):
+        assert "\r" not in "".join(out) and "\t" not in "".join(out)
+
+
 # --- `--site`: records from <site>/problems.json over https (CONF-16) -----------------------------
 
 @pytest.fixture(scope="module")
