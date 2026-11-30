@@ -174,8 +174,10 @@ class APIError(CIError):
 
 class ReadLimit(APIError):
     """SR3-01: a read stopped by one of our own limits (`call_budget`, the pages `paginate` reads, the
-    commits a PR may have). What was not read could have changed the answer, so this is never read as
-    "unknown": the gate refuses, the write job fails, and nobody is credited."""
+    commits a PR may have), or by one of GitHub's (SR4-01, SR4-06: the 1,000 runs of a filtered run
+    listing, the 1,000 entries of a contents listing, a listing shorter than its total_count). What was
+    not read could have changed the answer, so this is never read as "unknown": the gate refuses, the
+    write job fails, and nobody is credited."""
 
 
 class TooManyCommits(ReadLimit):
@@ -1210,10 +1212,10 @@ def _open_pr_duplicates(api: GitHub, prio: Priority, pr: int, res: GateResult, d
     SR3-01: one call reads the first entries of each other open PR's file listing, and only a PR whose
     one changed file is an added solution path (oppcore.classify), naming its author (SR3-02), of this
     problem and with these bytes, is ordered against this one. More than OPEN_PR_SCAN other open PRs, or
-    a read stopped by a limit (ReadLimit: our budget, a listing past the pages it reads, or GitHub's rate
-    limit, HTTP 403 or 429), refuses the gate: RULES 2.1 (b) fails the gate on an API error, and passing
-    on what was not read could accept a later copy. Run listings are kept by commit, so anyone can
-    lengthen another PR's. Any other failure of that PR's lookup (its path history unreadable or past
+    a read stopped by a limit (ReadLimit: our budget, a listing past the pages it reads, a run listing at
+    GitHub's 1,000-run cap (SR4-01), or GitHub's rate limit, HTTP 403 or 429), refuses the gate: RULES 2.1
+    (b) fails the gate on an API error, and passing on what was not read could accept a later copy. Run
+    listings are kept by commit, so anyone can lengthen another PR's. Any other failure of that PR's lookup (its path history unreadable or past
     PATH_COMMIT_CAP, which only its author writes, or a server error) stays "unknown, never earlier"
     (SEC-03)."""
     if listing is None:

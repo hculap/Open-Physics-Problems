@@ -470,7 +470,7 @@ def test_a_solution_gate_that_failed_early_keeps_its_own_reason(tmp_path):
     needs = needs_of(dict(NUMERIC_NEEDS, gate="failure", **{"numeric-judge": "skipped"}))
     rc, text = run_verdict(tmp_path, dict(doc, head_sha=HEAD), {}, needs, outputs=dict(outputs, head_sha=HEAD))
     assert rc == 1 and "**FAIL**" in text and "outputs are incomplete" not in text, text
-    assert "route: `solution-numeric`" in text, text
+    assert "route: `solution-numeric`" in text and "the gate failed" in fail_reasons(text), text
 
 
 # ---------------------------------------------------------------------------

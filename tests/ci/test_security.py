@@ -952,6 +952,15 @@ def test_a_listing_shorter_than_its_largest_total_count_is_a_read_limit():
         Paged().paginate("/actions/runs/1/jobs", key="jobs")
 
 
+def test_a_listing_past_the_pages_paginate_reads_is_a_read_limit():
+    """SR3-01: past `max_pages` full pages the rest is not read, and that is a read limit too."""
+    api = FakeGitHub().on("GET", "/pulls", [{"number": n} for n in range(301)])
+    with pytest.raises(ci.ReadLimit, match="more than 3 pages"):
+        api.paginate("/pulls", {"state": "open"}, max_pages=3)
+    assert len(api.log) == 3
+    assert len(FakeGitHub().on("GET", "/pulls", [{"number": n} for n in range(299)]).paginate("/pulls", max_pages=3)) == 299
+
+
 def test_a_capped_run_listing_on_the_original_never_lets_a_later_copy_pass(tmp_path):
     """SR3-01, SR4-01: check runs are kept by commit, so anyone can lengthen the run listing of another
     PR's head (a PR of their own from that commit). Bob's file came first, but his head has 2,500 runs
