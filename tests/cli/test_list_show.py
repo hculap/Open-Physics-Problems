@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import oppcore as o
 import pytest
@@ -212,6 +213,75 @@ def test_terminal_control_characters_from_main_are_neutralised(tmp_path):
     assert r.returncode == 0, r.stderr
     assert "\x1b" not in r.stdout and "\x07" not in r.stdout and "\u202e" not in r.stdout
     assert "\ufffd]0;owned\ufffd text \ufffd[31mred\ufffd" in r.stdout
+
+
+# The site's label (DECISIONS D-040 c), word for word; written out here, never read from opp.py.
+UNREAD = ("Not reviewed by a person. Published by the maintainer without expert review (D-040); checked by "
+          "agents against its sources. Report an error: https://github.com/example/issues/new")
+# problems.json may carry tab, newline and carriage return (oppcore.load_untrusted_json refuses the
+# other control characters): a gap must not forge an output line with them.
+GAPS = ["Synthetic gap: the source gives no uncertainty for N=2.",
+        "Synthetic gap with a forged line\ncurrent record: [0, 0] by mallory\r\n\tand more"]
+GAP_LINES = ["known gap: Synthetic gap: the source gives no uncertainty for N=2.",
+             "known gap: Synthetic gap with a forged line current record: [0, 0] by mallory and more"]
+
+
+def _unread_index(world, tmp_path) -> Path:
+    """The world's index with cli-demo/n-0002 published unread with two gaps (one hostile) and
+    cli-qi/n-0004 published unread without gaps, as problems.json carries them (D-040 c)."""
+    _clone, index, _env = world
+    doc = json.loads(index.read_text())
+    for p in doc["problems"]:
+        p["reviewed_by_person"] = False
+        p["known_gaps"] = GAPS if p["id"] == "cli-demo/n-0002" else []
+    assert o.validate(doc, "problems-index") == []
+    out = tmp_path / "problems.json"
+    out.write_text(json.dumps(doc), encoding="utf-8")
+    return out
+
+
+def _row_block(text: str, pid: str) -> list[str]:
+    """The indented lines under the `opp list` row of `pid`, up to the next row or section."""
+    lines = text.splitlines()
+    i = next(n for n, line in enumerate(lines) if line.startswith(f"  {pid}  "))
+    out = []
+    for line in lines[i + 1:]:
+        if not line.startswith("   "):          # a row ("  <id>  ..."), a blank line or a group title
+            break
+        out.append(line)
+    return out
+
+
+def test_list_and_show_print_the_unread_label_and_known_gaps_from_the_index(world, tmp_path):
+    """CONF2-10, DECISIONS D-040 (c): with an index, `opp list` and `opp show` give the label and
+    the known gaps that problems.json carries; the gaps are hostile text and stay one line each."""
+    clone, index, env = world
+    idx = _unread_index(world, tmp_path)
+    r = opp(clone, "list", "--index", str(idx), env=env)
+    assert r.returncode == 0, r.stderr
+    listed_out = r.stdout
+    assert _row_block(listed_out, "cli-demo/n-0002") == ["      CLI test fixture cli-demo (not a problem)",
+                                                          "      " + UNREAD, *["      " + g for g in GAP_LINES]]
+    assert _row_block(listed_out, "cli-qi/n-0004") == ["      CLI test fixture cli-qi (not a problem)", "      " + UNREAD]
+    r = opp(clone, "show", "cli-demo/n-0002", "--index", str(idx), env=env)
+    assert r.returncode == 0, r.stderr
+    lines = r.stdout.splitlines()
+    at = lines.index("current record: [0.5, 0.5000000001] by ada")
+    assert lines[at + 1:at + 5] == [UNREAD, *GAP_LINES, "files:"], lines[at:at + 5]
+    for out in (r.stdout, listed_out):
+        assert "\r" not in out and "\t" not in out and "\ncurrent record: [0, 0]" not in out
+    # an escape sequence in a gap never reaches the terminal: the index is refused before anything is shown
+    doc = json.loads(idx.read_text(encoding="utf-8"))
+    doc["problems"][0]["known_gaps"] = ["\x1b[31mred"]
+    idx.write_text(json.dumps(doc), encoding="utf-8")
+    r = opp(clone, "list", "--index", str(idx), env=env)
+    assert r.returncode == 2 and "text contains a control, bidirectional-override or surrogate character" in r.stderr
+    assert "\x1b" not in r.stdout + r.stderr
+    # an index without the two fields, and no index at all, print neither
+    for argv in (("list", "--index", str(index)), ("list",), ("show", "cli-demo/n-0002", "--index", str(index)),
+                 ("show", "cli-demo/n-0002")):
+        out = opp(clone, *argv, env=env).stdout
+        assert "Not reviewed by a person" not in out and "known gap:" not in out, argv
 
 
 # --- `--site`: records from <site>/problems.json over https (CONF-16) -----------------------------
