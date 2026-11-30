@@ -1,16 +1,18 @@
 {% extends "base.html" %}
-{% from "_macros.html" import prize, state_badge %}
+{% from "_macros.html" import prize, state_badge, unread_label, known_gaps %}
 {% block main %}
 <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ root }}catalog/">Catalog</a> › <code>{{ entry.id }}</code></nav>
 <h1>{{ entry.title }} {{ state_badge(entry.state) }}</h1>
+{% if row.unread %}{{ unread_label(row.report_url) }}{% endif %}
+{{ known_gaps(row.known_gaps) }}
 <ul class="facts">
   <li>Group: Open · not yet verifiable</li>
   <li>Field: {{ row.field_labels|join(", ") }}</li>
-  {% if entry.source_kind %}<li>Source: {{ row.source_label }}</li>{% endif %}
+  {% if row.source_kind %}<li>Source: {{ row.source_label }}</li>{% endif %}
   <li>Scientific status: {{ row.status_label }} (checked {{ entry.status_checked }})</li>
 </ul>
 {{ prize(row.prize_info) }}
-{% if entry.status_note %}<p class="note">{{ entry.status_note }}</p>{% endif %}
+{% if row.status_note %}<p class="note">{{ row.status_note }}</p>{% endif %}
 <section id="summary">
   <h2>Summary</h2>
   <p>{{ entry.summary }}</p>

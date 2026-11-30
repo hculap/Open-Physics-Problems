@@ -14,9 +14,12 @@ import shutil  # noqa: E402
 import subprocess  # noqa: E402
 
 import pytest  # noqa: E402
+from build_index import REPOSITORY  # noqa: E402
 
+# The repository the real data names: build_index writes every report_url against REPOSITORY, and
+# build_site refuses an index that names two repositories (pending.json `repo` and report_url).
 PENDING = {"contract": "opp-pending/1", "fetched_at": "2026-11-30T00:00:00Z", "prs": [],
-           "repo": "opp-test/open-physics-problems"}
+           "repo": REPOSITORY}
 
 
 @pytest.fixture(scope="session")

@@ -159,11 +159,17 @@ PUBLISHED_BY_LINES = ["published_by:", "  login: opp-maintainer", "  decision: D
                       "  agent_check: docs/build/evidence/content-check/fixture.yaml"]
 
 
+def without_published_by(text: str) -> str:
+    """A published fixture problem.yaml or catalog entry without its `published_by` block, for a
+    test that writes its own (or turns the item back into a draft)."""
+    assert "\n".join(PUBLISHED_BY_LINES) + "\n" in text, "a published fixture carries its record"
+    return text.replace("\n".join(PUBLISHED_BY_LINES) + "\n", "")
+
+
 def as_draft(text: str) -> str:
     """A published fixture problem.yaml or catalog entry turned back into a draft, which carries no
     `published_by` (RULES 1.3)."""
-    assert "\n".join(PUBLISHED_BY_LINES) + "\n" in text, "a published fixture carries its record"
-    return text.replace("\n".join(PUBLISHED_BY_LINES) + "\n", "").replace("state: published", "state: draft")
+    return without_published_by(text).replace("state: published", "state: draft")
 
 
 def problem_yaml(fid: str, spec: dict) -> str:
@@ -494,6 +500,12 @@ def report_url(ref: str) -> str:
     return f"https://github.com/{SLUG}/issues/new?title=Error%20report%3A%20{ref.replace('/', '%2F')}"
 
 
+def reviewed_by_person(doc: dict) -> bool:
+    """problems.json `reviewed_by_person` (DECISIONS D-040 c, D-043), written out here independently
+    of the builders: true exactly for `state: reviewed`, whatever `published_by` says."""
+    return doc["state"] == "reviewed"
+
+
 def problems_doc(main: Path, main_sha: str, records_sha: str, lb_instances: list[dict]) -> dict:
     by_id = {i["id"]: i for i in lb_instances}
     groups = {"record": "open-record", "object": "open-object", "theorem": "open-theorem",
@@ -509,7 +521,8 @@ def problems_doc(main: Path, main_sha: str, records_sha: str, lb_instances: list
             probs.append({
                 "id": inst.problem_id, "family": fid, "title": prob["title"], "group": groups[inst.kind],
                 "kind": inst.kind, "track": prob["track"], "fields": prob["fields"], "source": prob["source"],
-                "difficulty": prob["difficulty"], "state": prob["state"], "scientific_status": prob["scientific_status"],
+                "difficulty": prob["difficulty"], "state": prob["state"], "reviewed_by_person": reviewed_by_person(prob),
+                "known_gaps": list(prob.get("known_gaps") or []), "scientific_status": prob["scientific_status"],
                 "activity": "has-results" if lb["results"] else ("pending-review" if lb["pending"] else "untouched"),
                 "prize": bool(prob.get("prize")), "spec_id": lb["spec_id"], "policy_id": lb["policy_id"],
                 "accepts_submissions": prob["track"] == "numeric",
@@ -521,7 +534,8 @@ def problems_doc(main: Path, main_sha: str, records_sha: str, lb_instances: list
     cat = []
     for cid in ("fixture-cat-open", "fixture-cat-reviewed"):
         e = o.load_yaml(main / "catalog" / f"{cid}.yaml")
-        cat.append({"id": cid, "title": e["title"], "state": e["state"], "status": e["status"],
+        cat.append({"id": cid, "title": e["title"], "state": e["state"], "reviewed_by_person": reviewed_by_person(e),
+                    "known_gaps": list(e.get("known_gaps") or []), "status": e["status"],
                     "status_checked": e["status_checked"], "fields": e["fields"], "sources": e["sources"],
                     "url": f"catalog/{cid}/", "report_url": report_url("catalog/" + cid)})
     gcount = {}
@@ -546,10 +560,11 @@ def problems_doc(main: Path, main_sha: str, records_sha: str, lb_instances: list
 def leaderboard_doc(main_sha: str, records_sha: str, lb_instances: list[dict], pending: bytes) -> dict:
     zero = {"records_held": 0, "records_set": 0, "formalized": 0, "open_resolved": 0, "problems": 0,
             "verifiers": 0, "statements": 0, "bugs": 0, "catalog": 0, "originals": 0, "improvements": 0}
-    # D-031 over the in-effect results of ranked instances: alice names the literature (original),
-    # bob names alice's merged result (improvement), hank is a copy (neither, D-033), judy is a
+    # D-031 as amended by D-039 (a), over the in-effect results of ranked instances: alice names the
+    # literature and bob names alice's merged result (both improvements: every declared derivation
+    # is one), the others name nothing (originals), hank is a copy (neither, D-033), judy is a
     # warm-up and the self-test results are not counted
-    people = [{"login": "alice", **zero, "records_held": 1, "records_set": 1, "originals": 1},
+    people = [{"login": "alice", **zero, "records_held": 1, "records_set": 1, "improvements": 1},
               {"login": "kim", **zero, "records_held": 1, "records_set": 1, "originals": 1},
               {"login": "nina", **zero, "open_resolved": 1, "originals": 1},
               {"login": "bob", **zero, "improvements": 1},
@@ -665,7 +680,8 @@ def scale(main: Path, index_dir: Path, families: int, per_family: int, results_p
             problems["problems"].append({
                 "id": pid, "family": fid, "title": prob["title"], "group": "open-record", "kind": "record",
                 "track": "numeric", "fields": prob["fields"], "source": prob["source"],
-                "difficulty": prob["difficulty"], "state": "published", "scientific_status": "open",
+                "difficulty": prob["difficulty"], "state": "published", "reviewed_by_person": reviewed_by_person(prob),
+                "known_gaps": [], "scientific_status": "open",
                 "activity": "has-results", "prize": False, "spec_id": spec_id, "policy_id": pol,
                 "accepts_submissions": True, "statement_review": None,
                 "record": {"login": rec["login"], "score": rec["score"], "provisional": False,

@@ -1,11 +1,13 @@
 {% extends "base.html" %}
-{% from "_macros.html" import prize, state_badge, sources_list %}
+{% from "_macros.html" import prize, state_badge, sources_list, unread_label, known_gaps %}
 {% block main %}
 <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ root }}problems/">Problems</a> › <code>{{ fam.id }}</code></nav>
 {% if selftest %}
 <p class="banner banner-selftest">Pipeline self-test: not a scientific problem. It is excluded from every list, counter and ranking, and results on it earn no credit.</p>
 {% endif %}
 <h1>{{ fam.prob.title }} {{ state_badge(meta.state) }}</h1>
+{% if meta.unread %}{{ unread_label(report_url) }}{% endif %}
+{{ known_gaps(meta.known_gaps) }}
 <ul class="facts">
   <li>Track: {{ meta.track }}</li>
   <li>Field: {{ meta.fields|join(", ") }}</li>

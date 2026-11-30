@@ -287,11 +287,12 @@ def test_meta_is_labeled_the_authors_own_declaration(built):
 
 @pytest.mark.req("R-C-118", "R-C-147", "R-D-265")
 def test_original_discovery_and_improvement_are_shown_with_the_derived_chain(built):
-    """D-031: an improvement names a merged result in derived_from; naming the literature (alice) or
-    nothing (frank) is an original discovery; a copy (hank) is neither (D-033)."""
+    """D-031 as amended by D-039 (a): every declared derivation is an improvement, a merged result
+    (bob) or the literature baseline (alice); a result naming nothing (frank) is an original
+    discovery; a copy (hank) is neither (D-033)."""
     doc = built.doc(A1)
     alice, bob, frank, hank = (_result(doc, n) for n in ("alice", "bob", "frank", "hank"))
-    assert 'data-origin="original"' in alice and "Original discovery" in Doc(alice).text
+    assert 'data-origin="improvement"' in alice and "Later improvement" in Doc(alice).text
     assert "the literature baseline of fixture-alpha/a-0001" in alice
     assert 'data-origin="improvement"' in bob and "Later improvement" in Doc(bob).text
     chain = re.search(r'<p class="origin"[^>]*>(.*?)</p>', bob, re.S).group(1)

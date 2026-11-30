@@ -54,6 +54,12 @@ def _check_pages(index: dict[str, bytes], site) -> dict:
         assert not [p for p in linked if p.startswith(f"p/{fam}/")], fam       # no public page links one
     for page, ref in local_refs(site):
         assert target(page, ref)[0] in site.files, (page, ref)
+    # D-039 (b): every `url` of the served problems.json is the address of a page of this build
+    served = json.loads(site.files["problems.json"])
+    for item in served["problems"] + served["catalog"]:
+        assert item["url"].startswith(BASE_URL), item["url"]
+        page = item["url"][len(BASE_URL):] + "index.html"
+        assert page in site.files and Doc(site.text(page)).text, item["id"]
     # R-F-93: every page of a self-test family carries the label, and no other page does
     for page in (p for p in site.files if p.startswith("p/") and p.endswith(".html")):
         labelled = LABEL in Doc(site.text(page)).text

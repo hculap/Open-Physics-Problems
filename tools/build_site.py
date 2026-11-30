@@ -217,6 +217,39 @@ def https_url(value: Any) -> str | None:
     return value
 
 
+def read_by_no_person(doc: Any) -> bool:
+    """DECISIONS D-040 (b, c): the file itself records that no person read this content before it
+    was published (`published_by.read_by_person: false`). Read from the YAML, never inferred; a
+    file without `published_by` says nothing either way."""
+    pb = doc.get("published_by") if isinstance(doc, dict) else None
+    return isinstance(pb, dict) and pb.get("read_by_person") is False
+
+
+def reviewed_by_person(state: str) -> bool:
+    """problems.json `reviewed_by_person`, recomputed from main to check the index: true exactly
+    for `state: reviewed` (DECISIONS D-040 c, D-043); the same rule as build_index."""
+    return state == "reviewed"
+
+
+def known_gaps(doc: Any, where: str) -> list[str]:
+    """D-040 (c): the file's `known_gaps`, shown as escaped plain text (never Markdown) under
+    "Known gaps"; the same rule as build_index.known_gaps."""
+    gaps = doc.get("known_gaps") if isinstance(doc, dict) else None
+    if gaps is None:
+        return []
+    if not isinstance(gaps, list) or not all(isinstance(g, str) for g in gaps):
+        raise BuildError(f"{where}: known_gaps must be a list of strings")
+    return list(gaps)
+
+
+def unread_label(state: str, doc: Any) -> bool:
+    """DECISIONS D-040 (c), D-043: a `state: published` item whose file says no person read it
+    carries the label on its page and its list row. A reviewed item never does, whatever an older
+    `published_by` block says, so no page shows both the reviewed badge and the label; nor does a
+    draft."""
+    return state == "published" and read_by_no_person(doc)
+
+
 def text_links(text: str) -> list[tuple[str, str | None]]:
     """Split free text into (piece, url-or-None) runs; only https URLs become links."""
     out: list[tuple[str, str | None]] = []
@@ -737,6 +770,8 @@ class Site:
                 raise BuildError(f"problems.json lists {pid}, which is a draft or self-test on main")
             if self._spec(pid) != item["spec_id"]:
                 raise BuildError(f"{pid}: the index spec_id {item['spec_id']} is not the spec_id of main")
+            self._check_reviewed_by_person(pid, item, fam.prob["state"])
+            self._check_known_gaps(pid, item, known_gaps(fam.prob, f"problems/{fam.id}/problem.yaml"))
         for pid, inst_lb in self.lb.items():
             if not PROBLEM_ID.fullmatch(pid) or pid.split("/")[0] != inst_lb["family"]:
                 raise BuildError(f"leaderboard.json: bad instance id {pid[:80]!r}")
@@ -755,6 +790,24 @@ class Site:
                 raise BuildError(f"problems.json catalog lists {cid[:80]!r}, which is not in catalog/ on main")
             if entry["state"] == "draft":
                 raise BuildError(f"problems.json catalog lists {cid}, which is a draft on main")
+            self._check_reviewed_by_person(f"catalog/{cid}", item, entry["state"])
+            self._check_known_gaps(f"catalog/{cid}", item, known_gaps(entry, f"catalog/{cid}.yaml"))
+
+    @staticmethod
+    def _check_known_gaps(ref: str, item: dict, want: list[str]) -> None:
+        """D-040 (c): the index lists main's known gaps for the item, an empty list when none."""
+        if item.get("known_gaps") != want:
+            raise BuildError(f"problems.json: {ref} lists known_gaps that are not main's (DECISIONS D-040)")
+
+    @staticmethod
+    def _check_reviewed_by_person(ref: str, item: dict, state: str) -> None:
+        """D-040 (c), D-043: the index's `reviewed_by_person` and state must be main's. The schema
+        keeps the key optional for older indexes; the site needs it on every item."""
+        want = reviewed_by_person(state)
+        got = item.get("reviewed_by_person")
+        if item.get("state") != state or got is not want:
+            raise BuildError(f"problems.json: {ref} has reviewed_by_person {got!r} and state {item.get('state')!r}; "
+                             f"main says {want!r} and {state!r} (DECISIONS D-040, D-043)")
 
     def _check_feed(self) -> None:
         """feed.xml is published byte for byte, so it must not name a self-test page or id
@@ -831,6 +884,8 @@ class Site:
             "difficulty": prob["difficulty"],
             "state": prob["state"],
             "state_label": STATE_LABELS[prob["state"]],
+            "unread": unread_label(prob["state"], prob),     # its published_by covers every instance (D-040 b)
+            "known_gaps": known_gaps(prob, f"problems/{fam.id}/problem.yaml"),    # instance pages show these too
             "status": STATUS_LABELS.get(prob.get("scientific_status", ""), None),
             "status_checked": prob.get("status_checked"),
             "statement_review": (prob.get("statement") or {}).get("review"),
@@ -955,22 +1010,14 @@ class Site:
             derived = r["derived_from"]
         return chain
 
-    def names_merged_result(self, pid: str, r: dict) -> bool:
-        """DECISIONS D-031, as build_index counts it: `derived_from` names a merged result, a
-        solution file of the index (any instance) other than this one. `literature:` and a hash
-        that no file carries name none."""
-        m = DERIVED_RESULT.fullmatch(r["derived_from"] or "")
-        if not m:
-            return False
-        target = (m.group(1), "sha256:" + m.group(2))
-        return target != (pid, r["submission_sha256"]) and any(
-            iid == target[0] for iid, _ in self.results_by_sha.get(target[1], []))
-
-    def origin(self, pid: str, r: dict) -> tuple[str, str]:
-        """(data-origin, label): a copy is neither an original nor an improvement (D-033)."""
+    @staticmethod
+    def origin(r: dict) -> tuple[str, str]:
+        """(data-origin, label), as build_index counts them (DECISIONS D-031 as amended by D-039 a):
+        any declared derivation (a merged result, `literature:`, a hash no file carries) is an
+        improvement, and only a result with no `derived_from` is an original. A copy is neither (D-033)."""
         if r["duplicate_of"] is not None:
             return "copy", "Copy of an earlier file"
-        if self.names_merged_result(pid, r):
+        if r["derived_from"]:
             return "improvement", "Later improvement"
         return "original", "Original discovery"
 
@@ -981,7 +1028,7 @@ class Site:
         return [{"login": p["login"], "originals": p["originals"], "improvements": p["improvements"]} for p in rows]
 
     def result_view(self, pid: str, r: dict, inst_lb: dict) -> dict:
-        origin_kind, origin_text = self.origin(pid, r)
+        origin_kind, origin_text = self.origin(r)
         return {
             "anchor": anchor_for(r),
             "login": r["login"],
@@ -1147,10 +1194,14 @@ class Site:
                 "prize": "yes" if item.get("prize") else "no",
                 "prize_info": self.prize(self.main.families[item["family"]].prob.get("prize")),
                 "state": item["state"],
+                "unread": unread_label(item["state"], self.main.families[item["family"]].prob),
+                "report_url": https_url(item["report_url"]),
                 "record": {"login": rec["login"], "score": score_text(rec["score"]),
                            "provisional": rec["provisional"]} if rec else None,
                 "accepts": item["accepts_submissions"],
             })
+            if not rows[-1]["report_url"]:
+                raise BuildError(f"{pid}: report_url is not an https URL")
         return rows
 
     def catalog_rows(self, entries: list[dict], hrefs: bool) -> list[dict]:
@@ -1161,10 +1212,15 @@ class Site:
                 "group": "open-unverifiable",
                 "fields": e["fields"], "field_labels": [FIELD_LABELS[f] for f in e["fields"]],
                 "source": e.get("source_kind", ""), "source_label": SOURCE_LABELS.get(e.get("source_kind", ""), "—"),
+                # optional in the catalog schema: the templates run under StrictUndefined, so they read
+                # these from the row (None when absent), never from the raw entry
+                "source_kind": e.get("source_kind"), "status_note": e.get("status_note"),
                 "track": "none", "difficulty": "", "activity": "", "activity_label": "—",
                 "status": e["status"], "status_label": STATUS_LABELS[e["status"]],
                 "prize": "yes" if e.get("prize") else "no", "prize_info": self.prize(e.get("prize")),
-                "state": e["state"], "slice": e["verifiable_slice"], "status_checked": e["status_checked"],
+                "state": e["state"], "unread": unread_label(e["state"], e),
+                "known_gaps": known_gaps(e, f"catalog/{e['id']}.yaml"),
+                "slice": e["verifiable_slice"], "status_checked": e["status_checked"],
                 "sources": [https_url(s) for s in e["sources"] if https_url(s)],
                 "report_url": self.catalog_items[e["id"]]["report_url"] if e["id"] in self.catalog_items else
                 prefilled_issue(self.repo, f"Error report: catalog/{e['id']}",
@@ -1607,6 +1663,7 @@ def check_links(files: dict[str, bytes]) -> list[str]:
 # ---------------------------------------------------------------------------
 
 _HOST_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_NUMERIC_LABEL = re.compile(r"[0-9]+|0x[0-9a-f]*")   # a host ending in a number is an IPv4 address
 _PATH_SEGMENT = re.compile(r"[A-Za-z0-9._~-]{1,100}")
 
 
@@ -1614,7 +1671,8 @@ def normalize_base_url(base_url: str | None) -> str | None:
     """The deployed address as `https://host[/path]/` (DECISIONS D-032), or None when none is given.
     A missing final slash is added. Refused: any other scheme, credentials, a port, a query or a
     fragment, an empty string, and characters outside a lowercase DNS host and plain path segments.
-    The same rule as build_index.normalize_base_url (tests/site/test_base_url.py holds them equal)."""
+    The host is a DNS name, never an IP address (DECISIONS D-039 e). The same rule as
+    build_index.normalize_base_url (tests/site/test_refusals.py holds them equal)."""
     if base_url is None:
         return None
     if not isinstance(base_url, str) or len(base_url) > 300:
@@ -1623,9 +1681,10 @@ def normalize_base_url(base_url: str | None) -> str | None:
     labels = m.group(1).split(".") if m else []
     segments = m.group(2).split("/")[1:] if m else []
     if not m or len(labels) < 2 or not all(_HOST_LABEL.fullmatch(x) for x in labels) \
+            or _NUMERIC_LABEL.fullmatch(labels[-1]) \
             or not all(_PATH_SEGMENT.fullmatch(seg) and seg not in (".", "..") for seg in segments):
-        raise BuildError(f"--base-url must be https://host[/path]/ (lowercase host, no port, credentials, "
-                         f"query or fragment), got {base_url[:80]!r}")
+        raise BuildError(f"--base-url must be https://host[/path]/ (a lowercase DNS host name, not an IP "
+                         f"address; no port, userinfo, query or fragment), got {base_url[:80]!r}")
     return f"https://{m.group(1)}{m.group(2)}/"
 
 

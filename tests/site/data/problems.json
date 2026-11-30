@@ -5,7 +5,9 @@
         "quantum-mechanics"
       ],
       "id": "fixture-cat-open",
+      "known_gaps": [],
       "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20catalog%2Ffixture-cat-open",
+      "reviewed_by_person": false,
       "sources": [
         "https://example.invalid/site-fixture/fixture-cat-open"
       ],
@@ -20,7 +22,9 @@
         "quantum-mechanics"
       ],
       "id": "fixture-cat-reviewed",
+      "known_gaps": [],
       "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20catalog%2Ffixture-cat-reviewed",
+      "reviewed_by_person": true,
       "sources": [
         "https://example.invalid/site-fixture/fixture-cat-reviewed"
       ],
@@ -122,6 +126,7 @@
       "group": "open-record",
       "id": "fixture-alpha/a-0001",
       "kind": "record",
+      "known_gaps": [],
       "policy_id": "sha256:8992adc8c2d310fa742d1484f22467d7172a4557379a96fe9441ef29d85abf00",
       "prize": true,
       "record": {
@@ -134,6 +139,7 @@
         }
       },
       "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20fixture-alpha%2Fa-0001",
+      "reviewed_by_person": true,
       "scientific_status": "open",
       "source": "community",
       "spec_id": "sha256:796a2606b83dc5bec3bf89f36f3a613c814e48ece13b33c9890b87b7b9f759e9",
@@ -180,10 +186,12 @@
       "group": "open-record",
       "id": "fixture-alpha/a-0002",
       "kind": "record",
+      "known_gaps": [],
       "policy_id": "sha256:917acfe47f644eae7474986e750ca57656300b47b426b2c44c9942b3fbfc90b2",
       "prize": true,
       "record": null,
       "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20fixture-alpha%2Fa-0002",
+      "reviewed_by_person": true,
       "scientific_status": "open",
       "source": "community",
       "spec_id": "sha256:0a6d5d1d08186f0d0d787448f9e8bce2b2b5507a907e862ca4594d8ad9b18c27",
@@ -207,6 +215,7 @@
       "group": "warmup",
       "id": "fixture-alpha/a-0003",
       "kind": "warmup",
+      "known_gaps": [],
       "policy_id": "sha256:0c521776abfc07e8f60dca1744894239668f544de73934d9aa7ae068309b202b",
       "prize": true,
       "record": {
@@ -219,6 +228,7 @@
         }
       },
       "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20fixture-alpha%2Fa-0003",
+      "reviewed_by_person": true,
       "scientific_status": "open",
       "source": "community",
       "spec_id": "sha256:4adee882cfbde2f834cd6f287d068f1670090bff12dc314c78c87fd6c8d07351",
@@ -265,6 +275,7 @@
       "group": "open-record",
       "id": "fixture-alpha/a-0004",
       "kind": "record",
+      "known_gaps": [],
       "policy_id": "sha256:80aae32438c79438943d4092b38a1419e27bf38510211a8336035da41c3d38cf",
       "prize": true,
       "record": {
@@ -277,6 +288,7 @@
         }
       },
       "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20fixture-alpha%2Fa-0004",
+      "reviewed_by_person": true,
       "scientific_status": "open",
       "source": "community",
       "spec_id": "sha256:d79908e3979c48b2e53f69232b8627c64d6196abd9eae65a8fb59418d800fe7b",
@@ -306,10 +318,12 @@
       "group": "open-record",
       "id": "fixture-alpha/a-0006",
       "kind": "record",
+      "known_gaps": [],
       "policy_id": "sha256:9ef95f26371e844d355ddb8973459cd9db9f6c2a874559be88dd2f99c52963e0",
       "prize": true,
       "record": null,
       "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20fixture-alpha%2Fa-0006",
+      "reviewed_by_person": true,
       "scientific_status": "open",
       "source": "community",
       "spec_id": "sha256:09a14129f58bb2f2703c1a4c12b7d5f3724a629364d84da212931ff3c141c270",
@@ -332,6 +346,7 @@
       "group": "known-formalize",
       "id": "fixture-beta/v1",
       "kind": "formalize",
+      "known_gaps": [],
       "policy_id": null,
       "prize": false,
       "record": {
@@ -341,6 +356,7 @@
         "score": null
       },
       "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20fixture-beta%2Fv1",
+      "reviewed_by_person": false,
       "scientific_status": "open",
       "source": "physlib",
       "spec_id": "sha256:6ccf4a940352e367bc35fb36f74d50146d84be557b3abaecfe82756673235100",
@@ -363,6 +379,7 @@
       "group": "open-object",
       "id": "fixture-delta/d-0001",
       "kind": "object",
+      "known_gaps": [],
       "policy_id": "sha256:f6fd3e4ee5b2a7ea6b573a604b4c03c619b74c5dcd87461729df4c046fd6ad11",
       "prize": false,
       "record": {
@@ -372,6 +389,7 @@
         "score": null
       },
       "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20fixture-delta%2Fd-0001",
+      "reviewed_by_person": false,
       "scientific_status": "open",
       "source": "published-list",
       "spec_id": "sha256:291afd588dedc1b47b293ec7b97d67e05f2e2336ca12875de53733ba596f6883",
