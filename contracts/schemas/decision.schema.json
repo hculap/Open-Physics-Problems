@@ -121,7 +121,7 @@
               ],
               "properties": {
                 "login": {
-                  "type": "string"
+                  "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/login"
                 }
               }
             }
@@ -129,5 +129,40 @@
         ]
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "submission_sha256": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "submission_sha256"
+        ]
+      },
+      "then": {
+        "properties": {
+          "entries": {
+            "items": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "resolved",
+                    "correction",
+                    "bug-credit"
+                  ]
+                },
+                "path": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "instance.yaml (no submission): only kinds that name no submission, never path-scoped (RULES 3.3)"
+    }
+  ]
 }

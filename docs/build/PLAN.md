@@ -15,7 +15,7 @@ Only the owner edits a path. The lead owns integration and anything not listed.
 | lean-spike | C | `.github/workflows/spike-lean.yml`, `formal/` (draft), `tests/lean/` fixtures | contracts | 3 |
 | cli | A | `tools/opp.py`, `tests/cli/` | contracts, numeric-judge | 4 |
 | workflows | A | `.github/workflows/check-pr.yml`, `record.yml`, `build-deploy.yml`, `audit.yml`, `tools/ci.py`, `tests/ci/`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/`, `CODEOWNERS`, `tools/dev/lockdown.py` | contracts, numeric-judge, plumbing-spike | 4 |
-| thomson | B | `problems/thomson/` except verifier/schema/tests (problem.yaml, statement.md, baselines/, starter/), `tools/dev/baselines.py`, `tools/reference_convert.py` | numeric-judge | 4 |
+| thomson | B | `problems/thomson/` except verifier/schema/tests (problem.yaml, statement.md, baselines/, starter/), `tools/dev/baselines.py`, `tools/reference_convert.py`, `tests/thomson/` | numeric-judge | 4 |
 | index | B | `tools/build_index.py`, `tests/index/` | contracts, step0 fixtures | 4 |
 | step0-fixtures | lead (delegated) | `tests/fixtures/step0/` | contracts | 3 |
 | site | B | `tools/build_site.py`, `site/templates/` (except `landing.html`), `site/assets/site.css`, `site/assets/tables.js`, `site/assets/fonts/`, `tests/site/`, bundles | index | 4 |
@@ -64,7 +64,7 @@ Only the owner edits a path. The lead owns integration and anything not listed.
   - A judge job downloads `targets`, checks every file's sha256 against `targets.json`, judges each target with the main-branch runner, and uploads `reports/<n>.json` (judge-output, one per target) as an artifact named `<numeric|lean>-reports`.
   - The Lean judge is the reusable workflow `./.github/workflows/lean-judge.yml` (`on: workflow_call` with input `kind`, plus `workflow_dispatch` for the W7 fixtures). It is owned by the lean slice, and the workflows slice calls it from check-pr, record and audit without `secrets: inherit`. It copies the spike recipe (`docs/build/evidence/spike-lean/README.md`).
 - `audit.yml` on `schedule` weekly and `workflow_dispatch`: `rejudge` (read, isolated, matrix partitions) → `report` (contents: write, issues: write; runs no submission code).
-- All `uses:` pinned to full commit SHAs. `runs-on: ubuntu-24.04`. Every job sets `timeout-minutes`. No job that executes submission code saves or restores a cache (RULES 12; W6 rule R11).
+- All `uses:` pinned to full commit SHAs. `runs-on: ubuntu-24.04`. Every job sets `timeout-minutes`. No job in any workflow saves or restores a cache, and every step uses only checkout, upload-artifact, download-artifact (own run, inputs `name` and `path` only) or setup-uv with `enable-cache: false` (RULES 12; D-023; W6 rule R11). `build-deploy` checks out `main` with `fetch-depth: 0` (the index refuses a shallow main).
 
 ## 3. Order and spikes
 

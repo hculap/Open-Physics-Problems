@@ -669,6 +669,18 @@ def reference_state(baseline: dict | None, current_spec: str,
         return None, "stale"
     if rec.get("config_sha256") != cfg.get("sha256"):
         return None, "unverified"
+    cur_refs = [r for r in reference_records if r.get("run", {}).get("kind") == "reference"
+                and r.get("spec", {}).get("spec_id") == current_spec]
+    outcomes = {r.get("result", {}).get("outcome") for r in cur_refs} & {"accepted", "rejected"}
+    scores = []
+    for r in cur_refs:
+        if r.get("result", {}).get("outcome") == "accepted":
+            try:
+                scores.append(Enclosure.of(r["result"]["score"]))
+            except (ContractError, KeyError, TypeError):
+                return None, "unverified"
+    if len(outcomes) > 1 or any(not overlaps(x, y) for x in scores for y in scores):
+        return None, "unverified"          # current-spec reference runs disagree (re-review P2R3-04)
     ok = any(r.get("run", {}).get("kind") == "reference"
              and r.get("spec", {}).get("spec_id") == current_spec
              and r.get("run", {}).get("run_id") == rec.get("run_id")
@@ -680,6 +692,22 @@ def reference_state(baseline: dict | None, current_spec: str,
     if not ok:
         return None, "unverified"
     return Enclosure.of(rec), "current"
+
+
+def applicable_entries(entries: list[dict], path: str) -> list[dict]:
+    """RULES 3.3: the decision entries that apply to the result at `path` (list order kept)."""
+    return [e for e in entries if e.get("path") in (None, path)]
+
+
+def is_revoked(entries: list[dict], path: str) -> bool:
+    """RULES 3.3: the latest applicable revocation/reinstatement, in list order, decides."""
+    state = False
+    for e in applicable_entries(entries, path):
+        if e.get("kind") == "revocation":
+            state = True
+        elif e.get("kind") == "reinstatement":
+            state = False
+    return state
 
 
 @dataclass

@@ -143,3 +143,102 @@ def _numeric(check_id):
 
 
 IMPLEMENTATIONS.update({cid: _numeric(cid) for cid in NUMERIC_REQUIRED})
+
+
+# Index checks (brief section 6). I2 and N6 are properties of the builder, shown by its tests on real
+# git repositories. I1 adds a real rebuild from origin/main and origin/records.
+INDEX_REQUIRED = {
+    "I1": ["test_rebuilds_from_the_same_commits_are_byte_identical_and_name_both_commits",
+           "test_f10_index_names_commits_and_is_reproducible"],
+    "I2": ["test_review_order_does_not_change_credit", "test_f8_review_order_does_not_change_credit",
+           "test_tie_break_lower_pr_number_then_smaller_submission_hash"],
+    "N6": ["test_beats_the_recomputed_reference_not_the_published_value_platform_record_without_literature_claim",
+           "test_results_just_inside_and_just_outside_the_margin"],
+}
+INDEX_PATHS = ["tests/index", "tests/contracts/test_step0_fixtures.py", "tests/fixtures/step0"]
+
+
+def check_n6(ctx):
+    return pytest_marker(ctx, "N6", INDEX_REQUIRED["N6"], INDEX_PATHS)
+
+
+def check_i2(ctx):
+    return pytest_marker(ctx, "I2", INDEX_REQUIRED["I2"], INDEX_PATHS)
+
+
+def check_i1(ctx):
+    """Unit evidence plus two real builds from the same origin/main and origin/records commits."""
+    import json
+    Outcome, PASS, FAIL = _types()
+    unit = pytest_marker(ctx, "I1", INDEX_REQUIRED["I1"], INDEX_PATHS)
+    evidence = [f"unit: {e}" for e in unit.evidence]
+    if unit.status != PASS:
+        return Outcome(FAIL, f"unit tests: {unit.detail}", evidence=evidence)
+    f = ctx.sh(["git", "fetch", "-q", "origin", "+refs/heads/records:refs/remotes/origin/records",
+                "+refs/heads/main:refs/remotes/origin/main"])
+    if f.returncode != 0:
+        return Outcome(FAIL, "the `records` branch does not exist on origin yet", evidence=evidence)
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        main, rec = td / "main", td / "records"
+        for d, ref in ((main, "origin/main"), (rec, "origin/records")):
+            w = ctx.sh(["git", "worktree", "add", "-q", "--detach", str(d), ref])
+            if w.returncode != 0:
+                return Outcome(FAIL, f"could not check out {ref}", evidence=evidence)
+        try:
+            outs = []
+            for n in (1, 2):
+                out = td / f"out{n}"
+                b = ctx.sh(["uv", "run", "tools/build_index.py", "--main", str(main), "--records", str(rec),
+                            "--out", str(out)], timeout=900)
+                if b.returncode != 0:
+                    return Outcome(FAIL, f"build {n} failed (exit {b.returncode})", evidence=evidence)
+                outs.append({n_: (out / n_).read_bytes() for n_ in ("problems.json", "leaderboard.json", "feed.xml")})
+            heads = {r: ctx.sh(["git", "rev-parse", r]).stdout.decode().strip() for r in ("origin/main", "origin/records")}
+            lb = json.loads(outs[0]["leaderboard.json"])
+            evidence += [f"main {heads['origin/main']}, records {heads['origin/records']}",
+                         f"leaderboard names main_sha {lb.get('main_sha')}, records_sha {lb.get('records_sha')}"]
+            evidence += [f"{k}: build 1 == build 2: {outs[0][k] == outs[1][k]} ({len(outs[0][k])} bytes)" for k in outs[0]]
+            if outs[0] != outs[1]:
+                return Outcome(FAIL, "two builds from the same commits differ", evidence=evidence)
+            if lb.get("main_sha") != heads["origin/main"] or lb.get("records_sha") != heads["origin/records"]:
+                return Outcome(FAIL, "the index does not name the commits it was built from", evidence=evidence)
+        finally:
+            for d in (main, rec):
+                ctx.sh(["git", "worktree", "remove", "--force", str(d)])
+    return Outcome(PASS, "unit tests pass; two real builds from origin/main and origin/records are byte-identical "
+                         "and name both commits", evidence=evidence)
+
+
+IMPLEMENTATIONS.update({"I1": check_i1, "I2": check_i2, "N6": check_n6})
+
+
+def check_c1(ctx):
+    """The solver loop from an empty directory (clone, list, show, get, new, verify 0/1/2/3, check-pr)."""
+    return pytest_marker(ctx, "C1", ["test_solver_loop_from_an_empty_directory",
+                                     "test_check_pr_exit_code_reports_a_failing_gate"], ["tests/cli"])
+
+
+IMPLEMENTATIONS.update({"C1": check_c1})
+
+
+def check_n8(ctx):
+    """Each baseline value is fetched again from its source URL and matches (live), plus the tool's
+    own tests; then the live verifier is run directly so its output is the evidence."""
+    Outcome, PASS, FAIL = _types()
+    unit = pytest_marker(ctx, "N8", ["test_live_verify_matches_every_published_value",
+                                     "test_verify_fails_when_one_digit_of_one_value_changes",
+                                     "test_verify_checks_decimals_basis_date_and_quote"],
+                         ["tests/thomson", "problems"])
+    live = ctx.sh(["uv", "run", "tools/dev/baselines.py", "--verify"], timeout=900)
+    lines = [l for l in live.stdout.decode(errors="replace").splitlines() if l.strip()]
+    evidence = [f"unit: {e}" for e in unit.evidence] + [f"live: {l}" for l in lines[-60:]]
+    if unit.status != PASS:
+        return Outcome(FAIL, f"tests: {unit.detail}", evidence=evidence)
+    if live.returncode != 0:
+        return Outcome(FAIL, f"live re-fetch failed (exit {live.returncode})", evidence=evidence)
+    return Outcome(PASS, "every baseline re-fetched from its source and matched; date, decimals and basis checked",
+                   evidence=evidence)
+
+
+IMPLEMENTATIONS.update({"N8": check_n8})

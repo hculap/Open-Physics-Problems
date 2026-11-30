@@ -1,0 +1,14 @@
+check: C1 The solver loop works from nothing (clone, list, show, get, new, verify exit 0/1/2/3, check-pr)
+status: PASS
+detail: 2 tests marked C1 passed; 2 required present
+commit: 5f271e4becdabd62570f4eaea045bb6fa81765b0
+subject: sha256:7b577ceacea8984b5421a7430b3a0feee550f54885e3b62a2bf0318a8d55943b
+started_utc: 2026-11-30T01:00:54Z
+seconds: 5.4
+
+$ uv run pytest -m C1 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmp2azq1918/junit.xml -q tests/cli
+exit: 0 (5.4s)
+--- stdout
+..                                                                       [100%]
+--- generated xml file: /home/szymon/.orchestrator/tmp/tmp2azq1918/junit.xml ---
+

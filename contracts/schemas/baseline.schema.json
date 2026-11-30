@@ -167,7 +167,7 @@
                 "string",
                 "null"
               ],
-              "pattern": "^problems/[a-z0-9][a-z0-9-]{0,62}/baselines/[A-Za-z0-9._-]{1,100}(?![\\s\\S])",
+              "pattern": "^problems/[a-z0-9][a-z0-9-]{0,62}/baselines/[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}(?![\\s\\S])",
               "description": "repository path, only when redistributed is true"
             }
           },

@@ -1,0 +1,14 @@
+check: I2 Credit does not depend on review order (and the tie-break)
+status: PASS
+detail: 4 tests marked I2 passed; 3 required present
+commit: 22e04b65ecbcf85ec233350e40cd97ac74d2ba19
+subject: sha256:858632ee39903185d8e247c58a6345a404f72050e00e725335403fe2302f0925
+started_utc: 2026-11-30T00:51:04Z
+seconds: 2.4
+
+$ uv run pytest -m I2 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmp59_1cm2c/junit.xml -q tests/index tests/contracts/test_step0_fixtures.py tests/fixtures/step0
+exit: 0 (2.4s)
+--- stdout
+....                                                                     [100%]
+--- generated xml file: /home/szymon/.orchestrator/tmp/tmp59_1cm2c/junit.xml ---
+
