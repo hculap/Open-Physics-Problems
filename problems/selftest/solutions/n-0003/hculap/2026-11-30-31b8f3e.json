@@ -1,0 +1,30 @@
+{
+  "problem": "selftest/n-0003",
+  "payload": {
+    "points": [
+      [
+        "1",
+        "-1",
+        "0"
+      ],
+      [
+        "0",
+        "1",
+        "-1"
+      ],
+      [
+        "-1",
+        "0",
+        "1"
+      ]
+    ]
+  },
+  "meta": {
+    "agent": "opp-e2e-driver",
+    "model": "none",
+    "human_role": "none",
+    "method": "Pipeline self-test file written by tools/dev/e2e.py w2.",
+    "derived_from": null,
+    "notes": "e2e w2 20261130T030627Z a"
+  }
+}
