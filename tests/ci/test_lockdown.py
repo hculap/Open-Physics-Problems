@@ -70,18 +70,26 @@ def api_for(s: dict, writes: bool = False) -> FakeGitHub:
     return api
 
 
-def run(api, *args) -> tuple[int, str]:
+def run(api, *args, profile: str = "strict") -> tuple[int, str]:
     out = io.StringIO()
-    rc = lockdown.run(api, "--apply" in args, "--no-enforce-admins" not in args, out=out)
+    rc = lockdown.run(api, "--apply" in args, profile, out=out)
     return rc, out.getvalue()
+
+
+ENV_CALLS = {("PUT", "/environments/production"), ("POST", "/environments/production/deployment-branch-policies")}
+UNSET_ENV = {"environment": {"name": "production", "protection_rules": [], "deployment_branch_policy": None},
+             "branch_policies": {"total_count": 0, "branch_policies": []}}
 
 
 def test_a_dry_run_makes_no_write_call_and_reads_everything_back():
     api = api_for(state())                 # no PUT/PATCH route: any write call fails the test
     rc, out = run(api)
     assert rc == 0, out
-    assert "0 gap(s)" in out and out.count("PLAN ") == 8 and "CALL " not in out
+    assert "0 gap(s)" in out and out.count("PLAN ") == 6 and out.count("SKIP ") == 2 and "CALL " not in out
+    assert "PROFILE strict" in out and '"profile": "strict"' in out
     assert {m for m, *_ in api.log} == {"GET"}
+    rc, out = run(api_for(state(**UNSET_ENV)))
+    assert rc == 1 and out.count("PLAN ") == 8 and "SKIP " not in out
 
 
 @pytest.mark.req("R-B-88", "R-C-41", "R-E-180")
@@ -89,6 +97,11 @@ def test_apply_makes_exactly_the_planned_calls():
     api = api_for(state(), writes=True)
     rc, out = run(api, "--apply")
     assert rc == 0, out
+    calls = {(m, p): b for m, p, _, b in api.log if m != "GET"}
+    assert not ENV_CALLS & set(calls), "an environment already restricted to main is never written again"
+    assert len(calls) == len(lockdown.plan()) - 2 == 6
+    api = api_for(state(**UNSET_ENV), writes=True)
+    run(api, "--apply")
     calls = {(m, p): b for m, p, _, b in api.log if m != "GET"}
     assert calls[("PATCH", "")] == {"allow_squash_merge": True, "allow_merge_commit": False,
                                     "allow_rebase_merge": False, "allow_auto_merge": False}
@@ -109,6 +122,61 @@ def test_apply_makes_exactly_the_planned_calls():
     assert calls[("POST", "/environments/production/deployment-branch-policies")] == {"name": "main", "type": "branch"}
     assert calls[("PUT", "/private-vulnerability-reporting")] is None
     assert len(calls) == len(lockdown.plan()) == 8
+
+
+def test_the_live_production_restriction_is_verified_and_never_reset():
+    """main has `production` restricted to `main` (applied by API): a dry run and an apply both read
+    it back as in place, and neither sends the environment PUT or the policy POST again."""
+    for args in ((), ("--apply",)):
+        api = api_for(state(), writes=True)
+        rc, out = run(api, *args)
+        assert rc == 0 and "GAP" not in out, out
+        assert "SKIP PUT /repos/acme/opp/environments/production" in out
+        assert "SKIP POST /repos/acme/opp/environments/production/deployment-branch-policies" in out
+        assert not ENV_CALLS & {(m, p) for m, p, _, _ in api.log if m != "GET"}
+
+
+@pytest.mark.parametrize("profile, admins", [("strict", True), ("single-maintainer", False)])
+def test_a_profile_changes_only_mains_enforce_admins(profile, admins):
+    """D-040: single-maintainer is strict with `enforce_admins` false on main; everything else stays,
+    `records` protection included."""
+    strict = {(m, p): b for m, p, b in lockdown.plan("strict")}
+    chosen = {(m, p): b for m, p, b in lockdown.plan(profile)}
+    assert chosen[("PUT", "/branches/main/protection")] == dict(strict[("PUT", "/branches/main/protection")],
+                                                                enforce_admins=admins)
+    assert {k: v for k, v in chosen.items() if k != ("PUT", "/branches/main/protection")} == \
+        {k: v for k, v in strict.items() if k != ("PUT", "/branches/main/protection")}
+    assert chosen[("PUT", "/branches/records/protection")]["enforce_admins"] is True
+    api = api_for(state(), writes=True)
+    rc, out = run(api, "--apply", profile=profile)
+    sent = {(m, p): b for m, p, _, b in api.log if m != "GET"}
+    assert sent[("PUT", "/branches/main/protection")]["enforce_admins"] is admins
+    assert f"PROFILE {profile}" in out and f'"profile": "{profile}"' in out
+
+
+def test_the_read_back_verifies_the_profile_that_was_applied():
+    single = state(main=_main(enforce_admins={"enabled": False}))
+    rc, out = run(api_for(single), profile="single-maintainer")
+    assert rc == 0 and "0 gap(s)" in out, out
+    rc, out = run(api_for(single))
+    assert rc == 1 and "GAP main `enforce_admins` is False, wanted True" in out, out
+    rc, out = run(api_for(state()), profile="single-maintainer")
+    assert rc == 1 and "GAP main `enforce_admins` is True, wanted False" in out, out
+    rec_open = state(main=_main(enforce_admins={"enabled": False}),
+                     records=dict(protected_records(), enforce_admins={"enabled": False}))
+    rc, out = run(api_for(rec_open), profile="single-maintainer")
+    assert rc == 1 and "GAP records `enforce_admins` is False, wanted True" in out, out
+
+
+def test_the_profile_is_chosen_on_the_command_line_and_strict_by_default(capsys):
+    api = api_for(state())
+    assert lockdown.main(["--repo", "acme/opp", "--profile", "single-maintainer"], api=api, env={}) == 1
+    assert "PROFILE single-maintainer" in capsys.readouterr().out
+    assert lockdown.main(["--repo", "acme/opp"], api=api_for(state()), env={}) == 0
+    assert "PROFILE strict" in capsys.readouterr().out
+    for bad in (["--profile", "lenient"], ["--no-enforce-admins"], ["--prof", "strict"]):
+        with pytest.raises(SystemExit):
+            lockdown.main(["--repo", "acme/opp", *bad], api=api_for(state()), env={})
 
 
 def _policies(*items) -> dict:
