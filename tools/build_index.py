@@ -746,10 +746,42 @@ def _instance_out(it: Inst) -> dict:
                                 if r.status == "awaiting-record"]}
 
 
+DERIVED_RESULT = re.compile(rf"({_ID}/{_ID})/({_HEX64})")
+
+
+def names_merged_result(r: Res, merged: set[tuple[str, str]]) -> bool:
+    """DECISIONS D-031: `derived_from` names a merged result, i.e. a solution file on main with that
+    hash on that instance (any instance), other than this result itself. `literature:<id>`, a
+    malformed value or a hash with no file on main names none, so the result counts as original."""
+    m = DERIVED_RESULT.fullmatch(r.derived_from or "")
+    if not m:
+        return False
+    key = (m.group(1), "sha256:" + m.group(2))
+    return key in merged and key != (r.pid, r.sha)
+
+
+def _origins(insts: list[Inst]) -> dict[str, dict[str, int]]:
+    """Original discovery and later improvement per login (DECISIONS D-031), after every instance has
+    been derived (a `derivative` decision may have replaced derived_from). Counted: in-effect results on
+    ranked instances (no warm-up, no self-test without the switch). A byte copy of an earlier file
+    (RULES 2.1, `duplicate_of`) is neither: it discovered nothing and improved nothing."""
+    merged = {(it.pid, r.sha) for it in insts for r in it.results}
+    out: dict[str, dict[str, int]] = {}
+    for it in insts:
+        if not it.ranked:
+            continue
+        for r in it.results:
+            if not r.in_effect or r.duplicate_of is not None:
+                continue
+            row = out.setdefault(r.login, {"originals": 0, "improvements": 0})
+            row["improvements" if names_merged_result(r, merged) else "originals"] += 1
+    return out
+
+
 def _counts(insts: list[Inst], fams: dict[str, dict], counted_fam: dict[str, bool], catalog: list[dict],
             per_sub: dict, per_inst: dict) -> tuple[list[dict], list[dict]]:
     zero = {"records_held": 0, "records_set": 0, "formalized": 0, "open_resolved": 0, "problems": 0,
-            "verifiers": 0, "statements": 0, "bugs": 0, "catalog": 0}
+            "verifiers": 0, "statements": 0, "bugs": 0, "catalog": 0, "originals": 0, "improvements": 0}
     people: dict[str, dict] = {}
     agents: dict[tuple[str, str], dict] = {}
 
@@ -782,6 +814,8 @@ def _counts(insts: list[Inst], fams: dict[str, dict], counted_fam: dict[str, boo
             agent(pair(it.holder), "formalized")
         for login in sorted({r.login for r in it.results if r.claims.get("resolved")}):
             person(login)["open_resolved"] += 1
+    for login, row in sorted(_origins(insts).items()):
+        person(login).update(row)
     for fam, prob in sorted(fams.items()):          # RULES 9
         if not counted_fam[fam]:
             continue

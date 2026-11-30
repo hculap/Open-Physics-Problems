@@ -51,7 +51,7 @@ def test_results_just_inside_and_just_outside_the_margin(sc):
     assert r_out["in_effect"] and r_out["claims"]["valid"] is True
     assert not r_out["sets_record"] and not r_out["holds_record"] and r_out["claims"]["platform_record"] is False
     assert out.inst("fam/n-0002")["record"] is None             # the reference still holds
-    assert out.person("outside") is None
+    assert out.credit("outside") == {}
 
 
 @pytest.mark.I2
@@ -75,7 +75,7 @@ def test_review_order_does_not_change_credit(sc):
     assert kinds == [("literature", None), ("record", "early"), ("credit-change", "late")]
     change = inst["history"][2]
     assert "recorded later but has priority" in change["reason"] and "early" in change["reason"]
-    assert (out.person("early")["records_held"], out.person("late")) == (1, None)
+    assert (out.person("early")["records_held"], out.credit("late")) == (1, {})
 
 
 @pytest.mark.I2
@@ -134,7 +134,7 @@ def test_records_held_is_the_last_record_setter_and_records_set_counts_distinct_
     out = sc.build()
     assert out.holder("fam/n-0001") == "ann"                   # not ben, whose enclosure is lower
     assert out.result(b1)["in_effect"] and not out.result(b1)["sets_record"]
-    assert out.person("ben") is None
+    assert out.credit("ben") == {}
     sc.record(a2, ("96", "96"), run="gh-12-1", first_seen="2026-11-03T00:00:00Z", pr=3)    # 97 < 97.5: record
     out = sc.build()
     assert out.result(a2)["sets_record"] and out.result(a2)["holds_record"]
@@ -156,7 +156,7 @@ def test_no_stored_flag_is_read(sc):
     out = sc.build()
     assert out.holder(PID) == "ann"
     assert out.result(b)["holds_record"] is False and out.result(b)["claims"]["platform_record"] is False
-    assert out.person("ben") is None
+    assert out.credit("ben") == {}
 
 
 @pytest.mark.req("R-B-149")
@@ -252,7 +252,7 @@ def test_a_reference_is_unverified_unless_hash_source_and_record_all_agree(sc):
     assert none["baseline"]["reference_state"] == "none"
     assert out.holder("fam/n-0004") == "ben"                        # ann seeds, ben improves on her
     assert [(h["kind"], h["login"]) for h in none["history"]] == [("record", "ben")]
-    assert out.person("ann") is None and out.person("ben")["records_held"] == 1
+    assert out.credit("ann") == {} and out.person("ben")["records_held"] == 1
 
 
 @pytest.mark.req("R-C-110")
@@ -268,4 +268,4 @@ def test_a_verifier_bump_makes_the_reference_stale(sc):
     inst = out.inst(PID)
     assert inst["spec_id"] != v1 and inst["baseline"]["reference_state"] == "stale"
     assert out.result(a)["in_effect"] and inst["record"] is None
-    assert json.loads(out.raw["leaderboard.json"])["people"] == []
+    assert out.credited() == []

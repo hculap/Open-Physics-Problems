@@ -11,7 +11,7 @@ import oppcore as o
 
 PID = "fam/n-0001"
 PEOPLE_KEYS = {"login", "records_held", "records_set", "formalized", "open_resolved", "problems", "verifiers",
-               "statements", "bugs", "catalog"}
+               "statements", "bugs", "catalog", "originals", "improvements"}
 
 
 def _held(sc, pid, login, tag, run, score=("50", "50"), first_seen="2026-11-01T00:00:00Z", **kw):
