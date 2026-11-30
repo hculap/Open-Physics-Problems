@@ -142,7 +142,8 @@ HISTORY_KINDS = {
     "revoked": "Revoked",
     "reinstated": "Reinstated",
     "credit-change": "Credit changed",
-    "reference-stale": "Reference pending re-verification",
+    "reference-stale": "Reference pending re-verification (computed under an earlier specification)",
+    "reference-unverified": "Reference pending re-verification (no reference record backs it)",
 }
 EVENT_TYPES = {
     "record": "New record", "result": "New result", "formalized": "Formalization", "resolved": "Resolved",
@@ -653,6 +654,7 @@ class Site:
         self.lb = {i["id"]: i for i in index.leaderboard["instances"]}
         self.catalog_items = {c["id"]: c for c in index.problems["catalog"]}
         self.env_ids: dict[str, str] = {}
+        self.specs: dict[str, str] = {}
         self._check_against_main()
         self.published_families = sorted({p["family"] for p in self.problems.values()})
         self.selftest_families = sorted(f for f, fam in main.families.items() if fam.selftest)
@@ -664,12 +666,15 @@ class Site:
 
     # -- consistency -------------------------------------------------------
     def _spec(self, pid: str) -> str:
-        try:
-            manifest, _env = o.spec_manifest(self.main.root, pid)
-        except o.ContractError as exc:
-            raise BuildError(f"{pid}: {exc}") from None
-        self.env_ids[pid] = manifest["env_id"]
-        return o.sha256_id(o.canonical_json(manifest))
+        """spec_id of main for an instance (oppcore.spec_manifest), computed once; records env_id."""
+        if pid not in self.specs:
+            try:
+                manifest, _env = o.spec_manifest(self.main.root, pid)
+            except o.ContractError as exc:
+                raise BuildError(f"{pid}: {exc}") from None
+            self.env_ids[pid] = manifest["env_id"]
+            self.specs[pid] = o.sha256_id(o.canonical_json(manifest))
+        return self.specs[pid]
 
     def _instance(self, pid: str):
         fam = self.main.families.get(pid.split("/")[0])
@@ -698,8 +703,7 @@ class Site:
                 raise BuildError(f"leaderboard.json lists {pid}, which problems.json does not publish")
             if inst_lb.get("selftest") and not fam.selftest:
                 raise BuildError(f"leaderboard.json marks {pid} as a self-test; main does not")
-            spec = self.env_ids and pid in self.env_ids and self.problems.get(pid, {}).get("spec_id")
-            if (spec or self._spec(pid)) != inst_lb["spec_id"]:
+            if self._spec(pid) != inst_lb["spec_id"]:
                 raise BuildError(f"{pid}: the leaderboard spec_id {inst_lb['spec_id']} is not the spec_id of main")
         for cid, item in self.catalog_items.items():
             entry = self.main.catalog.get(cid)
@@ -790,15 +794,13 @@ class Site:
         return prefilled_issue(self.repo, f"Error report: {fam.id}",
                                f"Entry: {fam.id}\nPage: {page}\n\nWhat is wrong, and the source that shows it:\n")
 
-    def decision_for(self, pid: str, sha: str, kind: str) -> dict | None:
+    def decision_for(self, pid: str, sha: str | None, kind: str, path: str | None = None) -> dict | None:
+        """The latest applicable entry of `kind`: in the submission's file, entries with `path`
+        null or equal to the result's path apply (RULES 3.3); in instance.yaml, every entry."""
         rel, entries = decision_entries(self.main.root, pid, sha)
-        match = [e for e in entries if e["kind"] == kind]
+        match = [e for e in entries if e["kind"] == kind and (sha is None or e.get("path") in (None, path))]
         if not match:
-            if kind == "resolved":
-                rel, entries = decision_entries(self.main.root, pid, None)
-                match = [e for e in entries if e["kind"] == kind]
-            if not match:
-                return None
+            return None
         e = match[-1]
         return {"path": rel, "url": self.blob_url(rel), "reviewer": e["reviewer"], "date": e["date"],
                 "reason": e["reason"]}
@@ -831,7 +833,7 @@ class Site:
         if lit == "confirmed":
             if result is None:
                 raise BuildError(f"{pid}: a confirmed literature claim with no result")
-            prov_lit = self.decision_for(pid, result["submission_sha256"], "literature-confirmed")
+            prov_lit = self.decision_for(pid, result["submission_sha256"], "literature-confirmed", result["path"])
             if prov_lit is None:
                 raise BuildError(f"{pid}: the index says literature confirmed for {result['submission_sha256']}, "
                                  "but main has no literature-confirmed decision for it (RULES 1.2)")
@@ -841,13 +843,10 @@ class Site:
                     "prov": {"review": (fam.prob.get("statement") or {}).get("review")} if form != "none" else None})
         prov_res = None
         if claims["resolved"]:
-            sha = result["submission_sha256"] if result else None
-            prov_res = self.decision_for(pid, sha, "resolved") if sha else None
+            if result is not None:
+                prov_res = self.decision_for(pid, result["submission_sha256"], "resolved", result["path"])
             if prov_res is None:
-                rel, entries = decision_entries(self.main.root, pid, None)
-                e = [x for x in entries if x["kind"] == "resolved"]
-                prov_res = {"path": rel, "url": self.blob_url(rel), "reviewer": e[-1]["reviewer"],
-                            "date": e[-1]["date"], "reason": e[-1]["reason"]} if e else None
+                prov_res = self.decision_for(pid, None, "resolved")
             if prov_res is None:
                 raise BuildError(f"{pid}: the index says resolved, but main has no resolved decision (RULES 1.2)")
         out.append({"field": "resolved", "value": claims["resolved"],
@@ -1069,6 +1068,7 @@ class Site:
                 prefilled_issue(self.repo, f"Error report: catalog/{e['id']}",
                                 f"Entry: catalog/{e['id']}\n\nWhat is wrong, and the source that shows it:\n"),
                 "file_url": self.blob_url(f"catalog/{e['id']}.yaml"),
+                "record": None, "accepts": False,
             })
         return rows
 
@@ -1117,22 +1117,22 @@ class Site:
 
         records = people(("records_held", "records_set"), lambda p: p["records_held"] or p["records_set"])
         views = [
-            {"id": "records", "title": "Numerical records",
+            {"id": "records", "title": "Numerical records", "secondary": False,
              "note": "Records held now and instances where a record was set, counted per instance, with the "
                      "families next to them. An improvement over the cited literature appears only once a reviewer "
                      "has recorded the literature check.",
              "columns": ["Login", "Records held (instances)", "Families with a held record", "Records set (instances)"],
              "rows": [[p["login"], p["records_held"], len(fam_held.get(p["login"], ())), p["records_set"]]
                       for p in records]},
-            {"id": "formalizations", "title": "Formalizations",
+            {"id": "formalizations", "title": "Formalizations", "secondary": False,
              "note": "Known results formalized: the proof is accepted and the statement is reviewed.",
              "columns": ["Login", "Known results formalized"],
              "rows": [[p["login"], p["formalized"]] for p in people(("formalized",), lambda p: p["formalized"])]},
-            {"id": "resolved", "title": "Open challenges resolved",
+            {"id": "resolved", "title": "Open challenges resolved", "secondary": False,
              "note": "Objects constructed, open theorems proved and bounds met, each confirmed by a domain reviewer.",
              "columns": ["Login", "Open challenges resolved"],
              "rows": [[p["login"], p["open_resolved"]] for p in people(("open_resolved",), lambda p: p["open_resolved"])]},
-            {"id": "curation", "title": "Curation and infrastructure",
+            {"id": "curation", "title": "Curation and infrastructure", "secondary": False,
              "note": "Merged contributions: problems, verifiers, Lean statements, published catalog entries, reported bugs.",
              "columns": ["Login", "Problems", "Verifiers", "Lean statements", "Catalog entries", "Reported bugs"],
              "rows": [[p["login"], p["problems"], p["verifiers"], p["statements"], p.get("catalog", 0), p["bugs"]]
