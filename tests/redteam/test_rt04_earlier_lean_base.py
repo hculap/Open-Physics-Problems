@@ -41,7 +41,6 @@ def test_control_an_earlier_run_on_the_same_base_counts(tmp_path, numeric_report
     assert rc == 0, text
 
 
-@pytest.mark.xfail(strict=True, reason="RT-04 open")
 def test_an_earlier_run_against_another_base_branch_never_counts(tmp_path, numeric_report):
     gate, api = _earlier_run_on(numeric_report, OTHER_BASE, "slice/old")
     rc, text = run_verdict(tmp_path, gate, {}, needs_of(FORMAL_NEEDS), event="pull_request_review",

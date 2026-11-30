@@ -358,13 +358,54 @@ def test_a_lean_file_with_a_bidi_override_fails(tmp_path):
 # Duplicates (RULES 2.1) and no leases (R-A-18)
 # ---------------------------------------------------------------------------
 
-def test_a_copy_of_a_file_on_main_under_another_path_fails(tmp_path):
+MY_RUN = "2026-11-20T10:00:00Z"        # T0: gate_api's check run on the PR head
+
+
+def _copy_on_main(tmp_path, first_seen: str | None, records_status: int | None = None):
+    """RULES 2.1 (a) as amended (D-033, RT-01): bob's file with alice's bytes is on main, with a record
+    whose first_seen is `first_seen` (None: no record yet). Returns the gate result of alice's PR."""
+    from ci_helpers import Repo, Resp, record_file, serve_records
     data = solution_doc(note="shared")
+    bob = solution_path(data, "bob")
+    folder = f"records/selftest/n-0002/{o.bare_hex(o.sha256_id(data))}"
+    records = {}
+    if first_seen is not None:
+        rel, raw = record_file(Repo(tmp_path / "probe").root, "selftest/n-0002", data, bob, first_seen, "bob")
+        records[rel] = raw
 
     def prepare(origin):
-        origin.write(solution_path(data, "bob"), data)
-    res, *_ = gate(tmp_path, {solution_path(data, "alice"): data}, prepare=prepare)
+        origin.write(bob, data)
+    alice = solution_path(data, "alice")
+    pr = make_pr(tmp_path, {alice: data}, prepare=prepare)
+    api = serve_records(gate_api(pr, contents={(pr.head_sha, alice): ci.git_blob_sha(data)}), records,
+                        folders=(folder,))
+    if records_status is not None:
+        api.on("GET", f"/contents/{folder}", Resp(records_status, {"message": "boom"}))
+    res, _ = ci.run_gate(pr.base, pr.head, ci.load_event(pr_env(tmp_path, pr)), api)
+    return res, bob
+
+
+@pytest.mark.parametrize("first_seen", ["2026-11-19T10:00:00Z", MY_RUN])
+def test_a_copy_of_an_earlier_file_on_main_fails(tmp_path, first_seen):
+    res, _ = _copy_on_main(tmp_path, first_seen)
     assert not res.ok and res.message == MSG["duplicate-content"]
+
+
+def test_a_later_copy_on_main_never_blocks_the_original(tmp_path):
+    res, _ = _copy_on_main(tmp_path, "2026-11-21T10:00:00Z")
+    assert res.ok, res.message
+    assert any("came later by priority" in c for c in res.checks), res.checks
+
+
+def test_a_file_on_main_without_a_record_yet_fails_with_the_re_run_message(tmp_path):
+    res, bob = _copy_on_main(tmp_path, None)
+    assert not res.ok
+    assert res.message == f"an identical file at {bob} is waiting for its record; re-run the check once it is written"
+
+
+def test_an_api_error_reading_the_records_fails_the_gate_closed(tmp_path):
+    res, _ = _copy_on_main(tmp_path, "2026-11-21T10:00:00Z", records_status=502)
+    assert not res.ok and "HTTP 502" in res.message, res.message
 
 
 def _other_pr(n, login, path, data, sha, created):

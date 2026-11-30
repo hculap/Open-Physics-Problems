@@ -102,6 +102,7 @@ jobs:
       contents: read
     uses: ./.github/workflows/lean-judge.yml
     with:
+      main_sha: ${{ needs.plan.outputs.main_sha }}
       kind: record
 
   write:

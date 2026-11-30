@@ -699,14 +699,38 @@ def check_w9(ctx, rep: Report):
 
 W10_STEPS = ("Branch protection is not available to this repository (human gate 2: a private repository on a free "
              "plan). Steps: (1) move the repository to the organization and make it public (D-002), or upgrade the "
-             "plan; (2) as an admin run `GH_TOKEN=\"$(gh auth token)\" uv run tools/dev/lockdown.py --apply`; "
+             "plan; (2) as an admin run `GH_TOKEN=\"$(gh auth token)\" uv run tools/dev/lockdown.py --apply` "
+             "(the strict profile; `--profile single-maintainer` only after a DECISIONS entry naming it); "
              "(3) run `uv run tools/dev/accept.py --only W10`. Expected read-back: allow_auto_merge false, only "
              "squash merges, main requires the `verdict` check from GitHub Actions, a code-owner review and dismisses "
-             "stale approvals.")
+             "stale approvals, and enforces this for administrators unless the single-maintainer profile was chosen.")
+
+# D-040: the lock-down profile is Szymon's choice. `enforce_admins` false on main (lockdown.py
+# --profile single-maintainer) passes W10 only when a DECISIONS entry names that exact option.
+SINGLE_MAINTAINER_OPTION = "--profile single-maintainer"
+_DECISION = re.compile(r"^## (D-\d{3})\b(.*?)(?=^## D-\d{3}\b|\Z)", re.M | re.S)
 
 
-def w10_decide(repo: dict, prot: dict | None, prot_error: tuple[int | None, str] | None) -> tuple[str, list[str], list[str]]:
-    """('PASS' | 'FAIL' | 'HUMAN', evidence lines, problems) from the API read-back."""
+def single_maintainer_decision(decisions: str) -> str | None:
+    """The id of the first DECISIONS entry whose text names `--profile single-maintainer`, else None."""
+    for m in _DECISION.finditer(decisions or ""):
+        if SINGLE_MAINTAINER_OPTION in m.group(2):
+            return m.group(1)
+    return None
+
+
+def w10_profile(prot: dict | None, decisions: str) -> str:
+    """The lockdown.py profile W10 reads back: single-maintainer only when main does not enforce
+    protection for administrators and a decision names that profile; strict otherwise."""
+    admins = (prot or {}).get("enforce_admins")
+    admins = admins.get("enabled") if isinstance(admins, dict) else admins
+    return "single-maintainer" if admins is False and single_maintainer_decision(decisions) else "strict"
+
+
+def w10_decide(repo: dict, prot: dict | None, prot_error: tuple[int | None, str] | None,
+               decisions: str = "") -> tuple[str, list[str], list[str]]:
+    """('PASS' | 'FAIL' | 'HUMAN', evidence lines, problems) from the API read-back. `decisions` is the
+    text of docs/build/DECISIONS.md, which alone can make `enforce_admins` false acceptable."""
     lines, problems = [], []
 
     def need(cond, line):
@@ -737,6 +761,14 @@ def w10_decide(repo: dict, prot: dict | None, prot_error: tuple[int | None, str]
     rev = prot.get("required_pull_request_reviews") or {}
     need(rev.get("require_code_owner_reviews") is True, f"code-owner review required {rev.get('require_code_owner_reviews')}")
     need(rev.get("dismiss_stale_reviews") is True, f"stale approvals dismissed {rev.get('dismiss_stale_reviews')}")
+    admins = prot.get("enforce_admins")
+    admins = admins.get("enabled") if isinstance(admins, dict) else admins
+    if admins is False:
+        chosen = single_maintainer_decision(decisions)
+        need(chosen is not None, "profile single-maintainer: main does not enforce protection for administrators, "
+             + (f"chosen in {chosen}" if chosen else f"and no DECISIONS entry names `{SINGLE_MAINTAINER_OPTION}`"))
+    else:
+        need(admins is True, f"profile strict: main enforces protection for administrators {admins}")
     return ("FAIL" if problems else "PASS"), lines, problems
 
 
@@ -750,13 +782,14 @@ def check_w10(ctx, rep: Report):
         prot = api.get("/branches/main/protection")
     except e2e.ApiError as exc:
         err = (exc.status, str(exc))
+    decisions = (REPO / "docs" / "build" / "DECISIONS.md").read_text(encoding="utf-8")
     tok = subprocess.run(["gh", "auth", "token"], capture_output=True)    # never logged
     if tok.returncode == 0 and tok.stdout.strip():
-        lk = ctx.sh(["uv", "run", "tools/dev/lockdown.py", "--repo", e2e.GH_REPO], timeout=300,
-                    env={"GH_TOKEN": tok.stdout.decode().strip()})
+        lk = ctx.sh(["uv", "run", "tools/dev/lockdown.py", "--repo", e2e.GH_REPO, "--profile",
+                     w10_profile(prot, decisions)], timeout=300, env={"GH_TOKEN": tok.stdout.decode().strip()})
         rep.lines += [f"lockdown read-back: {l}" for l in lk.stdout.decode(errors="replace").splitlines()
-                      if l.startswith(("GAP", "PLAN")) or l.endswith("gap(s)")]
-    status, lines, problems = w10_decide(repo, prot, err)
+                      if l.startswith(("GAP", "PLAN", "PROFILE")) or l.endswith("gap(s)")]
+    status, lines, problems = w10_decide(repo, prot, err, decisions)
     rep.lines += lines
     if status == "HUMAN":
         return Outcome(HUMAN, W10_STEPS, evidence=rep.lines)

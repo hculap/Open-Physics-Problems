@@ -333,8 +333,10 @@ def summary_text(env: dict) -> str:
 def gate_api(pr: PR, author: str = "alice", open_prs: list[dict] | None = None, files: dict | None = None,
              runs: dict[str, list[dict]] | None = None, commits: list[str] | None = None,
              blobs: dict | None = None, contents: dict | None = None, reviews: list[dict] | None = None,
-             base_ref: str = "main") -> FakeGitHub:
-    """The API a gate run on `pr` reads: the PR, the open PRs, their files, commits, runs, blobs."""
+             base_ref: str = "main", path_commits: dict | None = None) -> FakeGitHub:
+    """The API a gate run on `pr` reads: the PR, the open PRs, their files, commits, runs, blobs.
+    `path_commits` maps a head SHA to what GET /commits?sha=<head>&path=... returns (a list or a Resp);
+    by default only the head itself touched the path."""
     api = FakeGitHub()
     me = pr_obj(pr.number, author, pr.head_sha, base_ref=base_ref)
     api.on("GET", f"/pulls/{pr.number}", me)
@@ -355,6 +357,46 @@ def gate_api(pr: PR, author: str = "alice", open_prs: list[dict] | None = None, 
     for b, data in (blobs or {}).items():
         api.on("GET", f"/git/blobs/{b}", {"content": base64.b64encode(data).decode(), "size": len(data)})
     api.on("GET", f"/pulls/{pr.number}/reviews", reviews or [])
+
+    def commit_lookup(params, body):
+        v = (path_commits or {}).get(params.get("sha"))
+        return v if v is not None else [{"sha": params.get("sha")}]
+    api.on("GET", "/commits", commit_lookup)
+    return api
+
+
+def record_file(root: Path, problem_id: str, data: bytes, path: str, first_seen: str, author: str,
+                run_id: str = "gh-6100-1") -> tuple[str, bytes]:
+    """A valid record of (path, data) on `records` with that first_seen, at its contract path."""
+    spec = o.spec_id(root, problem_id)
+    env = o.spec_manifest(root, problem_id)[0]["env_id"]
+    doc = {"contract": "opp-record/1", "problem": problem_id,
+           "submission": {"sha256": o.sha256_id(data), "path": path, "author": author, "pr": 3, "head_sha": "b" * 40,
+                          "first_seen": first_seen, "first_seen_basis": "check-run", "meta": None},
+           "spec": {"spec_id": spec, "env_id": env, "main_sha": "0" * 40},
+           "run": {"run_id": run_id, "kind": "record", "seconds": 1, "budget_s": None,
+                   "url": f"https://github.com/acme/opp/actions/runs/{run_id.split('-')[1]}/attempts/1"},
+           "result": {"outcome": "accepted", "code": None, "reason": None, "summary": None,
+                      "score": {"lo": "0.5", "hi": "0.5"}},
+           "review": None, "reference": None}
+    assert o.validate(doc, "record") == [], o.validate(doc, "record")
+    return o.record_path(problem_id, o.sha256_id(data), spec, run_id, path), json.dumps(doc, indent=2).encode()
+
+
+def serve_records(api: FakeGitHub, records: dict[str, bytes], folders: tuple[str, ...] = ()) -> FakeGitHub:
+    """The records branch through the API, as the gate reads it (RULES 2.1): GET /contents/<folder>?ref=records
+    lists a folder's files and GET /git/blobs/<sha> serves each one. A folder in `folders` that holds no
+    file answers 404, like a path with no record yet."""
+    by_folder: dict[str, list[dict]] = {}
+    for rel, data in records.items():
+        folder, _, name = rel.rpartition("/")
+        sha = blob_sha(data)
+        by_folder.setdefault(folder, []).append({"type": "file", "name": name, "path": rel, "sha": sha})
+        api.on("GET", f"/git/blobs/{sha}", {"content": base64.b64encode(data).decode(), "size": len(data)})
+    for folder in set(by_folder) | set(folders):
+        listing = by_folder.get(folder)
+        api.on("GET", f"/contents/{folder}", lambda params, body, listing=listing: (
+            listing if listing is not None and params.get("ref") == "records" else Resp(404, {"message": "Not Found"})))
     return api
 
 

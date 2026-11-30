@@ -31,6 +31,12 @@ PRIORITY_RULE = "opp-priority/1"
 # Runner ids (RULES 2.3): bumped on any change to judge code that can change an outcome.
 RUNNER_NUMERIC = "opp-judge-numeric/1"
 RUNNER_LEAN = "opp-judge-lean/1"
+# Contract ids (R-E-32): the `contract` const of each schema under contracts/schemas, named once here
+# (tests/contracts checks each against its schema; no other tool spells one out).
+CONTRACT_RECORD = "opp-record/1"
+CONTRACT_JUDGE_OUTPUT = "opp-judge-output/1"
+CONTRACT_RECEIPT = "opp-receipt/1"
+CONTRACT_PENDING = "opp-pending/1"
 
 OUTCOMES = ("accepted", "rejected", "error", "inconclusive")
 EXIT_CODES = {"accepted": 0, "rejected": 1, "error": 2, "inconclusive": 3}
