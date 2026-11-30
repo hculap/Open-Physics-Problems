@@ -580,6 +580,20 @@ def test_audit_rejudge_is_a_read_only_matrix_and_report_reads_every_partition():
     assert "audit-report" in runs(js["report"])
 
 
+@pytest.mark.W8
+def test_audit_report_reads_the_lean_rejudge_reports():
+    """SR2-03: lean-rejudge uploads `lean-reports`; the report job downloads it into reports/lean-reports,
+    the one directory whose reports count for a formal target (SR2-01)."""
+    js = jobs("audit")
+    assert "lean-rejudge" in js["report"]["needs"]
+    lean = [s for s in steps(js["report"]) if str(s.get("uses", "")).startswith("actions/download-artifact@")
+            and (s.get("with") or {}).get("name") == "lean-reports"]
+    assert len(lean) == 1, lean
+    (s,) = lean
+    assert s["with"] == {"name": "lean-reports", "path": "reports/lean-reports"}
+    assert s["if"] == "needs.lean-rejudge.result != 'skipped'" and s["continue-on-error"] is True
+
+
 @pytest.mark.req("R-B-128")
 def test_audit_report_may_open_issues():
     assert perms(jobs("audit")["report"]).get("issues") == "write"

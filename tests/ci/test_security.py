@@ -343,6 +343,109 @@ def test_a_lookup_over_its_pr_budget_is_unknown_and_spares_the_next_pr():
 
 
 # ---------------------------------------------------------------------------
+# SR2-01: a report counts only from the job directory of its track, and two reports write nothing
+# ---------------------------------------------------------------------------
+
+FORGED = {"lo": "0.001", "hi": "0.001"}       # better than the self-test's real score (minimize)
+
+
+def _judged(tmp_path) -> tuple[Pipeline, Path, Path, Path]:
+    pl = Pipeline(tmp_path)
+    plan_out, _ = pl.plan()
+    rdir = pl.judge(plan_out)
+    (genuine,) = sorted((rdir / "numeric-reports" / "reports").glob("*.json"))
+    return pl, plan_out, rdir, genuine
+
+
+def _forge(genuine: Path, dest: Path) -> None:
+    rep = json.loads(genuine.read_text())
+    assert rep["outcome"] == "accepted" and rep["score"] != FORGED
+    rep["score"] = FORGED
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(rep))
+
+
+def _written(pl: Pipeline) -> list[dict]:
+    return [json.loads(v) for k, v in pl.records().items() if k.startswith("records/")]
+
+
+@pytest.mark.parametrize("where", ["lean-reports/reports/0.json", "lean-reports/0.json", "aaa/reports/0.json",
+                                   "00.json"])
+def test_a_numeric_report_outside_the_numeric_job_directory_is_refused(tmp_path, where):
+    """SR2-01: the reviewer's forgery. A report naming the numeric runner in lean-reports/ (which the
+    Lean job, running submission code, uploads) sorted first, was accepted for the numeric target, and
+    the genuine report was then rejected as a second one. Now a report counts only from the directory
+    of the job that judges its target's track, as cmd_verdict already binds it."""
+    pl, plan_out, rdir, genuine = _judged(tmp_path)
+    real_score = json.loads(genuine.read_text())["score"]
+    _forge(genuine, rdir / where)
+    rc, env, _ = pl.write(plan_out, rdir)
+    text = summary_text(env)
+    (rec,) = _written(pl)
+    assert rec["result"]["score"] == real_score and rec["result"]["score"] != FORGED, rec["result"]
+    assert rc == 1 and "REJECTED" in text and "not from the job that judges" in text, text
+
+
+def test_two_reports_for_one_target_write_nothing_and_open_an_issue(tmp_path):
+    """SR2-01: with two reports for one target, from the right directory, neither is trusted: nothing is
+    written for that target (it is planned again on the next run) and an issue names it."""
+    pl, plan_out, rdir, genuine = _judged(tmp_path)
+    _forge(genuine, genuine.with_name("99.json"))
+    rc, env, api = pl.write(plan_out, rdir)
+    text = summary_text(env)
+    assert _written(pl) == []
+    assert rc == 1 and "2 reports for one target" in text, text
+    titles = [i["title"] for i in api.posts("/issues")]
+    assert [t for t in titles if t.startswith("duplicate reports: selftest/n-0002 ")] != [], titles
+    assert pl.plan("again")[1]["count"] == "1"
+
+
+# ---------------------------------------------------------------------------
+# SR2-03: the audit report reads the Lean rejudge's reports and counts every track
+# ---------------------------------------------------------------------------
+
+def _audit(tmp_path) -> tuple[Pipeline, Path, Path]:
+    pl = Pipeline(tmp_path)
+    plan_out, _ = pl.plan()
+    assert pl.write(plan_out, pl.judge(plan_out))[0] == 0
+    env = pl.env()
+    audit_out = tmp_path / "audit-plan"
+    assert ci.main(["audit-plan", "--main", str(pl.main.root), "--out", str(audit_out), "--partitions", "1"],
+                   env=env) == 0
+    ardir = tmp_path / "audit-reports"
+    assert ci.main(["judge", "--repo", str(pl.main.root), "--targets", str(audit_out / "targets"), "--out",
+                    str(ardir / "numeric-reports" / "reports")], env=env) == 0
+    pl.run = 7200
+    return pl, audit_out, ardir
+
+
+def test_the_audit_report_counts_a_formal_target_without_a_lean_report(tmp_path):
+    """SR2-03: audit-report counted only numeric targets, so a Lean rejudge that uploaded nothing went
+    unnoticed. A formal target without a report from lean-reports/ is an environment failure too."""
+    pl, audit_out, ardir = _audit(tmp_path)
+    tfile = audit_out / "plan" / "targets.json"
+    doc = json.loads(tfile.read_text())
+    doc["targets"].append({"problem_id": "selftest-lean/v1", "path": "problems/selftest-lean/solutions/v1/alice.lean",
+                           "sha256": "sha256:" + "7" * 64, "track": "formal"})
+    tfile.write_text(json.dumps(doc))
+    rc, env, _ = pl.write(audit_out, ardir, cmd="audit-report")
+    assert rc == 1 and "1 audit target(s) have no report" in summary_text(env), summary_text(env)
+
+
+def test_the_audit_report_counts_a_report_from_the_wrong_directory_as_missing(tmp_path):
+    """SR2-03 with SR2-01's binding: a numeric target's report found only under lean-reports/ is no
+    report for it."""
+    pl, audit_out, ardir = _audit(tmp_path)
+    (f,) = sorted((ardir / "numeric-reports" / "reports").glob("*.json"))
+    dest = ardir / "lean-reports" / "reports" / f.name
+    dest.parent.mkdir(parents=True)
+    f.rename(dest)
+    rc, env, _ = pl.write(audit_out, ardir, cmd="audit-report")
+    assert rc == 1 and "1 audit target(s) have no report" in summary_text(env), summary_text(env)
+    assert [r["run"]["kind"] for r in _written(pl)] == ["record"]
+
+
+# ---------------------------------------------------------------------------
 # SEC-08 / RT-04: an earlier lean-judge run counts only on the current base or an ancestor of it
 # ---------------------------------------------------------------------------
 
