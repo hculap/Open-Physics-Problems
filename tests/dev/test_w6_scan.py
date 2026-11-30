@@ -404,3 +404,268 @@ def test_ci_cross_run_reads_stay_in_the_verdict_lookup(tmp_path):
 def test_main_fails_on_a_missing_or_empty_directory(tmp_path, capsys):
     assert w6.main([str(tmp_path / "nope")]) == 1
     assert w6.main([str(tmp_path)]) == 1
+
+
+# ---------------------------------------------------------------- SEC-02 / SEC-12: the closed world
+# The phase 5 security review's probes (scratchpad w6probe/probe.py, probe2.py, probe3.py): each one
+# passed the scanner before SEC-02 and is a regression case here.
+UPLOAD_PIN = UPLOAD
+PUSH = "  push:\n    branches: [main]"
+WRITE_PERMS = "      contents: write\n"
+READ_PERMS = "      contents: read\n"
+
+
+def wf(trigger: str, body: str) -> str:
+    return f"name: probe\non:\n{trigger}\npermissions: {{}}\njobs:\n{body}"
+
+
+def job(jid: str, perms: str, body: str, extra: str = "") -> str:
+    """A job with a trusted checkout of this commit at `main/` and the pinned uv."""
+    return (f"  {jid}:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 10\n    permissions:\n{perms}{extra}"
+            f"    steps:\n      - uses: {CHECKOUT}\n        with:\n          path: main\n          persist-credentials: false\n"
+            f"      - uses: {UV}\n        with:\n          version: \"0.13.4\"\n          enable-cache: false\n{body}")
+
+
+def call(jid: str, perms: str, callee: str, with_: str, secrets: str = "") -> str:
+    return (f"  {jid}:\n    permissions:\n{perms}    uses: ./.github/workflows/{callee}\n{secrets}"
+            f"    with:\n{with_}")
+
+
+HEAD_CALLEE = wf("  workflow_call:\n    inputs:\n      head:\n        type: string\n        required: true",
+                 f"  tests:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 10\n    permissions:\n      contents: write\n"
+                 f"    steps:\n      - uses: {CHECKOUT}\n        with:\n          ref: ${{{{ inputs.head }}}}\n          path: head\n"
+                 f"          persist-credentials: false\n      - uses: {UV}\n        with:\n          version: \"0.13.4\"\n"
+                 f"          enable-cache: false\n      - run: uv run head/tools/build_site.py --main head --index i --out o\n")
+
+SEC_PROBES = {
+    # A: the Lean judge without its sandbox
+    "A1 --u abbreviates --unsandboxed": (wf(PUSH, job("probe", READ_PERMS,
+        "      - run: uv run main/tools/judge_lean.py judge selftest-lean/v1 main/x.lean --u\n")), "R9"),
+    "A2 --unsandboxed split by quotes": (wf(PUSH, job("probe", READ_PERMS,
+        "      - run: uv run main/tools/judge_lean.py judge selftest-lean/v1 main/x.lean --unsand''boxed\n")), "R9"),
+    "A3 opp verify --unsand": (wf(PUSH, job("probe", READ_PERMS, "      - run: uv run main/tools/opp.py verify main/x.lean --unsand\n")), "R9"),
+    # B, C, J: submission code in a write job, through shapes the command-word rules did not read
+    "B1 lake through python -c": (wf(PUSH, job("probe", WRITE_PERMS,
+        "      - run: uv run python -c \"import subprocess as s; s.run(['lake','env','lean','x.lean'])\"\n")), "R13"),
+    "B2 lake through a glob": (wf(PUSH, job("probe", WRITE_PERMS, "      - run: /opt/lean-*/bin/la?e env le?n main/x.lean\n")), "R13"),
+    "C1 verifier split by quotes": (wf(PUSH, job("probe", WRITE_PERMS,
+        "      - run: uv run --no-project main/problems/thomson/verifier''.py < main/x.json\n")), "R13"),
+    "C2 opp ver''ify": (wf(PUSH, job("probe", WRITE_PERMS, "      - run: uv run main/tools/opp.py ver''ify main/x.json\n")), "R13"),
+    "C3 ci.py jud''ge": (wf(PUSH, job("probe", WRITE_PERMS, "      - run: uv run main/tools/ci.py jud''ge --repo main --targets t --out o\n")), "R13"),
+    "C4 a plain bash script": (wf(PUSH, job("probe", WRITE_PERMS, "      - run: bash main/tools/dev/anything.sh\n")), "R13"),
+    "J1 py''test in a write job": (wf(PUSH, job("tests", WRITE_PERMS, "      - run: uv run --frozen py''test\n")), "R13"),
+    # D, M: reusable calls
+    "D1 a call with write and secrets": (wf(PUSH, call("lean", "      contents: write\n      issues: write\n", "lean-judge.yml",
+                                                       "      kind: record\n", "    secrets: inherit\n")), "R14"),
+    "D2 a call from a PR workflow with write": (wf("  pull_request:", call("lean", WRITE_PERMS, "lean-judge.yml",
+                                                                          "      kind: pr-check\n")), "R14"),
+    "M1 a callee that runs the PR head with write": (HEAD_CALLEE, "R14"),
+    "M2 a PR caller that passes the head": (wf("  pull_request:", call("tests", WRITE_PERMS, "probe.yml",
+                                                                      "      head: ${{ github.event.pull_request.head.sha }}\n")), "R14"),
+    # E: an untrusted checkout in a non-PR workflow
+    "E1 dispatch input as a checkout ref": (wf("  workflow_dispatch:\n    inputs:\n      ref:\n        type: string",
+        job("probe", WRITE_PERMS, f"      - uses: {CHECKOUT}\n        with:\n          ref: ${{{{ inputs.ref }}}}\n          path: head\n"
+                                  "          persist-credentials: false\n      - env:\n          GH_TOKEN: ${{ github.token }}\n"
+                                  "        run: uv run main/tools/ci.py write-records --main head --plan p --reports r\n")), "R13"),
+    # F, G, H, I: the environment of a token or write step
+    "F1 GITHUB_PATH from the repository": (wf(PUSH, job("probe", WRITE_PERMS,
+        '      - run: echo "$PWD/main/tools" >> "$GITHUB_PATH"\n      - env:\n          GH_TOKEN: ${{ github.token }}\n'
+        "        run: uv run main/tools/ci.py write-records --main main --plan plan --reports reports\n")), "R13"),
+    "G1 BASH_ENV on a token step": (wf(PUSH, job("probe", WRITE_PERMS,
+        "      - env:\n          GH_TOKEN: ${{ github.token }}\n          BASH_ENV: main/problems/x/evil.sh\n"
+        "        run: uv run main/tools/ci.py write-records --main main --plan plan --reports reports\n")), "R12"),
+    "G2 PYTHONPATH and UV_INDEX_URL on a token step": (wf(PUSH, job("probe", WRITE_PERMS,
+        "      - env:\n          GH_TOKEN: ${{ github.token }}\n          UV_INDEX_URL: https://evil.example\n"
+        "          PYTHONPATH: main/problems\n        run: uv run main/tools/ci.py write-records --main main --plan plan --reports reports\n")), "R13"),
+    "H1 LD_PRELOAD in job env": (wf(PUSH, job("probe", WRITE_PERMS,
+        "      - run: uv run main/tools/ci.py plan-record --main main --out o\n", extra="    env:\n      LD_PRELOAD: /tmp/x.so\n")), "R13"),
+    "I1 a flag smuggled through an env value": (wf(PUSH, job("probe", WRITE_PERMS,
+        "      - env:\n          GH_TOKEN: ${{ github.token }}\n          X: --head=../../../tmp\n"
+        '        run: uv run main/tools/ci.py write-records --main main "$X"\n')), "R12"),
+    # K, L: the verdict and the hand-off artifacts
+    "K1 the verdict switched off": (wf("  pull_request:", job("verdict", READ_PERMS, "      - run: uv run main/tools/ci.py verdict --gate g\n",
+                                                          extra="    if: false\n")), "R16"),
+    "L1 a judge uploads the site": (wf(PUSH, job("probe-judge", READ_PERMS,
+        f"      - uses: {DOWNLOAD}\n        with:\n          name: targets\n          path: targets\n"
+        "      - run: uv run main/tools/ci.py judge --repo main --targets targets --out site\n"
+        f"      - uses: {UPLOAD_PIN}\n        with:\n          name: site\n          path: site\n")), "R15"),
+}
+
+
+@pytest.mark.W6
+@pytest.mark.parametrize("label", sorted(SEC_PROBES))
+def test_sec_probes_are_caught(label):
+    text, rule = SEC_PROBES[label]
+    found = w6.scan_text(text, "probe.yml", {"lean-judge.yml", "probe.yml"})
+    assert rule in {v.rule for v in found}, (label, [str(v) for v in found])
+
+
+@pytest.mark.W6
+def test_probe3_a_callee_with_write_cannot_run_the_pr_head():
+    """probe3: check.yml (pull_request) calls site.yml (workflow_call, contents: write), which builds the
+    site from `${{ inputs.head }}`. Both halves are refused."""
+    callee = w6.scan_text(HEAD_CALLEE.replace("probe", "site"), "site.yml", {"site.yml", "check.yml"})
+    assert {"R14", "R13"} <= {v.rule for v in callee}, [str(v) for v in callee]
+    assert any("not a known callee" in v.message for v in callee)
+    assert any("untrusted ref" in v.message for v in callee)
+    caller = wf("  pull_request:", call("site", WRITE_PERMS, "site.yml", "      head: ${{ github.event.pull_request.head.sha }}\n"))
+    found = w6.scan_text(caller, "check.yml", {"site.yml", "check.yml"})
+    assert any(v.rule == "R14" and "may not call" in v.message for v in found), [str(v) for v in found]
+
+
+LEAN_CALL_OK = ("  lean-judge:\n    needs: gate\n    permissions:\n      contents: read\n"
+                "    uses: ./.github/workflows/lean-judge.yml\n    with:\n"
+                "      main_sha: ${{ needs.gate.outputs.main_sha }}\n      kind: pr-check\n")
+GATE_JOB = job("gate", READ_PERMS, "      - run: uv run main/tools/ci.py resolve-pins\n")
+
+
+def _pr_with(*jobs: str) -> str:
+    """A pull_request workflow: each job checks out the base commit (trusted) at `main/`."""
+    return wf("  pull_request:", GATE_JOB + "".join(jobs)).replace(
+        "          path: main\n", "          ref: ${{ github.event.pull_request.base.sha }}\n          path: main\n")
+
+
+@pytest.mark.W6
+def test_the_real_call_shape_passes():
+    found = w6.scan_text(_pr_with(LEAN_CALL_OK), "check-pr.yml")
+    assert found == [], [str(v) for v in found]
+
+
+CALL_PROBES = {
+    "write on a call to the Lean judge": (LEAN_CALL_OK.replace(READ_PERMS, WRITE_PERMS), "check-pr.yml", "R5"),
+    "secrets on a call": (LEAN_CALL_OK.replace("    with:\n", "    secrets: inherit\n    with:\n"), "check-pr.yml", "R14"),
+    "the PR head as main_sha": (LEAN_CALL_OK.replace("needs.gate.outputs.main_sha", "github.event.pull_request.head.sha"),
+                                "check-pr.yml", "R14"),
+    "main_sha from a job that runs submission code": (LEAN_CALL_OK.replace("needs.gate.", "needs.numeric-judge."),
+                                                      "check-pr.yml", "R14"),
+    "an extra input": (LEAN_CALL_OK + "      head: ${{ github.event.pull_request.head.sha }}\n", "check-pr.yml", "R14"),
+    "no main_sha": (LEAN_CALL_OK.replace("      main_sha: ${{ needs.gate.outputs.main_sha }}\n", ""), "check-pr.yml", "R14"),
+    "kind record from check-pr": (LEAN_CALL_OK.replace("kind: pr-check", "kind: record"), "check-pr.yml", "R14"),
+    "a call that is not on the map": (LEAN_CALL_OK.replace("lean-judge.yml", "build-deploy.yml"), "check-pr.yml", "R14"),
+    "an unknown caller": (LEAN_CALL_OK, "other.yml", "R14"),
+}
+
+
+@pytest.mark.W6
+@pytest.mark.parametrize("label", sorted(CALL_PROBES))
+def test_r14_reusable_calls_are_a_fixed_map(label):
+    lean_call, name, rule = CALL_PROBES[label]
+    judge = job("numeric-judge", READ_PERMS, "      - run: uv run main/tools/ci.py judge --repo main --targets t --out o\n")
+    text = _pr_with(lean_call, judge)
+    found = w6.scan_text(text, name)
+    assert rule in {v.rule for v in found}, (label, [str(v) for v in found])
+
+
+JOB_PROBES = {
+    # (old, new) in GOOD (check-pr.yml), and the rule
+    "the PR head checked out over the base": (
+        "          ref: ${{ github.event.pull_request.head.sha || github.sha }}\n          path: head",
+        "          ref: ${{ github.event.pull_request.head.sha || github.sha }}\n          path: base", "R13"),
+    "a checkout path inside another": ("          path: head\n", "          path: base/tools\n", "R13"),
+    "working-directory on a ci.py step": (
+        "      - run: uv run base/tools/ci.py judge --repo base --targets targets --out out/reports\n",
+        "      - run: uv run base/tools/ci.py judge --repo base --targets targets --out out/reports\n        working-directory: base\n",
+        "R13"),
+    "an unknown ci.py subcommand": ("ci.py judge --repo base", "ci.py rejudge --repo base", "R13"),
+    "a quoted variable as the first argument": ("ci.py judge --repo base", 'ci.py judge "$X" --repo base', "R13"),
+    "PR tests in the token job": ("run: uv run base/tools/ci.py gate --base base --head head --out gate-out",
+                                  "run: uv run base/tools/ci.py problem-checks --base base --head head --out o --no-approvals",
+                                  "R13"),
+    "setup-uv without its version": ('          version: "0.13.4"\n', "", "R11"),
+    "skip-decompress outside the deploy of the site": (
+        "          name: targets\n          path: targets\n", "          name: targets\n          path: targets\n"
+        "          skip-decompress: true\n", "R11"),
+    "the gate artifact from the judge": ("          name: numeric-reports\n", "          name: gate\n", "R15"),
+    "the judge targets from the verdict": ("      - name: verdict\n", f"      - uses: {UPLOAD}\n        with:\n          name: targets\n"
+                                           "          path: x\n      - name: verdict\n", "R15"),
+    "a verdict that does not need every job": ("    needs: [gate, numeric-judge]\n", "    needs: [gate]\n", "R16"),
+    "a verdict that runs only on success": ("  verdict:\n    if: always()\n", "  verdict:\n    if: success()\n", "R16"),
+}
+
+
+@pytest.mark.W6
+@pytest.mark.parametrize("label", sorted(JOB_PROBES))
+def test_r13_to_r16_bite_on_the_good_fixture(label):
+    old, new, rule = JOB_PROBES[label]
+    assert old in GOOD, label
+    text = GOOD.replace(old, new, 1)
+    found = w6.scan_text(text, "check-pr.yml")
+    assert rule in {v.rule for v in found}, (label, [str(v) for v in found])
+
+
+@pytest.mark.W6
+def test_records_checkout_must_come_from_a_trusted_pin():
+    ok = GOOD_RECORD.replace("      - name: write\n", f"      - uses: {CHECKOUT}\n        with:\n"
+                             "          ref: ${{ needs.judge.outputs.records_sha }}\n          path: records\n"
+                             "          persist-credentials: false\n      - name: write\n", 1)
+    found = w6.scan_text(ok, "record.yml")
+    assert any(v.rule == "R13" and "untrusted ref" in v.message for v in found), [str(v) for v in found]
+
+
+@pytest.mark.W6
+def test_a_pinned_script_runs_only_where_it_is_listed(monkeypatch):
+    script = "echo pinned\n"
+    text = GOOD_RECORD.replace("      - name: write\n", f"      - run: |\n          echo pinned\n      - name: write\n", 1)
+    digest = __import__("hashlib").sha256(script.encode()).hexdigest()
+    found = w6.scan_text(text, "record.yml")
+    assert any(v.rule == "R13" and digest in v.message for v in found), "an unlisted script prints its hash"
+    monkeypatch.setitem(w6.HASHED_SCRIPTS, digest, (frozenset({"record.yml:write"}), False))
+    assert w6.scan_text(text, "record.yml") == []
+    assert any(v.rule == "R13" for v in w6.scan_text(text, "audit.yml")), "listed for another place only"
+    monkeypatch.setitem(w6.HASHED_SCRIPTS, digest, (frozenset({"record.yml:write"}), True))
+    found = w6.scan_text(text, "record.yml")
+    assert any(v.rule == "R13" and "runs submission code" in v.message for v in found), [str(v) for v in found]
+
+
+@pytest.mark.W6
+def test_every_pinned_script_is_in_a_real_workflow_where_it_is_listed():
+    """No stale entry: each hash on HASHED_SCRIPTS is the exact text of a run at each place it names."""
+    import hashlib
+    import yaml
+    seen: dict[str, set[str]] = {}
+    for f in sorted((REPO / ".github" / "workflows").glob("*.yml")):
+        for jid, jb in yaml.safe_load(f.read_text())["jobs"].items():
+            for st in jb.get("steps") or []:
+                if "run" in st:
+                    seen.setdefault(hashlib.sha256(st["run"].encode()).hexdigest(), set()).add(f"{f.name}:{jid}")
+    for digest, (places, _) in w6.HASHED_SCRIPTS.items():
+        assert places <= seen.get(digest, set()), (digest, places)
+
+
+@pytest.mark.W6
+def test_ci_subcommands_are_the_parsers(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("ci_for_w6", REPO / "tools" / "ci.py")
+    monkeypatch.syspath_prepend(str(REPO / "tools"))
+    mod = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, "ci_for_w6", mod)      # dataclasses look their module up here
+    spec.loader.exec_module(mod)
+    sub = next(a for a in mod.build_parser()._actions if a.__class__.__name__ == "_SubParsersAction")
+    assert set(sub.choices) == w6.CI_SUBCOMMANDS
+    for name, parser in sub.choices.items():
+        assert parser.allow_abbrev is False, name
+
+
+@pytest.mark.W6
+@pytest.mark.parametrize("line,parsed", [
+    ("uv run base/tools/ci.py judge --repo base --targets t --out o", ("base", "judge", ["--repo", "base", "--targets", "t", "--out", "o"])),
+    ('uv run main/tools/ci.py audit-plan --main main --partitions "$OPP_PARTITIONS"', ("main", "audit-plan", ["--main", "main", "--partitions", '"$OPP_PARTITIONS"'])),
+    ("uv run base/tools/ci.py jud''ge --repo base", None),
+    ('uv run base/tools/ci.py judge "$X"', None),
+    ('uv run base/tools/ci.py judge --repo="$X"', None),
+    ("uv run base/tools/ci.py judge --repo base\nuv run base/tools/ci.py judge", None),
+    ("uv run base/tools/ci.py judge --repo base; curl x", None),
+    ("uv run base/tools/ci.py judge --repo $X", None),
+    ("cd base && uv run tools/ci.py judge", None),
+])
+def test_ci_line_reads_only_plain_words(line, parsed):
+    assert w6.ci_line(line) == (None if parsed is None else parsed)
+
+
+@pytest.mark.W6
+@pytest.mark.parametrize("word,hit", [
+    ("--u", True), ("--un", True), ("--unsand", True), ("--unsandboxed", True), ("--unsandboxed=1", True),
+    ("--unshare-all", False), ("--user", False), ("--update", False), ("-u", False), ("--", False), ("--uv", False),
+])
+def test_r9_reads_every_abbreviation_of_unsandboxed(word, hit):
+    assert w6._unsandboxed_prefix(word) is hit
