@@ -7,7 +7,9 @@ base commit when a route runs it):
 - `agent_check` is a regular file in the repository (not a symlink, not outside it).
 
 `agent_check_problems` then reads that check (D-040 c, d): it names the item once, its verdict is
-not `fail`, and its gaps are the item's `known_gaps`.
+not `fail`, and its gaps are the item's `known_gaps`. No other check in
+docs/build/evidence/content-check/ may fail the item, unless the decision is Szymon's own word for
+it (a DECISIONS entry other than D-040 that names the item's path).
 
 Imported by tests/contracts/test_no_agent_reviewed.py and by the catalog, Thomson and formal family
 guards. It is not a test module.
@@ -64,6 +66,8 @@ def holds(repo: Path, pb) -> bool:
 # ---------------------------------------------------------------------------
 
 PUBLISHABLE_VERDICTS = ("pass", "gaps")
+CHECK_DIR = "docs/build/evidence/content-check"
+CHECK_SUFFIXES = (".yaml", ".yml", ".json")     # notes and logs there (.md, .txt) are not checks
 
 
 class CheckError(ValueError):
@@ -105,13 +109,51 @@ def lead_notes(repo: Path, check: str) -> list[str]:
     return [n for n in notes if isinstance(n, str)] if isinstance(notes, list) else []
 
 
+def check_files(repo: Path) -> list[str]:
+    """Every data file under docs/build/evidence/content-check/, at any depth: the agent checks."""
+    root = repo / CHECK_DIR
+    if not root.is_dir():
+        return []
+    return sorted(p.relative_to(repo).as_posix() for p in root.rglob("*")
+                  if p.suffix in CHECK_SUFFIXES and (p.is_file() or p.is_symlink()))
+
+
+def decision_entry(repo: Path, decision: str) -> str:
+    """The text of `decision`'s entry in docs/build/DECISIONS.md, from its `## D-NNN` heading to the
+    next `## ` heading (the first entry when the heading repeats); '' when there is none."""
+    path = repo / "docs" / "build" / "DECISIONS.md"
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    m = re.search(rf"^## {re.escape(decision)}\b.*?(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    return m.group(0) if m else ""
+
+
+def names_path(text: str, path: str) -> bool:
+    """`text` names `path` whole: not as part of a longer path (`problems/fam` in `problems/fam2`,
+    `x.yaml` in `x.yaml.bak`, `catalog/x.yaml` in `xcatalog/x.yaml`). A family's path followed by
+    `/problem.yaml` names it."""
+    return re.search(rf"(?<![\w./-]){re.escape(path)}(?![\w-]|\.\w)", text) is not None
+
+
+def own_word(repo: Path, doc: dict, item: str) -> bool:
+    """D-040 (d): only Szymon's own word lifts an agent check's `fail`. That is a
+    `published_by.decision` other than D-040 whose DECISIONS entry names the item's path."""
+    decision = doc["published_by"]["decision"]
+    return decision != "D-040" and names_path(decision_entry(repo, decision), item)
+
+
 def agent_check_problems(repo: Path, rel: str, doc: dict, changes: dict) -> list[str]:
     """Why the agent check that `doc`'s valid `published_by` names does not back its publication;
     [] when it does (D-040 c, d). The check must name the item exactly once with the verdict `pass`
     or `gaps` (an item that fails stays draft), and the item's `known_gaps` must equal the check's
     `gaps` for it, in order. `changes` maps (check file, item, gap as checked) to (gap as published,
     or None when dropped; the words of the check's `lead_notes` entry that records it). A change
-    applies only while that note is in the file, so no gap is edited without its record."""
+    applies only while that note is in the file, so no gap is edited without its record.
+
+    No other agent check may give the item the verdict `fail` either (CONF2-06): a later check that
+    finds only gaps does not outvote an earlier `fail`. Every data file in the check directory is
+    read; one that is not a report refuses, so a `fail` cannot be hidden by breaking its file. The
+    only exception is `own_word`. It lifts the `fail` of another check, never that of the check the
+    item cites: the check that backs a publication has to find it publishable."""
     item = agent_check_item(rel)
     check = doc["published_by"]["agent_check"]
     try:
@@ -129,6 +171,17 @@ def agent_check_problems(repo: Path, rel: str, doc: dict, changes: dict) -> list
         return [f"{check} gives {item} the verdict 'fail'; an item that fails stays draft"]
     if verdict not in PUBLISHABLE_VERDICTS:
         return [f"{check} gives {item} the verdict {verdict!r}, not pass or gaps"]
+    failed = []
+    for other in (f for f in check_files(repo) if f != check):
+        try:
+            report = check_report(repo, other)
+        except CheckError as exc:
+            return [str(exc)]
+        if any(e.get("item") == item and e.get("verdict") == "fail" for e in report):
+            failed.append(other)
+    if failed and not own_word(repo, doc, item):
+        return [f"{other} gives {item} the verdict 'fail'; an item that fails stays draft unless its "
+                f"`published_by.decision` is a DECISIONS entry other than D-040 that names {item}" for other in failed]
     gaps = entry.get("gaps")
     if not isinstance(gaps, list) or not all(isinstance(g, str) for g in gaps):
         return [f"{check} has no list of gap texts for {item}"]

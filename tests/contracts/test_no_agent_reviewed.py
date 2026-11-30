@@ -8,7 +8,9 @@ family's `state` (it covers the family's instances with `state: published`) or a
 (tests/contracts/published_by.py). That check must also name the family or entry exactly once, with
 a verdict other than `fail` (D-040 d), and give the gaps that are its `known_gaps`, word for word
 and in order (D-040 c); the only differences allowed are the changes in GAP_CHANGES, each recorded
-in that check file's `lead_notes`. A `published` value anywhere else is never exempt.
+in that check file's `lead_notes`. No other check under docs/build/evidence/content-check/ may give
+the item the verdict `fail`, unless `published_by.decision` is an entry other than D-040 that names
+the item's path (D-040 d, CONF2-06). A `published` value anywhere else is never exempt.
 
 `reviewed`, a Lean statement's `review: reviewed` and `resolved` stay person-only. Such a value is
 exempt only together with a person's decision for exactly that target (RULES 1.2-1.4, 3.3), valid
@@ -586,7 +588,7 @@ def test_every_gap_change_is_used_and_cited_in_the_check_s_lead_notes():
 def _real_publication_repo(tmp_path: Path) -> None:
     """The roster, DECISIONS.md and agent checks of this repository, copied byte for byte."""
     for rel in ["contracts/roster.yaml", "docs/build/DECISIONS.md"] + \
-            [f for f in tracked_files(REPO) if f.startswith(CONTENT_CHECKS) and f.endswith(".yaml")]:
+            [f for f in tracked_files(REPO) if f.startswith(CONTENT_CHECKS) and f.endswith(published_by.CHECK_SUFFIXES)]:
         dest = tmp_path / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes((REPO / rel).read_bytes())
@@ -661,3 +663,107 @@ def test_an_agent_check_that_does_not_back_the_item_is_named(tmp_path, check, sa
                                                 "published_by": PUBLISHED_BY})
     [msg] = violations(tmp_path, ["catalog/entry.yaml"])
     assert msg.startswith(f"catalog/entry.yaml: $.state is 'published' {AGAINST_CHECK}{CHECK} ") and says in msg, msg
+
+
+# ---------------------------------------------------------------------------
+# D-040 (d): an item that any agent check fails stays draft, whichever check its published_by names.
+# The only exception is Szymon's own word for that item: a `published_by.decision` other than
+# D-040 whose DECISIONS entry names the item's path (CONF2-06).
+# ---------------------------------------------------------------------------
+
+KOCHEN = "catalog/kochen-specker-3d-minimum.yaml"
+RECHECK = CONTENT_CHECKS + "catalog-recheck.yaml"
+
+
+def _fails_unless(check: str, item: str) -> str:
+    return (f"{check} gives {item} the verdict 'fail'; an item that fails stays draft unless its "
+            f"`published_by.decision` is a DECISIONS entry other than D-040 that names {item}")
+
+
+def _kochen_against_the_recheck(tmp_path: Path, decision: str = "D-040", decisions: str = "") -> str:
+    """Kochen-Specker published on the real checks with the recheck (verdict `gaps`) as its agent
+    check and its gaps word for word; `decisions` is appended to the real DECISIONS.md."""
+    _real_publication_repo(tmp_path)
+    if decisions:
+        with (tmp_path / "docs/build/DECISIONS.md").open("a", encoding="utf-8") as f:
+            f.write(decisions)
+    [entry] = [e for e in published_by.check_report(REPO, RECHECK) if e.get("item") == KOCHEN]
+    assert entry["verdict"] == "gaps"
+    doc = dict(load(REPO, KOCHEN), state="published", known_gaps=entry["gaps"],
+               published_by={"login": "hculap", "decision": decision, "read_by_person": False,
+                             "agent_check": RECHECK})
+    _plant(tmp_path, KOCHEN, json.dumps(doc))
+    return KOCHEN
+
+
+@pytest.mark.req("R-A-83", "R-B-143")
+def test_an_item_another_check_failed_is_refused_against_a_check_that_did_not(tmp_path):
+    """catalog.yaml fails kochen-specker-3d-minimum and catalog-recheck.yaml gives it `gaps`: citing
+    the recheck under D-040 does not publish it."""
+    [failed] = [e for e in published_by.check_report(REPO, CONTENT_CHECKS + "catalog.yaml") if e.get("item") == KOCHEN]
+    assert failed["verdict"] == "fail"
+    rel = _kochen_against_the_recheck(tmp_path)
+    assert violations(tmp_path, [rel]) == [
+        f"{rel}: $.state is 'published' {AGAINST_CHECK}{_fails_unless(CONTENT_CHECKS + 'catalog.yaml', KOCHEN)}"]
+
+
+OWN_WORD = ("\n## D-999 Szymon publishes the Kochen-Specker entry over the first check's fail\n"
+            "- He read `catalog/kochen-specker-3d-minimum.yaml` and its recheck and publishes it.\n")
+
+
+def test_a_decision_other_than_d040_that_names_the_item_s_path_lifts_another_check_s_fail(tmp_path):
+    rel = _kochen_against_the_recheck(tmp_path, "D-999", OWN_WORD)
+    assert violations(tmp_path, [rel]) == []
+
+
+@pytest.mark.parametrize("decision, decisions", [
+    ("D-040", OWN_WORD),
+    ("D-040", "\n## D-040 A second D-040 heading that names catalog/kochen-specker-3d-minimum.yaml\n"),
+    ("D-999", "\n## D-999 Szymon publishes an entry\n- It names no path.\n"
+              "\n## D-998 Another entry\n- It names catalog/kochen-specker-3d-minimum.yaml.\n"),
+    ("D-999", "\n## D-999 Szymon publishes catalog/kochen-specker-3d-minimum.yaml.bak\n"),
+    ("D-999", "\n## D-999 Szymon publishes xcatalog/kochen-specker-3d-minimum.yaml\n"),
+], ids=["d040-cited", "d040-names-it", "named-in-another-entry", "longer-path", "prefixed-path"])
+def test_only_a_non_d040_entry_that_names_the_item_s_path_lifts_the_fail(tmp_path, decision, decisions):
+    rel = _kochen_against_the_recheck(tmp_path, decision, decisions)
+    assert violations(tmp_path, [rel]) == [
+        f"{rel}: $.state is 'published' {AGAINST_CHECK}{_fails_unless(CONTENT_CHECKS + 'catalog.yaml', KOCHEN)}"]
+
+
+@pytest.mark.parametrize("names, lifted", [
+    ("problems/fam", True), ("`problems/fam/problem.yaml`", True), ("problems/fam2", False),
+    ("problems/family", False), ("catalog/entry.yaml", False),
+])
+def test_a_family_s_path_is_matched_whole(tmp_path, names, lifted):
+    _publication_repo(tmp_path)
+    other = CONTENT_CHECKS + "other.yaml"
+    _plant(tmp_path, other, json.dumps([{"item": "problems/fam", "verdict": "fail", "gaps": []}]))
+    _plant(tmp_path, "docs/build/DECISIONS.md", "# Decisions\n\n## D-040 A maintainer publishes\n- text\n\n"
+                                                f"## D-041 Szymon publishes one family\n- It is {names}.\n")
+    rel = "problems/fam/problem.yaml"
+    _published(tmp_path, rel, {"id": "fam", "state": "published", "published_by": dict(PUBLISHED_BY, decision="D-041")})
+    assert violations(tmp_path, [rel]) == ([] if lifted else
+                                           [f"{rel}: $.state is 'published' {AGAINST_CHECK}"
+                                            f"{_fails_unless(other, 'problems/fam')}"])
+
+
+@pytest.mark.parametrize("name, text, says", [
+    ("broken.yaml", "checked: true", "broken.yaml is not an agent check report"),
+    ("broken.yaml", "- item: [unclosed", "broken.yaml cannot be read"),
+    ("nested/deeper.yml", json.dumps([{"item": "catalog/entry.yaml", "verdict": "fail", "gaps": []}]),
+     "nested/deeper.yml gives catalog/entry.yaml the verdict 'fail'"),
+    ("other.json", json.dumps([{"item": "catalog/entry.yaml", "verdict": "fail", "gaps": []}]),
+     "other.json gives catalog/entry.yaml the verdict 'fail'"),
+], ids=["not-a-report", "unreadable", "nested-yml", "json"])
+def test_every_data_file_among_the_checks_is_read_and_a_broken_one_refuses(tmp_path, name, text, says):
+    """A `fail` cannot be hidden by breaking its file, nesting it or giving it another data suffix;
+    notes and logs (.md, .txt) are not checks."""
+    _publication_repo(tmp_path)
+    _plant(tmp_path, CONTENT_CHECKS + "notes.md", "- item: catalog/entry.yaml\n  verdict: fail\n")
+    _plant(tmp_path, CONTENT_CHECKS + "build.txt", "verdict: fail\n")
+    rel = "catalog/entry.yaml"
+    _published(tmp_path, rel, {"id": "entry", "state": "published", "status": "open", "published_by": PUBLISHED_BY})
+    assert violations(tmp_path, [rel]) == []
+    _plant(tmp_path, CONTENT_CHECKS + name, text)
+    [msg] = violations(tmp_path, [rel])
+    assert msg.startswith(f"{rel}: $.state is 'published' {AGAINST_CHECK}{CONTENT_CHECKS}") and says in msg, msg
