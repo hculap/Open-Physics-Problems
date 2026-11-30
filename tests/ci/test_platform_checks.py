@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
 import time
 
 import pytest
@@ -110,6 +111,39 @@ def test_a_stuck_test_run_ends_at_the_budget_and_nothing_it_started_survives(sle
         pytest.fail(f"the stuck pytest process {pid} survived the budget")
 
 
+# SR4-03: a child that starts a process in a session of its own (setsid), which keeps the captured output
+# open for ESCAPEE_S, prints that process's pid and then sleeps for argv[1] seconds.
+ESCAPEE_S = 30
+ESCAPEE = ("import subprocess, sys, time\n"
+           f"p = subprocess.Popen([sys.executable, '-c', 'import os, time; os.setsid(); time.sleep({ESCAPEE_S})'])\n"
+           "print(p.pid, flush=True)\n"
+           "time.sleep(float(sys.argv[1]))\n")
+
+
+def _kill_escapee(out: bytes) -> None:
+    for word in out.split()[:1]:
+        try:
+            os.kill(int(word), 9)
+        except (ValueError, ProcessLookupError):
+            pass
+
+
+@pytest.mark.parametrize("child_s, want_rc", [(600, None), (0, 0)], ids=["stuck-child", "finished-child"])
+def test_a_process_that_left_the_group_never_holds_run_bounded_past_its_deadline(tmp_path, child_s, want_rc):
+    """SR4-03: run_bounded read its capture through a pipe, and after killing the group it waited on the
+    pipe with no timeout. A process that left the group with setsid still held the pipe, so a 3 s deadline
+    returned only when that process exited (30 s here). The capture now goes to a file: a stuck child
+    returns at its deadline, and a child that finished returns its own exit code at once."""
+    t0 = time.monotonic()
+    rc, out = ci.run_bounded([sys.executable, "-c", ESCAPEE, str(child_s)], tmp_path, time.monotonic() + 3,
+                             capture=True)
+    took = time.monotonic() - t0
+    _kill_escapee(out)
+    assert took < 3 + 5, f"returned {took:.1f} s after the start, the deadline was 3 s"
+    assert rc == want_rc, (rc, out)
+    assert out.split() and out.split()[0].isdigit(), out          # what the child printed is kept
+
+
 def test_a_slow_test_prints_every_threads_stack_and_the_run_goes_on(sleepy, tmp_path, monkeypatch, capfd):
     monkeypatch.setattr(ci, "PLATFORM_TEST_STALL_S", 2)
     monkeypatch.setenv("OPP_PID_FILE", str(tmp_path / "pid"))
@@ -162,6 +196,41 @@ def test_the_browser_setup_really_installs_chromium():
     """The same command without `--with-deps` (which installs system packages through sudo, a hosted
     runner's business): Playwright resolves and Chromium is in place, a no-op when it already is."""
     assert ci.browser_setup(with_deps=False) == 0
+
+
+def test_the_browser_setup_stops_at_its_own_budget_with_a_fail_line(tmp_path, monkeypatch):
+    """SR4-04: browser-setup ran `subprocess.run(timeout=1200)` before the platform budget started, so a
+    slow install could take the job past its limit and lose the FAIL line. It runs through run_bounded
+    under its own deadline and reports when that deadline stops it."""
+    monkeypatch.setattr(ci, "browser_setup_command", lambda with_deps=True: [
+        sys.executable, "-c", "import time; time.sleep(30)"])
+    monkeypatch.setattr(ci, "BROWSER_SETUP_BUDGET_S", 2, raising=False)
+    env = {"GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md")}
+    t0 = time.monotonic()
+    rc = ci.main(["browser-setup"], env=env)
+    took = time.monotonic() - t0
+    assert took < 2 + 10, f"browser-setup took {took:.1f} s against a 2 s budget"
+    text = (tmp_path / "summary.md").read_text()
+    assert rc == 1 and "- FAIL: playwright install: stopped at the" in text.replace("\\", ""), text
+
+
+# Minutes a job needs besides its budgeted steps: the checkouts (the head with its full history),
+# setup-uv, and uv's own start of each step.
+JOB_MARGIN_S = 10 * 60
+
+
+def _job_limit_s(job: str) -> int:
+    doc = yaml.safe_load((REPO / ".github" / "workflows" / "check-pr.yml").read_text(encoding="utf-8"))
+    return int(doc["jobs"][job]["timeout-minutes"]) * 60
+
+
+def test_the_budgets_fit_inside_their_jobs_limits_with_a_margin():
+    """SR4-04: the platform budget started inside its own step, after the checkouts and a browser setup
+    of up to 20 minutes, all under the job's 60 minutes; and problem-tests ran each family for up to 25
+    minutes in a 45-minute job. Every budgeted step now fits under its job's limit with JOB_MARGIN_S."""
+    assert ci.BROWSER_SETUP_BUDGET_S + ci.PLATFORM_BUDGET_S + JOB_MARGIN_S <= _job_limit_s("platform-checks")
+    assert ci.PROBLEM_TESTS_BUDGET_S + JOB_MARGIN_S <= _job_limit_s("problem-tests")
+    assert ci.PLATFORM_BUDGET_S >= 2 * 750, "the local suite takes about 12.5 minutes on 2 CPUs"
 
 
 def test_the_browser_is_installed_before_any_pr_code_runs():

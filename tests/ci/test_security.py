@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from ci_helpers import (FakeGitHub, Resp, check_run, ci, gate_api, make_pr, o, outputs, pr_env, pr_obj,
                         runs_payload, solution_doc, solution_path, summary_text)
-from test_records import PR_N, Pipeline
+from test_records import FIRST_RUN, PR_N, Pipeline
 from test_verdict import (FORMAL_NEEDS, HEAD, NUMERIC_NEEDS, gate_doc, lean_api, lean_report,  # noqa: F401
                           needs_of, numeric_report, outputs_of, run_verdict)
 
@@ -897,26 +897,156 @@ def test_a_rate_limited_lookup_of_the_original_never_lets_a_later_copy_pass(tmp_
     assert "read limit" in res.message and f"HTTP {status}" in res.message, res.message
 
 
-def test_a_long_run_listing_on_the_original_never_lets_a_later_copy_pass(tmp_path):
-    """SR3-01: check runs are kept by commit, so anyone can lengthen the run listing of another PR's
-    head (a PR of their own from that commit). Bob's file came first, but his head has 5,100 runs with
-    the earliest on the last page, past the 50 pages a listing reads. That stop was read as "unknown,
-    never earlier" and Alice's later copy passed; a read stopped by a limit now refuses the gate."""
+# ---------------------------------------------------------------------------
+# SR4-01: GitHub serves at most 1,000 runs of a filtered run listing; reaching that is a read limit
+# ---------------------------------------------------------------------------
+
+CAPPED = 2500                       # the total_count of the observed listing (python/cpython, event=pull_request)
+OLDEST, BOB_RUN, NEWEST = "2026-11-18T09:00:00Z", "2026-11-19T09:00:00Z", "2026-11-22T09:00:00Z"
+
+
+def _capped_runs(head: str, newest: str, oldest: str = OLDEST, total: int = CAPPED) -> list[dict]:
+    """`total` check-pr runs on `head`, newest first as GitHub lists them: all at `newest` but the last,
+    the head's true earliest run at `oldest`, which lies past the 1,000 runs GitHub serves."""
+    return [check_run(100_000 + total - j, head, newest) for j in range(total - 1)] + [check_run(100_000, head, oldest)]
+
+
+def test_the_fake_has_githubs_shape_past_the_cap():
+    """The fixture the tests below stand on: pages 1 to 10 carry the true total, page 11 is empty and
+    says total_count 0 (sr4-01-github-cap-probe in the round 5 evidence)."""
+    api = FakeGitHub().on("GET", "/actions/runs", runs_payload(_capped_runs("a" * 40, NEWEST)))
+    p10 = api.get("/actions/runs", {"event": "pull_request", "per_page": 100, "page": 10})
+    p11 = api.get("/actions/runs", {"event": "pull_request", "per_page": 100, "page": 11})
+    assert (len(p10["workflow_runs"]), p10["total_count"]) == (100, CAPPED)
+    assert (len(p11["workflow_runs"]), p11["total_count"]) == (0, 0)
+
+
+@pytest.mark.parametrize("count", [1000, CAPPED])
+def test_a_filtered_run_listing_that_reaches_the_cap_is_a_read_limit(count):
+    """SR4-01: a listing of 1,000 runs is either complete or cut by GitHub, and nothing tells them apart;
+    one past it reads 1,000 runs and then an empty page with total_count 0. Both are read limits, never
+    a complete listing and never "unknown"."""
+    api = FakeGitHub().on("GET", "/actions/runs", runs_payload(_capped_runs("a" * 40, NEWEST, total=count)))
+    with pytest.raises(ci.ReadLimit):
+        ci.Priority(api).check_runs("a" * 40)
+    assert [p.get("head_sha") for _, _, p, _ in api.log] == ["a" * 40] * 10, "pages 1 to 10, never page 11"
+
+
+def test_a_run_listing_below_the_cap_is_read_in_full():
+    api = FakeGitHub().on("GET", "/actions/runs", runs_payload(_capped_runs("a" * 40, NEWEST, total=999)))
+    runs = ci.Priority(api).check_runs("a" * 40)
+    assert len(runs) == 999 and min(r["created_at"] for r in runs) == OLDEST
+
+
+def test_a_listing_shorter_than_its_largest_total_count_is_a_read_limit():
+    """SR4-01: `paginate` kept the last page's total_count, so a later page that says 0 hid a cut
+    listing. It keeps the largest one it saw."""
+    pages = {1: {"total_count": 250, "jobs": [{"id": j} for j in range(100)]},
+             2: {"total_count": 0, "jobs": [{"id": j} for j in range(100, 150)]}}
+
+    class Paged(FakeGitHub):
+        def _request(self, method, path, params, body):
+            self.log.append((method, path, dict(params or {}), body))
+            return 200, pages[int(params["page"])]
+    with pytest.raises(ci.ReadLimit, match="150 of 250"):
+        Paged().paginate("/actions/runs/1/jobs", key="jobs")
+
+
+def test_a_listing_past_the_pages_paginate_reads_is_a_read_limit():
+    """SR3-01: past `max_pages` full pages the rest is not read, and that is a read limit too."""
+    api = FakeGitHub().on("GET", "/pulls", [{"number": n} for n in range(301)])
+    with pytest.raises(ci.ReadLimit, match="more than 3 pages"):
+        api.paginate("/pulls", {"state": "open"}, max_pages=3)
+    assert len(api.log) == 3
+    assert len(FakeGitHub().on("GET", "/pulls", [{"number": n} for n in range(299)]).paginate("/pulls", max_pages=3)) == 299
+
+
+def test_a_capped_run_listing_on_the_original_never_lets_a_later_copy_pass(tmp_path):
+    """SR3-01, SR4-01: check runs are kept by commit, so anyone can lengthen the run listing of another
+    PR's head (a PR of their own from that commit). Bob's file came first, but his head has 2,500 runs
+    and his earliest is the oldest. GitHub serves the newest 1,000 (10 full pages, then an empty page
+    with total_count 0); that was read as complete and Alice's later copy passed. It refuses now."""
     data = solution_doc(note="shared")
     mine, theirs = solution_path(data, "alice"), solution_path(data, "bob")
     other_sha = "b" * 40
     pr = make_pr(tmp_path, {mine: data})
     blob = ci.git_blob_sha(data)
-    their_runs = [check_run(100 + j, other_sha, LATER) for j in range(5099)]
-    their_runs.append(check_run(99, other_sha, "2026-11-19T09:00:00Z"))
     api = gate_api(pr, open_prs=[pr_obj(3, "bob", other_sha)],
                    files={3: [{"filename": theirs, "status": "added", "sha": blob}]},
-                   runs={pr.head_sha: [check_run(1, pr.head_sha, MINE_RUN)], other_sha: their_runs},
+                   runs={pr.head_sha: [check_run(1, pr.head_sha, MINE_RUN)],
+                         other_sha: _capped_runs(other_sha, LATER, BOB_RUN)},
                    contents={(pr.head_sha, mine): blob, (other_sha, theirs): blob}, blobs={blob: data},
                    path_commits={other_sha: [{"sha": other_sha}]})
     res = _run_gate(tmp_path, pr, api)
     assert not res.ok and res.judge == "none", res.message
-    assert "read limit" in res.message, res.message
+    assert "read limit" in res.message and "the most GitHub serves" in res.message, res.message
+    assert api.calls <= ci.GATE_CALLS, api.calls
+
+
+def _alice_capped(tmp_path, **kw):
+    """Alice's PR whose head has 2,500 runs, her true earliest (OLDEST) past the cap."""
+    data = solution_doc(note="shared")
+    mine = solution_path(data, "alice")
+    pr = make_pr(tmp_path, {mine: data}, prepare=kw.pop("prepare", None))
+    blob = ci.git_blob_sha(data)
+    runs = kw.pop("runs", {}) | {pr.head_sha: _capped_runs(pr.head_sha, NEWEST)}
+    contents = kw.pop("contents", {}) | {(pr.head_sha, mine): blob}
+    api = gate_api(pr, runs=runs, contents=contents, blobs={blob: data}, **kw)
+    return pr, api, data, mine
+
+
+def test_a_capped_run_listing_on_the_prs_own_head_is_a_read_limit_never_a_later_earliest_run(tmp_path):
+    """SR4-01: anyone can add runs to Alice's commit. With her earliest run past the cap, her earliest_run
+    came out at NEWEST, so Bob's later copy (BOB_RUN) looked earlier and the original was refused as a
+    copy. Her own lookup now stops at the cap: the gate refuses as a read limit, and nothing is ordered."""
+    data = solution_doc(note="shared")
+    theirs, other_sha = solution_path(data, "bob"), "b" * 40
+    blob = ci.git_blob_sha(data)
+    pr, api, _, mine = _alice_capped(
+        tmp_path, open_prs=[pr_obj(3, "bob", other_sha)],
+        files={3: [{"filename": theirs, "status": "added", "sha": blob}]},
+        runs={other_sha: [check_run(2, other_sha, BOB_RUN)]}, contents={(other_sha, theirs): blob},
+        path_commits={other_sha: [{"sha": other_sha}]})
+    res = _run_gate(tmp_path, pr, api)
+    assert not res.ok and res.judge == "none", res.message
+    assert "read limit" in res.message and res.message != MSG["duplicate-content"], res.message
+    with pytest.raises(ci.ReadLimit):
+        ci.Priority(api).earliest_run(pr.number, mine, blob)
+
+
+def test_a_capped_run_listing_never_makes_the_original_a_copy_of_a_file_on_main(tmp_path):
+    """SR4-01, RULES 2.1 (a): Bob's copy is on main with a record first seen at 2026-11-21; Alice's PR
+    is the original, its earliest run (OLDEST) past the cap. Read as complete, her earliest run was
+    NEWEST and `_base_copies` refused the original as a copy. It is a read limit now."""
+    from ci_helpers import Repo, record_file, serve_records
+    data = solution_doc(note="shared")
+    bob = solution_path(data, "bob")
+    rel, raw = record_file(Repo(tmp_path / "probe").root, "selftest/n-0002", data, bob, "2026-11-21T10:00:00Z", "bob")
+    pr, api, _, mine = _alice_capped(tmp_path, prepare=lambda origin: origin.write(bob, data))
+    serve_records(api, {rel: raw})
+    res = _run_gate(tmp_path, pr, api)
+    assert not res.ok and res.judge == "none", res.message
+    assert "read limit" in res.message and res.message != MSG["duplicate-content"], res.message
+    ev = ci.load_event(pr_env(tmp_path, pr))
+    gres = ci.GateResult("solution-numeric", ["solution-numeric"], True, head_sha=pr.head_sha, pr=pr.number,
+                         problem_id="selftest/n-0002", path=mine, sha256=o.sha256_id(data))
+    with pytest.raises(ci.ReadLimit):          # _base_copies' own lookup, as on the formal track
+        ci._base_copies(ci.Priority(api), ev, mine, data, "selftest/n-0002", gres, [bob], MSG, None)
+
+
+def test_the_writer_never_records_a_first_seen_read_from_a_capped_run_listing(tmp_path):
+    """SR4-01, RULES 5.6: the merged PR's head has 2,500 runs, its earliest past the cap. Read as
+    complete, first_seen came out later than the earliest run and was fixed in the append-only record.
+    The write job now fails and writes nothing (RULES 5.6: retried on the next run)."""
+    pl = Pipeline(tmp_path)
+    runs = {pl.pr_head: _capped_runs(pl.pr_head, FIRST_RUN, "2026-11-19T00:00:00Z")}
+    plan_out, _ = pl.plan()
+    rdir = pl.judge(plan_out)
+    rc, env, _ = pl.write(plan_out, rdir, api=pl.api(runs=runs))
+    text = summary_text(env)
+    assert rc == 1, text
+    assert pl.records() == {}
+    assert "the most GitHub serves" in text and "budget is spent" not in text, text
 
 
 # ---------------------------------------------------------------------------
@@ -949,3 +1079,115 @@ def test_a_few_authors_with_many_prs_cannot_starve_another_authors_lookup():
     order = [int(p.split("/")[2]) for _, p, _, _ in api.log if p.endswith("/files")]
     assert order[:3] == [1, 50, 2], order
     assert all(f["earliest_run"] in (None, EARLY) for p in doc["prs"] for f in p["files"])
+
+
+# ---------------------------------------------------------------------------
+# SR4-06: the gate reads a copy's records in run order and stops at the first valid one
+# ---------------------------------------------------------------------------
+
+AFTER_ALICE = "2026-11-21T10:00:00Z"     # later than Alice's one check run (gate_api: T0, 2026-11-20T10:00:00Z)
+BEFORE_ALICE = "2026-11-19T10:00:00Z"
+
+
+class _Records:
+    """Record files of Bob's copy (`bob`, Alice's bytes) on `records`, made from one valid record."""
+
+    def __init__(self, tmp_path):
+        from ci_helpers import Repo, record_file
+        self.data = solution_doc(note="shared")
+        self.bob = solution_path(self.data, "bob")
+        _, raw = record_file(Repo(tmp_path / "probe").root, "selftest/n-0002", self.data, self.bob, AFTER_ALICE, "bob")
+        self.base = json.loads(raw)
+        self.files: dict[str, bytes] = {}
+
+    def add(self, run_id: str, first_seen: str = AFTER_ALICE, kind: str = "record", spec: str | None = None) -> str:
+        doc = json.loads(json.dumps(self.base))
+        doc["run"].update(run_id=run_id, kind=kind,
+                          url=f"https://github.com/acme/opp/actions/runs/{run_id.split('-')[1]}/attempts/1")
+        doc["submission"]["first_seen"] = first_seen
+        if spec is not None:
+            doc["spec"]["spec_id"] = spec
+        assert o.validate(doc, "record") == [], o.validate(doc, "record")
+        rel = o.record_path("selftest/n-0002", doc["submission"]["sha256"], doc["spec"]["spec_id"], run_id, self.bob)
+        self.files[rel] = json.dumps(doc, indent=2).encode()
+        return rel
+
+    def broken(self, run_id: str) -> None:
+        rel = o.record_path("selftest/n-0002", o.sha256_id(self.data), self.base["spec"]["spec_id"], run_id, self.bob)
+        self.files[rel] = b'{"contract": "opp-record/1", "run": '           # cut short: never a valid record
+
+    def gate(self, tmp_path, extra_listing: list[dict] | None = None):
+        """Alice's gate on the same bytes, with Bob's file on main and these records."""
+        from ci_helpers import serve_records
+        alice = solution_path(self.data, "alice")
+        pr = make_pr(tmp_path, {alice: self.data}, prepare=lambda origin: origin.write(self.bob, self.data))
+        api = serve_records(gate_api(pr, contents={(pr.head_sha, alice): ci.git_blob_sha(self.data)}), self.files)
+        if extra_listing:
+            folder = next(iter(self.files)).rpartition("/")[0]
+            listing = api.routes[("GET", f"/contents/{folder}")]({"ref": "records"}, None)
+            api.on("GET", f"/contents/{folder}", listing + extra_listing)
+        return _run_gate(tmp_path, pr, api), api
+
+
+def _blob_reads(api) -> int:
+    return sum(1 for _, p, _, _ in api.log if p.startswith("/git/blobs/"))
+
+
+def test_an_original_whose_copy_on_main_has_a_long_record_history_still_passes(tmp_path):
+    """SR4-06: the weekly audit adds a record per result, and the gate read every record of an identical
+    file on main inside GATE_CALLS, so past about 150 records an original whose copy merged first could
+    never pass. The records are read in run order and the first valid one answers."""
+    rec = _Records(tmp_path)
+    rec.add("gh-6100-1")
+    for k in range(1, 200):
+        rec.add(f"gh-{6100 + 7 * k}-1", kind="audit")
+    res, api = rec.gate(tmp_path)
+    assert res.ok, (res.message, api.calls)
+    assert any("came later by priority" in c for c in res.checks), res.checks
+    assert _blob_reads(api) == 1, _blob_reads(api)
+
+
+@pytest.mark.parametrize("earliest, later, ok", [(AFTER_ALICE, BEFORE_ALICE, True), (BEFORE_ALICE, AFTER_ALICE, False)])
+def test_the_copys_priority_is_its_earliest_record_by_run_order_as_the_index_reads_it(tmp_path, earliest, later, ok):
+    """SR4-06, RULES 5.6: a result's first_seen is that of its earliest record file by run order
+    (build_index._derive_result: run order, then spec), so a later computation never moves it. gh-999-1
+    is that file, although gh-1000-1 with a smaller spec hash sorts first by name; the gate took the
+    smallest first_seen of all records and disagreed with the index."""
+    rec = _Records(tmp_path)
+    rec.add("gh-999-1", first_seen=earliest, spec="sha256:" + "f" * 64)
+    rec.add("gh-1000-1", first_seen=later, kind="reverify", spec="sha256:" + "0" * 64)
+    res, api = rec.gate(tmp_path)
+    if ok:
+        assert res.ok, res.message
+    else:
+        assert not res.ok and res.message == MSG["duplicate-content"], res.message
+    assert _blob_reads(api) == 1, _blob_reads(api)
+
+
+@pytest.mark.parametrize("broken", [4, 5])
+def test_record_reads_are_bounded_and_a_bound_without_a_valid_record_refuses(tmp_path, broken):
+    """SR4-06: unreadable record files ahead of the first valid one are skipped up to the bound; past
+    it the gate stops at a read limit and accepts nothing (never "no record yet", never "later")."""
+    rec = _Records(tmp_path)
+    for k in range(broken):
+        rec.broken(f"gh-{100 + k}-1")
+    rec.add("gh-6100-1")
+    res, api = rec.gate(tmp_path)
+    if broken < 5:
+        assert res.ok, res.message
+        assert _blob_reads(api) == broken + 1
+    else:
+        assert not res.ok and res.judge == "none" and "read limit" in res.message, res.message
+        assert _blob_reads(api) == ci.RECORD_READS == 5
+
+
+def test_a_records_folder_listed_at_the_contents_apis_cap_is_a_read_limit(tmp_path):
+    """GitHub's contents API lists at most 1,000 files of a directory ("This API has an upper limit of
+    1,000 files for a directory", REST docs, Get repository content). A records folder listed with
+    1,000 entries may miss the earliest record, so the gate refuses."""
+    rec = _Records(tmp_path)
+    rec.add("gh-6100-1")
+    spec = o.bare_hex(rec.base["spec"]["spec_id"])
+    others = [{"type": "file", "name": f"{spec}.gh-{7000 + k}-1.{k:012x}.json", "sha": f"{k:040x}"} for k in range(999)]
+    res, api = rec.gate(tmp_path, extra_listing=others)
+    assert not res.ok and res.judge == "none" and "read limit" in res.message, res.message

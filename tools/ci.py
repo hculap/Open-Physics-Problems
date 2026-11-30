@@ -99,7 +99,16 @@ ORIGIN_CALLS = 150
 # for the head and each of those commits.
 SNAPSHOT_CALLS = 150
 PR_SNAPSHOT_CALLS = 2 * PATH_COMMIT_CAP + 5
-MAX_RECORD_FILES = 500               # RULES 2.1: record files read per (path, hash) by the gate
+# SR4-01: GitHub serves at most 1,000 runs of an Actions run listing filtered by `event` or `head_sha`
+# (10 pages of 100; page 11 comes back empty with total_count 0, observed on python/cpython on
+# 2026-11-30). Reaching it is a read limit.
+RUN_LISTING_CAP = 1000
+# SR4-06: record blobs the gate reads per (path, hash) of a copy on main, in run order, before it stops at
+# a read limit. The first valid one answers and only the trusted writer writes records, so one read is
+# the rule; the rest is room for a damaged file. GitHub's contents API lists at most 1,000 entries of a
+# folder ("This API has an upper limit of 1,000 files for a directory", REST docs, Get repository content).
+RECORD_READS = 5
+CONTENTS_LISTING_CAP = 1000
 BOT_NAME = "github-actions[bot]"
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
 
@@ -129,7 +138,11 @@ REQUIREMENTS = {
 # SEC-01: what the gate job exports (check-pr.yml `gate.outputs`). verdict authorizes on these values
 # only; the `gate` artifact must equal them field by field.
 GATE_OUTPUTS = ("route", "routes", "judge", "ok", "head_sha", "main_sha", "problem_id", "path", "sha256")
-GATE_OUTPUTS_REQUIRED = ("route", "routes", "ok")      # never empty, so never left out by GitHub
+# SR4-05: gate_outputs writes these non-empty on every route, so GitHub never leaves them out; and the
+# file identity on a solution route whose gate passed. Only these may be absent: problem_id, path and
+# sha256 on any other route, or on a solution route whose gate failed before it read the file.
+GATE_OUTPUTS_REQUIRED = ("route", "routes", "judge", "ok", "head_sha", "main_sha")
+GATE_OUTPUTS_SOLUTION = ("problem_id", "path", "sha256")
 GATE_BOUND = ("route", "routes", "judge", "ok", "head_sha", "base_sha", "problem_id", "path", "sha256")
 SPLIT_PLATFORM = ("This PR mixes a decision or formal/ change with a platform change. Split it: one PR for the "
                   "decision or formal/ change, one for everything else.")
@@ -161,8 +174,10 @@ class APIError(CIError):
 
 class ReadLimit(APIError):
     """SR3-01: a read stopped by one of our own limits (`call_budget`, the pages `paginate` reads, the
-    commits a PR may have). What was not read could have changed the answer, so this is never read as
-    "unknown": the gate refuses, the write job fails, and nobody is credited."""
+    commits a PR may have), or by one of GitHub's (SR4-01, SR4-06: the 1,000 runs of a filtered run
+    listing, the 1,000 entries of a contents listing, a listing shorter than its total_count). What was
+    not read could have changed the answer, so this is never read as "unknown": the gate refuses, the
+    write job fails, and nobody is credited."""
 
 
 class TooManyCommits(ReadLimit):
@@ -385,7 +400,16 @@ class GitHub:
     def post(self, path: str, body: Any) -> Any:
         return self.request("POST", path, None, body)
 
-    def paginate(self, path: str, params: dict | None = None, key: str | None = None, max_pages: int = 50) -> list:
+    def paginate(self, path: str, params: dict | None = None, key: str | None = None, max_pages: int = 50,
+                 cap: int | None = None) -> list:
+        """Every page of a listing, 100 a page. A listing that is not read in full raises ReadLimit:
+        more than `max_pages` pages, fewer entries than the largest total_count any page reported
+        (SR4-01: past its cap GitHub answers an empty page with total_count 0, so the last page's
+        count proves nothing), or, with `cap`, as many entries as GitHub serves for that listing at
+        most (SR4-01: `cap` entries are either the whole listing or its newest part, and nothing tells
+        them apart)."""
+        if cap is not None:
+            max_pages = min(max_pages, -(-cap // 100))
         out: list = []
         total = None
         for page in range(1, max_pages + 1):
@@ -396,19 +420,22 @@ class GitHub:
                 if not isinstance(data, dict) or not isinstance(data.get(key), list):
                     raise APIError(f"GET {path}: no `{key}` list in the response")
                 if isinstance(data.get("total_count"), int):
-                    total = data["total_count"]
+                    total = data["total_count"] if total is None else max(total, data["total_count"])
                 items = data[key]
             else:
                 if not isinstance(data, list):
                     raise APIError(f"GET {path}: expected a list")
                 items = data
             out.extend(items)
+            if cap is not None and len(out) >= cap:
+                raise ReadLimit(f"GET {path}: the listing reached {len(out)} entries, the most GitHub serves for it "
+                                f"({cap}), so its oldest entries may be missing")
             if len(items) < 100:
                 break
         else:
             raise ReadLimit(f"GET {path}: more than {max_pages} pages; the listing would be truncated")
         if total is not None and len(out) < total:
-            raise APIError(f"GET {path}: listing truncated ({len(out)} of {total})")
+            raise ReadLimit(f"GET {path}: the listing stopped short ({len(out)} of {total})")
         return out
 
     def download(self, url: str, limit: int = 20 * 1024 * 1024) -> bytes:
@@ -690,9 +717,12 @@ class Priority:
         return self._blob[key]
 
     def check_runs(self, head_sha: str) -> list[dict]:
+        """The check-pr `pull_request` runs on `head_sha`. SR4-01: GitHub serves at most RUN_LISTING_CAP
+        runs of a filtered listing, newest first, and anyone can add runs to any commit; a listing that
+        reaches the cap raises ReadLimit, never read as complete or as "unknown"."""
         if head_sha not in self._runs:
             runs = self.api.paginate("/actions/runs", {"head_sha": head_sha, "event": "pull_request"},
-                                     key="workflow_runs")
+                                     key="workflow_runs", cap=RUN_LISTING_CAP)
             keep = []
             for r in runs:
                 if not isinstance(r, dict):
@@ -1054,24 +1084,43 @@ def _solution_checks(base: Path, head: Path, head_sha: str, change: o.Change, pa
 RECORD_NAME = re.compile(r"[0-9a-f]{64}\.gh-[0-9]{1,20}-[0-9]{1,6}\.[0-9a-f]{12}\.json")
 
 
-def record_first_seen(api: GitHub, problem_id: str, sha256: str, path: str) -> str | None:
-    """RULES 2.1 (D-033): the priority of a file on main, the `first_seen` of its record on `records`, read
-    through the API (never from the PR). The earliest valid record of (path, hash) counts; None when the
-    path has no record yet. An API error raises."""
+def _record_order(name: str) -> tuple[tuple[int, int], str]:
+    """A record file name (RECORD_NAME: <spec hex>.<run_id>.<p12>.json) as the index orders record files
+    (build_index._derive_result): run order, then spec. Never the name's string order (gh-1000-1 sorts
+    before gh-999-1)."""
+    spec, run_id, _ = name.split(".", 2)
+    return o.run_order(run_id), spec
+
+
+def record_first_seen(api: GitHub, problem_id: str, sha256: str, path: str,
+                      listings: dict[str, list | None] | None = None) -> str | None:
+    """RULES 2.1 (D-033), 5.6: the priority of a file on main, the `first_seen` of its earliest valid record
+    file of (path, hash) by run order on `records`, as the index takes it; read through the API (never from
+    the PR). SR4-06: the files are read in run order (from their names) and the first valid one answers,
+    so a growing audit history costs no reads. None when the path has no record yet. An API error raises;
+    RECORD_READS files without a valid record, or a folder listed at the contents API's cap, raise
+    ReadLimit. `listings` caches the folder listing (one folder holds every path with these bytes)."""
     family, _, inst = problem_id.partition("/")
     folder = f"records/{family}/{inst}/{o.bare_hex(sha256)}"
-    listing = api.get_or_none(f"/contents/{folder}", {"ref": "records"})
+    if listings is not None and folder in listings:
+        listing = listings[folder]
+    else:
+        listing = api.get_or_none(f"/contents/{folder}", {"ref": "records"})
+        if listings is not None:
+            listings[folder] = listing
     if listing is None:
         return None
     if not isinstance(listing, list):
         raise APIError("the records listing is not a list")
+    if len(listing) >= CONTENTS_LISTING_CAP:
+        raise ReadLimit(f"the records folder of {path} lists {len(listing)} entries, the most GitHub's contents "
+                        "API lists for a folder, so its earliest record may be missing")
     p12 = o.sha256_hex(path.encode("utf-8"))[:12]
     files = [e for e in listing if isinstance(e, dict) and e.get("type") == "file" and isinstance(e.get("name"), str)
              and RECORD_NAME.fullmatch(e["name"]) and e["name"].endswith(f".{p12}.json")]
-    if len(files) > MAX_RECORD_FILES:
-        raise APIError(f"{path} has more than {MAX_RECORD_FILES} record files")
-    seen = []
-    for e in files:
+    for n, e in enumerate(sorted(files, key=lambda e: _record_order(e["name"]))):
+        if n == RECORD_READS:
+            raise ReadLimit(f"the first {RECORD_READS} record files of {path} by run order hold no valid record")
         b = api.get(f"/git/blobs/{v_sha40(e.get('sha'), 'record blob sha')}")
         if not isinstance(b, dict) or not isinstance(b.get("content"), str):
             raise APIError("a record blob has no content")
@@ -1088,8 +1137,8 @@ def record_first_seen(api: GitHub, problem_id: str, sha256: str, path: str) -> s
             continue
         if want == f"{folder}/{e['name']}" and doc["problem"] == problem_id and sub["path"] == path \
                 and sub["sha256"] == sha256:
-            seen.append(v_utc(sub["first_seen"], "first_seen"))
-    return min(seen) if seen else None
+            return v_utc(sub["first_seen"], "first_seen")
+    return None
 
 
 def _base_copies(prio: Priority | None, ev: Event, path: str, data: bytes, pid: str, res: GateResult,
@@ -1101,8 +1150,9 @@ def _base_copies(prio: Priority | None, ev: Event, path: str, data: bytes, pid: 
         raise GateFail("the gate needs the GitHub API to read the records of an identical file on main")
     mine = prio.earliest_run(ev.pr, path, git_blob_sha(data)) if ev.pr is not None else None
     mine = mine or now or now_utc()
+    listings: dict[str, list | None] = {}
     for other in same:
-        first = record_first_seen(prio.api, pid, res.sha256, other)
+        first = record_first_seen(prio.api, pid, res.sha256, other, listings)
         if first is None:
             raise GateFail(f"an identical file at {other} is waiting for its record; re-run the check once it is written")
         if first <= mine:
@@ -1162,10 +1212,10 @@ def _open_pr_duplicates(api: GitHub, prio: Priority, pr: int, res: GateResult, d
     SR3-01: one call reads the first entries of each other open PR's file listing, and only a PR whose
     one changed file is an added solution path (oppcore.classify), naming its author (SR3-02), of this
     problem and with these bytes, is ordered against this one. More than OPEN_PR_SCAN other open PRs, or
-    a read stopped by a limit (ReadLimit: our budget, a listing past the pages it reads, or GitHub's rate
-    limit, HTTP 403 or 429), refuses the gate: RULES 2.1 (b) fails the gate on an API error, and passing
-    on what was not read could accept a later copy. Run listings are kept by commit, so anyone can
-    lengthen another PR's. Any other failure of that PR's lookup (its path history unreadable or past
+    a read stopped by a limit (ReadLimit: our budget, a listing past the pages it reads, a run listing at
+    GitHub's 1,000-run cap (SR4-01), or GitHub's rate limit, HTTP 403 or 429), refuses the gate: RULES 2.1
+    (b) fails the gate on an API error, and passing on what was not read could accept a later copy. Run
+    listings are kept by commit, so anyone can lengthen another PR's. Any other failure of that PR's lookup (its path history unreadable or past
     PATH_COMMIT_CAP, which only its author writes, or a server error) stays "unknown, never earlier"
     (SEC-03)."""
     if listing is None:
@@ -1583,50 +1633,65 @@ def cmd_judge(a, env, api) -> int:
 # Verdict (RULES 6)
 # ---------------------------------------------------------------------------
 
-def verdict_decision(routes: list[str], jobs: dict[str, str], head_sha: str, gate_file_sha256: str | None,
-                     judge_reports: dict | None = None) -> tuple[bool, str]:
-    """True only if every requirement of the route(s) succeeded and, for a solution route, the judge
-    report names this head SHA, the gate's file hash and outcome `accepted`. Fails closed on anything
-    missing, skipped, cancelled, neutral or unknown."""
+VERDICT_SEP = "; "      # CONF4-03: between the reasons on the verdict's **FAIL** line (no reason contains it)
+
+
+def verdict_reasons(routes: list[str], jobs: dict[str, str], head_sha: str, gate_file_sha256: str | None,
+                    judge_reports: dict | None = None) -> list[str]:
+    """Why the route(s) did not pass: every requirement that did not succeed and, for a solution route,
+    every way the judge report fails to name this head SHA, the gate's file hash and outcome `accepted`
+    (CONF4-03: all of them, never only the first). Empty only on a full pass. Fails closed on anything
+    missing, skipped, cancelled, neutral or unknown. A route set that cannot be read, a missing report
+    and a report that does not validate leave nothing further to check."""
     if not isinstance(routes, list) or not routes:
-        return False, "the gate produced no route"
+        return ["the gate produced no route"]
     unknown = [r for r in routes if r not in REQUIREMENTS]
     if unknown:
-        return False, f"unknown route(s): {', '.join(map(str, unknown))[:200]}"
+        return [f"unknown route(s): {', '.join(map(str, unknown))[:200]}"]
     solution = [r for r in routes if r in JUDGE_JOB]
     if solution and len(routes) != 1:
-        return False, "a solution route cannot be combined with another route"
+        return ["a solution route cannot be combined with another route"]
     need: list[str] = []
     for r in routes:
         for j in REQUIREMENTS[r]:
             if j not in need:
                 need.append(j)
     jobs = jobs if isinstance(jobs, dict) else {}
-    for j in need:
-        res = jobs.get(j)
-        if res != "success":
-            return False, f"required job `{j}` is {res if isinstance(res, str) else 'missing'}"
+    reasons = [f"required job `{j}` is {jobs.get(j) if isinstance(jobs.get(j), str) else 'missing'}"
+               for j in need if jobs.get(j) != "success"]
     if solution:
         job, runner = JUDGE_JOB[solution[0]]
-        if not isinstance(head_sha, str) or not SHA40.fullmatch(head_sha):
-            return False, "no head SHA to bind the verdict to"
-        if not isinstance(gate_file_sha256, str) or not SHA256_ID.fullmatch(gate_file_sha256):
-            return False, "the gate did not record the solution file hash"
+        head_ok = isinstance(head_sha, str) and SHA40.fullmatch(head_sha) is not None
+        file_ok = isinstance(gate_file_sha256, str) and SHA256_ID.fullmatch(gate_file_sha256) is not None
+        if not head_ok:
+            reasons.append("no head SHA to bind the verdict to")
+        if not file_ok:
+            reasons.append("the gate did not record the solution file hash")
         rep = (judge_reports or {}).get(job)
         if not isinstance(rep, dict):
-            return False, f"no judge report from `{job}`"
-        errs = o.validate(rep, "judge-output")
-        if errs:
-            return False, f"the `{job}` report does not validate against judge-output.schema.json"
-        if rep.get("kind") != "pr-check" or rep.get("runner") != runner:
-            return False, f"the `{job}` report is not a {runner} pr-check"
-        if rep.get("head_sha") != head_sha:
-            return False, f"the `{job}` report judged another revision"
-        if rep.get("submission_sha256") != gate_file_sha256:
-            return False, f"the `{job}` report judged a different file"
-        if rep.get("outcome") != "accepted":
-            return False, f"the judge outcome is {rep.get('outcome')}" + \
-                (f" ({safe_code(rep.get('code'))})" if rep.get("code") else "")
+            reasons.append(f"no judge report from `{job}`")
+        elif o.validate(rep, "judge-output"):
+            reasons.append(f"the `{job}` report does not validate against judge-output.schema.json")
+        else:
+            if rep.get("kind") != "pr-check" or rep.get("runner") != runner:
+                reasons.append(f"the `{job}` report is not a {runner} pr-check")
+            if head_ok and rep.get("head_sha") != head_sha:
+                reasons.append(f"the `{job}` report judged another revision")
+            if file_ok and rep.get("submission_sha256") != gate_file_sha256:
+                reasons.append(f"the `{job}` report judged a different file")
+            if rep.get("outcome") != "accepted":
+                reasons.append(f"the judge outcome is {rep.get('outcome')}"
+                               + (f" ({safe_code(rep.get('code'))})" if rep.get("code") else ""))
+    return reasons
+
+
+def verdict_decision(routes: list[str], jobs: dict[str, str], head_sha: str, gate_file_sha256: str | None,
+                     judge_reports: dict | None = None) -> tuple[bool, str]:
+    """True only if every requirement of the route(s) succeeded (verdict_reasons is empty); otherwise
+    False and every reason, joined by VERDICT_SEP."""
+    reasons = verdict_reasons(routes, jobs, head_sha, gate_file_sha256, judge_reports)
+    if reasons:
+        return False, VERDICT_SEP.join(reasons)
     return True, f"route {'+'.join(routes)}: every requirement passed on {head_sha}"
 
 
@@ -1755,12 +1820,15 @@ def trusted_gate(needs: Any) -> tuple[dict | None, str]:
     if not isinstance(out, dict) or not out:
         return None, "the gate job exported no outputs"
     # GitHub leaves an output whose value is empty out of needs.<job>.outputs, so an absent key is the
-    # empty string the gate wrote (problem_id, path and sha256 on every non-solution route). Only the
-    # gate job sets these outputs; the checks below and in verdict_decision fail closed on any value a
-    # route needs that is empty.
-    if any(k in out and not isinstance(out[k], str) for k in GATE_OUTPUTS) \
-            or any(not out.get(k) for k in GATE_OUTPUTS_REQUIRED):
-        return None, "the gate job's outputs are incomplete"
+    # empty string the gate wrote. SR4-05: that holds only where the gate writes an empty value
+    # (GATE_OUTPUTS_SOLUTION off a passed solution route); any other absent or empty output is refused.
+    # Only the gate job sets these outputs; the checks below and in verdict_decision fail closed on any
+    # value a route needs that is empty.
+    if any(k in out and not isinstance(out[k], str) for k in GATE_OUTPUTS):
+        return None, "the gate job's outputs are malformed"
+    missing = [k for k in GATE_OUTPUTS_REQUIRED if not out.get(k)]
+    if missing:
+        return None, f"the gate job's outputs are incomplete (no `{missing[0]}`)"
     out = {k: out.get(k, "") for k in GATE_OUTPUTS}
     try:
         routes = load_api_json(out["routes"].encode("utf-8"), 100_000)
@@ -1768,6 +1836,10 @@ def trusted_gate(needs: Any) -> tuple[dict | None, str]:
         routes = None
     if not isinstance(routes, list) or not all(isinstance(x, str) for x in routes) or out["ok"] not in ("true", "false"):
         return None, "the gate job's outputs are malformed"
+    if out["ok"] == "true" and (out["route"] in JUDGE_JOB or any(r in JUDGE_JOB for r in routes)):
+        missing = [k for k in GATE_OUTPUTS_SOLUTION if not out[k]]
+        if missing:
+            return None, f"the gate job's outputs are incomplete (no `{missing[0]}` on a solution route)"
     return {"route": out["route"], "routes": routes, "judge": out["judge"], "ok": out["ok"] == "true",
             "head_sha": out["head_sha"] or None, "base_sha": out["main_sha"] or None,
             "problem_id": out["problem_id"] or None, "path": out["path"] or None,
@@ -1793,27 +1865,31 @@ def cmd_verdict(a, env, api) -> int:
     routes = gate["routes"] if gate else None
     file_sha = gate["sha256"] if gate else None
     reports: dict = {}
-    ok_extra, why = True, ""
+    # CONF4-03: every failing reason is collected and reported, never only the first
+    extra: list[str] = []
     if gate is None:
-        ok_extra, why = False, why_gate
-    elif not isinstance(artifact, dict):
-        ok_extra, why = False, "no gate result"
-    elif any(artifact.get(k) != gate[k] for k in GATE_BOUND):
-        field_ = next(k for k in GATE_BOUND if artifact.get(k) != gate[k])
-        ok_extra, why = False, f"the gate artifact differs from the gate job's outputs (`{field_}`)"
-    elif gate["head_sha"] != head_sha:
-        ok_extra, why = False, "the gate ran on another revision"
-    elif gate["ok"] is not True:
-        ok_extra, why = False, "the gate failed"
+        extra.append(why_gate)
+    else:
+        if not isinstance(artifact, dict):
+            extra.append("no gate result")
+        else:
+            differ = [k for k in GATE_BOUND if artifact.get(k) != gate[k]]
+            if differ:
+                extra.append("the gate artifact differs from the gate job's outputs ("
+                             + ", ".join(f"`{k}`" for k in differ) + ")")
+        if gate["head_sha"] != head_sha:
+            extra.append("the gate ran on another revision")
+        if gate["ok"] is not True:
+            extra.append("the gate failed")
     for job, sub in (("numeric-judge", "numeric-reports"), ("lean-judge", "lean-reports")):
         reps = _read_reports(Path(a.reports) / sub)
         if len(reps) == 1:
             reports[job] = reps[0]
         elif len(reps) > 1:
-            ok_extra, why = False, f"`{job}` produced {len(reps)} reports for one solution"
+            extra.append(f"`{job}` produced {len(reps)} reports for one solution")
         if reports.get(job) is not None and gate is not None:
             if reports[job].get("problem") != gate["problem_id"] or reports[job].get("path") != gate["path"]:
-                ok_extra, why = False, f"the `{job}` report is for another problem or path"
+                extra.append(f"the `{job}` report is for another problem or path")
     if gate is not None and routes == ["solution-formal"] and jobs.get("lean-judge") == "skipped" \
             and ev.pr is not None and not is_judge_label(ev) \
             and (ev.name == "pull_request_review" or (ev.name == "pull_request" and ev.action == "labeled")):
@@ -1824,9 +1900,12 @@ def cmd_verdict(a, env, api) -> int:
         if rep is not None:
             jobs["lean-judge"] = "success"
             reports["lean-judge"] = rep
-    ok, msg = verdict_decision(routes if isinstance(routes, list) else [], jobs, head_sha, file_sha, reports)
-    if not ok_extra and (ok or gate is None):
-        ok, msg = False, why
+    # Without trusted gate outputs there is no route to check, so its only reason is why_gate.
+    reasons = verdict_reasons(routes, jobs, head_sha, file_sha, reports) if gate is not None else []
+    reasons += extra
+    ok = not reasons
+    msg = VERDICT_SEP.join(reasons) if reasons else \
+        f"route {'+'.join(routes)}: every requirement passed on {head_sha}"
     need = []
     for r in routes if isinstance(routes, list) else []:
         need += [j for j in REQUIREMENTS.get(r, ()) if j not in need]
@@ -1876,10 +1955,12 @@ def _role_approval(api: GitHub | None, ev: Event, roster: dict, role: str, error
 
 
 def problem_route_check(base: Path, head: Path, ev: Event, changes: list[o.Change], policy: dict,
-                        api: GitHub | None, run_tests: bool = True,
-                        check_approvals: bool = True) -> tuple[list[str], list[str], dict]:
+                        api: GitHub | None, run_tests: bool = True, check_approvals: bool = True,
+                        deadline: float | None = None) -> tuple[list[str], list[str], dict]:
     """RULES 6 problem route. The workflow runs it twice: once with the API token and no tests (the
-    approvals), then without any token with the PR's family tests, so PR code never runs next to a token."""
+    approvals), then without any token with the PR's family tests, so PR code never runs next to a token.
+    Every family's tests share one `deadline` (default: PROBLEM_TESTS_BUDGET_S from now, SR4-04)."""
+    deadline = time.monotonic() + PROBLEM_TESTS_BUDGET_S if deadline is None else deadline
     roster = load_roster(base)
     oks: list[str] = []
     errors: list[str] = []
@@ -1962,8 +2043,12 @@ def problem_route_check(base: Path, head: Path, ev: Event, changes: list[o.Chang
                 if new["track"] == "numeric" and not tests:
                     errors.append(f"`{fam}`: a numeric family needs tests/ (valid, invalid, duplicate, close-but-distinct, near-threshold)")
                 elif tests:
-                    rc = _run_family_tests(head, fam)
-                    (oks if rc == 0 else errors).append(f"`{fam}`: family tests exit {rc}")
+                    rc = _run_family_tests(head, fam, deadline)
+                    if rc is None:
+                        errors.append(f"`{fam}`: family tests stopped at the {PROBLEM_TESTS_BUDGET_S // 60}-minute "
+                                      "budget of problem-tests (inside the job's limit)")
+                    else:
+                        (oks if rc == 0 else errors).append(f"`{fam}`: family tests exit {rc}")
             if check_approvals:
                 for role in PROBLEM_ROLES[new["track"]]:
                     _role_approval(api, ev, roster, role, errors, f"`{fam}`")
@@ -1986,22 +2071,23 @@ def _reverify_entries(base: Path, problem_id: str, old_spec: str, reverify: dict
         reverify["stale_references"].append({"problem": problem_id, "spec_id": old_spec})
 
 
-def _run_family_tests(head: Path, family: str) -> int:
-    """The PR's own family tests, in the PR's environment (a read-only job with no secrets)."""
+def _run_family_tests(head: Path, family: str, deadline: float) -> int | None:
+    """The PR's own family tests, in the PR's environment (a read-only job with no secrets), in their own
+    process group until `deadline` (SR4-04: the whole group is killed there, not only `uv`). Returns
+    the exit code, or None when the deadline stopped them or came before they started."""
     cmd = ["uv", "run", "--frozen", "pytest", "-q", "-p", "no:cacheprovider", f"problems/{family}/tests"]
-    try:
-        p = subprocess.run(cmd, cwd=head, timeout=1500)
-    except subprocess.TimeoutExpired:
-        return 124
-    return p.returncode
+    rc, _ = run_bounded(cmd, head, deadline)
+    return rc
 
 
 def cmd_problem_checks(a, env, api) -> int:
     ev, policy, changes = _changes_for(a, env)
     if not a.no_tests and (env.get("GH_TOKEN") or env.get("GITHUB_TOKEN")):
         raise CIError("the family tests run the PR's code: run them in a step without a token (--no-approvals)")
+    deadline = time.monotonic() + PROBLEM_TESTS_BUDGET_S       # SR4-04: one budget for every family
     oks, errors, reverify = problem_route_check(Path(a.base), Path(a.head), ev, changes, policy, api,
-                                                run_tests=not a.no_tests, check_approvals=not a.no_approvals)
+                                                run_tests=not a.no_tests, check_approvals=not a.no_approvals,
+                                                deadline=deadline)
     write_json(Path(a.out) / "reverify.json", reverify)
     lines = [f"re-verification list: {len(reverify['results'])} result(s), "
              f"{len(reverify['stale_references'])} reference(s) that become stale"]
@@ -2543,14 +2629,21 @@ def browser_setup_command(with_deps: bool = True) -> list[str]:
             + (["--with-deps"] if with_deps else []) + ["chromium"])
 
 
-def browser_setup(with_deps: bool = True) -> int:
-    return subprocess.run(browser_setup_command(with_deps), stdin=subprocess.DEVNULL, timeout=1200).returncode
+def browser_setup(with_deps: bool = True) -> int | None:
+    """The install, through run_bounded under its own BROWSER_SETUP_BUDGET_S (SR4-04). Returns the exit
+    code, or None when the budget stopped it."""
+    rc, _ = run_bounded(browser_setup_command(with_deps), Path.cwd(), time.monotonic() + BROWSER_SETUP_BUDGET_S)
+    return rc
 
 
 def cmd_browser_setup(a, env, api) -> int:
     rc = browser_setup()
-    ok = [f"Playwright {PLAYWRIGHT_VERSION} Chromium and its system libraries installed"] if rc == 0 else []
-    return _report(env, "browser setup", ok, [] if rc == 0 else [f"playwright install: exit {rc}"])
+    if rc == 0:
+        return _report(env, "browser setup", [f"Playwright {PLAYWRIGHT_VERSION} Chromium and its system libraries "
+                                              "installed"], [])
+    why = (f"stopped at the {BROWSER_SETUP_BUDGET_S // 60}-minute budget of browser-setup (inside the "
+           "platform-checks job's limit)") if rc is None else f"exit {rc}"
+    return _report(env, "browser setup", [], [f"playwright install: {why}"])
 
 
 def empty_pending_snapshot(repo_name: str, fetched_at: str) -> dict:
@@ -2577,9 +2670,15 @@ def collected_ids(stdout: str) -> list[str]:
 
 # platform-checks runs inside check-pr.yml's 60-minute job. Every step shares one budget below that limit,
 # so a slow or stuck step ends with a FAIL line and the job keeps its log (E2E-06: run 46422692427 hit the
-# job limit and GitHub kept no log at all).
-PLATFORM_BUDGET_S = 50 * 60
+# job limit and GitHub kept no log at all). SR4-04: the browser setup step before it has a budget of its
+# own, and the two together leave 10 minutes of the job's 60 for the checkouts, setup-uv and uv's start
+# (tests/ci/test_platform_checks.py reads the limit from check-pr.yml). The PR suite takes about 12.5
+# minutes on 2 CPUs. problem-tests runs every family's tests under one budget inside its 45-minute job.
+BROWSER_SETUP_BUDGET_S = 10 * 60
+PLATFORM_BUDGET_S = 40 * 60
+PROBLEM_TESTS_BUDGET_S = 35 * 60
 PLATFORM_TEST_STALL_S = 600       # pytest's faulthandler prints every thread's stack when one test runs this long
+RUN_KILL_WAIT_S = 10              # SR4-03: how long run_bounded waits for a killed process group to be reaped
 
 
 def platform_deadline() -> float:
@@ -2590,20 +2689,29 @@ def run_bounded(cmd: list[str], cwd: Path, deadline: float, capture: bool = Fals
                 env: dict | None = None) -> tuple[int | None, bytes]:
     """Run cmd in its own process group, stdin closed. At the deadline the whole group is killed (uv,
     pytest and whatever they started), so nothing is left holding the job's output. Returns (exit code,
-    or None when the deadline stopped it; captured stdout)."""
+    or None when the deadline stopped it; captured stdout).
+
+    SR4-03: the capture goes to a temporary file, never a pipe, and every wait has a timeout. A process
+    that left the group (setsid) is not killed with it and may still hold the output; reading a pipe
+    would wait for that process to exit, and reading a file does not."""
     left = deadline - time.monotonic()
     if left <= 0:
         return None, b""
-    p = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if capture else None,
-                         env=env, start_new_session=True)
-    try:
-        out, _ = p.communicate(timeout=left)
-        return p.returncode, out or b""
-    except subprocess.TimeoutExpired:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(p.pid, signal.SIGKILL)
-        out, _ = p.communicate()
-        return None, out or b""
+    with tempfile.TemporaryFile() as out:
+        p = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out if capture else None,
+                             env=env, start_new_session=True)
+        try:
+            rc: int | None = p.wait(timeout=left)
+        except subprocess.TimeoutExpired:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(p.pid, signal.SIGKILL)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                p.wait(timeout=RUN_KILL_WAIT_S)
+            rc = None
+        if not capture:
+            return rc, b""
+        out.seek(0)
+        return rc, out.read()
 
 
 def _stopped(what: str) -> str:

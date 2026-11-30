@@ -43,10 +43,20 @@ class UnexpectedCall(AssertionError):
     pass
 
 
+FILTERED_RUN_PAGES = 10
+FILTERED_RUN_PARAMS = ("event", "head_sha")
+
+
 class FakeGitHub(ci.GitHub):
     """Overrides only the transport. Routes map (METHOD, path) to a payload, a Resp, or a callable
     (params, body) -> payload. Lists (and `workflow_runs` lists) are paginated 100 per page like the
-    real API. An undeclared call fails the test."""
+    real API, except a directory listing of /contents/, which GitHub answers in one response of up to
+    1,000 entries. An undeclared call fails the test.
+
+    SR4-01: a run listing filtered by `event` or `head_sha` has GitHub's shape past its 1,000-result
+    cap: pages 1 to 10 carry the true total_count, every later page is empty with total_count 0
+    (observed on python/cpython: page 10 had 100 runs and total_count 2500, page 11 had 0 runs and
+    total_count 0)."""
 
     def __init__(self, routes: dict | None = None, repo: str = OWNER_REPO):
         super().__init__(repo, "fake-token")
@@ -74,8 +84,11 @@ class FakeGitHub(ci.GitHub):
         if isinstance(v, Resp):
             return v.status, copy.deepcopy(v.payload)
         v = copy.deepcopy(v)
-        if isinstance(v, list):
+        if isinstance(v, list) and not path.startswith("/contents/"):    # a directory's contents are one page
             v = v[(page - 1) * 100: page * 100]
+        elif isinstance(v, dict) and path == "/actions/runs" and page > FILTERED_RUN_PAGES \
+                and any(k in params for k in FILTERED_RUN_PARAMS) and isinstance(v.get("workflow_runs"), list):
+            v = dict(v, total_count=0, workflow_runs=[])
         elif isinstance(v, dict):
             for k in ("workflow_runs", "check_runs", "artifacts"):
                 if isinstance(v.get(k), list):

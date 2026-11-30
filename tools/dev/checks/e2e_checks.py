@@ -258,7 +258,9 @@ W3_UNIT_PATHS = ["tests/contracts/test_step0_fixtures.py", "tests/ci"]
 def w3_verdict_problem(owns: list[str], jobs: dict, vlog: str) -> str | None:
     """E2E-08: a route PR's verdict is green exactly when every one of its route jobs is, and red only
     because one of them failed (never on the gate's outputs or artifact, E2E-07). `vlog` is the verdict
-    job's log when it failed. None when the verdict follows its route jobs, else why not."""
+    job's log when it failed. CONF4-03: the verdict names every failing reason on its **FAIL** line,
+    joined by "; ", and each one must name a failed route job. None when the verdict follows its route
+    jobs, else why not."""
     want = "success" if all(jobs.get(o) == "success" for o in owns) else "failure"
     if jobs.get("verdict") != want:
         return f"the route jobs say {want}"
@@ -268,7 +270,8 @@ def w3_verdict_problem(owns: list[str], jobs: dict, vlog: str) -> str | None:
     if not lines:
         return "no verdict line found in its log"
     failed = [o for o in owns if jobs.get(o) != "success"]
-    other = [l for l in lines if not any(f"`{o}`" in l for o in failed)]
+    reasons = [r for line in lines for r in line.split("; ")]
+    other = [r for r in reasons if not any(f"`{o}`" in r for o in failed)]
     return f"red for another reason: {' | '.join(other)[:400]}" if other else None
 
 
