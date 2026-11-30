@@ -1629,7 +1629,8 @@ def problem_route_check(base: Path, head: Path, ev: Event, changes: list[o.Chang
                     pairs = [(next(iter(old_insts.values())).problem_id, insts[0].problem_id)]
                 # E2E-02: an instance gets a new spec_id when any field of its hashed manifest changes
                 # (RULES 2.3, statement_version included); `version` must increase when a hashed input
-                # other than the version itself changes
+                # other than the version itself changes, and never decreases (that would bring back an
+                # earlier statement_version, so an earlier spec_id)
                 changed, inputs_changed = [], False
                 for old_id, new_id in pairs:
                     m_old, _ = o.spec_manifest(base, old_id)
@@ -1642,6 +1643,8 @@ def problem_route_check(base: Path, head: Path, ev: Event, changes: list[o.Chang
                 if inputs_changed and new["version"] <= old["version"]:
                     errors.append(f"`{fam}`: a hashed input (schema.json, verifier.py or Challenge.lean, the judge "
                                   f"block or instance params) changed, so `version` must increase (is {new['version']})")
+                elif new["version"] < old["version"]:
+                    errors.append(f"`{fam}`: `version` may not decrease (was {old['version']}, is {new['version']})")
                 for old_id, old_spec in changed:
                     _reverify_entries(base, old_id, old_spec, reverify)
                 oks.append(f"`{fam}`: {len(changed)} instance(s) get a new spec_id" if changed

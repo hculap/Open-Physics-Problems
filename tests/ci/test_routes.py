@@ -93,6 +93,17 @@ def test_a_version_only_bump_gives_every_instance_a_new_spec_and_lists_every_res
     assert not any("no hashed input changed" in x for x in oks)
 
 
+def test_a_version_may_not_decrease(tmp_path):
+    """Lowering `version` would bring back an earlier statement_version, so an earlier spec_id; the
+    statement versions of a family only move forward (RULES 2.3, 6)."""
+    assert CUR_VERSION > 1, "the self-test family is past version 1"
+    pr = make_pr(tmp_path, {"problems/selftest/problem.yaml": bump(SELFTEST_YAML, CUR_VERSION - 1)},
+                 prepare=with_solution)
+    _, errors, _ = problem_check(tmp_path, pr, check_approvals=False)
+    assert any(f"`selftest`: `version` may not decrease (was {CUR_VERSION}, is {CUR_VERSION - 1})" in e
+               for e in errors), errors
+
+
 @pytest.mark.req("R-C-62")
 def test_a_text_only_change_keeps_the_spec_and_lists_nothing(tmp_path):
     pr = make_pr(tmp_path, {"problems/selftest/statement.md": "# new wording\n"}, prepare=with_solution)
