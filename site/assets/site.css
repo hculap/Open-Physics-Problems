@@ -202,6 +202,18 @@ table.list tr[hidden] { display: none; }
 .page-landing .more { margin: 1.25rem 0 0; }
 .page-landing .note { max-width: 46rem; }
 
+/* 00 The idea: three short blocks, the flow from the list to the record, and the beta note. */
+.ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 1.5rem 2.5rem; margin: 0; padding: 0; list-style: none; }
+.ideas > li { padding-top: 1rem; border-top: 1px solid var(--line); }
+.ideas p { margin: 0 0 0.6rem; }
+.ideas .idea-rule { font-weight: 600; }
+.ideas .kinds, .ideas .claims { margin: 0 0 0.6rem; padding-left: 1.1rem; }
+.ideas .kinds li, .ideas .claims li { padding: 0.15rem 0; }
+.flow { display: flex; flex-wrap: wrap; gap: 0.5rem 0; margin: 2.25rem 0 0; padding: 0; list-style: none; font: 400 0.95rem/1.5 var(--mono); }
+.flow li { white-space: nowrap; }
+.flow li + li::before { content: "\2192"; margin: 0 0.75rem; color: var(--muted); }
+.page-landing .beta { margin: 1.5rem 0 0; font-size: 0.9rem; color: var(--muted); }
+
 .tiles, .fields, .steps, .events, .views-preview, .adds { margin: 0; padding: 0; list-style: none; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0 2.5rem; }
 .tile { padding: 1rem 0 1.6rem; border-top: 1px solid var(--line); }

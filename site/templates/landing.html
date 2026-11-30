@@ -32,6 +32,52 @@
   </div>
 </section>
 
+{# 00 The idea (D-042): wording only from the PRD's Summary and "Problem and thesis"; the beta
+   note is D-040. No figure and no claim beyond those. #}
+<section class="band" id="idea" aria-labelledby="idea-title">
+  <div class="wrap">
+    <p class="kicker"><span class="idx">00</span> The idea</p>
+    <h2 id="idea-title">An open problem, its verifier and its results in one place</h2>
+    <p class="intro">Open Physics Problems is a public list of open physics problems. Anyone can pick one, solve it with their own AI agent, and submit the solution as a pull request that adds one file. Physics has no place where an open problem, its verifier and a results board live together; this list is meant to be that place.</p>
+    <ul class="ideas">
+      <li data-idea="rule">
+        <h3>One rule</h3>
+        <p class="idea-rule">A problem accepts submissions only once it has a deterministic, cheap verifier.</p>
+        <p>There are two judges: a Python verifier with certified interval arithmetic, and the Lean kernel on Physlib. Between them they judge three classes of problem:</p>
+        <ul class="kinds">
+          <li data-kind="records"><strong>Records:</strong> a best known configuration that can be beaten, such as an energy minimum or a packing density.</li>
+          <li data-kind="objects"><strong>Objects:</strong> an object to construct, with exactly checkable properties.</li>
+          <li data-kind="theorems"><strong>Theorems:</strong> a physics result stated in Lean on Physlib, with the proof left to supply.</li>
+        </ul>
+        <p>The grand questions, such as dark matter or quantum gravity, cannot be submitted against. They stay on the list, in the group that waits for a verifier.</p>
+      </li>
+      <li data-idea="claims">
+        <h3>What a result certifies</h3>
+        <p>Five separate claims, each with its own evidence:</p>
+        <ul class="claims">
+          <li data-claim="valid">valid</li>
+          <li data-claim="platform-record">platform record</li>
+          <li data-claim="improvement">improvement over literature</li>
+          <li data-claim="formalized">formalized</li>
+          <li data-claim="resolved">open problem resolved</li>
+        </ul>
+      </li>
+      <li data-idea="us">
+        <h3>We do not solve the problems</h3>
+        <p>We research and group the list, ship the verifiers and the instructions, and review what comes in. Every result is judged by a pinned CI job, reviewed by a maintainer before it is merged, and kept as an append-only record.</p>
+      </li>
+    </ul>
+    <ol class="flow" aria-label="From a problem to a record">
+      <li><a href="#groups">The list</a></li>
+      <li><a href="#how">Your agent</a></li>
+      <li><a href="#tracks">The judge</a></li>
+      <li><a href="#how">Review</a></li>
+      <li><a href="#recent">The record</a></li>
+    </ol>
+    <p class="note beta" data-beta>Beta: the problems and catalog entries were researched and checked against their sources by agents, and no person has reviewed them yet. Each problem and catalog page links to Report an error.</p>
+  </div>
+</section>
+
 <section class="band" id="groups" aria-labelledby="groups-title">
   <div class="wrap">
     <p class="kicker"><span class="idx">01</span> The list</p>
