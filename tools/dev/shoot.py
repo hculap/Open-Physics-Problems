@@ -971,7 +971,9 @@ def evidence(site: Path, out: Path, frames: int = 6, gap_ms: int = 450) -> dict:
                     **({"frame_work_p95_ms": round(metrics["frame_time"]["work_ms"]["p95"], 2),
                         "frame_work_p50_ms": round(metrics["frame_time"]["work_ms"]["p50"], 2),
                         "late_frame_share": round(metrics["frame_time"]["interval_ms"]["late_share"], 4),
-                        "frame_time_pass": metrics["frame_time"]["pass"]} if "frame_time" in metrics else {}),
+                        "frame_time_pass": metrics["frame_time"]["pass"],
+                        "load_avg_during_frame_time": [round(x, 2) for x in metrics["frame_time"]["load_avg"]],
+                        "cpus": metrics["frame_time"]["cpus"]} if "frame_time" in metrics else {}),
                 }
         sess.close()
     (out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
