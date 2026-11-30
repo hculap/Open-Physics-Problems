@@ -154,12 +154,14 @@ CI_EXECUTING = {"judge", "platform-checks", "browser-setup"}
 # may run in, and whether it runs submission code. A change to one of these scripts is a review item:
 # the scanner prints the new hash in its violation.
 _LJ = frozenset({"lean-judge.yml:lean-judge"})
+_FE = frozenset({"check-pr.yml:formal-env-checks"})
 HASHED_SCRIPTS: dict[str, tuple[frozenset[str], bool]] = {
-    # lean-judge.yml: the main_sha guard, runner facts, bubblewrap build, userns gate, toolchain, prefetch
+    # lean-judge.yml: the main_sha guard, runner facts, bubblewrap build, userns gate, toolchain, prefetch;
+    # check-pr.yml formal-env-checks runs the bubblewrap build and the userns gate unchanged
     "ad0d13aed57bc8b1ef8c1f16219440aa8b2e57c4db11aab8af47be3829ad7017": (_LJ, False),
     "769fa8f3d1d625a955ef101f820287b333dece871efcf52c3c6b10b72930963e": (_LJ, False),
-    "664b33285fb94387a78fbfaeaaaf91dc4c0b27f9fd8768494660b45362cc5393": (_LJ, False),
-    "84dfb143dc7386d1ef82cc8b6f7bcbecae9240ca4ce58350ef9203979207ea59": (_LJ, False),
+    "664b33285fb94387a78fbfaeaaaf91dc4c0b27f9fd8768494660b45362cc5393": (_LJ | _FE, False),
+    "84dfb143dc7386d1ef82cc8b6f7bcbecae9240ca4ce58350ef9203979207ea59": (_LJ | _FE, False),
     "57b47f20cdc485e3b590a5eaa7665a55edebeff839dd953593bde5de02da73c3": (_LJ, False),
     "d67c876611214a463e6928c8f9672f454f8414b47fe17ed5716201387e075133": (_LJ, False),
     # lean-judge.yml: the credential fixture (writes the marker file, runs nothing)
@@ -167,6 +169,16 @@ HASHED_SCRIPTS: dict[str, tuple[frozenset[str], bool]] = {
     # lean-judge.yml: judging the targets, and the W7 fixtures through run_lean (submission code)
     "c81e1c149abb03c7ff796f80911e30810f9637d69beccf8e97a29bae9bc330c8": (_LJ, True),
     "dfd42057d45c33a585f3f9076fe86eeb27cbdad8afd22e6df05a02e6e63fac0f": (_LJ, True),
+    # lean-judge.yml: the formal-env route's fixture test in fixture mode (submission code: the fixtures)
+    "c5e56b544d8b09895243a9e1c4b50a6e99bd1f4c85eccc9482968bdf1a50099a": (_LJ, True),
+    # check-pr.yml formal-env-checks (E2E-03), after ci.py staged the PR head's validated environment
+    # files over base/formal: runner facts and free disk, the toolchain the staged lean-toolchain names
+    # (tarball pinned by sha256 on base), then the prefetch (it fetches and builds the PR-named package
+    # commits, so it runs PR-named code) and the judge fixtures through run_lean in that environment
+    "fbc83c115afe451f574e33c96d9e509e5c77c9aa358ed78b3b7af31746ed0a8a": (_FE, False),
+    "006869b97cd8c7618e093176fdd4b1cf45803a20fea0814dbc853978fd8ae6ad": (_FE, False),
+    "195f173f85e2040dcb79158804b30efc2d99dcd2da2d4dc19e7eef2da26f862a": (_FE, True),
+    "9cbe172367da74ee49b8efb5272db4c5c88e00dee14e0c2f11db11eed51321a3": (_FE, True),
     # build-deploy.yml build: the site address check (the repository variable OPP_SITE_URL, through env),
     # then build_index and build_site from main at the pinned commit with that address as --base-url
     "62a2c5dcf2e1a371d67b9c3c1887e5cea473c0055057290d2c4a5694b5b53c55": (frozenset({"build-deploy.yml:build"}), False),

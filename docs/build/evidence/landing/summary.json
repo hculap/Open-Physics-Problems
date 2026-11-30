@@ -1,20 +1,32 @@
 {
  "command": "uv run tools/dev/shoot.py evidence",
  "source": {
-  "commit": "db465959488f07346117086a2b8c5727863c9982",
+  "commit": "dd5306993b720de90633e6b7baeb3ec3094e2afe",
   "uncommitted_changes_in": []
  },
- "generated_utc": "2026-11-30T02:59:44Z",
+ "generated_utc": "2026-11-30T08:23:59Z",
  "playwright": "1.64.1",
  "machine": "aarch64",
  "install": "uv run --with playwright==1.64.1 playwright install chromium",
  "fixture": "tests/site fixture index (synthetic data, not real problems)",
+ "stills": {
+  "seed": 1,
+  "freeze": 900,
+  "dprs": [
+   2,
+   1
+  ]
+ },
  "variants": {
   "orbits": {
    "390x844": {
     "screenshot": "docs/build/evidence/landing/orbits/390x844.png",
     "recording": "docs/build/evidence/landing/orbits/390x844-rec-NN.png",
-    "page_weight_bytes": 117587,
+    "stills": [
+     "docs/build/evidence/landing/orbits/390x844-dpr2-seed1-freeze900.png",
+     "docs/build/evidence/landing/orbits/390x844-dpr1-seed1-freeze900.png"
+    ],
+    "page_weight_bytes": 128838,
     "console_errors": 0,
     "third_party_requests": 0,
     "contrast_failures": 0,
@@ -25,28 +37,64 @@
    "1440x900": {
     "screenshot": "docs/build/evidence/landing/orbits/1440x900.png",
     "recording": "docs/build/evidence/landing/orbits/1440x900-rec-NN.png",
-    "page_weight_bytes": 117587,
+    "stills": [
+     "docs/build/evidence/landing/orbits/1440x900-dpr2-seed1-freeze900.png",
+     "docs/build/evidence/landing/orbits/1440x900-dpr1-seed1-freeze900.png"
+    ],
+    "page_weight_bytes": 128838,
     "console_errors": 0,
     "third_party_requests": 0,
     "contrast_failures": 0,
     "min_contrast": 5.65,
     "cls": 0,
     "particles": 123,
-    "frame_work_p95_ms": 13.41,
-    "frame_work_p50_ms": 8.3,
-    "late_frame_share": 0.0,
+    "frame_work_p95_ms": 14.01,
+    "frame_work_p50_ms": 9.3,
+    "late_frame_share": 0.0167,
     "frame_time_pass": true,
     "load_avg_during_frame_time": [
-     2.66,
-     6.5,
-     6.9
+     3.77,
+     4.58,
+     4.93
     ],
+    "load_gate": {
+     "limit_1min": 4.0,
+     "load_before": [
+      3.77,
+      4.58,
+      4.93
+     ],
+     "load_after": [
+      3.89,
+      4.58,
+      4.93
+     ],
+     "attempts": [
+      {
+       "load_before": [
+        3.77,
+        4.58,
+        4.93
+       ],
+       "load_after": [
+        3.89,
+        4.58,
+        4.93
+       ],
+       "work_p95_ms": 14.01
+      }
+     ]
+    },
     "cpus": 8
    },
    "1920x1080": {
     "screenshot": "docs/build/evidence/landing/orbits/1920x1080.png",
     "recording": "docs/build/evidence/landing/orbits/1920x1080-rec-NN.png",
-    "page_weight_bytes": 117587,
+    "stills": [
+     "docs/build/evidence/landing/orbits/1920x1080-dpr2-seed1-freeze900.png",
+     "docs/build/evidence/landing/orbits/1920x1080-dpr1-seed1-freeze900.png"
+    ],
+    "page_weight_bytes": 128838,
     "console_errors": 0,
     "third_party_requests": 0,
     "contrast_failures": 0,
@@ -59,7 +107,11 @@
    "390x844": {
     "screenshot": "docs/build/evidence/landing/tracks/390x844.png",
     "recording": "docs/build/evidence/landing/tracks/390x844-rec-NN.png",
-    "page_weight_bytes": 117587,
+    "stills": [
+     "docs/build/evidence/landing/tracks/390x844-dpr2-seed1-freeze900.png",
+     "docs/build/evidence/landing/tracks/390x844-dpr1-seed1-freeze900.png"
+    ],
+    "page_weight_bytes": 128838,
     "console_errors": 0,
     "third_party_requests": 0,
     "contrast_failures": 0,
@@ -70,28 +122,77 @@
    "1440x900": {
     "screenshot": "docs/build/evidence/landing/tracks/1440x900.png",
     "recording": "docs/build/evidence/landing/tracks/1440x900-rec-NN.png",
-    "page_weight_bytes": 117587,
+    "stills": [
+     "docs/build/evidence/landing/tracks/1440x900-dpr2-seed1-freeze900.png",
+     "docs/build/evidence/landing/tracks/1440x900-dpr1-seed1-freeze900.png"
+    ],
+    "page_weight_bytes": 128838,
     "console_errors": 0,
     "third_party_requests": 0,
     "contrast_failures": 0,
     "min_contrast": 5.65,
     "cls": 0,
     "particles": 100,
-    "frame_work_p95_ms": 11.1,
-    "frame_work_p50_ms": 2.85,
-    "late_frame_share": 0.0033,
+    "frame_work_p95_ms": 13.5,
+    "frame_work_p50_ms": 7.3,
+    "late_frame_share": 0.0,
     "frame_time_pass": true,
     "load_avg_during_frame_time": [
-     2.86,
-     6.19,
-     6.78
+     3.82,
+     4.53,
+     4.88
     ],
+    "load_gate": {
+     "limit_1min": 4.0,
+     "load_before": [
+      3.82,
+      4.53,
+      4.88
+     ],
+     "load_after": [
+      3.84,
+      4.51,
+      4.87
+     ],
+     "attempts": [
+      {
+       "load_before": [
+        3.97,
+        4.61,
+        4.91
+       ],
+       "load_after": [
+        4.13,
+        4.63,
+        4.91
+       ],
+       "work_p95_ms": 11.9
+      },
+      {
+       "load_before": [
+        3.82,
+        4.53,
+        4.88
+       ],
+       "load_after": [
+        3.84,
+        4.51,
+        4.87
+       ],
+       "work_p95_ms": 13.5
+      }
+     ]
+    },
     "cpus": 8
    },
    "1920x1080": {
     "screenshot": "docs/build/evidence/landing/tracks/1920x1080.png",
     "recording": "docs/build/evidence/landing/tracks/1920x1080-rec-NN.png",
-    "page_weight_bytes": 117587,
+    "stills": [
+     "docs/build/evidence/landing/tracks/1920x1080-dpr2-seed1-freeze900.png",
+     "docs/build/evidence/landing/tracks/1920x1080-dpr1-seed1-freeze900.png"
+    ],
+    "page_weight_bytes": 128838,
     "console_errors": 0,
     "third_party_requests": 0,
     "contrast_failures": 0,
@@ -104,7 +205,11 @@
    "390x844": {
     "screenshot": "docs/build/evidence/landing/lensing/390x844.png",
     "recording": "docs/build/evidence/landing/lensing/390x844-rec-NN.png",
-    "page_weight_bytes": 117587,
+    "stills": [
+     "docs/build/evidence/landing/lensing/390x844-dpr2-seed1-freeze900.png",
+     "docs/build/evidence/landing/lensing/390x844-dpr1-seed1-freeze900.png"
+    ],
+    "page_weight_bytes": 128838,
     "console_errors": 0,
     "third_party_requests": 0,
     "contrast_failures": 0,
@@ -115,28 +220,64 @@
    "1440x900": {
     "screenshot": "docs/build/evidence/landing/lensing/1440x900.png",
     "recording": "docs/build/evidence/landing/lensing/1440x900-rec-NN.png",
-    "page_weight_bytes": 117587,
+    "stills": [
+     "docs/build/evidence/landing/lensing/1440x900-dpr2-seed1-freeze900.png",
+     "docs/build/evidence/landing/lensing/1440x900-dpr1-seed1-freeze900.png"
+    ],
+    "page_weight_bytes": 128838,
     "console_errors": 0,
     "third_party_requests": 0,
     "contrast_failures": 0,
     "min_contrast": 5.65,
     "cls": 0,
     "particles": 74,
-    "frame_work_p95_ms": 12.2,
-    "frame_work_p50_ms": 7.6,
+    "frame_work_p95_ms": 13.2,
+    "frame_work_p50_ms": 9.3,
     "late_frame_share": 0.0033,
     "frame_time_pass": true,
     "load_avg_during_frame_time": [
-     2.61,
-     5.82,
-     6.64
+     3.76,
+     4.46,
+     4.82
     ],
+    "load_gate": {
+     "limit_1min": 4.0,
+     "load_before": [
+      3.76,
+      4.46,
+      4.82
+     ],
+     "load_after": [
+      3.73,
+      4.43,
+      4.81
+     ],
+     "attempts": [
+      {
+       "load_before": [
+        3.76,
+        4.46,
+        4.82
+       ],
+       "load_after": [
+        3.73,
+        4.43,
+        4.81
+       ],
+       "work_p95_ms": 13.2
+      }
+     ]
+    },
     "cpus": 8
    },
    "1920x1080": {
     "screenshot": "docs/build/evidence/landing/lensing/1920x1080.png",
     "recording": "docs/build/evidence/landing/lensing/1920x1080-rec-NN.png",
-    "page_weight_bytes": 117587,
+    "stills": [
+     "docs/build/evidence/landing/lensing/1920x1080-dpr2-seed1-freeze900.png",
+     "docs/build/evidence/landing/lensing/1920x1080-dpr1-seed1-freeze900.png"
+    ],
+    "page_weight_bytes": 128838,
     "console_errors": 0,
     "third_party_requests": 0,
     "contrast_failures": 0,
@@ -146,6 +287,546 @@
    }
   }
  },
- "script_gzip6_bytes": 10318,
- "browser": "156.0.8078.4"
+ "videos": {
+  "orbits": {
+   "path": "docs/build/evidence/landing/orbits/1440x900.webm",
+   "url": "/?bg=orbits&seed=1",
+   "viewport": [
+    1440,
+    900
+   ],
+   "dpr": 1,
+   "page_seconds": 12,
+   "duration_s": 13.04,
+   "frame": [
+    1440,
+    900
+   ],
+   "bytes": 913060,
+   "recorded_bytes": 3783801,
+   "reencode": {
+    "ffmpeg": "ffmpeg-1013/ffmpeg-linux",
+    "args": [
+     "-an",
+     "-c:v",
+     "libvpx-vp9",
+     "-crf",
+     "32",
+     "-b:v",
+     "0",
+     "-deadline",
+     "good",
+     "-cpu-used",
+     "4",
+     "-row-mt",
+     "1"
+    ]
+   },
+   "frames_drawn": 707,
+   "mode": "live",
+   "errors": []
+  },
+  "tracks": {
+   "path": "docs/build/evidence/landing/tracks/1440x900.webm",
+   "url": "/?bg=tracks&seed=1",
+   "viewport": [
+    1440,
+    900
+   ],
+   "dpr": 1,
+   "page_seconds": 12,
+   "duration_s": 13,
+   "frame": [
+    1440,
+    900
+   ],
+   "bytes": 535675,
+   "recorded_bytes": 2822660,
+   "reencode": {
+    "ffmpeg": "ffmpeg-1013/ffmpeg-linux",
+    "args": [
+     "-an",
+     "-c:v",
+     "libvpx-vp9",
+     "-crf",
+     "32",
+     "-b:v",
+     "0",
+     "-deadline",
+     "good",
+     "-cpu-used",
+     "4",
+     "-row-mt",
+     "1"
+    ]
+   },
+   "frames_drawn": 721,
+   "mode": "live",
+   "errors": []
+  },
+  "lensing": {
+   "path": "docs/build/evidence/landing/lensing/1440x900.webm",
+   "url": "/?bg=lensing&seed=1",
+   "viewport": [
+    1440,
+    900
+   ],
+   "dpr": 1,
+   "page_seconds": 12,
+   "duration_s": 13.08,
+   "frame": [
+    1440,
+    900
+   ],
+   "bytes": 672392,
+   "recorded_bytes": 3734163,
+   "reencode": {
+    "ffmpeg": "ffmpeg-1013/ffmpeg-linux",
+    "args": [
+     "-an",
+     "-c:v",
+     "libvpx-vp9",
+     "-crf",
+     "32",
+     "-b:v",
+     "0",
+     "-deadline",
+     "good",
+     "-cpu-used",
+     "4",
+     "-row-mt",
+     "1"
+    ]
+   },
+   "frames_drawn": 723,
+   "mode": "live",
+   "errors": []
+  }
+ },
+ "idea": [
+  {
+   "path": "docs/build/evidence/landing/idea/390x844-dpr2.png",
+   "viewport": [
+    390,
+    844
+   ],
+   "dpr": 2,
+   "probe": {
+    "claims": [
+     [
+      37.59375,
+      629.71875,
+      370,
+      660.09375
+     ],
+     [
+      37.59375,
+      660.09375,
+      370,
+      690.46875
+     ],
+     [
+      37.59375,
+      690.46875,
+      370,
+      720.84375
+     ],
+     [
+      37.59375,
+      720.84375,
+      370,
+      751.21875
+     ],
+     [
+      37.59375,
+      751.21875,
+      370,
+      781.59375
+     ]
+    ],
+    "kinds": [
+     [
+      37.59375,
+      184.09375,
+      370,
+      265.65625
+     ],
+     [
+      37.59375,
+      265.65625,
+      370,
+      321.625
+     ],
+     [
+      37.59375,
+      321.625,
+      370,
+      377.59375
+     ]
+    ],
+    "index": 1,
+    "order": [
+     "hero",
+     "idea",
+     "groups",
+     "how",
+     "recent",
+     "leaderboard",
+     "tracks",
+     "add"
+    ],
+    "kicker": "00 The idea",
+    "flow": [
+     {
+      "text": "The list",
+      "href": "#groups",
+      "target": "section#groups",
+      "lines": 1,
+      "box": [
+       20,
+       1035.53125,
+       92,
+       1055.53125
+      ]
+     },
+     {
+      "text": "Your agent",
+      "href": "#how",
+      "target": "section#how",
+      "lines": 1,
+      "box": [
+       125.125,
+       1035.53125,
+       215.125,
+       1055.53125
+      ]
+     },
+     {
+      "text": "The judge",
+      "href": "#tracks",
+      "target": "section#tracks",
+      "lines": 1,
+      "box": [
+       248.25,
+       1035.53125,
+       329.25,
+       1055.53125
+      ]
+     },
+     {
+      "text": "Review",
+      "href": "#how",
+      "target": "section#how",
+      "lines": 1,
+      "box": [
+       20,
+       1066.328125,
+       74,
+       1086.328125
+      ]
+     },
+     {
+      "text": "The record",
+      "href": "#recent",
+      "target": "section#recent",
+      "lines": 1,
+      "box": [
+       107.125,
+       1066.328125,
+       197.125,
+       1086.328125
+      ]
+     }
+    ],
+    "widest": 390,
+    "client": 390,
+    "scroll_w": 390
+   },
+   "errors": []
+  },
+  {
+   "path": "docs/build/evidence/landing/idea/1440x900-dpr2.png",
+   "viewport": [
+    1440,
+    900
+   ],
+   "dpr": 2,
+   "probe": {
+    "claims": [
+     [
+      565.59375,
+      421.34375,
+      892,
+      451.71875
+     ],
+     [
+      565.59375,
+      451.71875,
+      892,
+      482.09375
+     ],
+     [
+      565.59375,
+      482.09375,
+      892,
+      512.46875
+     ],
+     [
+      565.59375,
+      512.46875,
+      892,
+      542.84375
+     ],
+     [
+      565.59375,
+      542.84375,
+      892,
+      573.21875
+     ]
+    ],
+    "kinds": [
+     [
+      181.59375,
+      533.3125,
+      508,
+      614.875
+     ],
+     [
+      181.59375,
+      614.875,
+      508,
+      670.84375
+     ],
+     [
+      181.59375,
+      670.84375,
+      508,
+      726.8125
+     ]
+    ],
+    "index": 1,
+    "order": [
+     "hero",
+     "idea",
+     "groups",
+     "how",
+     "recent",
+     "leaderboard",
+     "tracks",
+     "add"
+    ],
+    "kicker": "00 The idea",
+    "flow": [
+     {
+      "text": "The list",
+      "href": "#groups",
+      "target": "section#groups",
+      "lines": 1,
+      "box": [
+       164,
+       885.375,
+       236,
+       905.375
+      ]
+     },
+     {
+      "text": "Your agent",
+      "href": "#how",
+      "target": "section#how",
+      "lines": 1,
+      "box": [
+       269.125,
+       885.375,
+       359.125,
+       905.375
+      ]
+     },
+     {
+      "text": "The judge",
+      "href": "#tracks",
+      "target": "section#tracks",
+      "lines": 1,
+      "box": [
+       392.25,
+       885.375,
+       473.25,
+       905.375
+      ]
+     },
+     {
+      "text": "Review",
+      "href": "#how",
+      "target": "section#how",
+      "lines": 1,
+      "box": [
+       506.375,
+       885.375,
+       560.375,
+       905.375
+      ]
+     },
+     {
+      "text": "The record",
+      "href": "#recent",
+      "target": "section#recent",
+      "lines": 1,
+      "box": [
+       593.5,
+       885.375,
+       683.5,
+       905.375
+      ]
+     }
+    ],
+    "widest": 1296,
+    "client": 1440,
+    "scroll_w": 1440
+   },
+   "errors": []
+  },
+  {
+   "path": "docs/build/evidence/landing/idea/1920x1080-dpr2.png",
+   "viewport": [
+    1920,
+    1080
+   ],
+   "dpr": 2,
+   "probe": {
+    "claims": [
+     [
+      805.59375,
+      436.34375,
+      1132,
+      466.71875
+     ],
+     [
+      805.59375,
+      466.71875,
+      1132,
+      497.09375
+     ],
+     [
+      805.59375,
+      497.09375,
+      1132,
+      527.46875
+     ],
+     [
+      805.59375,
+      527.46875,
+      1132,
+      557.84375
+     ],
+     [
+      805.59375,
+      557.84375,
+      1132,
+      588.21875
+     ]
+    ],
+    "kinds": [
+     [
+      421.59375,
+      548.3125,
+      748,
+      629.875
+     ],
+     [
+      421.59375,
+      629.875,
+      748,
+      685.84375
+     ],
+     [
+      421.59375,
+      685.84375,
+      748,
+      741.8125
+     ]
+    ],
+    "index": 1,
+    "order": [
+     "hero",
+     "idea",
+     "groups",
+     "how",
+     "recent",
+     "leaderboard",
+     "tracks",
+     "add"
+    ],
+    "kicker": "00 The idea",
+    "flow": [
+     {
+      "text": "The list",
+      "href": "#groups",
+      "target": "section#groups",
+      "lines": 1,
+      "box": [
+       404,
+       900.375,
+       476,
+       920.375
+      ]
+     },
+     {
+      "text": "Your agent",
+      "href": "#how",
+      "target": "section#how",
+      "lines": 1,
+      "box": [
+       509.15625,
+       900.375,
+       599.15625,
+       920.375
+      ]
+     },
+     {
+      "text": "The judge",
+      "href": "#tracks",
+      "target": "section#tracks",
+      "lines": 1,
+      "box": [
+       632.3125,
+       900.375,
+       713.3125,
+       920.375
+      ]
+     },
+     {
+      "text": "Review",
+      "href": "#how",
+      "target": "section#how",
+      "lines": 1,
+      "box": [
+       746.46875,
+       900.375,
+       800.46875,
+       920.375
+      ]
+     },
+     {
+      "text": "The record",
+      "href": "#recent",
+      "target": "section#recent",
+      "lines": 1,
+      "box": [
+       833.625,
+       900.375,
+       923.625,
+       920.375
+      ]
+     }
+    ],
+    "widest": 1536,
+    "client": 1920,
+    "scroll_w": 1920
+   },
+   "errors": []
+  }
+ ],
+ "script_gzip6_bytes": 12262,
+ "browser": "156.0.8078.4",
+ "evidence_limit_bytes": 15000000,
+ "evidence_bytes": 14425471
 }

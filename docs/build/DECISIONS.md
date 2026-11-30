@@ -411,3 +411,18 @@ Note to D-041 (2026-11-30, from the lock-down dry run on 9158490):
      - A record that fails to parse or validate shows as an `error` evaluation with code `unparseable-record`.
 - **Reason:** the contracts-followup brief (`docs/build/briefs/contracts-followup.md`) asks for these rows, and the lead records the amendment list. The brief planned that entry as D-035, but D-035 to D-044 went to other decisions.
 - **PRD section:** problem.yaml (L392 to L410); Record (L512 to L520); List (L135, L137); Lean statements (L252, L851, L875).
+
+## D-046 The formal-env route (E2E-03): answers to the lean-env-route slice's questions
+- **Decision:**
+  1. **`tools/lean_project.py` and the runner fingerprint.** `judge_lean.py` pins `lean_project.py` by sha256 at import (`LEAN_PROJECT_SHA256`). Any change to it therefore changes `judge_lean.py`, and so the `opp-judge-lean/1` fingerprint. `RUNNER_FILES` stays as it is. The re-pin `sha256:401c15c4…` → `sha256:f40693ca…` is listed under D-024.
+  2. **Lean error text in the judge reason (brief item 5) is deferred.** `judge-output.schema.json` caps `reason` at 200 characters. The 2,000-byte message needs a contract change, which is not worth making on launch day. It is listed in HANDOVER and LATER.
+  3. **Prefetch scope (brief item 4) is deferred.** In call mode the prefetch still builds every formal challenge (about 9 minutes on a hosted runner). Scoping it would weaken `tests/lean_judge/test_workflow.py` or change W6's `CALLS`. Listed in LATER.
+  4. **Other files under `formal/` stay unmergeable.** The route accepts only in-place changes to the four environment files. `README.md` and `SHORTLIST.yaml` keep their own routes. Every other change under `formal/` is refused, which fails closed.
+  5. **Accepted risk, recorded for the security re-review.** The `formal-env-checks` job runs PR-named code: the prefetch, `lake exe cache get` and the dependency lakefiles at PR-chosen commits. That code can run with sudo on the runner and could forge the job's own result. Containment:
+     - the job holds `contents: read` only, with no token, secret, cache or artifact;
+     - every package URL is on main's allowlist, with 40-hex revs and closed shapes;
+     - a person must still give the `lean` approval (D-027), and with it a code-owner review of the PR before merge.
+
+     A green `formal-env-checks` is evidence for that person, never an authorization by itself.
+- **Reason:** contract questions from the lean-env-route slice.
+- **PRD section:** Workflows; Lean judge; RULES 6 and 11.

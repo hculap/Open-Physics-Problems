@@ -17,7 +17,22 @@ VIEWPORTS = ("390x844", "1440x900", "1920x1080")
 VARIANTS = ("orbits", "tracks", "lensing")
 HEADLINE = "Physics problems that are still open."
 HERO_LINE = "Pick one and point your agent at it."
-SECTION_ORDER = ["hero", "groups", "how", "recent", "leaderboard", "tracks", "add", "footer"]
+SECTION_ORDER = ["hero", "idea", "groups", "how", "recent", "leaderboard", "tracks", "add", "footer"]
+
+
+CRITIC = REPO / "docs" / "build" / "evidence" / "landing" / "critic.yaml"
+
+
+def critic() -> dict:
+    """The design critic's committed ranking of the variants (R-F-52)."""
+    import yaml  # noqa: PLC0415
+    return yaml.safe_load(CRITIC.read_text(encoding="utf-8"))
+
+
+def critic_default() -> str:
+    """The variant the page must ship as its default: critic.yaml's `default`, the critic's first
+    choice, confirmed at human gate 7 (D-037) (R-F-53)."""
+    return critic()["default"]
 
 
 def rgb(hex_colour: str) -> tuple[int, int, int]:

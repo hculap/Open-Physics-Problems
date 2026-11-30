@@ -77,10 +77,25 @@ JUDGE_LABEL = "judge"
 OTHER_LABEL = "selftest"         # a label that is not `judge` (RULES 6: it never starts the Lean judge)
 
 # check-pr's `verdict` needs (the job names the API lists for the latest attempt)
-VERDICT_NEEDS = ("gate", "numeric-judge", "lean-judge", "problem-checks", "formal-env-checks", "catalog",
-                 "decision", "platform-checks")
-ROUTE_JOBS = {"problem": "problem-checks", "formal-env": "formal-env-checks", "catalog": "catalog",
-              "decision": "decision", "platform": "platform-checks"}
+VERDICT_NEEDS = ("gate", "numeric-judge", "lean-judge", "problem-approvals", "problem-tests", "formal-env-approvals",
+                 "formal-env-checks", "catalog", "decision", "platform-checks")
+# The jobs each non-solution route runs. A problem PR and a formal-env PR are each checked by two (SEC-01,
+# E2E-03): the approvals job holds the token and runs no PR code, the other runs the PR's code with no token.
+ROUTE_JOBS: dict[str, tuple[str, ...]] = {"problem": ("problem-approvals", "problem-tests"),
+                                          "formal-env": ("formal-env-approvals", "formal-env-checks"), "catalog": ("catalog",),
+                                          "decision": ("decision",), "platform": ("platform-checks",)}
+
+
+# W5: the jobs of a `record` run that build and deploy the site (the API's job names). Since E2E-06 the
+# deploy is record.yml's own `deploy` job (a reusable call gets no environment secrets); the called
+# build-deploy only builds, and its own deploy job is skipped in a call. Only the new name is accepted.
+RECORD_BUILD_JOB = "publish / build"
+RECORD_DEPLOY_JOB = "deploy"
+
+
+def route_job_names() -> list[str]:
+    """Every route job of check-pr, in table order."""
+    return [n for jobs in ROUTE_JOBS.values() for n in jobs]
 
 # Which scenario writes which evidence file (the acceptance check reads it back).
 EVIDENCE_FILES = {
@@ -397,20 +412,25 @@ def failed_tests(text: str) -> list[str]:
 
 
 W7_FILE = "tests/lean_judge/hosted_w7.py"
+TIMING_FILE = "tests/judge/test_timing.py"   # R-B-54: the largest live instance within the budget
+OUTCOMES = ("PASSED", "FAILED", "ERROR", "SKIPPED", "XFAIL", "XPASS")
+_OUT = "|".join(OUTCOMES)
+_STATS = re.compile(r"(?:=+ )?(\d+ (?:passed|failed|errors?|skipped|xfailed|xpassed|deselected|warnings?)\b.*) "
+                    r"in [0-9.]+s(?: \([0-9:]+\))?(?: =+)?")
 
 
 def pytest_outcomes(text: str, test_file: str = W7_FILE) -> dict:
-    """What a job log says about one pytest file: the progress characters (`.` pass, `F` fail, `E` error,
-    `s` skip, `x`/`X` xfail/xpass), any verbose `PASSED`/`FAILED` lines, and the counts of the final
-    `= N passed ... in Xs =` line. The repository's pytest addopts carry `-q`, so `-v` in the workflow
-    nets out to the progress line, not one line per test."""
+    """What a job log says about one pytest file: the progress characters of a quiet run (`.` pass, `F`
+    fail, ...), the verbose `<id> PASSED` lines and the counts of the final `N passed ... in Xs` line.
+    The hosted W7 step runs `-vv`, which with the repository's addopts `-q` nets to `-v`: one line per
+    test and no progress line."""
     lines = log_lines(text)
     progress = "".join(m.group(1) for l in lines
                        if (m := re.fullmatch(re.escape(test_file) + r" ([.FEsxX]+)\s*(?:\[\s*\d+%\])?", l.strip())))
-    verbose = [l.strip() for l in lines if f"{test_file}::" in l
-               and re.search(r" (PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b", l)]
+    verbose = [l.strip() for l in lines if l.strip().startswith(f"{test_file}::")
+               and re.search(rf" ({_OUT})(?: +\[ *\d+%\])?$", l.strip())]
     counts: dict[str, int] = {}
-    summary = [l.strip() for l in lines if re.fullmatch(r"=+ .* in [0-9.]+s(?: \([0-9:]+\))? =+", l.strip())]
+    summary = [l.strip() for l in lines if _STATS.fullmatch(l.strip())]
     if summary:
         for n, what in re.findall(r"(\d+) (passed|failed|errors?|skipped|xfailed|xpassed|deselected|warnings?)",
                                   summary[-1]):
@@ -418,82 +438,119 @@ def pytest_outcomes(text: str, test_file: str = W7_FILE) -> dict:
     return {"progress": progress, "verbose": verbose, "summary": summary[-1] if summary else None, "counts": counts}
 
 
-def collected_count(root: Path, test_file: str = W7_FILE,
-                    run: Callable[..., subprocess.CompletedProcess] | None = None) -> int | None:
-    """How many tests pytest collects from `test_file` in the checkout `root` (no test runs)."""
-    run = run or (lambda cmd, cwd: subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=600))
-    p = run(["uv", "run", "--frozen", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", test_file], root)
-    out = (p.stdout or b"").decode("utf-8", "replace") if isinstance(p.stdout, bytes) else (p.stdout or "")
-    m = re.search(r"^" + re.escape(test_file) + r": (\d+)$", out, re.M)
-    return int(m.group(1)) if p.returncode == 0 and m else None
-
-
-TIMING_FILE = "tests/judge/test_timing.py"   # R-B-54: the largest live instance within the budget
-
-
-def progress_lines(text: str) -> list[tuple[str, str]]:
-    """The bare pytest progress lines of a quiet run (`-qq`: no file names), as (raw log line, chars)."""
+def short_summary(text: str) -> list[str]:
+    """The lines of the last `short test summary info` block of a job log (what `-rA` lists, one
+    `<OUTCOME> <id>` line per test), up to the final counts line. Only the last block: captured output
+    in the PASSES section above it can hold whole nested pytest runs (the ci tests run pytest)."""
+    lines = [l.strip() for l in log_lines(text)]
+    starts = [k for k, l in enumerate(lines) if re.fullmatch(r"=+ short test summary info =+", l)]
+    if not starts:
+        return []
     out = []
-    for raw in text.splitlines():
-        m = re.fullmatch(r"([.FEsxX]+) *\[ *\d+%\]", _TS.sub("", raw.rstrip("\r")).strip())
-        if m:
-            out.append((raw.rstrip("\r"), m.group(1)))
+    for l in lines[starts[-1] + 1:]:
+        if _STATS.fullmatch(l) or re.fullmatch(r"=+( .*)?", l) or l.startswith("##["):
+            break
+        out.append(l)
     return out
 
 
-def collected_ids(root: Path, run: Callable[..., subprocess.CompletedProcess] | None = None) -> list[str] | None:
-    """The node ids pytest collects in `root` with the repository's configuration, in run order. Only
-    the verbosity of the addopts is overridden (`-q --import-mode=importlib` -> `--import-mode=importlib`)
-    so that ids, not per-file counts, are printed."""
+def named_results(text: str, test_file: str, ids: list[str] | None, shape: str) -> dict:
+    """The results a job log gives each expected test of `test_file`, matched by its full node id
+    (ids hold spaces, colons and quotes, so nothing is parsed out of the line and compared loosely).
+    shape `verbose`: `<id> PASSED [ NN%]` lines anywhere in the log (pytest `-v`); shape `summary`:
+    `PASSED <id>` lines of the last short test summary block (pytest `-rA`). `ok` holds when at least
+    one test is expected and each has exactly one line, PASSED, and no line names a test of the file
+    that is not expected. A teardown error adds a second line for the same id, so it is not ok."""
+    ids = list(ids or [])
+    scope = short_summary(text) if shape == "summary" else [l.strip() for l in log_lines(text)]
+    if shape == "verbose":
+        pats = {i: re.compile(re.escape(i) + rf" ({_OUT})(?: +\[ *\d+%\])?") for i in ids}
+        generic = re.compile(re.escape(test_file) + rf"::.+ ({_OUT})(?: +\[ *\d+%\])?")
+    elif shape == "summary":
+        pats = {i: re.compile(rf"({_OUT}) " + re.escape(i) + r"(?: - .*)?") for i in ids}
+        generic = re.compile(rf"({_OUT}) " + re.escape(test_file) + r"::.+")
+    else:
+        raise ValueError(shape)
+    results: dict[str, list[str]] = {i: [] for i in ids}
+    lines: list[str] = []
+    unexpected: list[str] = []
+    for l in scope:
+        hit = next(((i, m.group(1)) for i, p in pats.items() if (m := p.fullmatch(l))), None)
+        if hit:
+            results[hit[0]].append(hit[1])
+            lines.append(l)
+        elif generic.fullmatch(l):
+            unexpected.append(l)
+    missing = [i for i, outs in results.items() if not outs]
+    other = [f"{i}: {' '.join(outs)}" for i, outs in results.items() if outs and outs != ["PASSED"]]
+    return {"expected": ids, "results": results, "lines": lines[:60], "missing": missing, "other": other,
+            "unexpected": unexpected[:20], "ok": bool(ids) and not missing and not other and not unexpected}
+
+
+def passes_output(text: str, names: list[str]) -> dict[str, list[str]]:
+    """The captured output `-rA` prints for each passed test in `names` (the part of the node id after
+    `::`): the lines under its `____ <name> ____` header, up to the next header or `====` line, before
+    the last short test summary block. The last section per name wins, and the PASSES banner itself is
+    not used: captured output of earlier tests can hold a nested run's own PASSES banner and summary.
+    Information only: R-B-54's printed timing."""
+    lines = [l.strip() for l in log_lines(text)]
+    starts = [k for k, l in enumerate(lines) if re.fullmatch(r"=+ short test summary info =+", l)]
+    out: dict[str, list[str]] = {}
+    cur, buf = None, []
+    for s in lines[:starts[-1] if starts else 0] + ["=" * 8]:
+        m = re.fullmatch(r"_+ (.+?) _+", s)
+        if m or re.fullmatch(r"=+( .*)?", s) or s.startswith("##["):
+            if cur is not None:
+                out[cur] = buf
+            cur, buf = (m.group(1) if m and m.group(1) in names else None), []
+            continue
+        if cur is not None and s and not re.fullmatch(r"-+ Captured .* -+", s):
+            buf.append(s)
+    return out
+
+
+def collected_ids(root: Path, run: Callable[..., subprocess.CompletedProcess] | None = None,
+                  test_file: str | None = None) -> list[str] | None:
+    """The node ids pytest collects in `root` (all of them, or those of `test_file`) with the
+    repository's configuration, in run order. Only the verbosity of the addopts is overridden
+    (`-q --import-mode=importlib` -> `--import-mode=importlib`) so that ids, not per-file counts, are
+    printed. None when the collection fails or finds nothing."""
     run = run or (lambda cmd, cwd: subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=900))
     p = run(["uv", "run", "--frozen", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
-             "-o", "addopts=--import-mode=importlib"], root)
+             "-o", "addopts=--import-mode=importlib"] + ([test_file] if test_file else []), root)
     out = (p.stdout or b"").decode("utf-8", "replace") if isinstance(p.stdout, bytes) else (p.stdout or "")
-    ids = [l.strip() for l in out.splitlines() if "::" in l and not l.startswith(" ")]
+    ids = [l.strip() for l in out.splitlines() if "::" in l and not l.startswith(" ")
+           and (test_file is None or l.startswith(f"{test_file}::"))]
     return ids if p.returncode == 0 and ids else None
 
 
-def attribute_progress(ids: list[str], lines: list[tuple[str, str]], prefix: str) -> dict | None:
-    """Map each progress character to the collected test at the same position (pytest reports in
-    collection order, one character per test) and return the tests under `prefix` with their
-    character and the log line that carries it. None when the counts differ (a teardown error or a
-    different collection on the runner would shift the positions, so nothing can be attributed)."""
-    chars = "".join(c for _, c in lines)
-    if len(ids) != len(chars):
-        return None
-    where = []
-    for raw, cs in lines:
-        where += [raw] * len(cs)
-    return {"total": len(ids),
-            "tests": [{"id": i, "index": k, "outcome": chars[k], "log_line": where[k]}
-                      for k, i in enumerate(ids) if i.startswith(prefix)]}
-
-
 # W3: the red lines a route job may show for a reason outside the route itself. Anything else on a
-# route PR fails the scenario and the check. Each entry: (route, line pattern, reason).
+# route PR fails the scenario and the check. Each entry: (job, line pattern, reason). The entries are
+# per job, not per route: a family-test line in `problem-approvals` would mean PR code ran in the job
+# that holds the token, so it is unexpected there.
 SELFTEST_COPY_TEST = ("problems/selftest/tests/test_selftest_family.py::"
                       "test_verifier_and_schema_are_byte_identical_copies_of_thomson")
 W3_EXPECTED_RED = [
     ("decision", r"reviewer `[A-Za-z0-9-]+` named in a new entry has not approved this head commit",
      "the only roster member is the PR author, and GitHub refuses an approval from the PR author"),
-    ("problem", r"`selftest` needs an approving review on this head commit from a roster reviewer with role `scientific`",
+    ("problem-approvals",
+     r"`selftest` needs an approving review on this head commit from a roster reviewer with role `scientific`",
      "contracts/roster.yaml has no reviewer with role scientific"),
-    ("problem", r"`selftest`: family tests exit 1",
+    ("problem-tests", r"`selftest`: family tests exit 1",
      "only the family test that keeps the self-test verifier a byte copy of thomson's fails; W3 cannot "
      "change thomson, so any verifier change on the self-test family trips it"),
-    ("formal-env", r"a formal/ change needs an approving review on this head commit from a roster reviewer with role `lean`",
+    ("formal-env-approvals",
+     r"a formal/ change needs an approving review on this head commit from a roster reviewer with role `lean`",
      "contracts/roster.yaml has no reviewer with role lean"),
-    ("formal-env", r"the environment build and the judge fixtures run in lean-judge\.yml; wire its formal-env call "
-                   r"into check-pr before this route can pass",
-     "tools/ci.py cmd_formal_env_checks is a stub that always fails (reported as a finding)"),
 ]
 
 
-def w3_unexpected(route: str, fail_lines: list[str], log_text: str) -> list[str]:
-    """The red lines of a W3 route job that W3_EXPECTED_RED does not explain."""
+def w3_unexpected(job: str, fail_lines: list[str], log_text: str) -> list[str]:
+    """The red lines of a W3 route job (`job` is its check-pr job name, `log_text` its own log) that
+    W3_EXPECTED_RED does not explain."""
     bad = []
     for line in fail_lines:
-        hit = next((e for e in W3_EXPECTED_RED if e[0] == route and re.fullmatch(e[1], line)), None)
+        hit = next((e for e in W3_EXPECTED_RED if e[0] == job and re.fullmatch(e[1], line)), None)
         if hit and "family tests" in hit[1] and failed_tests(log_text) != [SELFTEST_COPY_TEST]:
             hit = None
         if hit is None:
@@ -530,6 +587,42 @@ def needs_from_jobs(jobs: list[dict]) -> dict:
         if js:
             out[need] = {"result": js[-1].get("conclusion"), "outputs": {}}
     return out
+
+
+def needs_from_verdict_log(text: str) -> dict | None:
+    """The OPP_NEEDS the verdict job really ran with, read from the env block GitHub prints in the
+    header of its `ci.py verdict` step. Since SEC-01 verdict authorizes on the gate job's outputs
+    (`needs.gate.outputs`), which the jobs API does not list, so a replay needs this value, not one
+    rebuilt from job conclusions. The JSON is pretty-printed: its continuation lines carry no
+    timestamp. None when the log has no such block or it does not parse."""
+    raw = text.splitlines()
+    for k, line in enumerate(raw):
+        if not re.fullmatch(r"##\[group\]Run uv run \S*tools/ci\.py verdict\b.*", _TS.sub("", line.rstrip("\r"))):
+            continue
+        for j in range(k + 1, min(k + 40, len(raw))):
+            body = _TS.sub("", raw[j].rstrip("\r"))
+            if body.startswith("##[endgroup]"):
+                break
+            if body.startswith("  OPP_NEEDS: {"):
+                chunk = "\n".join([body[len("  OPP_NEEDS: "):]] + [l.rstrip("\r") for l in raw[j + 1:j + 400]])
+                try:
+                    doc, _ = json.JSONDecoder().raw_decode(chunk)
+                except ValueError:
+                    return None
+                return doc if isinstance(doc, dict) else None
+        return None
+    return None
+
+
+def needs_match_jobs(needs: dict, jobs: list[dict]) -> bool:
+    """The OPP_NEEDS of a verdict job names exactly check-pr's verdict needs, each with the conclusion
+    the jobs API lists for it, and carries the gate job's outputs."""
+    gate = needs.get("gate")
+    return (sorted(needs) == sorted(VERDICT_NEEDS)
+            and all(isinstance(v, dict) for v in needs.values())
+            and {k: v.get("result") for k, v in needs.items()}
+            == {k: v["result"] for k, v in needs_from_jobs(jobs).items()}
+            and isinstance(gate, dict) and isinstance(gate.get("outputs"), dict) and bool(gate["outputs"]))
 
 
 def pick_runs(runs: list[dict], workflow: str, head_sha: str, event: str | None = None,
@@ -1073,7 +1166,11 @@ def scenario_w4(s: Session) -> None:
     rep_a = s.artifact(run_a["id"], "numeric-reports")
     rep_b = s.artifact(run_b["id"], "numeric-reports")
     expect(bool(gate_b and rep_a and rep_b), "an artifact of runs A or B is missing")
-    needs_b = needs_from_jobs(jobs_b)
+    vb = _verdict(jobs_b)
+    needs_b = needs_from_verdict_log(s.job_log(vb["id"])) if vb else None
+    expect(needs_b is not None, f"run {run_b['id']}: no OPP_NEEDS in the verdict job's log")
+    expect(needs_match_jobs(needs_b, jobs_b),
+           f"run {run_b['id']}: the verdict job's OPP_NEEDS {sorted(needs_b)} does not match the run's jobs")
     wrong = verdict_replay(s.main_sha, n, b, run_b["id"], needs_b, gate_b, rep_a)
     control = verdict_replay(s.main_sha, n, b, run_b["id"], needs_b, gate_b, rep_b)
     rep_a_doc = json.loads(next(v for k, v in rep_a.items() if k.endswith(".json")))
@@ -1179,14 +1276,14 @@ def scenario_w3(s: Session) -> None:
         gate = s.gate_doc(run["id"])
         jobs_by = {j["name"]: j.get("conclusion") for j in jobs}
         fails, unexpected, failed = [], [], []
-        for name in ROUTE_JOBS.values():
+        for name in route_job_names():
             if jobs_by.get(name) not in (None, "skipped"):
                 log = s.job_log(job_by_name(jobs, name)["id"])
                 lines = report_fail_lines(log)
                 fails += [f"{name}: {l}" for l in lines]
                 failed += failed_tests(log)
-                if name == ROUTE_JOBS.get(route):
-                    unexpected += [f"{name}: {l}" for l in w3_unexpected(route, lines, log)]
+                if name in ROUTE_JOBS.get(route, ()):
+                    unexpected += [f"{name}: {l}" for l in w3_unexpected(name, lines, log)]
                 else:
                     unexpected += [f"{name}: {l}" for l in lines]
         results[route] = {"pr": pr["number"], "head": head, "files": sorted(cases[route]), "run": run["id"],
@@ -1199,27 +1296,26 @@ def scenario_w3(s: Session) -> None:
     pj = plat and job_by_name(s.jobs(plat["run"]), "platform-checks")
     if pj and pj.get("conclusion") not in (None, "skipped"):
         log = s.job_log(pj["id"])
-        plines = progress_lines(log)
         _git("fetch", "-q", "origin", f"refs/heads/selftest/e2e-w3-{s.stamp.lower()}-platform")
         with Worktrees() as wt:
-            ids = collected_ids(wt.at(plat["head"], "platform"))
-        att = attribute_progress(ids or [], plines, TIMING_FILE)
+            ids = collected_ids(wt.at(plat["head"], "platform"), test_file=TIMING_FILE)
+        res = named_results(log, TIMING_FILE, ids, "summary")
         prob = _main_file(plat["head"], "problems/thomson/problem.yaml") or b""
         lim = re.search(rb"^  time_limit_s: (\d+)\s*$", prob, re.M)
         rb54.update({"job": pj["id"], "run": plat["run"], "head": plat["head"],
-                     "named_in_log": [l for l in log_lines(log) if TIMING_FILE in l][:10],
-                     "collected_at_head": len(ids) if ids else None,
-                     "progress_characters": sum(len(c) for _, c in plines),
-                     "attributed": att and att["tests"],
+                     "collected_at_head": ids, "passed_lines": res["lines"], "missing": res["missing"],
+                     "other": res["other"], "unexpected": res["unexpected"], "ok": res["ok"],
+                     "printed": passes_output(log, [i.split("::", 1)[1] for i in ids or []]),
                      "thomson_time_limit_s": int(lim.group(1)) if lim else None,
-                     "note": "platform-checks runs `pytest -q` under addopts `-q`: the log has no file names and "
-                             "the test's printed timing is captured, so the result is attributed by position"})
-        if att is None:
-            s.doc["notes"].append(f"R-B-54: {len(ids or [])} test(s) collected at the platform head but "
-                                  f"{rb54['progress_characters']} progress characters in job {pj['id']}: "
-                                  f"{TIMING_FILE} cannot be attributed")
+                     "note": "platform-checks runs the unit tests with `-rA`: each test of the file collected at "
+                             "the PR head must have exactly one `PASSED <id>` line in the job's short test "
+                             "summary; `printed` is the test's own timing line from the PASSES section"})
+        if not res["ok"]:
+            s.doc["notes"].append(f"R-B-54: job {pj['id']} does not show every test of {TIMING_FILE} passing by "
+                                  f"name: collected {ids}, missing {res['missing']}, other {res['other']}, "
+                                  f"unexpected {res['unexpected']}")
     s.doc["claims"] = {"routes": results, "mixed_message_on_main": policy_msg, "r_b_54": rb54,
-                       "expected_red": [{"route": r, "line": l, "why": w} for r, l, w in W3_EXPECTED_RED]}
+                       "expected_red": [{"job": j, "line": l, "why": w} for j, l, w in W3_EXPECTED_RED]}
     s.pin(s.main_sha)
     red = {route: r["unexpected_fail_lines"] for route, r in results.items() if r["unexpected_fail_lines"]}
     expect(not red, "a route job failed on more than its expected red lines: "
@@ -1233,8 +1329,9 @@ def scenario_w3(s: Session) -> None:
             expect(r["jobs"].get("verdict") == "failure", "verdict did not fail on the mixed PR")
         else:
             expect(g.get("routes") == [route], f"the {route} PR took routes {g.get('routes')}")
-            expect(r["jobs"].get(ROUTE_JOBS[route]) in ("success", "failure"), f"{ROUTE_JOBS[route]} did not run")
-            others = [n for k, n in ROUTE_JOBS.items() if k != route]
+            for own in ROUTE_JOBS[route]:
+                expect(r["jobs"].get(own) in ("success", "failure"), f"{own} did not run on the {route} PR")
+            others = [n for n in route_job_names() if n not in ROUTE_JOBS[route]]
             expect(all(r["jobs"].get(o) == "skipped" for o in others + ["numeric-judge", "lean-judge"]),
                    f"another route's job ran on the {route} PR: {r['jobs']}")
 
@@ -1389,14 +1486,14 @@ def scenario_w5(s: Session) -> None:
     first = earliest_check_run(commits, blob_at, blob, lambda c: s.runs_at(c, "pull_request"))
     claims["first_seen_from_api"] = first
     # build-deploy inputs and the built leaderboard.json
-    build_log = s.job_log(by["publish / build"]["id"]) if "publish / build" in by else ""
+    build_log = s.job_log(by[RECORD_BUILD_JOB]["id"]) if RECORD_BUILD_JOB in by else ""
     claims["build_deploy_inputs"] = workflow_inputs(build_log)
     site = s.artifact(run["id"], "site") or {}
     lb_names = sorted(k for k in site if k.endswith("leaderboard.json"))
     lb = json.loads(site[lb_names[0]]) if lb_names else {}
     claims["site_leaderboard"] = {"member": lb_names[0] if lb_names else None, "main_sha": lb.get("main_sha"),
                                   "records_sha": lb.get("records_sha")}
-    dep = by.get("publish / deploy")
+    dep = by.get(RECORD_DEPLOY_JOB)
     claims["deploy"] = {"conclusion": dep and dep.get("conclusion"),
                         "errors": error_lines(s.job_log(dep["id"])) if dep else []}
     expect(not claims["record_validation_errors"], "the record does not validate")
@@ -1433,24 +1530,34 @@ def scenario_i3(s: Session) -> None:
     n = pr["number"]
     run_pr, jobs_pr = s.run_cycle(head, CHECK_PR, "pull_request", set(), "pr-opened")
     gate = s.gate_doc(run_pr["id"])
-    pc = job_by_name(jobs_pr, "problem-checks")
-    pc_log = s.job_log(pc["id"]) if pc else ""
-    fails = report_fail_lines(pc_log)
+    # SEC-01: two problem jobs. problem-approvals (token, no PR code) writes the re-verification list;
+    # problem-tests runs the PR's family tests with no token.
+    pa, pt = job_by_name(jobs_pr, "problem-approvals"), job_by_name(jobs_pr, "problem-tests")
+    pa_log = s.job_log(pa["id"]) if pa else ""
+    pt_log = s.job_log(pt["id"]) if pt else ""
+    fails, t_fails = report_fail_lines(pa_log), report_fail_lines(pt_log)
     reverify = s.artifact(run_pr["id"], "reverify") or {}
     claims: dict[str, Any] = {
         "pr": n, "head_sha": head, "version": [old_v, old_v + 1], "records_before": r0,
         "gate": gate and {k: gate.get(k) for k in ("route", "routes", "ok")},
-        "problem_checks": pc and pc.get("conclusion"), "problem_checks_fail_lines": fails,
-        "problem_checks_lines": [l for l in log_lines(pc_log) if l.startswith("- ")][:40],
+        "problem_approvals": pa and {"id": pa["id"], "conclusion": pa.get("conclusion")},
+        "problem_approvals_fail_lines": fails,
+        "problem_approvals_lines": [l for l in log_lines(pa_log) if l.startswith("- ")][:40],
+        "problem_tests": pt and {"id": pt["id"], "conclusion": pt.get("conclusion")},
+        "problem_tests_fail_lines": t_fails,
+        "problem_tests_lines": [l for l in log_lines(pt_log) if l.startswith("- ")][:40],
         "reverify_json": json.loads(reverify["reverify.json"]) if "reverify.json" in reverify else None,
         "verdict": _verdict_summary(jobs_pr)}
     s.doc["claims"] = claims
     expect(gate is not None and gate.get("routes") == ["problem"], f"the bump PR took routes {gate and gate.get('routes')}")
-    expect(bool(fails) and all("approving review" in f for f in fails),
-           f"problem-checks has a red line other than the missing approval: {fails}")
-    s.doc["notes"].append("Merged with verdict red: problem-checks needs an approval from a roster reviewer with role "
-                          "`scientific`, and the roster names none (human gate 8); GitHub does not let the author "
-                          "approve their own PR. Every other problem-route line passed.")
+    expect(pa is not None and bool(fails) and all("approving review" in f for f in fails),
+           f"problem-approvals has a red line other than the missing approval: {fails}")
+    expect(pt is not None and pt.get("conclusion") == "success" and not t_fails,
+           f"problem-tests {pt and pt.get('conclusion')}: {t_fails}")
+    s.doc["notes"].append("Merged with verdict red: problem-approvals needs an approval from a roster reviewer with "
+                          "role `scientific`, and the roster names none (human gate 8); GitHub does not let the "
+                          "author approve their own PR. Every other problem-approvals line passed, and "
+                          "problem-tests passed.")
     with Worktrees() as wt:
         old_specs = spec_ids_of(wt.at(s.main_sha, "base"))
     merge = s.api.put(f"/pulls/{n}/merge", {"merge_method": "squash", "sha": head,
@@ -1567,15 +1674,20 @@ def scenario_w7(s: Session) -> None:
     log = s.job_log(j["id"]) if j else ""
     res = pytest_outcomes(log)
     with Worktrees() as wt:
-        n = collected_count(wt.at(run["head_sha"], "main"))
+        ids = collected_ids(wt.at(run["head_sha"], "main"), test_file=W7_FILE)
+    named = named_results(log, W7_FILE, ids, "verbose")
     s.doc["claims"] = {"run": run["id"], "head_sha": run["head_sha"], "job": j and {"id": j["id"], "conclusion": j["conclusion"]},
-                       "test_file": W7_FILE, "collected_at_head": n, "progress": res["progress"], "tests": res["verbose"],
-                       "summary": res["summary"], "counts": res["counts"], "token_permissions": token_permissions(log)}
+                       "test_file": W7_FILE, "collected_at_head": ids, "tests": named["lines"],
+                       "missing": named["missing"], "other": named["other"], "unexpected": named["unexpected"],
+                       "progress": res["progress"], "summary": res["summary"], "counts": res["counts"],
+                       "token_permissions": token_permissions(log)}
     s.pin(run["head_sha"])
     expect(j is not None and j["conclusion"] == "success", "the Lean judge fixture job did not succeed")
-    expect(n is not None and n > 0, f"could not collect {W7_FILE} at {run['head_sha']}")
-    expect(res["counts"] == {"passed": n} and res["progress"] == "." * n,
-           f"the hosted W7 tests did not all pass: {res['summary']} progress {res['progress']!r}, {n} collected")
+    expect(bool(ids), f"could not collect {W7_FILE} at {run['head_sha']}")
+    # -vv (E2E-04): one `<id> PASSED` line per test collected at the run's commit, by name
+    expect(named["ok"] and res["counts"] == {"passed": len(ids or [])},
+           f"the hosted W7 tests did not all pass by name: missing {named['missing']}, other {named['other']}, "
+           f"unexpected {named['unexpected']}; {res['summary']}, {len(ids or [])} collected")
 
 
 def scenario_w8(s: Session) -> None:

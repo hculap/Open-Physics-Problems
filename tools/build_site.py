@@ -63,6 +63,7 @@ SITE = REPO / "site"
 sys.path.insert(0, str(TOOLS))
 
 import oppcore as o  # noqa: E402
+import lean_project  # noqa: E402  (the formal judge's project files; not a judge module, S1)
 
 import jinja2  # noqa: E402
 from markdown_it import MarkdownIt  # noqa: E402
@@ -1336,16 +1337,28 @@ def _excluded_hashes(site: Site, fam: Family) -> tuple[set[str], set[str]]:
     return paths, hashes
 
 
+def formal_project_files(main_dir: Path, family: str) -> list[tuple[str, bytes]]:
+    """The project the Lean judge builds for a formal family, from tools/lean_project.py (the files
+    judge_lean.stage_project writes into its work directory): the pinned lakefile, manifest and
+    toolchain, the family's own comparator.json and Challenge.lean. They sit together at the bundle
+    root, where the lakefile expects the Challenge and Solution modules, so an unpacked bundle is a
+    buildable Lake project (D-039(f)); a formal family has no schema.json (R-D-94)."""
+    try:
+        files = lean_project.project_files(main_dir, family,
+                                           read=lambda p: read_regular(p, main_dir, MAX_BUNDLE_FILE_BYTES))
+    except o.ContractError as exc:
+        raise BuildError(f"{family}: {exc}") from None
+    return list(files.items())
+
+
 def _bundle_files(site: Site, fam: Family) -> list[tuple[str, bytes]]:
     main_dir = site.main.root
     root = main_dir / "problems" / fam.id
     names = ["statement.md", "problem.yaml"]
-    names += ["verifier.py", "schema.json"] if fam.prob["track"] == "numeric" else ["Challenge.lean"]
+    names += ["verifier.py", "schema.json"] if fam.prob["track"] == "numeric" else []
     files = [(n, read_regular(root / n, main_dir, MAX_BUNDLE_FILE_BYTES)) for n in names]
     if fam.prob["track"] == "formal":
-        # the pinned judge environment (the RULES 2.2 env_id inputs), so a solver builds the challenge
-        # with the judge's toolchain and packages; a formal family has no schema.json (R-D-94)
-        files += [(rel, read_regular(main_dir / rel, main_dir, MAX_BUNDLE_FILE_BYTES)) for rel in o.FORMAL_ENV_FILES]
+        files += formal_project_files(main_dir, fam.id)
     for folder in ("baselines", "starter"):
         d = root / folder
         if d.is_symlink() or not d.is_dir():

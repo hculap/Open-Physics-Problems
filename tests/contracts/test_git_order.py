@@ -125,6 +125,7 @@ AMENDED_BY = {
     "86d0566b5cb1a104e9fa306e11e3eca9358ecbe8": ("D-040",),           # published_by: the two rules only
     "b1fcc7a5d01bc9af392c6ad132034bbab8e5d89a": ("D-040",),           # known_gaps items up to 1200 chars
     "9368117e35e02b54af496ef4cb230f7bc513b0f2": ("D-040",),           # publish flip: formal track open (D-040 e)
+    "0ca5536229cf2c8852deadb7589400ce81dec9a3": ("D-024",),           # lean-env-route runner re-pin (lean_project refactor)
     "91673ac345fa652e7d4fbbc6d2c8311ac37a1e91": ("D-024", "D-044"),   # sec-fixes runner re-pin (D-044 7)
 }
 

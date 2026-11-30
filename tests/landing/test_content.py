@@ -204,11 +204,11 @@ def test_empty_index_shows_zero_counters_and_plain_empty_states(empty):
 
 @pytest.mark.req("R-F-23")
 def test_no_template_number_where_data_belongs():
-    """The only literal digits in landing.html's visible text are the section indices."""
+    """The only literal digits in landing.html's visible text are the section indices, 00 to 06."""
     src = TEMPLATE.read_text(encoding="utf-8")
     src = re.sub(r"\{#.*?#\}", "", src, flags=re.S)
     src = re.sub(r"\{\{.*?\}\}|\{%.*?%\}", "", src, flags=re.S)
-    src = re.sub(r'<span class="idx">0[1-6]</span>', "", src)
+    src = re.sub(r'<span class="idx">0[0-6]</span>', "", src)
     visible = re.sub(r"<[^>]+>", " ", src)
     assert not re.findall(r"\d", visible), re.findall(r".{0,30}\d.{0,30}", visible)
 

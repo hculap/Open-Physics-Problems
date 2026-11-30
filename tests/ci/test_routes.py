@@ -241,14 +241,15 @@ def test_the_problem_checks_job_writes_the_reverify_list(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# formal-env route (fails closed until the Lean judge is on main)
+# formal-env route (E2E-03; the validation and the build job are in tests/ci/test_formal_env.py)
 # ---------------------------------------------------------------------------
 
 @pytest.mark.req("R-C-66", "R-E-186")
-def test_a_formal_env_change_fails_closed_and_lists_every_formal_result(tmp_path):
+def test_a_formal_env_change_lists_every_formal_result_and_fails_on_an_invalid_toolchain(tmp_path):
     def prepare(origin):
         roster_with_reviewers(origin)
-        _formal_env(origin)
+        for rel in o.FORMAL_ENV_FILES:
+            origin.write(rel, (REPO / rel).read_bytes())
         add_formal_family(origin)
         origin.write("problems/selftest-lean/solutions/v1/dave.lean", "x\n")
     pr = make_pr(tmp_path, {"formal/lean-toolchain": "leanprover/lean4:v9\n"}, prepare=prepare)
@@ -257,10 +258,11 @@ def test_a_formal_env_change_fails_closed_and_lists_every_formal_result(tmp_path
     rc = ci.main(["formal-env-checks", "--base", str(pr.base), "--head", str(pr.head), "--out", str(out)],
                  api=gate_api(pr, reviews=[review(LEAN_REV, "APPROVED", pr.head_sha)]), env=env)
     text = summary_text(env)
-    assert rc == 1 and "formal track browse-only" in text
+    assert rc == 1 and "`formal/lean-toolchain` must be an official release" in text, text
     import json
     rv = json.loads((out / "reverify.json").read_text())
     assert [r["path"] for r in rv["results"]] == ["problems/selftest-lean/solutions/v1/dave.lean"]
+    assert "re-verify selftest-lean/v1 problems/selftest-lean/solutions/v1/dave.lean" in text
 
 
 # ---------------------------------------------------------------------------

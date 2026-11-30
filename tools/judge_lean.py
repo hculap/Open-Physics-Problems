@@ -22,10 +22,11 @@ Order for one file (`run_lean`):
   2. the metadata header (oppcore.parse_lean_header with the family and version) -> rejected / header;
   3. `lake comparator --paranoid` on a fresh copy of the trusted project (`comparator_stage`).
 
-The trusted project for one submission is a new temporary directory holding copies of
-formal/lakefile.toml, lake-manifest.json and lean-toolchain, a comparator.json built from
-formal/comparator.json and the family's `formal:` block, the family's Challenge.lean and exactly
-one Solution.lean (the submitted bytes). Its `.lake` is new and holds only `packages`, a symlink
+The trusted project for one submission is a new temporary directory holding the family's project
+files from tools/lean_project.py (copies of formal/lakefile.toml, lake-manifest.json and
+lean-toolchain, a comparator.json built from formal/comparator.json and the family's `formal:`
+block, the family's Challenge.lean; the site's bundles hold the same files) and exactly one
+Solution.lean (the submitted bytes). Its `.lake` is new and holds only `packages`, a symlink
 to the prefetched dependency tree. Nothing is reused between submissions except that tree, which
 untrusted code can never write: a trusted per-submission COMPARATOR_BWRAP wrapper (written here,
 outside anything the sandbox can see) logs every sandbox command line and binds the tree read-only
@@ -70,6 +71,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import oppcore as o
+import lean_project as lp
+
+# tools/lean_project.py decides which files the judge stages and the comparator configuration, so it is
+# runner code of opp-judge-lean/1. contracts/runners.json fingerprints this file, not that one, so this
+# file pins that one's sha256: a change there must change this constant (RULES 11, D-024).
+LEAN_PROJECT_SHA256 = "55eed4ce39e0c3b29484090780e8c0df30a8efe64fa6ba30995797c0a90ac669"
+if hashlib.sha256(Path(lp.__file__).read_bytes()).hexdigest() != LEAN_PROJECT_SHA256:
+    raise ImportError("tools/lean_project.py is not the version tools/judge_lean.py pins (LEAN_PROJECT_SHA256); "
+                      "update the pin and confirm the runner fingerprint (RULES 11)")
 
 CONTRACT = o.CONTRACT_JUDGE_OUTPUT
 KINDS = ("pr-check", "record", "reverify", "audit")
@@ -531,41 +541,36 @@ def check_packages(repo: Path, packages: Path) -> None:
 
 
 def comparator_config(repo: Path, prob: dict) -> dict:
-    """formal/comparator.json with the family's theorem and axioms. Theorem holes only."""
-    data = (Path(repo) / "formal" / "comparator.json").read_bytes()
-    tmpl = o.load_untrusted_json(data, 100_000)
-    allowed = {"challenge_module", "solution_module", "theorem_names", "permitted_axioms"}
-    if not isinstance(tmpl, dict) or set(tmpl) - allowed:
-        raise _Finished("error", "environment",
-                        "formal/comparator.json may only name the modules, theorems and axioms (no definition holes)")
-    if tmpl.get("challenge_module") != "Challenge" or tmpl.get("solution_module") != "Solution":
-        raise _Finished("error", "environment", "formal/comparator.json must use the modules Challenge and Solution")
-    f = prob["formal"]
-    return {"challenge_module": "Challenge", "solution_module": "Solution",
-            "theorem_names": [f["theorem"]], "permitted_axioms": sorted(f["permitted_axioms"])}
+    """formal/comparator.json with the family's theorem and axioms (tools/lean_project.py). Theorem holes only."""
+    try:
+        return lp.comparator_config((Path(repo) / "formal" / lp.CONFIG).read_bytes(), prob)
+    except o.ContractError as exc:
+        raise _Finished("error", "environment", str(exc)) from None
 
 
 # ---------------------------------------------------------------------------
 # One submission in a fresh project
 # ---------------------------------------------------------------------------
 
-TRUSTED_FILES = ("lakefile.toml", "lake-manifest.json", "lean-toolchain")
+TRUSTED_FILES = lp.ENV_FILES
 
 
-def stage_project(repo: Path, family: str, config: dict, packages: Path, work: Path,
-                  solution: bytes | None) -> Path:
+def stage_project(repo: Path, family: str, packages: Path, work: Path, solution: bytes | None) -> Path:
     """Write the fresh project for one submission (or, with solution None, for the trusted
-    prefetch build of the challenge). Returns its directory."""
+    prefetch build of the challenge): the family's project files (tools/lean_project.py, the same
+    files its bundle holds), a `.lake/packages` link and Solution.lean. Returns its directory."""
+    try:
+        files = lp.project_files(Path(repo), family)
+    except o.ContractError as exc:
+        raise _Finished("error", "environment", str(exc)) from None
     proj = work / "project"
     proj.mkdir()
-    for name in TRUSTED_FILES:
-        shutil.copyfile(Path(repo) / "formal" / name, proj / name)
-    shutil.copyfile(o.problem_dir(repo, family) / "Challenge.lean", proj / "Challenge.lean")
-    (proj / "comparator.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    for name, data in files.items():
+        (proj / name).write_bytes(data)
     (proj / ".lake").mkdir()
     (proj / ".lake" / "packages").symlink_to(packages.resolve(), target_is_directory=True)
     if solution is not None:
-        (proj / "Solution.lean").write_bytes(solution)
+        (proj / lp.SOLUTION).write_bytes(solution)
     for p in proj.iterdir():
         if p.is_file():
             p.chmod(0o444)
@@ -882,7 +887,7 @@ def comparator_stage(repo: Path, problem_id: str, solution: bytes, *, sandbox: b
         with tempfile.TemporaryDirectory(prefix="opp-lean-") as tmp:
             work = Path(tmp)
             (work / "home").mkdir()
-            proj = stage_project(repo, inst.family, config, packages, work, solution)
+            proj = stage_project(repo, inst.family, packages, work, solution)
             wrapper, calls_log = None, work / "bwrap-calls.log"
             if sandbox:
                 writable = {}
@@ -1083,7 +1088,7 @@ def prefetch(repo: Path, *, require_clean: bool = False) -> int:
             return 2
         with tempfile.TemporaryDirectory(prefix="opp-lean-prefetch-") as tmp:
             try:
-                proj = stage_project(repo, fam, comparator_config(repo, prob), packages, Path(tmp), None)
+                proj = stage_project(repo, fam, packages, Path(tmp), None)
             except _Finished as fin:
                 print(fin.reason, file=sys.stderr)
                 return 2
