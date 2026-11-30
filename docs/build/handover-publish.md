@@ -66,6 +66,33 @@ published_by:
   - the roster, DECISIONS and agent-check facts are checked by the guard test on `main`;
   - nothing in the gate checks them yet (see "Not done yet").
 
+### What else the flip changes, in the same pull request
+
+The tests on `main` also read the state from these files:
+- **`problems/thomson/statement.md`:** its status line names the new state (`state: published`) and
+  still says "human gate 4" (`tests/thomson`). The README's "Everything here is a draft" line is
+  reworded too, though no test reads it.
+- **Each formal family's `statement.md`:** it says `` `state: published` `` in place of
+  `` `state: draft` ``, and no other `state:` value appears on the page. `review: provisional` stays
+  (`tests/formal`).
+- **`reviewers`:** it stays `[]`. A family published with `read_by_person: false` names no approver
+  (`tests/thomson`).
+- **Thomson instances:** each instance to open gets `state: published` under `instances[]`. The
+  family's `published_by` covers them.
+- **The agent check:** the file named in `agent_check` lands first, or in the same PR.
+
+### What a flip breaks today
+
+A throwaway flip of Thomson, `lorentz-restricted-connected` and `catalog/dark-matter.yaml` (scratch
+clone, never pushed) showed two failures outside this slice:
+- **Catalog entry pages:** `tools/build_site.py` renders a published entry's page with
+  `entry.status_note`. An entry with `status: open` has no `status_note`, so the build stops with a
+  jinja2 `UndefinedError`. This breaks the `build-deploy` build step (`tests/ci/test_workflows.py`).
+- **The CLI tests' pending list:** `tests/cli/conftest.py` line 19 names `opp-test/open-physics-problems`
+  as the pending repository. Once an item is published, the index's `report_url` links name
+  `hculap/Open-Physics-Problems`. `build_site.repo_slug` then refuses two repositories, so every
+  `tests/cli` test that builds the real site fails.
+
 ### Not done yet
 
 These are needed for the routes to hold the same line as the guard test. They are not in this slice:
