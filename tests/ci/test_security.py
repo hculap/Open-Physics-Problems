@@ -1070,3 +1070,115 @@ def test_a_few_authors_with_many_prs_cannot_starve_another_authors_lookup():
     order = [int(p.split("/")[2]) for _, p, _, _ in api.log if p.endswith("/files")]
     assert order[:3] == [1, 50, 2], order
     assert all(f["earliest_run"] in (None, EARLY) for p in doc["prs"] for f in p["files"])
+
+
+# ---------------------------------------------------------------------------
+# SR4-06: the gate reads a copy's records in run order and stops at the first valid one
+# ---------------------------------------------------------------------------
+
+AFTER_ALICE = "2026-11-21T10:00:00Z"     # later than Alice's one check run (gate_api: T0, 2026-11-20T10:00:00Z)
+BEFORE_ALICE = "2026-11-19T10:00:00Z"
+
+
+class _Records:
+    """Record files of Bob's copy (`bob`, Alice's bytes) on `records`, made from one valid record."""
+
+    def __init__(self, tmp_path):
+        from ci_helpers import Repo, record_file
+        self.data = solution_doc(note="shared")
+        self.bob = solution_path(self.data, "bob")
+        _, raw = record_file(Repo(tmp_path / "probe").root, "selftest/n-0002", self.data, self.bob, AFTER_ALICE, "bob")
+        self.base = json.loads(raw)
+        self.files: dict[str, bytes] = {}
+
+    def add(self, run_id: str, first_seen: str = AFTER_ALICE, kind: str = "record", spec: str | None = None) -> str:
+        doc = json.loads(json.dumps(self.base))
+        doc["run"].update(run_id=run_id, kind=kind,
+                          url=f"https://github.com/acme/opp/actions/runs/{run_id.split('-')[1]}/attempts/1")
+        doc["submission"]["first_seen"] = first_seen
+        if spec is not None:
+            doc["spec"]["spec_id"] = spec
+        assert o.validate(doc, "record") == [], o.validate(doc, "record")
+        rel = o.record_path("selftest/n-0002", doc["submission"]["sha256"], doc["spec"]["spec_id"], run_id, self.bob)
+        self.files[rel] = json.dumps(doc, indent=2).encode()
+        return rel
+
+    def broken(self, run_id: str) -> None:
+        rel = o.record_path("selftest/n-0002", o.sha256_id(self.data), self.base["spec"]["spec_id"], run_id, self.bob)
+        self.files[rel] = b'{"contract": "opp-record/1", "run": '           # cut short: never a valid record
+
+    def gate(self, tmp_path, extra_listing: list[dict] | None = None):
+        """Alice's gate on the same bytes, with Bob's file on main and these records."""
+        from ci_helpers import serve_records
+        alice = solution_path(self.data, "alice")
+        pr = make_pr(tmp_path, {alice: self.data}, prepare=lambda origin: origin.write(self.bob, self.data))
+        api = serve_records(gate_api(pr, contents={(pr.head_sha, alice): ci.git_blob_sha(self.data)}), self.files)
+        if extra_listing:
+            folder = next(iter(self.files)).rpartition("/")[0]
+            listing = api.routes[("GET", f"/contents/{folder}")]({"ref": "records"}, None)
+            api.on("GET", f"/contents/{folder}", listing + extra_listing)
+        return _run_gate(tmp_path, pr, api), api
+
+
+def _blob_reads(api) -> int:
+    return sum(1 for _, p, _, _ in api.log if p.startswith("/git/blobs/"))
+
+
+def test_an_original_whose_copy_on_main_has_a_long_record_history_still_passes(tmp_path):
+    """SR4-06: the weekly audit adds a record per result, and the gate read every record of an identical
+    file on main inside GATE_CALLS, so past about 150 records an original whose copy merged first could
+    never pass. The records are read in run order and the first valid one answers."""
+    rec = _Records(tmp_path)
+    rec.add("gh-6100-1")
+    for k in range(1, 200):
+        rec.add(f"gh-{6100 + 7 * k}-1", kind="audit")
+    res, api = rec.gate(tmp_path)
+    assert res.ok, (res.message, api.calls)
+    assert any("came later by priority" in c for c in res.checks), res.checks
+    assert _blob_reads(api) == 1, _blob_reads(api)
+
+
+@pytest.mark.parametrize("earliest, later, ok", [(AFTER_ALICE, BEFORE_ALICE, True), (BEFORE_ALICE, AFTER_ALICE, False)])
+def test_the_copys_priority_is_its_earliest_record_by_run_order_as_the_index_reads_it(tmp_path, earliest, later, ok):
+    """SR4-06, RULES 5.6: a result's first_seen is that of its earliest record file by run order
+    (build_index._derive_result: run order, then spec), so a later computation never moves it. gh-999-1
+    is that file, although gh-1000-1 with a smaller spec hash sorts first by name; the gate took the
+    smallest first_seen of all records and disagreed with the index."""
+    rec = _Records(tmp_path)
+    rec.add("gh-999-1", first_seen=earliest, spec="sha256:" + "f" * 64)
+    rec.add("gh-1000-1", first_seen=later, kind="reverify", spec="sha256:" + "0" * 64)
+    res, api = rec.gate(tmp_path)
+    if ok:
+        assert res.ok, res.message
+    else:
+        assert not res.ok and res.message == MSG["duplicate-content"], res.message
+    assert _blob_reads(api) == 1, _blob_reads(api)
+
+
+@pytest.mark.parametrize("broken", [4, 5])
+def test_record_reads_are_bounded_and_a_bound_without_a_valid_record_refuses(tmp_path, broken):
+    """SR4-06: unreadable record files ahead of the first valid one are skipped up to the bound; past
+    it the gate stops at a read limit and accepts nothing (never "no record yet", never "later")."""
+    rec = _Records(tmp_path)
+    for k in range(broken):
+        rec.broken(f"gh-{100 + k}-1")
+    rec.add("gh-6100-1")
+    res, api = rec.gate(tmp_path)
+    if broken < 5:
+        assert res.ok, res.message
+        assert _blob_reads(api) == broken + 1
+    else:
+        assert not res.ok and res.judge == "none" and "read limit" in res.message, res.message
+        assert _blob_reads(api) == ci.RECORD_READS == 5
+
+
+def test_a_records_folder_listed_at_the_contents_apis_cap_is_a_read_limit(tmp_path):
+    """GitHub's contents API lists at most 1,000 files of a directory ("This API has an upper limit of
+    1,000 files for a directory", REST docs, Get repository content). A records folder listed with
+    1,000 entries may miss the earliest record, so the gate refuses."""
+    rec = _Records(tmp_path)
+    rec.add("gh-6100-1")
+    spec = o.bare_hex(rec.base["spec"]["spec_id"])
+    others = [{"type": "file", "name": f"{spec}.gh-{7000 + k}-1.{k:012x}.json", "sha": f"{k:040x}"} for k in range(999)]
+    res, api = rec.gate(tmp_path, extra_listing=others)
+    assert not res.ok and res.judge == "none" and "read limit" in res.message, res.message

@@ -103,7 +103,12 @@ PR_SNAPSHOT_CALLS = 2 * PATH_COMMIT_CAP + 5
 # (10 pages of 100; page 11 comes back empty with total_count 0, observed on python/cpython on
 # 2026-11-30). Reaching it is a read limit.
 RUN_LISTING_CAP = 1000
-MAX_RECORD_FILES = 500               # RULES 2.1: record files read per (path, hash) by the gate
+# SR4-06: record blobs the gate reads per (path, hash) of a copy on main, in run order, before it stops at
+# a read limit. The first valid one answers and only the trusted writer writes records, so one read is
+# the rule; the rest is room for a damaged file. GitHub's contents API lists at most 1,000 entries of a
+# folder ("This API has an upper limit of 1,000 files for a directory", REST docs, Get repository content).
+RECORD_READS = 5
+CONTENTS_LISTING_CAP = 1000
 BOT_NAME = "github-actions[bot]"
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
 
@@ -1073,24 +1078,43 @@ def _solution_checks(base: Path, head: Path, head_sha: str, change: o.Change, pa
 RECORD_NAME = re.compile(r"[0-9a-f]{64}\.gh-[0-9]{1,20}-[0-9]{1,6}\.[0-9a-f]{12}\.json")
 
 
-def record_first_seen(api: GitHub, problem_id: str, sha256: str, path: str) -> str | None:
-    """RULES 2.1 (D-033): the priority of a file on main, the `first_seen` of its record on `records`, read
-    through the API (never from the PR). The earliest valid record of (path, hash) counts; None when the
-    path has no record yet. An API error raises."""
+def _record_order(name: str) -> tuple[tuple[int, int], str]:
+    """A record file name (RECORD_NAME: <spec hex>.<run_id>.<p12>.json) as the index orders record files
+    (build_index._derive_result): run order, then spec. Never the name's string order (gh-1000-1 sorts
+    before gh-999-1)."""
+    spec, run_id, _ = name.split(".", 2)
+    return o.run_order(run_id), spec
+
+
+def record_first_seen(api: GitHub, problem_id: str, sha256: str, path: str,
+                      listings: dict[str, list | None] | None = None) -> str | None:
+    """RULES 2.1 (D-033), 5.6: the priority of a file on main, the `first_seen` of its earliest valid record
+    file of (path, hash) by run order on `records`, as the index takes it; read through the API (never from
+    the PR). SR4-06: the files are read in run order (from their names) and the first valid one answers,
+    so a growing audit history costs no reads. None when the path has no record yet. An API error raises;
+    RECORD_READS files without a valid record, or a folder listed at the contents API's cap, raise
+    ReadLimit. `listings` caches the folder listing (one folder holds every path with these bytes)."""
     family, _, inst = problem_id.partition("/")
     folder = f"records/{family}/{inst}/{o.bare_hex(sha256)}"
-    listing = api.get_or_none(f"/contents/{folder}", {"ref": "records"})
+    if listings is not None and folder in listings:
+        listing = listings[folder]
+    else:
+        listing = api.get_or_none(f"/contents/{folder}", {"ref": "records"})
+        if listings is not None:
+            listings[folder] = listing
     if listing is None:
         return None
     if not isinstance(listing, list):
         raise APIError("the records listing is not a list")
+    if len(listing) >= CONTENTS_LISTING_CAP:
+        raise ReadLimit(f"the records folder of {path} lists {len(listing)} entries, the most GitHub's contents "
+                        "API lists for a folder, so its earliest record may be missing")
     p12 = o.sha256_hex(path.encode("utf-8"))[:12]
     files = [e for e in listing if isinstance(e, dict) and e.get("type") == "file" and isinstance(e.get("name"), str)
              and RECORD_NAME.fullmatch(e["name"]) and e["name"].endswith(f".{p12}.json")]
-    if len(files) > MAX_RECORD_FILES:
-        raise APIError(f"{path} has more than {MAX_RECORD_FILES} record files")
-    seen = []
-    for e in files:
+    for n, e in enumerate(sorted(files, key=lambda e: _record_order(e["name"]))):
+        if n == RECORD_READS:
+            raise ReadLimit(f"the first {RECORD_READS} record files of {path} by run order hold no valid record")
         b = api.get(f"/git/blobs/{v_sha40(e.get('sha'), 'record blob sha')}")
         if not isinstance(b, dict) or not isinstance(b.get("content"), str):
             raise APIError("a record blob has no content")
@@ -1107,8 +1131,8 @@ def record_first_seen(api: GitHub, problem_id: str, sha256: str, path: str) -> s
             continue
         if want == f"{folder}/{e['name']}" and doc["problem"] == problem_id and sub["path"] == path \
                 and sub["sha256"] == sha256:
-            seen.append(v_utc(sub["first_seen"], "first_seen"))
-    return min(seen) if seen else None
+            return v_utc(sub["first_seen"], "first_seen")
+    return None
 
 
 def _base_copies(prio: Priority | None, ev: Event, path: str, data: bytes, pid: str, res: GateResult,
@@ -1120,8 +1144,9 @@ def _base_copies(prio: Priority | None, ev: Event, path: str, data: bytes, pid: 
         raise GateFail("the gate needs the GitHub API to read the records of an identical file on main")
     mine = prio.earliest_run(ev.pr, path, git_blob_sha(data)) if ev.pr is not None else None
     mine = mine or now or now_utc()
+    listings: dict[str, list | None] = {}
     for other in same:
-        first = record_first_seen(prio.api, pid, res.sha256, other)
+        first = record_first_seen(prio.api, pid, res.sha256, other, listings)
         if first is None:
             raise GateFail(f"an identical file at {other} is waiting for its record; re-run the check once it is written")
         if first <= mine:
