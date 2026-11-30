@@ -8,6 +8,8 @@
 #   "jsonschema==4.23.0",
 #   "referencing==0.35.1",
 # ]
+# [tool.uv]
+# exclude-newer = "2026-11-01T00:00:00Z"
 # ///
 """Static site builder (docs/build/PLAN.md 2.6).
 
