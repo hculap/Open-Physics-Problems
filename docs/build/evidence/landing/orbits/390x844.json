@@ -7,13 +7,13 @@
  "url": "/?bg=orbits",
  "console_errors": [],
  "third_party_requests": [],
- "page_weight_bytes": 117423,
+ "page_weight_bytes": 117587,
  "requests": [
   {
    "url": "/?bg=orbits",
    "status": 200,
    "type": "document",
-   "bytes": 17028
+   "bytes": 17192
   },
   {
    "url": "/assets/site.css",
@@ -47,17 +47,17 @@
   }
  ],
  "contrast": {
-  "texts": 239,
+  "texts": 245,
   "failures": [],
   "min_ratio": 5.65
  },
  "cls": 0,
  "field": {
   "variant": "orbits",
-  "seed": 2899922783,
+  "seed": 3602928238,
   "mode": "live",
-  "frames": 390,
-  "steps": 632,
+  "frames": 383,
+  "steps": 628,
   "particles": 33,
   "target": 33,
   "shed": 0,

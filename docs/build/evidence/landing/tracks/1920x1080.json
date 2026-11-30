@@ -7,13 +7,13 @@
  "url": "/?bg=tracks",
  "console_errors": [],
  "third_party_requests": [],
- "page_weight_bytes": 117423,
+ "page_weight_bytes": 117587,
  "requests": [
   {
    "url": "/?bg=tracks",
    "status": 200,
    "type": "document",
-   "bytes": 17028
+   "bytes": 17192
   },
   {
    "url": "/assets/site.css",
@@ -47,17 +47,17 @@
   }
  ],
  "contrast": {
-  "texts": 239,
+  "texts": 245,
   "failures": [],
   "min_ratio": 5.65
  },
  "cls": 0,
  "field": {
   "variant": "tracks",
-  "seed": 4255483607,
+  "seed": 759359337,
   "mode": "live",
-  "frames": 410,
-  "steps": 658,
+  "frames": 404,
+  "steps": 648,
   "particles": 134,
   "target": 134,
   "shed": 0,

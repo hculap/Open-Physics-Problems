@@ -7,19 +7,25 @@
  "url": "/?bg=tracks",
  "console_errors": [],
  "third_party_requests": [],
- "page_weight_bytes": 117423,
+ "page_weight_bytes": 117587,
  "requests": [
   {
    "url": "/?bg=tracks",
    "status": 200,
    "type": "document",
-   "bytes": 17028
+   "bytes": 17192
   },
   {
    "url": "/assets/site.css",
    "status": 200,
    "type": "stylesheet",
    "bytes": 14865
+  },
+  {
+   "url": "/assets/fonts/ibm-plex-sans-latin-400-normal.woff2",
+   "status": 200,
+   "type": "font",
+   "bytes": 19156
   },
   {
    "url": "/assets/fonts/ibm-plex-sans-latin-600-normal.woff2",
@@ -34,12 +40,6 @@
    "bytes": 14812
   },
   {
-   "url": "/assets/fonts/ibm-plex-sans-latin-400-normal.woff2",
-   "status": 200,
-   "type": "font",
-   "bytes": 19156
-  },
-  {
    "url": "/assets/field.js",
    "status": 200,
    "type": "script",
@@ -47,17 +47,17 @@
   }
  ],
  "contrast": {
-  "texts": 239,
+  "texts": 245,
   "failures": [],
   "min_ratio": 5.65
  },
  "cls": 0,
  "field": {
   "variant": "tracks",
-  "seed": 2740345096,
+  "seed": 3451780626,
   "mode": "live",
-  "frames": 377,
-  "steps": 614,
+  "frames": 379,
+  "steps": 620,
   "particles": 27,
   "target": 27,
   "shed": 0,

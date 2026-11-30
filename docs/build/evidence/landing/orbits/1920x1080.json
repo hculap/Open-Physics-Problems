@@ -7,13 +7,13 @@
  "url": "/?bg=orbits",
  "console_errors": [],
  "third_party_requests": [],
- "page_weight_bytes": 117423,
+ "page_weight_bytes": 117587,
  "requests": [
   {
    "url": "/?bg=orbits",
    "status": 200,
    "type": "document",
-   "bytes": 17028
+   "bytes": 17192
   },
   {
    "url": "/assets/site.css",
@@ -34,30 +34,30 @@
    "bytes": 19156
   },
   {
-   "url": "/assets/fonts/ibm-plex-mono-latin-400-normal.woff2",
-   "status": 200,
-   "type": "font",
-   "bytes": 14812
-  },
-  {
    "url": "/assets/field.js",
    "status": 200,
    "type": "script",
    "bytes": 31206
+  },
+  {
+   "url": "/assets/fonts/ibm-plex-mono-latin-400-normal.woff2",
+   "status": 200,
+   "type": "font",
+   "bytes": 14812
   }
  ],
  "contrast": {
-  "texts": 239,
+  "texts": 245,
   "failures": [],
   "min_ratio": 5.65
  },
  "cls": 0,
  "field": {
   "variant": "orbits",
-  "seed": 1082410071,
+  "seed": 4044786105,
   "mode": "live",
-  "frames": 417,
-  "steps": 666,
+  "frames": 412,
+  "steps": 660,
   "particles": 164,
   "target": 164,
   "shed": 0,

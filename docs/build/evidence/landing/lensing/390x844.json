@@ -7,13 +7,13 @@
  "url": "/?bg=lensing",
  "console_errors": [],
  "third_party_requests": [],
- "page_weight_bytes": 117423,
+ "page_weight_bytes": 117587,
  "requests": [
   {
    "url": "/?bg=lensing",
    "status": 200,
    "type": "document",
-   "bytes": 17028
+   "bytes": 17192
   },
   {
    "url": "/assets/site.css",
@@ -47,17 +47,17 @@
   }
  ],
  "contrast": {
-  "texts": 239,
+  "texts": 245,
   "failures": [],
   "min_ratio": 5.65
  },
  "cls": 0,
  "field": {
   "variant": "lensing",
-  "seed": 2215768782,
+  "seed": 4143739729,
   "mode": "live",
-  "frames": 382,
-  "steps": 621,
+  "frames": 381,
+  "steps": 622,
   "particles": 20,
   "target": 20,
   "shed": 0,
