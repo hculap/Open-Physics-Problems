@@ -1,0 +1,7 @@
+# Scan of the repository's GitHub metadata before it goes public, 2026-11-30T23:36Z
+# gh api --paginate: issues?state=all (106 issues and PRs, bodies and titles), issues/comments, pulls/comments,
+# pulls/<n>/reviews for every PR, releases; then gitleaks v8.28.0 `dir` over the dump and a grep for private markers
+sizes (bytes): issues.json 387826, issue-comments.json 3579, review-comments.json 2, reviews.json 212, releases.json 2
+gitleaks dir: "scanned ~391621 bytes (391.62 KB)", "no leaks found", exit 0
+private markers (server public IPv4, tailnet IPv4s, server host name, private mail addresses, secrets file name,
+HA token name, private proxy domain, /home/szymon, the maintainer's mail address): 0 lines each
