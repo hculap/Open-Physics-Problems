@@ -3246,6 +3246,8 @@ class Writes:
     # SR5-01: targets whose origin (RULES 5.6) could not be read: nothing written, an alert issue each,
     # the job fails and the next run retries them
     stuck: list[dict] = field(default_factory=list)
+    # SR5-01 credit window: record/reverify targets of a stuck target's instance, not written in that run
+    held: list[dict] = field(default_factory=list)
 
 
 def manifest_conflict(existing: Any, ours: dict) -> bool:
@@ -3383,8 +3385,17 @@ def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[tuple[str 
 
     SR5-01: an API error or a read limit while reading one target's origin (RULES 5.6) stops that target
     only: nothing is written for it (first_seen never falls back), it goes to `stuck` with an alert issue
-    naming its PR, commit and path, and the job fails and retries it on the next run. The other targets
-    are written. A stored manifest is added only beside a record that is written.
+    naming its PR, commit and path, and the job fails and retries it on the next run. The targets of other
+    instances are written. A stored manifest is added only beside a record that is written.
+
+    The credit window: a stuck target's first_seen is unknown and may be the earliest on its instance, so
+    a record or reverify record of another result on that instance, written now, could show that result as
+    the holder (and not provisional) until the stuck one is recorded. So the run works in two passes: the
+    first reads every target's origin and builds its record, the second writes only the records of
+    instances with no stuck target. Every record/reverify target of a stuck target's instance, earlier or
+    later in the run, goes to `held`, is named on the stuck target's alert issue, and is retried with it.
+    The instance (problem_id) is the credit scope: build_index derives holder, record setters, provisional,
+    copies, claims, origins and every count per instance, and nothing a record carries crosses instances.
 
     `reports` pairs each report with the track of the job directory it came from (`_gather_reports`).
     SR2-01: a report counts only for a target of that track, and a target named by two or more such
@@ -3399,6 +3410,8 @@ def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[tuple[str 
     by_key = {(_report_path(main, tdoc["kind"], t), t["sha256"]): t for t in tdoc["targets"]}
     prio = Priority(api) if api is not None else None
     existing = {p for p, _ in records}
+    built: dict[str, tuple[dict, bytes, dict]] = {}     # first pass: record path -> (record, bytes, manifest)
+    later: list[tuple[int, str | dict]] = []            # (issue slot, record path or stuck entry), in order
     bound: dict[tuple, list[int]] = {}
     for n, (track, rep) in enumerate(reports):
         key = (rep.get("path"), rep.get("submission_sha256")) if isinstance(rep, dict) else None
@@ -3474,7 +3487,8 @@ def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[tuple[str 
                     info = submission_origin(api, prio, main, main_sha, t["path"], git_blob_sha(data),
                                              run_created_at, where)
                 except APIError as exc:          # ReadLimit included: this target only (SR5-01)
-                    _stuck(w, t, where, prio.reading, exc, run_url)
+                    _stuck(w, t, where, prio.reading, exc)
+                    later.append((len(w.issues), w.stuck[-1]))
                     continue
                 if info["pr_author"] is not None and info["pr_author"] != login:
                     # RT-02: the gate is not the only check that the path login opened the PR
@@ -3509,21 +3523,44 @@ def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[tuple[str 
         except ValueError:
             w.rejected.append(f"report {n} ({t['problem_id']}): the record would hold a non-finite number")   # SEC-09
             continue
-        if rpath in existing or rpath in w.files:
+        if rpath in existing or rpath in built:
             raise CIError(f"{rpath} already exists; records are append-only")
-        w.files[rpath] = (text + "\n").encode("utf-8")
-        w.manifests[o.manifest_path(spec)] = stored
-        _issues_for(w, doc, rpath, records, run_url)
+        built[rpath] = (doc, (text + "\n").encode("utf-8"), stored)
+        later.append((len(w.issues), rpath))
+    # second pass (the credit window): nothing is written on an instance with a stuck target. The issues
+    # keep the order of the first pass: each deferred one goes where the first pass would have put it.
+    stuck_on = {s["problem_id"] for s in w.stuck}
+    for rpath, (doc, _, _) in built.items():
+        if doc["run"]["kind"] in ("record", "reverify") and doc["problem"] in stuck_on:
+            sub = doc["submission"]
+            w.held.append({"problem_id": doc["problem"], "path": sub["path"], "sha256": sub["sha256"],
+                           "kind": doc["run"]["kind"], "rpath": rpath,
+                           "waits_for": [s for s in w.stuck if s["problem_id"] == doc["problem"]]})
+    held = {h["rpath"] for h in w.held}
+    first, w.issues = w.issues, []
+    done = 0
+    for slot, item in later:
+        w.issues += first[done:slot]
+        done = slot
+        if isinstance(item, dict):
+            w.issues.append(_stuck_issue(item, [h for h in w.held if h["problem_id"] == item["problem_id"]],
+                                         run_url))
+        elif item not in held:
+            doc, body, stored = built[item]
+            w.files[item] = body
+            w.manifests[o.manifest_path(doc["spec"]["spec_id"])] = stored
+            _issues_for(w, doc, item, records, run_url)
+    w.issues += first[done:]
     return w
 
 
-def _stuck(w: Writes, t: dict, where: dict, commit: str | None, exc: APIError, run_url: str) -> None:
-    """SR5-01: one target whose origin read stopped. The issue carries only validated values: the PR
-    number, the commits (the one that added the path on main, and the one being read when the read
-    stopped), the path, the hash and the kind of stop; the error text goes to the job summary only."""
+def _stuck(w: Writes, t: dict, where: dict, commit: str | None, exc: APIError) -> None:
+    """SR5-01: one target whose origin read stopped. Its issue (opened once the run knows which targets it
+    holds back) carries only validated values: the PR number, the commits (the one that added the path on
+    main, and the one being read when the read stopped), the path, the hash and the kind of stop; the error
+    text goes to the job summary only."""
     pid, path, sha = t["problem_id"], t["path"], t["sha256"]
     pr, add = where.get("pr"), where.get("add_commit")
-    w.stuck.append({"problem_id": pid, "path": path, "pr": pr, "commit": commit or add, "error": str(exc)})
     if isinstance(exc, ReadLimit):
         stop = "a read limit (GitHub's 1,000-run listing cap, a listing longer than the writer reads, or its call budget)"
     else:
@@ -3535,12 +3572,25 @@ def _stuck(w: Writes, t: dict, where: dict, commit: str | None, exc: APIError, r
         lines.append(f"- commit that added the path on main: `{add}`")
     if commit:
         lines.append(f"- the read stopped on commit `{commit}`")
-    lines += [f"- stopped at: {stop}", f"- run: {run_url}",
+    lines.append(f"- stopped at: {stop}")
+    w.stuck.append({"problem_id": pid, "path": path, "sha256": sha, "pr": pr, "commit": commit or add,
+                    "error": str(exc), "issue": lines})
+
+
+def _stuck_issue(s: dict, held: list[dict], run_url: str) -> tuple[str, list[str]]:
+    """The alert issue of stuck target `s`, naming the targets of its instance it held back."""
+    lines = list(s["issue"])
+    if held:
+        lines.append("- held back with it, as its first_seen could move the credit on this instance (nothing "
+                     "written for them; retried with it):")
+        lines += [f"  - `{h['path']}` ({h['kind']}, submission `{h['sha256']}`)" for h in held]
+    lines += [f"- run: {run_url}",
               "\nOpened by the trusted writing job from validated data only. No record was written for this "
-              "target and nobody is credited; the write job fails and every run retries it (RULES 5.6), never "
-              "with a fallback first_seen. A commit at GitHub's 1,000-run cap stays stuck until a maintainer "
-              "deletes the extra check-pr runs on it."]
-    w.issues.append((f"record write stopped: {pid} {o.bare_hex(sha)[:12]}", lines))
+              "target or for any other record or reverify target of its instance in this run, and nobody is "
+              "credited; the write job fails and every run retries them (RULES 5.6), never with a fallback "
+              "first_seen. A commit at GitHub's 1,000-run cap stays stuck until a maintainer deletes the extra "
+              "check-pr runs on it."]
+    return f"record write stopped: {s['problem_id']} {o.bare_hex(s['sha256'])[:12]}", lines
 
 
 def _issues_for(w: Writes, doc: dict, rpath: str, records: list[tuple[str, dict]], run_url: str) -> None:
@@ -3631,7 +3681,7 @@ def write_run(a, env, api, expect_kinds: tuple[str, ...], title: str) -> int:
     writes = build_writes(main, main_sha, tdoc, [(tr, r if r is not None else {}) for tr, r in reports], records,
                           ev.run_id, ev.run_url, created, api, recomputed)
     planned = {(t["path"], t["sha256"]) for t in tdoc["targets"]}
-    missing = len(planned) - len(writes.files) - len(writes.stuck)
+    missing = len(planned) - len(writes.files) - len(writes.stuck) - len(writes.held)
     new_sha = push_records(rec, remote, auth, writes,
                            f"records: add {len(writes.files)} evaluation(s) from {ev.run_id}")
     head = new_sha or _current_head(rec) or ""
@@ -3645,17 +3695,27 @@ def write_run(a, env, api, expect_kinds: tuple[str, ...], title: str) -> int:
     lines += [f"- REJECTED {md(x)}" for x in writes.rejected]
     lines += [f"- STUCK (nothing written, nobody credited, retried on the next run) {md(s['problem_id'])} "
               f"{md(s['path'])}: {md(s['error'][:500])}" for s in writes.stuck]
+    lines += ["- STUCK (nothing written, nobody credited, retried on the next run) held back: "
+              + md(f"{h['problem_id']} {h['path']} waits for "
+                   + ", ".join(f"{s['path']} (PR {_pr_text(s['pr'])}, commit {s['commit'] or 'unknown'})"
+                               for s in h["waits_for"])) for h in writes.held]
     lines += [f"- ISSUE NOT OPENED {md(x[:500])}" for x in not_opened]
     if writes.stuck:
+        held = ("; and " + str(len(writes.held)) + " target(s) held back until the stuck target(s) of their "
+                "instance are written: " + "; ".join(md(f"{h['problem_id']} {h['path']}") for h in writes.held)
+                ) if writes.held else ""
         lines.append(f"\n**FAIL** ({md(title)}): {len(writes.stuck)} target(s) not written, their origin could not "
                      "be read (RULES 5.6; the next run retries them): "
-                     + "; ".join(md(f"{s['problem_id']} {s['path']} (pull request "
-                                    f"{'#' + str(s['pr']) if s['pr'] is not None else 'not identified'}, "
-                                    f"commit {s['commit'] or 'unknown'})") for s in writes.stuck))
+                     + "; ".join(md(f"{s['problem_id']} {s['path']} (pull request {_pr_text(s['pr'])}, "
+                                    f"commit {s['commit'] or 'unknown'})") for s in writes.stuck) + held)
     if not_opened:
         lines.append(f"\n**FAIL** ({md(title)}): {len(not_opened)} issue(s) could not be opened or updated")
     summary(env, lines)
-    return 1 if writes.rejected or writes.stuck or not_opened else 0
+    return 1 if writes.rejected or writes.stuck or writes.held or not_opened else 0
+
+
+def _pr_text(pr: int | None) -> str:
+    return f"#{pr}" if pr is not None else "not identified"
 
 
 def cmd_write_records(a, env, api) -> int:

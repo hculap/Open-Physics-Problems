@@ -7,6 +7,7 @@ import base64
 import http.server
 import importlib.util
 import json
+import re
 import sys
 import threading
 from pathlib import Path
@@ -1197,15 +1198,30 @@ def test_a_records_folder_listed_at_the_contents_apis_cap_is_a_read_limit(tmp_pa
 # SR5-01: one target whose origin stops at a read limit never stops the others from being written
 # ---------------------------------------------------------------------------
 
-def _flooded_and_clean(tmp_path):
-    """Two merged paths of PR #12 (the reviewer's writer_blast.py). Path A's bytes first appear at
-    `early`; path B's only at the head, which carries one run."""
+OTHER_INSTANCE = "selftest/n-0003"
+EARLIEST = "2026-11-18T00:00:00Z"        # path A's true first_seen: its earliest run, on `early`
+
+
+def _flooded_and_clean(tmp_path, held: str = "later", with_a: bool = True):
+    """Three merged paths of PR #12 (the reviewer's writer_blast.py, with a third instance). Path A's
+    bytes first appear at `early`; path B's (A's instance, n-0002) and path C's (n-0003) only at the
+    head, which carries one run. `held` puts B's report before or after A's in the run (the judge names
+    reports by target order, which is path order: the date in the file name sets it). Without `with_a`
+    the first commit adds B and C only."""
     a, b = solution_doc(note="flooded"), solution_doc(note="clean")
-    pa, pb = solution_path(a, "alice"), solution_path(b, "alice")
-    pl = Pipeline(tmp_path, solutions={pa: a, pb: b})
+    c = solution_doc(OTHER_INSTANCE, "other", [["1", "0", "0"], ["0", "1", "0"], ["0", "0", "1"]])
+    pa = solution_path(a, "alice")
+    pb = solution_path(b, "alice", date="2026-11-19" if held == "first" else "2026-11-21")
+    pc = solution_path(c, "alice", instance="n-0003")
+    pl = Pipeline(tmp_path, solutions={pa: a, pb: b, pc: c} if with_a else {pb: b, pc: c})
     contents = {(pl.early, pa): ci.git_blob_sha(a), (pl.pr_head, pa): ci.git_blob_sha(a),
-                (pl.pr_head, pb): ci.git_blob_sha(b)}
-    return pl, (pa, a), (pb, b), contents
+                (pl.pr_head, pb): ci.git_blob_sha(b), (pl.pr_head, pc): ci.git_blob_sha(c)}
+    return pl, (pa, a), (pb, b), (pc, c), contents
+
+
+def _held_line(pid: str, path: str, waits_for: str, commit: str) -> str:
+    return (f"- STUCK (nothing written, nobody credited, retried on the next run) held back: {pid} {path} "
+            f"waits for {waits_for} (PR #{PR_N}, commit {commit})")
 
 
 def _records_of(pl: Pipeline) -> dict[str, dict]:
@@ -1218,55 +1234,156 @@ def _records_head(pl: Pipeline) -> str:
     return git(pl.remote, "rev-parse", "records")
 
 
-def test_a_flooded_target_never_stops_the_other_targets_from_being_written(tmp_path):
-    """SR5-01: build_writes read every target's origin with no handler, so one ReadLimit (here `early`
-    carries 2,500 runs and GitHub serves the newest 1,000) failed the whole write: nothing was written
-    for any target, and every later run failed the same way. Now the flooded target alone is left
-    unwritten (no fallback first_seen), the job fails, the FAIL line and an alert issue name its PR,
-    commit and path, and the clean target's record is pushed. Once the runs are gone the retry writes
-    the flooded target with its true first_seen."""
-    pl, (pa, a), (pb, b), contents = _flooded_and_clean(tmp_path)
-    earliest = "2026-11-18T00:00:00Z"
-    head_runs = [check_run(2, pl.pr_head, FIRST_RUN)]
+def _stuck_write(pl: Pipeline, plan_out, rdir, contents):
+    """A write with `early` flooded: 2,500 runs, GitHub serves the newest 1,000, so path A's origin
+    stops at a read limit."""
+    api = pl.api(runs={pl.early: _capped_runs(pl.early, FIRST_RUN, EARLIEST),
+                       pl.pr_head: [check_run(2, pl.pr_head, FIRST_RUN)]}, contents=contents)
+    return pl.write(plan_out, rdir, api=api)
+
+
+def _targets(plan_out) -> dict[str, str]:
+    return {t["path"]: t["kind"] for t in json.loads((plan_out / "plan" / "targets.json").read_text())["targets"]}
+
+
+@pytest.mark.parametrize("held", ["first", "later"])
+def test_a_flooded_target_holds_back_its_instance_and_never_stops_another(tmp_path, held):
+    """SR5-01: build_writes read every target's origin with no handler, so one ReadLimit (`early` carries
+    2,500 runs) failed the whole write and every later run. Isolating the flooded target A then opened a
+    credit window: B, on A's instance with a later first_seen, was recorded and shown as the holder
+    (not provisional) while A waited. Now A and every record target of its instance are left unwritten
+    (no fallback first_seen), whether B's report comes before A's in the run or after it; C, on another
+    instance, is written and pushed with its manifest. The job fails; one STUCK line names A, another names
+    B as held back for A with A's PR and commit, the FAIL line names both, and one alert issue names A's
+    PR, commit and path and lists B."""
+    pl, (pa, a), (pb, b), (pc, c), contents = _flooded_and_clean(tmp_path, held)
     plan_out, out = pl.plan()
-    assert out["count"] == "2"
-    rdir = pl.judge(plan_out)
-    api = pl.api(runs={pl.early: _capped_runs(pl.early, FIRST_RUN, earliest), pl.pr_head: head_runs},
-                 contents=contents)
-    rc, env, api = pl.write(plan_out, rdir, api=api)
+    assert out["count"] == "3"
+    order = list(_targets(plan_out))
+    assert (order.index(pb) < order.index(pa)) == (held == "first"), order
+    rc, env, api = _stuck_write(pl, plan_out, pl.judge(plan_out), contents)
     text = summary_text(env)
     assert rc == 1, text
     recs = _records_of(pl)
-    assert set(recs) == {pb}, text                        # the clean target is written and pushed
-    assert recs[pb]["submission"]["first_seen"] == FIRST_RUN
-    assert o.manifest_path(o.spec_id(pl.main.root, "selftest/n-0002")) in pl.records()    # its manifest
+    assert set(recs) == {pc}, text
+    assert (recs[pc]["problem"], recs[pc]["result"]["outcome"]) == (OTHER_INSTANCE, "accepted")
+    assert recs[pc]["submission"]["first_seen"] == FIRST_RUN
+    files = pl.records()
+    assert o.manifest_path(o.spec_id(pl.main.root, OTHER_INSTANCE)) in files
+    assert o.manifest_path(o.spec_id(pl.main.root, "selftest/n-0002")) not in files   # no record, no manifest
     assert outputs(env)["records_sha"] == _records_head(pl)
-    fail = [line for line in text.splitlines() if line.startswith("**FAIL**")]
-    assert len(fail) == 1 and f"pull request #{PR_N}" in fail[0] and pl.early in fail[0] and pa in fail[0], fail
-    assert pb not in fail[0] and "the most GitHub serves" in text, text
+    lines = text.splitlines()
+    assert _held_line("selftest/n-0002", pb, pa, pl.early) in lines, text
+    assert [x for x in lines if x.startswith("- STUCK") and pa in x and "held back" not in x], text
+    assert "1 record(s)" in text and "0 planned target(s) without a valid report" in text, text
+    fail = [line for line in lines if line.startswith("**FAIL**")]
+    assert len(fail) == 1 and f"pull request #{PR_N}" in fail[0] and pl.early in fail[0], fail
+    assert pa in fail[0] and pb in fail[0] and "held back" in fail[0] and pc not in fail[0], fail
+    assert "the most GitHub serves" in text, text
     (issue,) = api.posts("/issues")
     assert issue["title"] == f"record write stopped: selftest/n-0002 {o.bare_hex(o.sha256_id(a))[:12]}"
     assert f"#{PR_N}" in issue["body"] and f"the read stopped on commit `{pl.early}`" in issue["body"]
     assert f"`{pa}`" in issue["body"] and "a read limit" in issue["body"]
+    assert f"`{pb}` (record, submission `{o.sha256_id(b)}`)" in issue["body"] and pc not in issue["body"]
     assert "the most GitHub serves" not in issue["body"]          # validated values only, no error text
-    # the next run plans the flooded target alone and, the runs deleted, writes it with its earliest run
+
+
+def test_a_reverify_target_on_the_stuck_instance_is_held_back_too(tmp_path):
+    """SR5-01 credit window, reverify: B (n-0002) and C (n-0003) are recorded; then a new specification
+    makes both reverify targets, and A, merged with it, has the earliest first_seen on n-0002 but its
+    origin stops at a read limit. B's reverify record would put B in effect under the new spec, the
+    holder while A waits, so it is held back (its report comes before A's in the run); C's reverify is
+    written. After the runs are removed the retry writes A's record and B's reverify."""
+    pl, (pa, a), (pb, b), (pc, c), contents = _flooded_and_clean(tmp_path, "first", with_a=False)
+    plan_out, out = pl.plan()
+    assert out["count"] == "2"
+    assert pl.write(plan_out, pl.judge(plan_out))[0] == 0
+    before = pl.records()
+    yaml_p = pl.main.root / "problems" / "selftest" / "problem.yaml"
+    text = yaml_p.read_text()
+    cur = int(re.search(r"\nversion: (\d+)\n", text).group(1))
+    yaml_p.write_text(text.replace(f"\nversion: {cur}\n", f"\nversion: {cur + 1}\n", 1))
+    ver = pl.main.root / "problems" / "selftest" / "verifier.py"
+    ver.write_text(ver.read_text() + "\n# a change that moves spec_id\n")
+    pl.main.write(pa, a)
+    pl.solutions[pa] = a
+    added = pl.main.commit("A new specification and a solution (#12)")
     plan2, out2 = pl.plan("plan2")
-    assert out2["count"] == "1"
+    assert _targets(plan2) == {pa: "record", pb: "reverify", pc: "reverify"}
+    order = list(_targets(plan2))
+    assert order.index(pb) < order.index(pa), order
     rdir2 = pl.judge(plan2, "reports2")
     pl.run = 7001
-    api = pl.api(runs={pl.early: [check_run(1, pl.early, earliest)], pl.pr_head: head_runs}, contents=contents)
-    rc, env, _ = pl.write(plan2, rdir2, api=api)
+    pulls = [pr_obj(PR_N, "alice", pl.pr_head, merged_at="2026-11-24T12:00:00Z", merge_commit_sha=added,
+                    merged_by="hculap")]
+
+    def api_with(runs):
+        api = pl.api(runs=runs, contents=contents)
+        api.on("GET", f"/commits/{added}/pulls", pulls)
+        return api
+    head_runs = [check_run(2, pl.pr_head, FIRST_RUN)]
+    rc, env, api = pl.write(plan2, rdir2, api=api_with({pl.early: _capped_runs(pl.early, FIRST_RUN, EARLIEST),
+                                                         pl.pr_head: head_runs}))
+    text = summary_text(env)
+    assert rc == 1, text
+    new = {k: json.loads(v) for k, v in pl.records().items() if k not in before}
+    new_recs = [r for k, r in new.items() if k.startswith("records/")]
+    assert [(r["submission"]["path"], r["run"]["kind"]) for r in new_recs] == [(pc, "reverify")], text
+    assert o.manifest_path(o.spec_id(pl.main.root, OTHER_INSTANCE)) in new
+    assert o.manifest_path(o.spec_id(pl.main.root, "selftest/n-0002")) not in pl.records()
+    assert _held_line("selftest/n-0002", pb, pa, pl.early) in text.splitlines(), text
+    (fail,) = [line for line in text.splitlines() if line.startswith("**FAIL**")]
+    assert pa in fail and pb in fail and pc not in fail, fail
+    (issue,) = api.posts("/issues")
+    assert f"`{pb}` (reverify, submission `{o.sha256_id(b)}`)" in issue["body"], issue["body"]
+    # the retry, the runs deleted: A's record with its earliest run, and B's reverify with B's own first_seen
+    plan3, _ = pl.plan("plan3")
+    assert _targets(plan3) == {pa: "record", pb: "reverify"}
+    rdir3 = pl.judge(plan3, "reports3")
+    pl.run = 7002
+    rc, env, api = pl.write(plan3, rdir3, api=api_with({pl.early: [check_run(1, pl.early, EARLIEST)],
+                                                         pl.pr_head: head_runs}))
     assert rc == 0, summary_text(env)
-    sub = _records_of(pl)[pa]["submission"]
-    assert (sub["first_seen"], sub["first_seen_basis"], sub["pr"]) == (earliest, "check-run", PR_N)
+    recs = [json.loads(v) for k, v in pl.records().items() if k.startswith("records/")]
+    got = sorted((r["submission"]["path"], r["run"]["kind"], r["submission"]["first_seen"]) for r in recs)
+    assert got == sorted([(pb, "record", FIRST_RUN), (pc, "record", FIRST_RUN), (pc, "reverify", FIRST_RUN),
+                          (pa, "record", EARLIEST), (pb, "reverify", FIRST_RUN)]), got
+    assert api.posts("/issues") == []
+
+
+@pytest.mark.parametrize("held", ["first", "later"])
+def test_the_retry_writes_the_stuck_target_and_those_it_held_back_with_their_own_first_seen(tmp_path, held):
+    """SR5-01 credit window: once the runs on `early` are deleted, the next run plans A and B (C is
+    recorded), reads A's earliest run, and writes both: A with its earlier first_seen, so it takes the
+    instance's priority it would have lost had B been recorded alone."""
+    pl, (pa, a), (pb, b), (pc, c), contents = _flooded_and_clean(tmp_path, held)
+    plan_out, _ = pl.plan()
+    assert _stuck_write(pl, plan_out, pl.judge(plan_out), contents)[0] == 1
+    plan2, out2 = pl.plan("plan2")
+    assert out2["count"] == "2" and _targets(plan2) == {pa: "record", pb: "record"}
+    rdir2 = pl.judge(plan2, "reports2")
+    pl.run = 7001
+    api = pl.api(runs={pl.early: [check_run(1, pl.early, EARLIEST)],
+                       pl.pr_head: [check_run(2, pl.pr_head, FIRST_RUN)]}, contents=contents)
+    rc, env, api = pl.write(plan2, rdir2, api=api)
+    assert rc == 0, summary_text(env)
+    recs = _records_of(pl)
+    assert set(recs) == {pa, pb, pc}
+    fa, fb = recs[pa]["submission"], recs[pb]["submission"]
+    assert (fa["first_seen"], fa["first_seen_basis"], fa["pr"]) == (EARLIEST, "check-run", PR_N)
+    assert (fb["first_seen"], fb["first_seen_basis"], fb["pr"]) == (FIRST_RUN, "check-run", PR_N)
+    assert fa["first_seen"] < fb["first_seen"]
+    assert {r["run"]["run_id"] for p, r in recs.items() if p != pc} == {"gh-7001-1"}
+    assert api.posts("/issues") == []
 
 
 @pytest.mark.parametrize("where", ["contents", "pulls-of-commit"])
 def test_an_api_error_on_one_targets_origin_is_isolated_and_named(tmp_path, where):
-    """SR5-01: an API error isolates the same way. A 502 on path A's contents stops A only, naming PR
-    #12 and the commit it read; a 502 on the merge commit's pull listing stops both targets (that commit
-    added both) before any PR is known, and the alerts name the adding commit."""
-    pl, (pa, a), (pb, b), contents = _flooded_and_clean(tmp_path)
+    """SR5-01: an API error isolates the same way. A 502 on path A's contents stops A, naming PR #12 and
+    the commit it read, holds back B on A's instance and writes C on another; a 502 on the merge commit's
+    pull listing stops all three (that commit added them) before any PR is known, and the alerts name the
+    adding commit."""
+    pl, (pa, a), (pb, b), (pc, c), contents = _flooded_and_clean(tmp_path)
     plan_out, _ = pl.plan()
     rdir = pl.judge(plan_out)
     api = pl.api(contents=contents)
@@ -1280,12 +1397,14 @@ def test_an_api_error_on_one_targets_origin_is_isolated_and_named(tmp_path, wher
     issues = api.posts("/issues")
     assert issues and all("an API error (HTTP 502)" in i["body"] for i in issues), issues
     if where == "contents":
-        assert set(_records_of(pl)) == {pb}
+        assert set(_records_of(pl)) == {pc}
+        assert _held_line("selftest/n-0002", pb, pa, pl.early) in text.splitlines(), text
         (issue,) = issues
         assert f"#{PR_N}" in issue["body"] and f"the read stopped on commit `{pl.early}`" in issue["body"]
+        assert f"`{pb}` (record" in issue["body"]
     else:
         assert pl.records() == {}                 # nothing written, no manifest without a record either
-        assert len(issues) == 2
+        assert len(issues) == 3 and "held back" not in text, text
         assert all("not identified" in i["body"] and pl.merge_sha in i["body"] for i in issues), issues
         assert "pull request not identified" in text and pl.merge_sha in text, text
 
