@@ -69,6 +69,7 @@ from typing import Any, Callable, Iterable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import oppcore as o  # noqa: E402
+import publication  # noqa: E402  (tools/publication.py: the D-040 publication guard, SR3-04)
 
 REPO = Path(__file__).resolve().parent.parent
 CHECK_PR_PATH = ".github/workflows/check-pr.yml"
@@ -80,8 +81,18 @@ MAX_EVENT_BYTES = 25 * 1024 * 1024
 MAX_REPORT_BYTES = 1024 * 1024
 MAX_REFERENCE_BYTES = 50 * 1024 * 1024
 MAX_TARGETS = 5000
-PR_COMMIT_LIMIT = 250                # the pulls/{n}/commits listing stops at 250 commits
 PATH_COMMIT_CAP = 10                 # SEC-03: commits read per path when ordering another author's PR
+# SR3-01: the API budget of one gate run and of one record's origin (GITHUB_TOKEN: 1,000 calls per hour per
+# repository, shared with the hourly pending snapshot's SNAPSHOT_CALLS). A solution PR adds one file and
+# may have at most PR_COMMIT_CAP commits (read in one call; the gate refuses more), and the duplicate
+# check reads at most OPEN_PR_SCAN other open PRs. GATE_CALLS is pinned by a test of the legitimate
+# worst case (a PR at the commit cap, OPEN_PR_SCAN other open PRs, three copies with the longest path
+# history SEC-03 reads: 153 calls); five such runs and one snapshot stay under 1,000 an hour. A typical
+# gate makes fewer than ten. ORIGIN_CALLS is three times a merged PR's origin at the commit cap (45).
+PR_COMMIT_CAP = 20
+OPEN_PR_SCAN = 40
+GATE_CALLS = 160
+ORIGIN_CALLS = 150
 # SR2-02: API calls one pending snapshot may make (GITHUB_TOKEN: 1,000 per hour per repository), and
 # calls per open PR: its file listing, the blob, the path's commits, then /contents and /actions/runs
 # for the head and each of those commits.
@@ -144,6 +155,16 @@ class APIError(CIError):
     def __init__(self, message: str, status: int | None = None):
         super().__init__(message)
         self.status = status
+
+
+class ReadLimit(APIError):
+    """SR3-01: a read stopped by one of our own limits (`call_budget`, the pages `paginate` reads, the
+    commits a PR may have). What was not read could have changed the answer, so this is never read as
+    "unknown": the gate refuses, the write job fails, and nobody is credited."""
+
+
+class TooManyCommits(ReadLimit):
+    pass
 
 
 # ---------------------------------------------------------------------------
@@ -315,6 +336,7 @@ class GitHub:
                     raise APIError(f"{method} {path}: HTTP {exc.code} redirect refused", exc.code) from None
                 raw = exc.read(MAX_API_BYTES + 1) if exc.fp else b""
                 if exc.code in (502, 503, 504) and attempt < 2:
+                    self._spend(f"{method} {path} (retry)")      # SR3-07: every attempt is a call
                     time.sleep(2 * (attempt + 1))
                     continue
                 try:
@@ -324,6 +346,7 @@ class GitHub:
                 return exc.code, payload
             except (urllib.error.URLError, TimeoutError, OSError) as exc:
                 if attempt < 2:
+                    self._spend(f"{method} {path} (retry)")
                     time.sleep(2 * (attempt + 1))
                     continue
                 raise APIError(f"{method} {path}: network error ({type(exc).__name__})") from None
@@ -332,7 +355,7 @@ class GitHub:
     def _spend(self, what: str) -> None:
         """Count one API call; past `limit` (call_budget) the call is refused before it is sent."""
         if self.limit is not None and self.calls >= self.limit:
-            raise APIError(f"{what}: the API call budget is spent")
+            raise ReadLimit(f"{what}: the API call budget is spent")
         self.calls += 1
 
     def request(self, method: str, path: str, params: dict | None = None, body: Any = None) -> Any:
@@ -381,7 +404,7 @@ class GitHub:
             if len(items) < 100:
                 break
         else:
-            raise APIError(f"GET {path}: more than {max_pages} pages; the listing would be truncated")
+            raise ReadLimit(f"GET {path}: more than {max_pages} pages; the listing would be truncated")
         if total is not None and len(out) < total:
             raise APIError(f"GET {path}: listing truncated ({len(out)} of {total})")
         return out
@@ -643,10 +666,14 @@ class Priority:
         self._runs: dict[str, list[dict]] = {}
 
     def pr_commits(self, pr: int) -> list[str]:
+        """SR3-01: a PR's commits in one call. More than PR_COMMIT_CAP raises TooManyCommits: the gate
+        refuses such a solution PR, so a walk over a PR's commits makes at most PR_COMMIT_CAP lookups."""
         if pr not in self._commits:
-            items = self.api.paginate(f"/pulls/{pr}/commits")
-            if len(items) >= PR_COMMIT_LIMIT:
-                raise APIError(f"pull request #{pr} has {PR_COMMIT_LIMIT} or more commits; the listing may be truncated")
+            items = self.api.get(f"/pulls/{pr}/commits", {"per_page": PR_COMMIT_CAP + 1, "page": 1})
+            if not isinstance(items, list):
+                raise APIError(f"GET /pulls/{pr}/commits: expected a list")
+            if len(items) > PR_COMMIT_CAP:
+                raise TooManyCommits(f"pull request #{pr} has more than {PR_COMMIT_CAP} commits")
             self._commits[pr] = [v_sha40(c.get("sha") if isinstance(c, dict) else None) for c in items]
         return self._commits[pr]
 
@@ -728,7 +755,16 @@ def git_blob_sha(data: bytes) -> str:
 
 def submission_origin(api: GitHub, prio: Priority, main: Path, main_sha: str, path: str, blob_sha: str,
                       run_created_at: str) -> dict:
-    """The PR, head commit, review and first_seen of a merged solution path (RULES 5.6, D-008)."""
+    """The PR, head commit, review and first_seen of a merged solution path (RULES 5.6, D-008), read in at
+    most ORIGIN_CALLS calls (SR3-01). A merged PR over PR_COMMIT_CAP commits (the gate refuses those) or
+    a read past the budget raises ReadLimit: the write job fails and is retried (RULES 5.6), and no record
+    is written, so nobody is credited on a partial read."""
+    with call_budget(api, ORIGIN_CALLS):
+        return _submission_origin(api, prio, main, main_sha, path, blob_sha, run_created_at)
+
+
+def _submission_origin(api: GitHub, prio: Priority, main: Path, main_sha: str, path: str, blob_sha: str,
+                       run_created_at: str) -> dict:
     out = git(main, "log", "--format=%H", "--diff-filter=A", main_sha, "--", path).decode().split()
     if not out:
         raise CIError("the solution path has no adding commit on main")
@@ -870,30 +906,37 @@ def run_gate(base: Path, head: Path, ev: Event, api: GitHub | None, now: str | N
     prio = Priority(api) if api is not None else None
     author = None
     try:
-        if not r.ok:
-            raise GateFail(r.message)
-        if "platform" in r.routes and {"decision", "formal-env"} & set(r.routes):
-            raise GateFail(SPLIT_PLATFORM)
-        if ev.pr is not None:
-            if api is None:
-                raise GateFail("the gate needs the GitHub API for a pull request")
-            pull = api.get(f"/pulls/{ev.pr}")
-            author = v_actor((pull.get("user") or {}).get("login") if isinstance(pull, dict) else None, "PR author")
-            if (pull.get("base") or {}).get("ref") != ev.default_branch:
-                raise GateFail(f"a pull request must target `{ev.default_branch}`")
-        else:
-            author = ev.actor
-        if r.solution is not None and is_bot(author):
-            raise GateFail("a bot account cannot submit a solution")
-        if r.solution is not None:
-            data = _solution_checks(base, head, head_sha, changes[0], r.solution, author, ev, policy, res, prio, now)
-        if ev.pr is not None:
-            _limit_checks(api, ev.pr, author, roster, policy, r.route, res)
-            if r.solution is not None and data is not None:
-                _open_pr_duplicates(api, prio, ev.pr, res, data, policy)
+        # SR3-01: one run reads at most GATE_CALLS; a read past it, or past any other read limit, refuses.
+        with call_budget(api, GATE_CALLS) if api is not None else contextlib.nullcontext():
+            if not r.ok:
+                raise GateFail(r.message)
+            if "platform" in r.routes and {"decision", "formal-env"} & set(r.routes):
+                raise GateFail(SPLIT_PLATFORM)
+            if ev.pr is not None:
+                if api is None:
+                    raise GateFail("the gate needs the GitHub API for a pull request")
+                pull = api.get(f"/pulls/{ev.pr}")
+                author = v_actor((pull.get("user") or {}).get("login") if isinstance(pull, dict) else None, "PR author")
+                if (pull.get("base") or {}).get("ref") != ev.default_branch:
+                    raise GateFail(f"a pull request must target `{ev.default_branch}`")
+            else:
+                author = ev.actor
+            if r.solution is not None and is_bot(author):
+                raise GateFail("a bot account cannot submit a solution")
+            if r.solution is not None:
+                data = _solution_checks(base, head, head_sha, changes[0], r.solution, author, ev, policy, res, prio, now)
+            if ev.pr is not None:
+                listing = _limit_checks(api, ev.pr, author, roster, policy, r.route, res)
+                if r.solution is not None and data is not None:
+                    _open_pr_duplicates(api, prio, ev.pr, res, data, policy, listing)
     except GateFail as exc:
         res.ok = False
         res.message = str(exc)
+    except ReadLimit as exc:
+        res.ok = False
+        res.message = (f"the gate stopped at a read limit before it finished ({exc}; at most {GATE_CALLS} API "
+                       "calls a run), so nothing was accepted. Re-run the check later; if it stops again, a "
+                       "maintainer can look at the open pull requests it reads")
     except (o.ContractError, CIError) as exc:
         res.ok = False
         res.message = str(exc)
@@ -943,6 +986,13 @@ def _solution_checks(base: Path, head: Path, head_sha: str, change: o.Change, pa
     if author is None or parsed["login"] != author:
         raise GateFail("the login in the solution path must equal the PR author's GitHub login exactly")
     res.checks.append("path login equals the PR author")
+    if prio is not None and ev.pr is not None:
+        try:      # SR3-01: the PR's own history is read in one call, on both tracks
+            count = len(prio.pr_commits(ev.pr))
+        except TooManyCommits:
+            raise GateFail(f"a solution pull request may have at most {PR_COMMIT_CAP} commits; squash them into "
+                           "one commit and push again") from None
+        res.checks.append(f"{count} commit(s) in the pull request (at most {PR_COMMIT_CAP})")
     entry = tree_entry(head, head_sha, path)
     if entry is None or entry[1] != "blob" or entry[0] not in ("100644", "100755"):
         raise GateFail(msgs["symlink"])
@@ -1066,18 +1116,21 @@ def _formal_solutions(base: Path, family: str, version: str) -> list[str]:
     return [str(f.relative_to(base)) for f in sorted(folder.iterdir()) if f.is_file() and not f.is_symlink()]
 
 
-def _pr_files(api: GitHub, pr: int) -> list[dict]:
-    return [f for f in api.paginate(f"/pulls/{pr}/files") if isinstance(f, dict)]
+def _open_prs(api: GitHub) -> list[dict]:
+    return [p for p in api.paginate("/pulls", {"state": "open"}) if isinstance(p, dict)]
 
 
-def _limit_checks(api: GitHub, pr: int, author: str, roster: dict, policy: dict, route: str, res: GateResult) -> None:
-    """D-016: at most 3 open PRs per author not on the roster, at most one formal solution."""
+def _limit_checks(api: GitHub, pr: int, author: str, roster: dict, policy: dict, route: str,
+                  res: GateResult) -> list[dict] | None:
+    """D-016: at most 3 open PRs per author not on the roster, at most one formal solution. Returns the
+    open-PR listing when it was read, for the duplicate check (SR3-01: one listing a run)."""
     if roster_roles(roster, author):
         res.checks.append("PR limits: author is on the roster (exempt)")
-        return
+        return None
+    listing = _open_prs(api)
     mine = []
-    for p in api.paginate("/pulls", {"state": "open"}):
-        if not isinstance(p, dict) or p.get("number") == pr:
+    for p in listing:
+        if p.get("number") == pr:
             continue
         login = (p.get("user") or {}).get("login")
         if isinstance(login, str) and login == author:
@@ -1086,42 +1139,82 @@ def _limit_checks(api: GitHub, pr: int, author: str, roster: dict, policy: dict,
         raise GateFail(policy["messages"]["pr-limit"])
     if route == "solution-formal":
         pat = re.compile(policy["solution_patterns"]["formal"])
-        for n in mine:
-            if any(isinstance(f.get("filename"), str) and pat.fullmatch(f["filename"]) for f in _pr_files(api, n)):
+        for n in mine:      # SR3-01: the first page of each; a full page without a match cannot be judged
+            files = api.get(f"/pulls/{n}/files", {"per_page": 100, "page": 1})
+            if not isinstance(files, list):
+                raise APIError(f"GET /pulls/{n}/files: expected a list")
+            if any(isinstance(f, dict) and isinstance(f.get("filename"), str) and pat.fullmatch(f["filename"])
+                   for f in files):
                 raise GateFail(policy["messages"]["pr-limit"])
+            if len(files) >= 100:
+                raise GateFail(f"your open pull request #{n} changes 100 or more files, so the gate cannot check "
+                               "the limit of one formal solution (D-016); close it or make it smaller")
     res.checks.append(f"PR limits: {len(mine)} other open PR(s) by the author")
+    return listing
 
 
-def _open_pr_duplicates(api: GitHub, prio: Priority, pr: int, res: GateResult, data: bytes, policy: dict) -> None:
-    """RULES 2.1: a file whose bytes equal a file in another open solution PR that came first."""
+def _open_pr_duplicates(api: GitHub, prio: Priority, pr: int, res: GateResult, data: bytes, policy: dict,
+                        listing: list[dict] | None) -> None:
+    """RULES 2.1 (b): a file whose bytes equal a file in another open solution PR that came first.
+
+    SR3-01: one call reads the first entries of each other open PR's file listing, and only a PR whose
+    one changed file is an added solution path (oppcore.classify), naming its author (SR3-02), of this
+    problem and with these bytes, is ordered against this one. More than OPEN_PR_SCAN other open PRs, or
+    a read stopped by a limit (ReadLimit: our budget, a listing past the pages it reads, or GitHub's rate
+    limit, HTTP 403 or 429), refuses the gate: RULES 2.1 (b) fails the gate on an API error, and passing
+    on what was not read could accept a later copy. Run listings are kept by commit, so anyone can
+    lengthen another PR's. Any other failure of that PR's lookup (its path history unreadable or past
+    PATH_COMMIT_CAP, which only its author writes, or a server error) stays "unknown, never earlier"
+    (SEC-03)."""
+    if listing is None:
+        listing = _open_prs(api)
+    others = []
+    for p in listing:
+        login = (p.get("user") or {}).get("login")
+        if p.get("number") == pr or not isinstance(login, str):
+            continue
+        others.append((v_int(p.get("number"), "pull request number"), login, p))
+    if len(others) > OPEN_PR_SCAN:
+        raise GateFail(f"there are more than {OPEN_PR_SCAN} other open pull requests, more than the gate reads "
+                       "to rule out an earlier identical file (RULES 2.1), so nothing was accepted. Re-run the "
+                       "check when fewer are open")
     blob = git_blob_sha(data)
     sol_area = re.compile(policy["solutions_area"])
-    mine_er = None
-    for p in api.paginate("/pulls", {"state": "open"}):
-        if not isinstance(p, dict) or p.get("number") == pr:
+    raw = mine_er = None
+    for n, login, p in sorted(others, key=lambda x: x[0]):
+        files = api.get(f"/pulls/{n}/files", {"per_page": 2, "page": 1})
+        if not isinstance(files, list):
+            raise APIError(f"GET /pulls/{n}/files: expected a list")
+        if len(files) != 1 or not isinstance(files[0], dict):
+            continue          # no file, or more than one: its gate refuses it as it stands (RULES 6)
+        f = files[0]
+        name = f.get("filename")
+        if f.get("status") != "added" or f.get("sha") != blob or not isinstance(name, str) \
+                or not sol_area.match(name):
             continue
-        n = v_int(p.get("number"), "pull request number")
-        for f in _pr_files(api, n):
-            name = f.get("filename")
-            if f.get("status") != "added" or f.get("sha") != blob or not isinstance(name, str) \
-                    or not sol_area.match(name):
-                continue
-            parsed = o.parse_solution_path(name, policy)
-            if not parsed or problem_id_of(parsed) != res.problem_id:
-                continue
+        parsed = o.parse_solution_path(name, policy)
+        if not parsed or problem_id_of(parsed) != res.problem_id or parsed["login"] != login:
+            continue          # SR3-02: a path naming someone else is refused on every revision
+        if raw is None:
             content = api.get(f"/git/blobs/{blob}")
             raw = base64.b64decode(content.get("content", "")) if isinstance(content, dict) else b""
-            if o.sha256_id(raw) != res.sha256:
-                continue
-            try:      # SEC-03: another author's PR is read within a budget; unknown is never earlier
-                theirs = prio.earliest_run_bounded(name, blob, (p.get("head") or {}).get("sha"))
-            except CIError:
-                theirs = None
-            if mine_er is None:
-                mine_er = prio.earliest_run(pr, res.path, blob) or now_utc()
-            if theirs is not None and (theirs, n) < (mine_er, pr):
-                raise GateFail(policy["messages"]["duplicate-content"])
-    res.checks.append("no earlier open PR with identical bytes")
+        if o.sha256_id(raw) != res.sha256:
+            continue
+        try:
+            theirs = prio.earliest_run_bounded(name, blob, (p.get("head") or {}).get("sha"))
+        except ReadLimit:
+            raise
+        except APIError as exc:
+            if exc.status in (403, 429):
+                raise ReadLimit(f"{exc}, GitHub's rate limit") from None
+            theirs = None     # SEC-03: unknown, never earlier
+        except CIError:
+            theirs = None
+        if mine_er is None:
+            mine_er = prio.earliest_run(pr, res.path, blob) or now_utc()
+        if theirs is not None and (theirs, n) < (mine_er, pr):
+            raise GateFail(policy["messages"]["duplicate-content"])
+    res.checks.append(f"no earlier open PR with identical bytes ({len(others)} other open PR(s) read)")
 
 
 def write_targets(out: Path, head_sha: str | None, kind: str, targets: list[dict], files: dict[str, bytes],
@@ -1816,6 +1909,10 @@ def problem_route_check(base: Path, head: Path, ev: Event, changes: list[o.Chang
                 errors.append(f"`{fam}`: specification does not validate: {str(exc)[:200]}")
                 continue
             oks.append(f"`{fam}`: specification validates ({len(insts)} instance(s))")
+            rel = f"problems/{fam}/problem.yaml"
+            if any(c.path == rel and c.status != "D" for c in changes):
+                # SR3-04: publication holds against the base's roster, DECISIONS and agent checks
+                errors += [_one_line(e, 600) for e in publication.route_problems(base, rel, new)]
             if on_base:
                 old = o.load_problem(base, fam)
                 old_insts = {i.id: i for i in o.instances(base, fam)}
@@ -2258,10 +2355,13 @@ def _one_line(text: str, limit: int = 300) -> str:
     return s if len(s) <= limit else s[: limit - 3] + "..."
 
 
-def catalog_route_check(head: Path, ev: Event, changes: list[o.Change], policy: dict) -> tuple[list[str], list[str]]:
+def catalog_route_check(base: Path, head: Path, ev: Event, changes: list[o.Change],
+                        policy: dict) -> tuple[list[str], list[str]]:
     """Run tools/dev/catalog_check.py's offline checks over the whole catalog/ of the PR head, so the
     route is never weaker than the checker. Any finding fails the route, also one in a file the PR
-    did not touch."""
+    did not touch. A changed entry with `state: published` must also hold as published against the
+    base checkout's roster, DECISIONS and agent checks (SR3-04, D-040 b-d: tools/publication.py), so a
+    PR cannot add the decision or the check that backs its own publication."""
     checker = catalog_checker()
     oks: list[str] = []
     changed = sorted({c.path for c in changes if c.path.startswith("catalog/") and c.status != "D"})
@@ -2270,6 +2370,9 @@ def catalog_route_check(head: Path, ev: Event, changes: list[o.Change], policy: 
         export_catalog(head, ev.head_sha, folder, checker.MAX_ENTRY_BYTES, checker.MAX_FILES)
         rep = checker.check_catalog(folder, login_pattern=policy["login_pattern"])
     errors = [_one_line(e) for e in rep.errors]
+    for path in changed:
+        doc = rep.entries.get(path[len("catalog/"):])      # a valid entry only; the checker names the rest
+        errors += [_one_line(e, 600) for e in publication.route_problems(base, path, doc)]
     oks.append(f"catalog check (tools/dev/catalog_check.py): {len(rep.entries)} entries valid, "
                f"{len(rep.errors)} findings")
     oks += [_one_line(line) for line in rep.oks if any(line.startswith(p + ": ") for p in changed)]
@@ -2281,7 +2384,7 @@ def catalog_route_check(head: Path, ev: Event, changes: list[o.Change], policy: 
 
 def cmd_catalog_checks(a, env, api) -> int:
     ev, policy, changes = _changes_for(a, env)
-    oks, errors = catalog_route_check(Path(a.head), ev, changes, policy)
+    oks, errors = catalog_route_check(Path(a.base), Path(a.head), ev, changes, policy)
     return _report(env, "catalog checks", oks, errors)
 
 
@@ -3274,17 +3377,19 @@ def _pr_files_head(api: GitHub, pr: int, width: int) -> list:
     return out[:width]
 
 
-def _gate_could_accept(files: list, policy: dict) -> bool:
+def _gate_could_accept(files: list, policy: dict, author: str) -> bool:
     """SR2-02: the gate accepts a PR that touches a solutions/ folder only when its one changed file is
     an added solution path (oppcore.classify, RULES 6: anything more is `mixed-solution` or `invalid`
-    on every revision that has it). Only such a PR can merge as it stands, so only its file is looked up."""
+    on every revision that has it), and (SR3-02) only when that path's login is the PR's author. Only
+    such a PR can merge as it stands, so only its file is looked up."""
     if len(files) != 1 or not isinstance(files[0], dict):
         return False
     path, status, prev = files[0].get("filename"), STATUS.get(files[0].get("status")), files[0].get("previous_filename")
     if not isinstance(path, str) or status is None:
         return False
     r = o.classify([o.Change(status, path, old_path=prev if isinstance(prev, str) else None)], policy)
-    return r.ok and r.route in ("solution-numeric", "solution-formal")
+    return r.ok and r.route in ("solution-numeric", "solution-formal") and r.solution is not None \
+        and r.solution.get("login") == author
 
 
 def _snapshot_pr(api: GitHub, prio: Priority, p: dict, n: int, author: str, head: str, created: str,
@@ -3297,7 +3402,7 @@ def _snapshot_pr(api: GitHub, prio: Priority, p: dict, n: int, author: str, head
     if not any(isinstance(f, dict) and isinstance(f.get("filename"), str) and sol_area.match(f["filename"])
                for f in files):
         return None
-    lookups = _gate_could_accept(files, policy)
+    lookups = _gate_could_accept(files, policy, author)
     entries = []
     for f in files:
         if not isinstance(f, dict):
@@ -3333,10 +3438,12 @@ def pending_snapshot(api: GitHub, repo_name: str, policy: dict, fetched_at: str,
     with each solution file's problem (from its path), sha256 and RULES 5.6 earliest_run.
 
     The API budget is fixed (SEC-03, SR2-02). The whole snapshot makes at most SNAPSHOT_CALLS calls and
-    each PR at most PR_SNAPSHOT_CALLS; PRs are read in number order. A PR's file listing reads at most
-    max_changed_files entries, and sha256 and earliest_run are looked up only for a PR whose one changed
-    file is an added solution path (`_gate_could_accept`): any other PR touching solutions/ fails the
-    gate on that revision, so it is listed with both null. A lookup that fails or runs over a budget
+    each PR at most PR_SNAPSHOT_CALLS; PRs are read one per author per round (each author's lowest number
+    first, authors in the order of their lowest PR), so a few authors' many PRs cannot use up the budget
+    before another author's PR is read (SR3-02), and listed in number order. A PR's file listing reads at
+    most max_changed_files entries, and sha256 and earliest_run are looked up only for a PR whose one
+    changed file is an added solution path naming its author (`_gate_could_accept`): any other PR
+    touching solutions/ fails the gate, so it is listed with both null. A lookup that fails or runs over a budget
     leaves earliest_run null, and a PR whose files cannot be read (or that the snapshot's budget no
     longer reaches) is left out. A null or missing earliest_run never makes a held record provisional
     (RULES 5.4.7 needs one earlier than the holder's first_seen), so the snapshot is only ever later,
@@ -3347,6 +3454,7 @@ def pending_snapshot(api: GitHub, repo_name: str, policy: dict, fetched_at: str,
     prs = []
     with call_budget(api, SNAPSHOT_CALLS):
         listing = api.paginate("/pulls", {"state": "open"})
+        by_author: dict[str, list[tuple]] = {}
         for p in sorted((x for x in listing if isinstance(x, dict)),
                         key=lambda x: x.get("number") if isinstance(x.get("number"), int) else 0):
             try:
@@ -3356,6 +3464,10 @@ def pending_snapshot(api: GitHub, repo_name: str, policy: dict, fetched_at: str,
                 created = v_utc(p.get("created_at"), "created_at")
             except CIError:
                 continue
+            by_author.setdefault(author, []).append((n, author, head, created, p))
+        rounds = max((len(v) for v in by_author.values()), default=0)
+        order = [q[k] for k in range(rounds) for q in by_author.values() if k < len(q)]   # SR3-02
+        for n, author, head, created, p in order:
             try:
                 with call_budget(api, PR_SNAPSHOT_CALLS):
                     entry = _snapshot_pr(api, prio, p, n, author, head, created, policy, errors)
@@ -3364,6 +3476,7 @@ def pending_snapshot(api: GitHub, repo_name: str, policy: dict, fetched_at: str,
                 continue
             if entry is not None:
                 prs.append(entry)
+    prs.sort(key=lambda e: e["number"])
     doc = {"contract": o.CONTRACT_PENDING, "repo": repo_name, "fetched_at": v_utc(fetched_at), "prs": prs}
     errs = o.validate(doc, "pending")
     if errs:

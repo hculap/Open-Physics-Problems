@@ -412,11 +412,12 @@ UNREAD_LABEL = ("Not reviewed by a person. Published by the maintainer without e
 def review_lines(index: dict | None, pid: str) -> list[str]:
     """The label and the known gaps problems.json carries for `pid` (D-040 c), one terminal-safe line
     each: [] without an index, for an entry it does not hold, or one not marked `reviewed_by_person:
-    false`. A gap is hostile text: its line breaks and tabs are folded into spaces."""
+    false`. A gap and the report URL are hostile text (the schema allows any string): their line breaks
+    and tabs are folded into spaces, so neither can forge an output line (SR3-05)."""
     entry = (index or {}).get(pid)
     if not entry or entry.get("reviewed_by_person") is not False:
         return []
-    return [safe(UNREAD_LABEL + str(entry.get("report_url") or ""))] + \
+    return [safe(UNREAD_LABEL + " ".join(str(entry.get("report_url") or "").split()))] + \
         [safe("known gap: " + " ".join(str(g).split())) for g in entry.get("known_gaps") or []]
 
 
