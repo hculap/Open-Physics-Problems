@@ -1,0 +1,45 @@
+{
+  "problem": "selftest/n-0006",
+  "payload": {
+    "points": [
+      [
+        "1",
+        "0",
+        "0"
+      ],
+      [
+        "-1",
+        "0",
+        "0"
+      ],
+      [
+        "0",
+        "1",
+        "0"
+      ],
+      [
+        "0",
+        "-1",
+        "0"
+      ],
+      [
+        "0",
+        "0",
+        "1"
+      ],
+      [
+        "0",
+        "0",
+        "-1"
+      ]
+    ]
+  },
+  "meta": {
+    "agent": "opp-e2e-driver",
+    "model": "none",
+    "human_role": "none",
+    "method": "Pipeline self-test file in a mixed PR (W3).",
+    "derived_from": null,
+    "notes": "e2e w3 20261130T205159Z mixed"
+  }
+}
