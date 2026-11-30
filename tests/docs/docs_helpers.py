@@ -255,10 +255,14 @@ def require_committed() -> None:
 
 
 def make_clone(dest: Path) -> Path:
+    """A fresh clone of this checkout's HEAD, on a branch named `main`, as an agent's clone of the upstream
+    repository is. `opp check-pr` and `opp submit` take `main` as the PR's base, so without the rename a
+    clone of a slice branch would diff against whatever `main` the source repository holds."""
     r = subprocess.run([tool_path("git"), "clone", "--quiet", "--no-hardlinks", str(REPO), str(dest)],
                        capture_output=True, text=True, check=False)
     if r.returncode != 0:
         pytest.fail(f"git clone failed: {r.stderr}")
+    git(dest, "checkout", "--quiet", "-B", "main")
     return dest
 
 
