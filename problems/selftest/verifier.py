@@ -291,3 +291,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+# route self-test 20261130T161709Z (W3); this PR is closed without merging
