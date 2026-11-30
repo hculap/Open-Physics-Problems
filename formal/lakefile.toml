@@ -1,4 +1,4 @@
-# Judge project for the formal track (draft, Lean spike W7).
+# Judge project for the formal track (draft, Lean spike W7). Probe PR for E2E-03: do not merge.
 # Trusted files: this lakefile, lake-manifest.json, lean-toolchain, comparator.json and
 # Challenge.lean. Only Solution.lean comes from a submission, copied in at judge time.
 name = "OPPJudge"
