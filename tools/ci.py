@@ -138,7 +138,11 @@ REQUIREMENTS = {
 # SEC-01: what the gate job exports (check-pr.yml `gate.outputs`). verdict authorizes on these values
 # only; the `gate` artifact must equal them field by field.
 GATE_OUTPUTS = ("route", "routes", "judge", "ok", "head_sha", "main_sha", "problem_id", "path", "sha256")
-GATE_OUTPUTS_REQUIRED = ("route", "routes", "ok")      # never empty, so never left out by GitHub
+# SR4-05: gate_outputs writes these non-empty on every route, so GitHub never leaves them out; and the
+# file identity on a solution route whose gate passed. Only these may be absent: problem_id, path and
+# sha256 on any other route, or on a solution route whose gate failed before it read the file.
+GATE_OUTPUTS_REQUIRED = ("route", "routes", "judge", "ok", "head_sha", "main_sha")
+GATE_OUTPUTS_SOLUTION = ("problem_id", "path", "sha256")
 GATE_BOUND = ("route", "routes", "judge", "ok", "head_sha", "base_sha", "problem_id", "path", "sha256")
 SPLIT_PLATFORM = ("This PR mixes a decision or formal/ change with a platform change. Split it: one PR for the "
                   "decision or formal/ change, one for everything else.")
@@ -1799,12 +1803,15 @@ def trusted_gate(needs: Any) -> tuple[dict | None, str]:
     if not isinstance(out, dict) or not out:
         return None, "the gate job exported no outputs"
     # GitHub leaves an output whose value is empty out of needs.<job>.outputs, so an absent key is the
-    # empty string the gate wrote (problem_id, path and sha256 on every non-solution route). Only the
-    # gate job sets these outputs; the checks below and in verdict_decision fail closed on any value a
-    # route needs that is empty.
-    if any(k in out and not isinstance(out[k], str) for k in GATE_OUTPUTS) \
-            or any(not out.get(k) for k in GATE_OUTPUTS_REQUIRED):
-        return None, "the gate job's outputs are incomplete"
+    # empty string the gate wrote. SR4-05: that holds only where the gate writes an empty value
+    # (GATE_OUTPUTS_SOLUTION off a passed solution route); any other absent or empty output is refused.
+    # Only the gate job sets these outputs; the checks below and in verdict_decision fail closed on any
+    # value a route needs that is empty.
+    if any(k in out and not isinstance(out[k], str) for k in GATE_OUTPUTS):
+        return None, "the gate job's outputs are malformed"
+    missing = [k for k in GATE_OUTPUTS_REQUIRED if not out.get(k)]
+    if missing:
+        return None, f"the gate job's outputs are incomplete (no `{missing[0]}`)"
     out = {k: out.get(k, "") for k in GATE_OUTPUTS}
     try:
         routes = load_api_json(out["routes"].encode("utf-8"), 100_000)
@@ -1812,6 +1819,10 @@ def trusted_gate(needs: Any) -> tuple[dict | None, str]:
         routes = None
     if not isinstance(routes, list) or not all(isinstance(x, str) for x in routes) or out["ok"] not in ("true", "false"):
         return None, "the gate job's outputs are malformed"
+    if out["ok"] == "true" and (out["route"] in JUDGE_JOB or any(r in JUDGE_JOB for r in routes)):
+        missing = [k for k in GATE_OUTPUTS_SOLUTION if not out[k]]
+        if missing:
+            return None, f"the gate job's outputs are incomplete (no `{missing[0]}` on a solution route)"
     return {"route": out["route"], "routes": routes, "judge": out["judge"], "ok": out["ok"] == "true",
             "head_sha": out["head_sha"] or None, "base_sha": out["main_sha"] or None,
             "problem_id": out["problem_id"] or None, "path": out["path"] or None,

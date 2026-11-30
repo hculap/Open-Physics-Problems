@@ -422,3 +422,51 @@ def test_a_solution_route_whose_hash_output_is_absent_still_fails(tmp_path, nume
     rc, text = run_verdict(tmp_path, gate, {"numeric-reports": [numeric_report]}, needs_of(NUMERIC_NEEDS),
                            outputs=outputs)
     assert rc == 1, text
+
+
+# ---------------------------------------------------------------------------
+# SR4-05: only the outputs a gate really leaves empty may be absent
+# ---------------------------------------------------------------------------
+
+@pytest.mark.W4
+@pytest.mark.parametrize("missing", ["problem_id", "path", "sha256", "judge", "main_sha", "head_sha"])
+def test_a_passed_solution_gate_without_a_file_identity_or_binding_output_fails_as_incomplete(
+        tmp_path, numeric_report, missing):
+    """SR4-05: gate_outputs writes judge, head_sha and main_sha non-empty on every route, and problem_id,
+    path and sha256 on a solution route whose gate passed. Absent, they are never read as empty."""
+    gate = gate_doc(numeric_report)
+    outputs = {k: v for k, v in outputs_of(gate).items() if k != missing}
+    rc, text = run_verdict(tmp_path, gate, {"numeric-reports": [numeric_report]}, needs_of(NUMERIC_NEEDS),
+                           outputs=outputs)
+    assert rc == 1 and "the gate job's outputs are incomplete" in text, text
+
+
+@pytest.mark.W3
+@pytest.mark.parametrize("missing, artifact", [("judge", {"judge": ""}), ("main_sha", {"base_sha": None})])
+def test_an_absent_judge_or_main_sha_fails_even_where_the_artifact_agrees(tmp_path, missing, artifact):
+    """SR4-05: on a catalog PR whose catalog job passed, an absent judge or main_sha output was read as
+    empty, and a gate artifact with the same empty value matched it: the verdict passed."""
+    gate = dict(route_gate_doc("catalog"), **artifact)
+    outputs = {k: v for k, v in outputs_of(route_gate_doc("catalog")).items() if k != missing}
+    rc, text = run_verdict(tmp_path, gate, {}, needs_of(dict(ROUTE_NEEDS, catalog="success")), outputs=outputs)
+    assert rc == 1 and "the gate job's outputs are incomplete" in text, text
+
+
+@pytest.mark.W4
+def test_a_solution_gate_that_failed_early_keeps_its_own_reason(tmp_path):
+    """A solution PR for a family main does not have fails its gate before the gate knows the problem or
+    the file hash, so GitHub leaves problem_id and sha256 out (real run_gate output). The verdict fails
+    on the failed gate, not on outputs that a failed gate never writes."""
+    from ci_helpers import gate_api, make_pr, solution_doc, solution_path
+    data = solution_doc(problem="nofam/n-0001")
+    pr = make_pr(tmp_path, {solution_path(data, "alice", instance="n-0001", family="nofam"): data})
+    env = pr_env(tmp_path, pr)
+    res, _ = ci.run_gate(pr.base, pr.head, ci.load_event(env), gate_api(pr))
+    doc = res.doc()
+    assert doc["route"] == "solution-numeric" and doc["ok"] is False and "does not exist" in doc["message"]
+    outputs = outputs_of(doc)
+    assert not {"problem_id", "sha256"} & set(outputs), outputs
+    needs = needs_of(dict(NUMERIC_NEEDS, gate="failure", **{"numeric-judge": "skipped"}))
+    rc, text = run_verdict(tmp_path, dict(doc, head_sha=HEAD), {}, needs, outputs=dict(outputs, head_sha=HEAD))
+    assert rc == 1 and "**FAIL**" in text and "outputs are incomplete" not in text, text
+    assert "route: `solution-numeric`" in text, text
