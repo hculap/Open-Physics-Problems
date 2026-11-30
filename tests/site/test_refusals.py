@@ -198,6 +198,16 @@ def test_refuses_a_feed_with_entity_declarations(plain):
     _refuses(main, index, out, r"feed\.xml: DOCTYPE and entity declarations are not allowed")
 
 
+@pytest.mark.S4
+@pytest.mark.req("R-F-98")
+def test_refuses_a_feed_that_links_a_selftest_page(plain):
+    main, index, out = plain
+    feed = fd.FEED.replace("</channel>", "<item><title>Record: selftest/n-0002 by early</title>"
+                           "<link>https://example.invalid/site-fixture/p/selftest/n-0002/</link></item>\n</channel>")
+    (index / "feed.xml").write_text(feed)
+    _refuses(main, index, out, r"feed\.xml names the self-test family selftest: a self-test page is never linked")
+
+
 def test_refuses_a_feed_that_is_not_rss_or_atom(plain):
     main, index, out = plain
     (index / "feed.xml").write_bytes(b"<html><body>not a feed</body></html>")

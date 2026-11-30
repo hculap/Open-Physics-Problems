@@ -98,8 +98,10 @@ def test_build_from_the_fixture_records_with_judges_unavailable(rich, tmp_path):
 
 @pytest.mark.req("R-A-57", "R-B-26", "R-D-85", "R-F-104")
 def test_scaled_build_finishes_in_under_five_minutes(rich, tmp_path):
-    """A plain tree (no .git) with 20 synthetic families of 25 instances, 5 results each,
-    on top of the fixture: about 30 times the launch set, judges still unavailable."""
+    """A plain tree (no .git) with 20 synthetic families of 25 instances, 5 results each, on top
+    of the fixture, judges still unavailable. Build cost grows with the square of the instances
+    per family (oppcore.spec_manifest re-reads problem.yaml per instance), so the size is spread
+    over families; one family of hundreds of instances was not measured."""
     main = fd.plain_copy(rich[0], tmp_path / "main")
     index = Path(shutil.copytree(fd.DATA, tmp_path / "index"))
     added = fd.scale(main, index, families=20, per_family=25)

@@ -54,11 +54,12 @@ def test_every_list_view_has_the_filters_with_their_exact_values(built, page):
     assert [v for v, _t in _options(doc, "prize")] == ["yes", "no"]
 
 
-@pytest.mark.req("R-D-69", "R-D-81")
+@pytest.mark.req("R-D-81")
 @pytest.mark.parametrize("page", LIST_PAGES)
 def test_every_row_carries_the_values_its_filters_match_on(built, page):
     """tables.js hides a row when its data-<key> (space-separated) lacks the selected value;
-    every row must carry each key, with values the selects offer."""
+    every row must carry each key, with values the selects offer. This checks the markup the
+    script relies on, not the script running in a browser (R-D-69 is not covered here)."""
     doc = built.doc(page)
     form = doc.all("form")[0]
     tables = [a for a in doc.all("table") if a.get("data-filterable") == form["data-filter-for"]]
