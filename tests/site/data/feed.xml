@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+<channel>
+<title>Open Physics Problems: recent results (site test fixture)</title>
+<link>https://example.invalid/site-fixture/</link>
+<description>Synthetic feed for the site tests.</description>
+<item><title>Record: fixture-alpha/a-0001 by alice</title><link>https://example.invalid/site-fixture/p/fixture-alpha/a-0001/</link><guid isPermaLink="false">record-fixture-alpha-a-0001-alice</guid></item>
+<item><title>Resolved: fixture-delta/d-0001 by nina</title><link>https://example.invalid/site-fixture/p/fixture-delta/d-0001/</link><guid isPermaLink="false">resolved-fixture-delta-d-0001-nina</guid></item>
+</channel>
+</rss>
