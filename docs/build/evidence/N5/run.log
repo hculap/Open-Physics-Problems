@@ -1,0 +1,14 @@
+check: N5 Determinism and purity (identical bytes, network off, writes nothing)
+status: PASS
+detail: 12 tests marked N5 passed; 3 required present
+commit: 08f263eba0c49ee59d0ae7e5ee23fe30c0497155
+subject: sha256:57e24f1fa16d23f63dcafd94469c6ddf16256d387e5cf25af8ffcd5b1485bf5b
+started_utc: 2026-11-30T00:07:44Z
+seconds: 3.1
+
+$ uv run pytest -m N5 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmpeya_04g1/junit.xml -q tests/judge problems/thomson/tests problems/selftest/tests
+exit: 0 (3.1s)
+--- stdout
+............                                                             [100%]
+--- generated xml file: /home/szymon/.orchestrator/tmp/tmpeya_04g1/junit.xml ---
+

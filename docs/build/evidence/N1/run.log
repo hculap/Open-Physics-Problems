@@ -1,0 +1,14 @@
+check: N1 Scoring is right (exact configurations N=2,3,4,6; enclosures contain 1/2, sqrt3, 3sqrt6/2, 6sqrt2+3/2)
+status: PASS
+detail: 14 tests marked N1 passed; 6 required present
+commit: 08f263eba0c49ee59d0ae7e5ee23fe30c0497155
+subject: sha256:57e24f1fa16d23f63dcafd94469c6ddf16256d387e5cf25af8ffcd5b1485bf5b
+started_utc: 2026-11-30T00:07:38Z
+seconds: 1.6
+
+$ uv run pytest -m N1 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmpr4ybkan6/junit.xml -q tests/judge problems/thomson/tests problems/selftest/tests
+exit: 0 (1.6s)
+--- stdout
+..............                                                           [100%]
+--- generated xml file: /home/szymon/.orchestrator/tmp/tmpr4ybkan6/junit.xml ---
+
