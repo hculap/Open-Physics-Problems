@@ -358,3 +358,14 @@ def check_s4(ctx):
 
 
 IMPLEMENTATIONS.update({"S1": check_s1, "S4": check_s4})
+
+
+def check_c2(ctx):
+    """The Lean sandbox can start, or the CLI refuses honestly (tests/cli/test_c2_lean_sandbox.py)."""
+    return pytest_marker(ctx, "C2", ["test_lean_verify_refuses_where_the_sandbox_cannot_start",
+                                     "test_unsandboxed_is_explicit_warned_and_labeled",
+                                     "test_sandboxed_lean_verify_passes_the_probe_and_hands_over_to_the_lean_judge"],
+                         ["tests/cli"])
+
+
+IMPLEMENTATIONS.update({"C2": check_c2})

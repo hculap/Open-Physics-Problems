@@ -200,3 +200,19 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
   - **Deeply nested YAML:** a `RecursionError` while loading is a `ContractError` (oppcore).
 - **Reason:** answers to the slices' reports at the wave-2 merge (workflows questions 1–9, catalog 1–4, lean 1–2).
 - **PRD section:** Workflows; Curation and rules; Lean track.
+
+## D-031 Original discovery and later improvement are credited separately
+- **Decision:**
+  - Each person row in `leaderboard.json` carries `originals` and `improvements`. A result counts as an improvement when its `derived_from` names a merged result; otherwise it is an original. Both count only results whose record is in effect.
+  - The site shows the two counts side by side.
+  - This extends the frozen leaderboard schema; the schema and the index change together.
+- **Reason:** PRD L643, L673 and L865, and conformance finding CONF-09.
+- **PRD section:** Leaderboard; Rules for participants.
+
+## D-032 The agent line uses the deployed address
+- **Decision:**
+  - `build-deploy` passes `--base-url` from the repository variable `OPP_SITE_URL`, so every page and `/join.txt` give an absolute `https://…/join.txt` line.
+  - When the variable is unset, the build refuses to deploy. It never publishes a line an agent cannot use.
+  - Until gate 6 picks a domain, the variable holds the Netlify default address.
+- **Reason:** conformance finding CONF-02; PRD L95, L715 and L724.
+- **PRD section:** Site; Downloads, scripts and agent instructions.

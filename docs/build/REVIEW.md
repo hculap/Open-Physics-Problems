@@ -73,3 +73,25 @@ Findings from the conformance, security and integrity passes (Phase 5), and from
 | P2R4-13 | phase2-rereview-4 | nit | RULES 12 did not list the earlier-run lookup checks. | contracts/RULES.md 12 | fixed, awaiting re-review | 18e854f |  |
 | P2R4-14 | phase2-rereview-4 | nit | Cache and runtime service names passed the scan. | tools/dev/checks/w6.py | fixed, awaiting re-review | 18e854f |  |
 | P2R4-15 | phase2-rereview-4 | nit | STATE.md header stale. | docs/build/STATE.md | fixed, awaiting re-review | wave-2 follow-up |  |
+| CONF-01 | phase5-conformance | major | Landing not merged; placeholder served (64 landing rows, S2/S3). | site/templates | open | slice landing (running) |  |
+| CONF-02 | phase5-conformance | major | The deployed agent line cannot be pasted: build-deploy passes no --base-url; AGENTS.md keeps `<site>`. | build-deploy.yml:112; build_site.py:740 | open | slice site-followup |  |
+| CONF-03 | phase5-conformance | major | S1 times build_site only, over a hand-written index; no scaled build_index+build_site over records. | tools/dev/checks/__init__.py; tests/site | open | slice site-followup (fixture) + lead (S1) |  |
+| CONF-04 | phase5-conformance | major | Workstream C shortlist and draft provisional challenges are not in the repository. | formal/; docs/build/briefs/lean.md | open | slice formal-shortlist |  |
+| CONF-05 | phase5-conformance | major | `opp setup --lean` installs nothing while the Lean page says it does. | tools/opp.py:1226; lean.html:19 | open | slice cli-followup |  |
+| CONF-06 | phase5-conformance | major | Lean page lacks banned constructs, common judge errors, elan and disk need (R-D-146, 147, 158). | site/templates/lean.html | open | slice cli-followup |  |
+| CONF-07 | phase5-conformance | major | Every Thomson baseline has recomputed: null, so no Thomson result can set a record. | problems/thomson/baselines | open | lead, Phase 6 reference chain |  |
+| CONF-08 | phase5-conformance | major | The numeric judge summary shows no picture and no summary numbers (R-C-79). | tools/ci.py:1087 | open | slice site-followup |  |
+| CONF-09 | phase5-conformance | major | Original discovery and later improvement are not counted separately (PRD L643, L673, L865). | build_index.py; leaderboard.schema.json; build_site.py | open | slice site-followup (D-031) |  |
+| CONF-10 | phase5-conformance | major | 14 acceptance checks not implemented (C2 local; W*, I3, S2, S3, S5 remote). | tools/dev/checks | open | lead (C2) + slice e2e + slice landing |  |
+| CONF-11 | phase5-conformance | major | trace --strict fails with 232 unmarked rows; R-B-159 mapped to an unrelated test; no no-agent-reviewed check (D-013 c). | tests/**; tools/dev/trace.py | open | slice trace-coverage |  |
+| CONF-12 | phase5-conformance | minor | Two feed formats in play (D-029 says RSS, build_index writes Atom). | DECISIONS D-029; tests/site | open | slice site-followup |  |
+| CONF-13 | phase5-conformance | minor | 12 sampled tests prove less than their rows. | various | open | slice trace-coverage |  |
+| CONF-14 | phase5-conformance | minor | Rows mapped wrongly (R-D-197, R-D-201, R-C-63, R-C-67, HUMAN-2-without-admin rows, R-D-228, R-E-129). | REQUIREMENTS | open | slice trace-coverage |  |
+| CONF-15 | phase5-conformance | minor | AGENTS.md says public beta although nothing is published. | AGENTS.md:16 | open | slice cli-followup |  |
+| CONF-16 | phase5-conformance | minor | `opp list`/`show` show records only with a hand-downloaded problems.json. | tools/opp.py:250 | open | slice cli-followup |  |
+| CONF-17 | phase5-conformance | minor | No review-time measurement (R-E-167). | — | open | handover (needs real reviews) |  |
+| CONF-18 | phase5-conformance | minor | No copy control for the agent line. | site/templates/instance.html:26 | open | slice site-followup |  |
+| CONF-19 | phase5-conformance | nit | check-pr prints the not-open line twice. | tools/opp.py:891 | open | slice cli-followup |  |
+| CONF-20 | phase5-conformance | nit | trace.py has no --list. | tools/dev/trace.py | open | slice trace-coverage |  |
+| CONF-21 | phase5-conformance | nit | baselines.py --recompute counts self-test baselines as failed. | tools/dev/baselines.py | open | slice trace-coverage |  |
+| CONF-22 | phase5-conformance | nit | Feed link relative; namespace on an unregistered domain. | build_index.py feed | open | slice site-followup |  |
