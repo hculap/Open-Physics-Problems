@@ -1,10 +1,11 @@
 """Original discovery and later improvement are counted separately (DECISIONS D-031 as amended by
-D-039 (a), CONF-09).
+D-039 (a) and D-047, CONF-09).
 
 Each person row carries `originals` and `improvements`. A result is an original only when its
 `derived_from` is none, after any `derivative` decision; every declared derivation is an
 improvement: a merged result, `literature:<family>/<instance>`, or a hash with no file on main.
 Only in-effect results on ranked instances count, and a byte copy (RULES 2.1) is neither (D-033).
+On a minimize or maximize instance only a result that set a record counts (D-047).
 All numbers are synthetic pipeline values (tests/index/scenario.py).
 """
 from __future__ import annotations
@@ -116,13 +117,19 @@ def test_warmups_and_selftests_count_for_neither_unless_the_test_switch_is_given
     sc.family("fam", min_improvement="1", instances=("n-0001", "n-0002"))
     sc.set_instance("fam/n-0002", kind="warmup")
     sc.family("selftest", selftest=True, state="draft", min_improvement="1")
-    _rec(sc, sc.solution("fam/n-0002", "wu", "w"), "gh-10-1")
+    # both instances have a current reference, so every result below sets a record and only the
+    # warm-up kind or the self-test flag keeps it out of the counts (D-047: on a record instance a
+    # result that set no record counts in no ranking anyway)
+    sc.baseline("fam/n-0002", recomputed=("100", "100"))
+    sc.baseline("selftest/n-0001", recomputed=("100", "100"))
+    wu = _rec(sc, sc.solution("fam/n-0002", "wu", "w"), "gh-10-1")
     st = _rec(sc, sc.solution("selftest/n-0001", "sam", "s"), "gh-11-1")
-    _rec(sc, sc.solution("selftest/n-0001", "sid", "t", derived_from=_ref(st)), "gh-12-1", ("40", "40"),
-         "2026-11-02T00:00:00Z", 2)
+    sid = _rec(sc, sc.solution("selftest/n-0001", "sid", "t", derived_from=_ref(st)), "gh-12-1", ("40", "40"),
+               "2026-11-02T00:00:00Z", 2)
     off = sc.build()
     assert off.person("wu") is None and off.person("sam") is None and off.person("sid") is None
     on = sc.build(include_selftest=True)
+    assert all(on.result(s)["sets_record"] for s in (wu, st, sid))
     assert on.person("wu") is None                                   # a warm-up is counted in no ranking
     assert (_origin(on, "sam"), _origin(on, "sid")) == ((1, 0), (0, 1))
 
@@ -202,3 +209,45 @@ def test_a_copy_claims_no_literature_improvement_and_no_formalization(sc):
     assert out.result(leo)["claims"]["formalized"] == "formalized"
     assert out.result(mia)["duplicate_of"] == leo.path and out.result(mia)["claims"]["formalized"] == "none"
     assert out.person("cat") is None and out.person("mia") is None
+
+
+@pytest.mark.req("R-C-149", "R-A-25")
+def test_on_a_record_instance_only_a_result_that_set_a_record_counts_as_original_or_improvement(sc):
+    """D-047 (amends D-039 a): on a minimize or maximize instance a result counts as an original or
+    an improvement only if it set a record in the priority-order replay. A baseline reproduction is
+    valid, sets no record and counts in no ranking, whatever its `derived_from` says, but it stays on
+    the instance and in the recent results. On a satisfy instance every in-effect result counts."""
+    sc.family("fam", min_improvement="0.01")
+    sc.baseline(PID, published="100.000", recomputed=("99.9999", "100.0001"))
+    reference = ("99.9999", "100.0001")
+    lit = _rec(sc, sc.solution(PID, "lit", "l", derived_from=f"literature:{PID}"), "gh-10-1", reference,
+               "2026-11-01T00:00:00Z", 1)
+    non = _rec(sc, sc.solution(PID, "non", "n"), "gh-11-1", reference, "2026-11-02T00:00:00Z", 2)
+    ori = _rec(sc, sc.solution(PID, "ori", "o"), "gh-12-1", ("90", "90.001"), "2026-11-03T00:00:00Z", 3)
+    imp = _rec(sc, sc.solution(PID, "imp", "i", derived_from=_ref(ori)), "gh-13-1", ("80", "80.001"),
+               "2026-11-04T00:00:00Z", 4)
+    near = _rec(sc, sc.solution(PID, "near", "m", derived_from=_ref(imp)), "gh-14-1", ("80", "80.0005"),
+                "2026-11-05T00:00:00Z", 5)
+    sc.family("obj", kind="object", objective="satisfy")
+    first = _rec(sc, sc.solution("obj/n-0001", "sat", "s"), "gh-15-1", None, "2026-11-01T00:00:00Z", 6)
+    later = _rec(sc, sc.solution("obj/n-0001", "sue", "u", derived_from=_ref(first)), "gh-16-1", None,
+                 "2026-11-02T00:00:00Z", 7)
+    out = sc.build()
+    assert out.inst(PID)["baseline"]["reference_state"] == "current"
+    for sol in (lit, non, near):
+        r = out.result(sol)
+        assert r["in_effect"] and r["claims"]["valid"], sol.login
+        assert not r["sets_record"] and not r["holds_record"] and not r["claims"]["platform_record"], sol.login
+        assert out.person(sol.login) is None, sol.login           # counted in no ranking, not even as 0/0
+        assert [e["detail"] for e in out.events("result") if e["login"] == sol.login] == [PID], sol.login
+    assert out.result(lit)["derived_from"] == f"literature:{PID}" and out.result(non)["derived_from"] is None
+    # the two reproductions match the reference and claim nothing; `near` beats the literature
+    # (a claim pending review) but not imp's record, and still counts in no ranking
+    assert out.result(lit)["claims"]["literature"] == out.result(non)["claims"]["literature"] == "none"
+    assert out.result(near)["claims"]["literature"] == "eligible-pending-review"
+    assert out.result(ori)["sets_record"] and out.result(imp)["sets_record"]
+    assert _origin(out, "ori") == (1, 0)          # a record-setting original
+    assert _origin(out, "imp") == (0, 1)          # a record-setting improvement
+    assert not out.result(later)["sets_record"] and out.result(later)["in_effect"]
+    assert _origin(out, "sat") == (1, 0) and _origin(out, "sue") == (0, 1)      # satisfy: every result counts
+    assert o.validate(out.lb, "leaderboard") == []
