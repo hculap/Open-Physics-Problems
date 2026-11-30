@@ -162,12 +162,17 @@ def test_table_script_is_small_plain_and_the_only_script(built):
     assert lines <= 150, "about 100 lines (soft)"
     for dep in ("import ", "require(", "http://", "https://", "jQuery", "$(", "//cdn", "eval(", "new Function"):
         assert dep not in js, dep
-    assert [rel for rel in built.files if rel.endswith(".js")] == ["assets/tables.js"]
+    # Two scripts exist: tables.js on the inner pages, and the landing's one script, field.js
+    # (brief section 7, R-F-57), which only `/` loads.
+    assert sorted(rel for rel in built.files if rel.endswith(".js")) == ["assets/field.js", "assets/tables.js"]
     for rel in built.pages():
         doc = built.doc(rel)
         scripts = doc.all("script")
         assert all(set(s) == {"src", "defer"} for s in scripts), rel
-        assert all(s["src"].endswith("assets/tables.js") for s in scripts), rel
+        allowed = "assets/field.js" if rel == "index.html" else "assets/tables.js"
+        assert all(s["src"].endswith(allowed) for s in scripts), rel
+        if rel == "index.html":
+            assert len(scripts) == 1, "the landing loads exactly one script"
         assert not re.search(r"\son[a-z]+=", doc.raw), f"{rel}: inline event handler"
         assert "javascript:" not in doc.raw.lower(), rel
 
