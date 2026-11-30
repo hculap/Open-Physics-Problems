@@ -18,6 +18,7 @@ sys.path.insert(0, str(REPO / "tools" / "dev"))
 
 import scale_records  # noqa: E402
 
+LABEL = "Pipeline self-test: not a scientific problem."
 ARTICLE = re.compile(r'<article class="result" id="([^"]+)" data-status="([a-z-]+)">\s*<h3><strong>([^<]+)</strong>'
                      r'(.*?)</article>', re.S)
 
@@ -52,10 +53,14 @@ def _check_pages(index: dict[str, bytes], site) -> dict:
         assert not [p for p in linked if p.startswith(f"p/{fam}/")], fam       # no public page links one
     for page, ref in local_refs(site):
         assert target(page, ref)[0] in site.files, (page, ref)
+    # R-F-93: every page of a self-test family carries the label, and no other page does
+    for page in (p for p in site.files if p.startswith("p/") and p.endswith(".html")):
+        labelled = LABEL in Doc(site.text(page)).text
+        assert labelled == any(page.startswith(f"p/{fam}/") for fam in selftest), page
     return lb
 
 
-@pytest.mark.req("R-B-78", "R-D-05")
+@pytest.mark.req("R-B-78", "R-D-05", "R-F-93")
 def test_the_fixture_records_chain_through_both_builders(chained):
     index, site = chained
     lb = _check_pages(index, site)
@@ -73,7 +78,7 @@ def test_the_fixture_records_chain_through_both_builders(chained):
     assert sorted(shown) == sorted(p["login"] for p in lb["people"] if p["originals"] or p["improvements"])
 
 
-@pytest.mark.req("R-B-78")
+@pytest.mark.req("R-B-78", "R-F-93")
 def test_a_scaled_pair_chains_through_both_builders(tmp_path):
     info = scale_records.make(tmp_path / "pair", families=3, instances=4, results=3)
     assert (info["families"], info["instances"], info["results"]) == (3, 12, 36)

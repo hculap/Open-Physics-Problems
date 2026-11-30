@@ -78,3 +78,22 @@ def test_bundles_are_byte_identical_across_builds(built, rich, tmp_path):
             assert again[rel] == data, rel
             for info in zipfile.ZipFile(BytesIO(data)).infolist():
                 assert info.date_time == (1980, 1, 1, 0, 0, 0), (rel, info.filename)
+
+
+@pytest.mark.req("R-D-94")
+def test_a_numeric_bundle_has_the_schema_and_a_formal_one_the_pinned_environment_instead(built, rich):
+    for fam in ("fixture-alpha", "fixture-delta"):                 # numeric
+        names = set(_zip(built, fam).namelist())
+        assert f"{fam}/schema.json" in names and not [n for n in names if "/formal/" in n], fam
+    z = _zip(built, "fixture-beta")                                   # formal
+    names = set(z.namelist())
+    assert "fixture-beta/schema.json" not in names and "fixture-beta/verifier.py" not in names
+    for rel in build_site.o.FORMAL_ENV_FILES:
+        assert z.read(f"fixture-beta/{rel}") == (rich[0] / rel).read_bytes(), rel
+
+
+def test_a_formal_bundle_without_the_pinned_environment_is_a_build_error(rich, tmp_path):
+    main = fd.plain_copy(rich[0], tmp_path / "main")
+    (main / "formal" / "lake-manifest.json").unlink()
+    with pytest.raises(build_site.BuildError, match="formal/lake-manifest.json"):
+        build_site.build(main, fd.DATA, tmp_path / "out")
