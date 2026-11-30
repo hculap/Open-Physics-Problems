@@ -152,6 +152,7 @@ Every deviation has a DECISIONS entry. The ones marked **confirm** wait for Szym
 
 **Other known gaps, to be closed or recorded by Phase 7:**
 - **Lean:** a wrong proof's judge reason is only `error: Child exited with 1`, with no Lean message. The memory cap is enforced by polling. `opp setup --lean` asks for 12 GiB, against the brief's "about 10 GB"; one measured install took 11.7 GB.
+- **Formal-env PRs are not merged until a `lean` reviewer is on the roster (D-046(5) amendment, SR2-04).** Never bypass a red `verdict` on the formal-env route, even as the single maintainer: a merged environment runs with sudo in the authoritative Lean judge.
 - **Formal-env route (E2E-03, D-046):** the route now builds the PR head's environment and runs the judge fixtures in it, in about 14 minutes per run. Each review event re-runs it. PR-named code runs in that job without a token or secret, so a green result there is evidence for the `lean` approver, never an authorization by itself. Deferred: Lean error text in the judge reason (`reason` is capped at 200 characters) and a prefetch scoped to the targeted families.
 - **Catalog live test:** it can flake on third-party outages. It passes on rerun.
 - **Review times (R-E-167):** measured by `tools/dev/review_times.py`, not shown on the site.

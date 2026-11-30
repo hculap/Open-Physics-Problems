@@ -141,6 +141,9 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
   - The P2R4 fix scopes that disagreement branch to the configuration in force (index side only).
   - The lean merge (2e18fbd) gave `opp-judge-lean/1` its first runner content (`tools/judge_lean.py`); no Lean record exists.
   - The wave-2 follow-up maps a `RecursionError` in YAML loading to `ContractError`. Solutions are JSON, so no submission reaches it.
+  - **9158490 (sec-fixes, SEC-02/SEC-04, D-044(7)).** Numeric `sha256:22235e8a…` → `sha256:db4045c3…`. `judge_numeric.py` gained only the PEP 723 `exclude-newer` line and reads its contract id from `oppcore.CONTRACT_JUDGE_OUTPUT`, which has the same value `opp-judge-output/1`; `oppcore.py` only names the four contract ids. No numeric outcome can change.
+    Lean `sha256:9d3659a9…` → `sha256:401c15c4…`: each target carries its own `record` or `reverify` kind, and a target the Lean judge cannot run now gets an `error` report instead of none. An `error` changes no accepted or rejected outcome and revokes nothing (RULES 1).
+  - **c46533c (lean-env-route, D-046(1)).** Lean `sha256:401c15c4…` → `sha256:f40693ca…`: `stage_project` and `comparator_config` moved to `tools/lean_project.py`, which `judge_lean.py` pins by sha256. For all five formal families, the comparator config and every staged project file are byte-identical before and after (`docs/build/evidence/repin/c46533c-lean-stage-equal.txt`), so no Lean outcome can change.
 - **Reason:** RULES 11 requires this confirmation when a fingerprint moves without a bump (re-review P2R2-10).
 - **PRD section:** Verification model (spec identity).
 
@@ -424,6 +427,8 @@ Note to D-041 (2026-11-30, from the lock-down dry run on 9158490):
      - a person must still give the `lean` approval (D-027), and with it a code-owner review of the PR before merge.
 
      A green `formal-env-checks` is evidence for that person, never an authorization by itself.
+
+  Amendment (2026-11-30, security re-review SR2-04): the containment above holds at PR time only. After a merge the PR-chosen revisions become `main`'s Lean environment, and the authoritative lean-judge prefetch builds them with sudo. The URL allowlist does not bound content: a 40-hex rev can name a commit that exists only in a fork. `contracts/roster.yaml` has no `lean` holder yet, so `formal-env-approvals` fails on every formal-env PR. **Policy until a `lean` reviewer is on the roster:** no formal-env PR is merged, and the maintainer never bypasses a red `verdict` on that route, even under the single-maintainer profile. A later change can add an upstream-reachability check of each changed rev in `formal-env-approvals` (LATER).
 - **Reason:** contract questions from the lean-env-route slice.
 - **PRD section:** Workflows; Lean judge; RULES 6 and 11.
 
