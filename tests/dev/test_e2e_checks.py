@@ -155,7 +155,8 @@ def test_w9_with_the_token_but_no_evidence_fails(evidence, monkeypatch):
 
 LOCKED = {"allow_auto_merge": False, "allow_squash_merge": True, "allow_merge_commit": False, "allow_rebase_merge": False}
 PROTECTED = {"required_status_checks": {"strict": True, "checks": [{"context": "verdict", "app_id": 15368}]},
-             "required_pull_request_reviews": {"dismiss_stale_reviews": True, "require_code_owner_reviews": True}}
+             "required_pull_request_reviews": {"dismiss_stale_reviews": True, "require_code_owner_reviews": True},
+             "enforce_admins": {"enabled": True}}
 
 
 def test_w10_passes_only_with_every_setting():
@@ -166,6 +167,38 @@ def test_w10_passes_only_with_every_setting():
                        (LOCKED, dict(PROTECTED, required_pull_request_reviews={"dismiss_stale_reviews": True})),
                        (LOCKED, dict(PROTECTED, required_pull_request_reviews={"require_code_owner_reviews": True}))):
         assert ec.w10_decide(repo, prot, None)[0] == "FAIL"
+
+
+SINGLE = dict(PROTECTED, enforce_admins={"enabled": False})
+CHOSEN = ("## D-040 Launch today\n- **Open, for Szymon:** the lock-down profile for a single maintainer.\n\n"
+          "## D-041 The single-maintainer lock-down\n- **Decision:** Szymon applies `uv run tools/dev/lockdown.py "
+          "--apply --profile single-maintainer`.\n")
+
+
+def test_w10_accepts_single_maintainer_only_with_a_decision_naming_it():
+    """D-040: enforce_admins false passes only when a DECISIONS entry names `--profile single-maintainer`."""
+    status, lines, _ = ec.w10_decide(LOCKED, SINGLE, None, CHOSEN)
+    assert status == "PASS" and any("profile single-maintainer" in l and "chosen in D-041" in l for l in lines)
+    for decisions in ("", CHOSEN.split("## D-041")[0],             # D-040 alone only says "single maintainer"
+                      CHOSEN.replace("--profile single-maintainer", "--profile strict"),
+                      "single-maintainer --profile single-maintainer\n"):       # outside any D-NNN entry
+        status, _, problems = ec.w10_decide(LOCKED, SINGLE, None, decisions)
+        assert status == "FAIL" and "no DECISIONS entry names `--profile single-maintainer`" in problems[-1], decisions
+    assert ec.w10_decide(LOCKED, dict(PROTECTED, enforce_admins=None), None, CHOSEN)[0] == "FAIL"
+    assert ec.w10_decide(LOCKED, PROTECTED, None, CHOSEN)[0] == "PASS"     # strict passes with or without one
+
+
+def test_w10_reads_back_the_profile_the_decision_allows():
+    assert ec.w10_profile(SINGLE, CHOSEN) == "single-maintainer"
+    assert ec.w10_profile(SINGLE, "") == "strict"           # so the lockdown read-back names the gap
+    assert ec.w10_profile(PROTECTED, CHOSEN) == "strict"
+    assert ec.w10_profile(None, CHOSEN) == "strict"
+
+
+def test_the_real_decisions_name_no_single_maintainer_profile_yet():
+    """Until Szymon chooses (D-041 is the lead's to write), the repository's decisions allow strict only."""
+    text = (REPO / "docs" / "build" / "DECISIONS.md").read_text(encoding="utf-8")
+    assert ec.single_maintainer_decision(text) in (None, "D-041")
 
 
 def test_w10_unprotected_main_is_a_fail_not_a_human_gate():
