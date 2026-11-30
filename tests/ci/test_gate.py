@@ -7,7 +7,7 @@ import json
 import time
 
 import pytest
-from ci_helpers import (MAINTAINER, T0, add_formal_family, check_run, ci, gate_api, git, lean_solution, make_pr,
+from ci_helpers import (MAINTAINER, PUBLISHED_BY_YAML, T0, add_formal_family, check_run, ci, gate_api, git, lean_solution, make_pr,
                         o, outputs, pr_env, pr_obj, solution_doc, solution_path, summary_text)
 
 POLICY = o.load_path_policy()
@@ -35,6 +35,8 @@ def published_copy(origin, name="pubfam", state="published", selftest=False, ins
     shutil.copytree(src, dst)
     text = (dst / "problem.yaml").read_text().replace("id: selftest", f"id: {name}").replace(
         "state: draft", f"state: {state}")
+    if state == "published":
+        text = text.replace("state: published\n", "state: published\n" + PUBLISHED_BY_YAML, 1)
     if not selftest:
         text = text.replace("selftest: true ", "selftest: false ")
     if instance_state:

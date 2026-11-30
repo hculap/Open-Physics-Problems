@@ -13,8 +13,9 @@ import yaml
 from chainbuild import chain
 
 BOUNDS = {
-    "fixture-alpha": {"kind": "lower", "value": "<b>1.5</b>", "source": "https://example.invalid/site-fixture/bound"},
-    "fixture-beta": {"kind": "upper", "value": "7", "source": "Synthetic site test source, not a reference"},
+    "fixture-alpha": {"kind": "lower", "value": "1.5", "source": "https://example.invalid/site-fixture/bound"},
+    # the value is decimal text (RULES 1.6); the source is free text, so the planted markup sits there
+    "fixture-beta": {"kind": "upper", "value": "7", "source": "<b>Synthetic</b> site test source, not a reference"},
 }
 
 
@@ -47,14 +48,14 @@ def test_the_family_and_every_instance_page_show_the_bound_with_its_kind(bounded
     assert len(alpha_pages) > 1
     for page in alpha_pages:
         items = _bound_items(site.text(page))
-        assert items == ['<li data-bound="lower">Proven lower bound: <span class="num">&lt;b&gt;1.5&lt;/b&gt;</span>, '
+        assert items == ['<li data-bound="lower">Proven lower bound: <span class="num">1.5</span>, '
                          'from <a href="https://example.invalid/site-fixture/bound" rel="nofollow">'
                          'https://example.invalid/site-fixture/bound</a></li>'], page
-        assert "<b>1.5</b>" not in site.text(page)                         # the value is text, never markup
     for page in [p for p in site.files if p.startswith("p/fixture-beta/") and p.endswith(".html")]:
         items = _bound_items(site.text(page))
         assert items == ['<li data-bound="upper">Proven upper bound: <span class="num">7</span>, from '
-                         'Synthetic site test source, not a reference</li>'], page
+                         '&lt;b&gt;Synthetic&lt;/b&gt; site test source, not a reference</li>'], page
+        assert "<b>Synthetic</b>" not in site.text(page)                   # the source is text, never markup
 
 
 def test_a_family_without_a_bound_shows_none(built):

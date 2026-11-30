@@ -207,7 +207,9 @@ def test_judge_output_contains_no_record_or_literature_claim():
 def test_publication_states_are_one_frozen_enum():
     assert o.PUBLICATION_STATES == ("draft", "published", "reviewed")
     found = {(f, w): values(n, f + w) for f, w, n in sites({"state"})}
-    sources = {k: v for k, v in found.items() if k[0] in ("problem.schema.json", "catalog.schema.json")}
+    # the definitions; a condition on the state (`if: state: const ...`) names a subset, checked below
+    sources = {k: v for k, v in found.items() if k[0] in ("problem.schema.json", "catalog.schema.json")
+               and "/if/" not in k[1]}
     assert {f for f, _ in sources} == {"problem.schema.json", "catalog.schema.json"}
     assert all(v == set(o.PUBLICATION_STATES) for v in sources.values()), sources
     # derived outputs list only what is public, a subset of the same enum
@@ -405,6 +407,7 @@ def test_a_formal_problem_is_one_instance_named_by_its_statement_version():
     rec = copy.deepcopy(_record())
     rec["problem"] = inst.problem_id
     rec["submission"]["path"] = "problems/selftest-lean/solutions/v1/alice.lean"
+    rec["result"]["score"] = None                     # a Lean proof has no score (RULES 3.2, 5.1)
     assert not o.validate(rec, "record")
     path = o.record_path(inst.problem_id, rec["submission"]["sha256"], rec["spec"]["spec_id"], "gh-1-1",
                          rec["submission"]["path"])

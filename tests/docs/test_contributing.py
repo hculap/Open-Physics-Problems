@@ -170,10 +170,11 @@ def test_lean_fallback_machine_policy():
 
 
 def test_verifier_bug_report_route_and_its_private_gap():
-    """The public route is an Issue. The private route for a forged-result bug is not configured yet,
-    and the document says so instead of naming a channel that does not exist."""
+    """The public route is an Issue. The private route for a forged-result bug is GitHub private
+    vulnerability reporting, which SECURITY.md describes and the lock-down enables (R-D-253)."""
     text = section("Reporting a verifier or statement bug")
     assert "Open an Issue with the verifier bug template." in text
     assert "should be reported privately first" in text
-    assert "No private channel is configured yet" in text
-    assert "@" not in text, "no address is given for a channel that does not exist"
+    assert "GitHub private vulnerability reporting" in text and "SECURITY.md" in text
+    assert "No private channel is configured yet" not in text
+    assert "@" not in text, "no e-mail address: the channel is the repository's own"

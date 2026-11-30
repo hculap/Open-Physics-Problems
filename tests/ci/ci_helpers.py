@@ -228,11 +228,17 @@ def lean_solution(family: str = FORMAL_FAMILY, version: int = 1, body: str = "th
             f"human_role: none\nderived_from: none\n-/\n" + body).encode()
 
 
+# a published fixture family carries the record of who published it (RULES 1.3, D-040 b)
+PUBLISHED_BY_YAML = ("published_by:\n  login: opp-maintainer\n  decision: D-040\n  read_by_person: false\n  agent_check: docs/build/evidence/content-check/fixture.yaml\n")
+
+
 def add_formal_family(repo: Repo, selftest: bool = True, state: str = "draft", name: str = FORMAL_FAMILY) -> None:
     text = FORMAL_PROBLEM.replace("id: selftest-lean", f"id: {name}")
     if not selftest:
         text = text.replace("selftest: true\n", "")
     text = text.replace("state: draft", f"state: {state}")
+    if state == "published":
+        text = text.replace("state: published\n", "state: published\n" + PUBLISHED_BY_YAML, 1)
     repo.write(f"problems/{name}/problem.yaml", text)
     repo.write(f"problems/{name}/Challenge.lean", "theorem warmup : True := by sorry\n")
     repo.write(f"problems/{name}/statement.md", "# warm-up\n")

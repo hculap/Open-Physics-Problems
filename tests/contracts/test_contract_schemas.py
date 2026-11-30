@@ -315,6 +315,93 @@ def test_instance_baselines_resolve_to_baselines_named_for_the_instance():
     assert seen >= 4
 
 
+@pytest.mark.req("R-B-150")
+def test_a_bound_is_null_or_a_proven_bound_in_decimal_text():
+    bound = {"kind": "lower", "value": "24", "source": "a proof, cited"}
+    for ok in (None, bound, dict(bound, value="-1.5e-3"), dict(bound, kind="upper", value="0.125")):
+        assert errors_at(with_(numeric_problem(), "bound", ok), "problem", "bound") == [], ok
+    # RULES 1.6: the value is exact decimal text, read like every other number (RULES 3.4)
+    for bad in (24, 24.0, "24 vectors", "1/3", ".5", "+1", "0x18", "NaN", "Infinity", "", "1e-6 "):
+        assert errors_at(with_(numeric_problem(), "bound", dict(bound, value=bad)), "problem", "bound"), bad
+    assert errors_at(with_(numeric_problem(), "bound", dict(bound, kind="exact")), "problem", "bound")
+    assert errors_at(with_(numeric_problem(), "bound", {"kind": "lower", "value": "24"}), "problem", "bound")
+    assert o.dec(bound["value"]) == 24
+
+
+@pytest.mark.parametrize("field", [
+    pytest.param("proposer", marks=pytest.mark.req("R-B-151")),
+    pytest.param("verifier_author", marks=pytest.mark.req("R-B-152")),
+])
+def test_proposer_and_verifier_author_are_github_logins_or_null(field):
+    for ok in (None, "hculap", "Bob-2", "a", "a" * 39):
+        assert errors_at(with_(numeric_problem(), field, ok), "problem", field) == [], ok
+    # the login grammar of contracts/path-policy.yaml login_pattern (defs.schema.json login)
+    for bad in ("", "-bob", "bob-", "bo--b", "a" * 40, "bob smith", "@bob", "bob\n", "<login>", "Bób", 7, ["bob"]):
+        assert errors_at(with_(numeric_problem(), field, bad), "problem", field), bad
+    assert o.load_path_policy()["login_pattern"] in o.schema("defs")["$defs"]["login"]["pattern"]
+
+
+@pytest.mark.req("R-B-158")
+def test_an_instance_kind_is_the_family_kind_or_warmup():
+    """PRD L410: "small instances can be marked warmup". The instance kinds are `record` and `warmup`
+    for a record family. `object` stays for an object family's instances (PRD L110: "Open · object",
+    numeric, accepts submissions; L385 family kinds), so an instance is its family's kind or a warm-up."""
+    at = "instances/0/kind"
+    record_family = numeric_problem()
+    assert record_family["kind"] == "record"
+    for ok in ("record", "warmup"):
+        assert errors_at(with_(record_family, at, ok), "problem", at) == [], ok
+    for bad in ("object", "theorem", "formalize", "Record", None):
+        assert errors_at(with_(record_family, at, bad), "problem", at), bad
+    object_family = with_(with_(record_family, "kind", "object"), "objective", "satisfy")
+    for ok in ("object", "warmup"):
+        assert errors_at(with_(object_family, at, ok), "problem", at) == [], ok
+    assert errors_at(with_(object_family, at, "record"), "problem", at)
+    warmup_family = with_(record_family, "kind", "warmup")
+    assert errors_at(with_(warmup_family, at, "warmup"), "problem", at) == []
+    for bad in ("record", "object"):
+        assert errors_at(with_(warmup_family, at, bad), "problem", at), bad
+    for fam in o.list_families(REPO):
+        prob = o.load_problem(REPO, fam)
+        for inst in prob.get("instances", []):
+            assert inst["kind"] in (prob["kind"], "warmup"), (fam, inst["id"])
+
+
+@pytest.mark.req("R-A-84")
+def test_a_scientific_status_always_carries_its_note_field_and_check_date():
+    """RULES 1.4: catalog entries and problems carry the scientific status apart from sources and
+    dates, and every entry that carries one carries `status_checked`, a date."""
+    entry = o.load_yaml(REPO / "catalog" / "dark-matter.yaml")
+    assert accepts(entry, "catalog")
+    cat = o.schema("catalog")
+    assert {"status", "status_checked"} <= set(cat["required"]) and "status_note" in cat["properties"]
+    for key in ("status", "status_checked"):
+        assert errors_at(with_(entry, key, DELETE), "catalog", "<root>"), key
+    for bad in ("2026-13-01", "yesterday", "2026-11-30T00:00:00Z", 20261130):
+        assert errors_at(with_(entry, "status_checked", bad), "catalog", "status_checked"), bad
+    assert errors_at(with_(entry, "status_note", 7), "catalog", "status_note")
+    # a problem family may carry a scientific status; then it carries the check date too, and the reverse
+    prob = numeric_problem()
+    assert "scientific_status" not in prob and accepts(prob, "problem")
+    both = dict(prob, scientific_status="open", status_checked="2026-11-30")
+    assert accepts(both, "problem")
+    assert errors_at(with_(both, "status_checked", DELETE), "problem", "<root>")
+    assert errors_at(with_(both, "scientific_status", DELETE), "problem", "<root>")
+    assert errors_at(with_(both, "status_checked", "soon"), "problem", "status_checked")
+    for fam in o.list_families(REPO):
+        p = o.load_problem(REPO, fam)
+        assert ("scientific_status" in p) == ("status_checked" in p), fam
+
+
+def test_the_family_id_catalog_is_reserved_for_catalog_decisions():
+    """RULES 3.3: decisions/catalog/<entry>.yaml holds a catalog entry's decisions, so no family is
+    called `catalog`."""
+    assert errors_at(with_(numeric_problem(), "id", "catalog"), "problem", "id")
+    for ok in ("catalogue", "catalog-2", "thomson"):
+        assert errors_at(with_(numeric_problem(), "id", ok), "problem", "id") == [], ok
+    assert "catalog" not in o.list_families(REPO)
+
+
 # ---------------------------------------------------------------------------
 # Baselines (PRD Baseline L420-L435, RULES 5.3)
 # ---------------------------------------------------------------------------
@@ -388,7 +475,7 @@ def test_recomputed_lo_and_hi_are_decimal_text_with_lo_at_most_hi():
     with pytest.raises(o.ContractError, match="lo > hi"):
         o.Enclosure.of(backwards["recomputed"])
     ref = with_(with_(record(), "run/kind", "reference"), "run/run_id", "gh-1-1")
-    ref.update(submission=None, spec=dict(ref["spec"], spec_id=SHA),
+    ref.update(submission=None, review=None, spec=dict(ref["spec"], spec_id=SHA),
                reference={"config_sha256": SHA, "config_source": cfg["source"], "payload_sha256": SHA})
     ref["result"]["score"] = {"lo": "1.5", "hi": "1.6"}
     assert accepts(ref, "record")
@@ -473,6 +560,80 @@ def test_a_record_and_a_decision_store_no_claim_and_no_credit():
                              "records_set", "credit", "holder"}, (name, stored)
 
 
+def _formal_record() -> dict:
+    rec = record()
+    rec["problem"] = "selftest-lean/v1"
+    rec["submission"]["path"] = "problems/selftest-lean/solutions/v1/alice.lean"
+    rec["result"] = {"outcome": "accepted", "code": None, "reason": None, "score": None, "summary": None}
+    return rec
+
+
+def _reference_record() -> dict:
+    rec = with_(record(), "run/kind", "reference")
+    rec.update(submission=None, review=None,
+               reference={"config_sha256": SHA, "config_source": "https://example.org/c.xyz", "payload_sha256": SHA})
+    return rec
+
+
+@pytest.mark.req("R-B-224")
+def test_an_accepted_numeric_record_carries_its_enclosure_and_no_other_outcome_carries_a_score():
+    """The record does not name its objective, so the schema cannot require a score on an accepted
+    numeric record: a `satisfy` problem's accepted record has none (RULES 5.1). The judge-output
+    contract requires it from the numeric runner on a minimize or maximize problem."""
+    numeric = record()
+    assert numeric["submission"]["path"].endswith(".json") and numeric["result"]["outcome"] == "accepted"
+    assert accepts(numeric, "record")
+    # accepted, numeric: the score is the enclosure {lo, hi} in decimal text, or null (satisfy)
+    for bad in ({"lo": 0.5, "hi": "0.5"}, {"lo": "0.5"}, "0.5", {"lo": "1/2", "hi": "1/2"}):
+        assert errors_at(with_(numeric, "result/score", bad), "record", "result"), bad
+    assert accepts(with_(numeric, "result/score", None), "record")
+    # lo <= hi is checked where RULES 3.2 says: the writing job and the index parse it with Enclosure.of
+    with pytest.raises(o.ContractError, match="lo > hi"):
+        o.Enclosure.of({"lo": "0.6", "hi": "0.5"})
+    # every other outcome has no score; `rejected` always has a code and a reason (RULES 1.1)
+    for outcome, code in (("rejected", "schema"), ("inconclusive", "precision"), ("error", "verifier")):
+        res = {"outcome": outcome, "code": code, "reason": "a short English sentence", "score": None, "summary": None}
+        doc = with_(numeric, "result", res)
+        assert accepts(doc, "record"), (outcome, o.validate(doc, "record"))
+        assert accepts(with_(doc, "result/score", DELETE), "record"), outcome
+        assert errors_at(with_(doc, "result/score", {"lo": "1", "hi": "1"}), "record", "result"), outcome
+    rejected = with_(numeric, "result", {"outcome": "rejected", "code": "schema", "reason": "wrong count",
+                                         "score": None, "summary": None})
+    for key in ("code", "reason"):
+        assert errors_at(with_(rejected, f"result/{key}", None), "record", "result"), key
+        assert errors_at(with_(rejected, f"result/{key}", ""), "record", "result"), key
+    # a Lean proof has no score (RULES 5.1); an accepted reference run carries the recomputed enclosure
+    assert accepts(_formal_record(), "record"), o.validate(_formal_record(), "record")
+    assert errors_at(with_(_formal_record(), "result/score", {"lo": "1", "hi": "1"}), "record", "result")
+    ref = _reference_record()
+    assert accepts(ref, "record"), o.validate(ref, "record")
+    assert errors_at(with_(ref, "result/score", None), "record", "result")
+
+
+@pytest.mark.req("R-B-225")
+def test_the_review_block_names_logins_and_a_utc_merge_time_and_a_reference_record_has_none():
+    """`review` is the review of the PR that merged the file (RULES 3.2). A reference record has no
+    PR, so no review. Later `reverify` and `audit` evaluations of the same file repeat that review,
+    as the write job does and every such record on `records` already does, so the schema keeps it there."""
+    rec = record()
+    assert rec["review"]["approved_by"] == ["opp-maintainer"] and rec["review"]["merged_by"] == "opp-maintainer"
+    for ok in ([], ["hculap"], ["hculap", "Bob-2"]):
+        assert errors_at(with_(rec, "review/approved_by", ok), "record", "review") == [], ok
+    for bad in (["Bob Smith"], [""], ["@bob"], ["bob-"], [7], "hculap", ["hculap", "hculap"]):
+        assert errors_at(with_(rec, "review/approved_by", bad), "record", "review"), bad
+    for ok in (None, "hculap"):
+        assert errors_at(with_(rec, "review/merged_by", ok), "record", "review") == [], ok
+    for bad in ("", "the maintainer", "-x"):
+        assert errors_at(with_(rec, "review/merged_by", bad), "record", "review"), bad
+    for bad in ("2026-12-14 11:03:10", "2026-12-14T11:03:10+00:00", "2026-12-14T11:03:10.5Z", None):
+        assert errors_at(with_(rec, "review/merged_at", bad), "record", "review"), bad
+    for kind in ("record", "reverify", "audit"):
+        assert accepts(with_(rec, "run/kind", kind), "record"), kind
+        assert accepts(with_(with_(rec, "run/kind", kind), "review", None), "record"), kind
+    ref = _reference_record()
+    assert errors_at(with_(ref, "review", rec["review"]), "record", "review")
+
+
 @pytest.mark.req("R-E-12")
 def test_the_run_id_format_is_enforced_by_the_record_schema():
     for ok in ("gh-1-1", "gh-46333436457-2"):
@@ -497,11 +658,192 @@ def test_a_revocation_states_its_reason():
 @pytest.mark.req("R-C-71")
 def test_a_decision_names_its_reviewer():
     for kind in o.schema("decision")["properties"]["entries"]["items"]["properties"]["kind"]["enum"]:
-        extra = {"login": "someone"} if kind == "bug-credit" else {}
-        doc = decision(kind, **extra)
+        if kind in PERSON_KINDS:
+            doc = person_decision(kind)
+        else:
+            doc = decision(kind, **({"login": "someone"} if kind == "bug-credit" else {}))
         assert accepts(doc, "decision"), (kind, o.validate(doc, "decision"))
         assert errors_at(with_(doc, "entries/0/reviewer", DELETE), "decision", "entries/0"), kind
         assert errors_at(with_(doc, "entries/0/reviewer", ""), "decision", "entries/0/reviewer"), kind
+
+
+# PRD L520 lists six kinds. The others stay only with a PRD or DECISIONS basis (contracts-followup).
+# Publication is not a decision kind: D-040 records it as `published_by` in the file that holds the state.
+DECISION_KIND_BASIS = {
+    "literature-confirmed": "PRD L520 (a confirmed literature check)",
+    "resolved": "PRD L520 (a resolved-problem decision); RULES 1.2",
+    "derivative": "PRD L520 (a derivative mark)",
+    "shared-credit": "PRD L520 (shared credit)",
+    "revocation": "PRD L520 (a revocation with its reason)",
+    "reinstatement": "PRD L520 (a reinstatement)",
+    "correction": "PRD L321 (review decisions: corrections and revocations live in decisions/)",
+    "bug-credit": "PRD L857 (the reporter gets an entry in the reported bugs column); D-011; RULES 9",
+    "reviewed": "PRD L135 (a person who knows the field confirmed the status); D-013 (c); D-040",
+    "statement-reviewed": "PRD L252, L840, L851 and L875 (the Lean reviewer's semantic review); D-040",
+}
+PERSON_KINDS = {"reviewed": "scientific", "statement-reviewed": "lean"}
+
+
+def person_decision(kind: str, **entry) -> dict:
+    """decisions/<family>/family.yaml with one entry of a person's review decision.
+    `problem` names the family and `submission_sha256` is null (RULES 3.3)."""
+    e = {"kind": kind, "date": "2026-12-01", "reviewer": "hculap", "role": PERSON_KINDS[kind],
+         "reason": "I read the verifier, the statement and the sources"}
+    if kind == "statement-reviewed":
+        e["statement_version"] = 1
+    e.update(entry)
+    return {"problem": "selftest-lean" if kind == "statement-reviewed" else "selftest", "submission_sha256": None,
+            "entries": [e]}
+
+
+def catalog_decision(kind: str, **entry) -> dict:
+    e = {"kind": kind, "date": "2026-12-01", "reviewer": "hculap", "role": "scientific",
+         "reason": "sources and status checked"}
+    e.update(entry)
+    return {"problem": "catalog/dark-matter", "submission_sha256": None, "entries": [e]}
+
+
+@pytest.mark.req("R-B-229")
+def test_decision_kinds_are_the_prd_six_plus_kinds_with_a_named_basis():
+    kinds = o.schema("decision")["properties"]["entries"]["items"]["properties"]["kind"]["enum"]
+    assert kinds[:6] == ["literature-confirmed", "resolved", "derivative", "shared-credit", "revocation",
+                         "reinstatement"], "the PRD's six kinds, in its order"
+    assert set(kinds) == set(DECISION_KIND_BASIS) and len(kinds) == len(set(kinds))
+    for kind, basis in DECISION_KIND_BASIS.items():
+        assert basis.startswith(("PRD", "D-")), kind
+    rules = (REPO / "contracts" / "RULES.md").read_text(encoding="utf-8")
+    for kind in kinds:
+        assert f"`{kind}`" in rules.split("### 3.3 Decision files", 1)[1].split("### 3.4", 1)[0], kind
+    for bad in ("deletion", "publish", "published", "approve", "Revocation", None):
+        assert errors_at(with_(decision(), "entries/0/kind", bad), "decision", "entries/0/kind"), bad
+
+
+def test_a_person_s_review_decisions_name_a_login_and_its_roster_role():
+    """Question 9 of the trace-coverage report, as D-040 narrows it (RULES 3.3): the record of a
+    person's decision to mark a family, an instance or a catalog entry reviewed, to complete a Lean
+    statement's review, or to resolve a catalog entry. Whether the login holds the role on the base
+    commit's roster is checked by the gate and by tests/contracts/test_no_agent_reviewed.py."""
+    for kind, own_role in PERSON_KINDS.items():
+        doc = person_decision(kind)
+        assert accepts(doc, "decision"), (kind, o.validate(doc, "decision"))
+        for role in {"maintainer", "scientific", "lean"} - {own_role}:
+            assert errors_at(with_(doc, "entries/0/role", role), "decision", "entries/0/role"), (kind, role)
+        assert errors_at(with_(doc, "entries/0/role", DELETE), "decision", "entries/0"), kind
+        for bad in ("Some One", "@hculap", "-x"):
+            assert errors_at(with_(doc, "entries/0/reviewer", bad), "decision", "entries/0/reviewer"), (kind, bad)
+        assert errors_at(with_(doc, "entries/0/path", "problems/selftest/x"), "decision", "entries/0"), kind
+        # a person's decision is never filed under a submission, nor in instance.yaml
+        assert o.validate({"problem": "selftest/n-0002", "submission_sha256": SHA, "entries": doc["entries"]},
+                          "decision"), kind
+        assert o.validate({"problem": "selftest/n-0002", "submission_sha256": None, "entries": doc["entries"]},
+                          "decision"), kind
+    assert accepts(person_decision("reviewed", instance="n-0002"), "decision")
+    assert accepts(person_decision("reviewed", instance=None), "decision")
+    assert o.validate(person_decision("reviewed", instance="N 2"), "decision")
+    assert o.validate(person_decision("statement-reviewed", instance="n-0002"), "decision")
+    assert o.validate(person_decision("statement-reviewed", statement_version=DELETE), "decision")
+    assert o.validate(person_decision("statement-reviewed", statement_version=0), "decision")
+    assert o.validate(person_decision("reviewed", statement_version=1), "decision")
+    # D-040: publication is never a decision entry
+    assert o.validate(with_(person_decision("reviewed", role="maintainer"), "entries/0/kind", "published"), "decision")
+    # family.yaml holds only these kinds, has no submission, and the family `catalog` does not exist
+    assert o.validate(dict(person_decision("reviewed"), entries=decision("revocation")["entries"]), "decision")
+    assert o.validate(dict(person_decision("reviewed"), submission_sha256=SHA), "decision")
+    assert o.validate(dict(person_decision("reviewed"), problem="catalog"), "decision")
+    for key in ("problem", "submission_sha256"):
+        assert o.validate(with_(person_decision("reviewed"), key, DELETE), "decision"), key
+    # the existing files keep their shape: a submission file and instance.yaml name an instance
+    assert o.validate(dict(decision("revocation"), problem="selftest"), "decision")
+    assert o.validate(dict(decision("revocation"), problem="catalog/dark-matter"), "decision")
+    assert accepts(dict(decision("correction", path=None), submission_sha256=None), "decision")
+    assert o.validate(dict(decision("revocation", role="maintainer")), "decision")
+    # a catalog entry: reviewed or resolved by a roster `scientific`
+    for kind in ("reviewed", "resolved"):
+        assert accepts(catalog_decision(kind), "decision"), (kind, o.validate(catalog_decision(kind), "decision"))
+        assert o.validate(catalog_decision(kind, role=DELETE), "decision"), kind
+        assert o.validate(catalog_decision(kind, role="maintainer"), "decision"), kind
+    assert o.validate(catalog_decision("published", role="maintainer"), "decision")
+    assert o.validate(catalog_decision("reviewed", instance="x"), "decision")
+    assert o.validate(catalog_decision("statement-reviewed", role="lean", statement_version=1), "decision")
+    assert o.validate(dict(catalog_decision("reviewed"), problem="catalog/Dark Matter"), "decision")
+    assert o.validate(dict(catalog_decision("reviewed"), submission_sha256=SHA), "decision")
+    for kind in ("revocation", "literature-confirmed", "correction"):
+        assert o.validate(with_(catalog_decision("reviewed"), "entries/0/kind", kind), "decision"), kind
+
+
+# ---------------------------------------------------------------------------
+# Publication on a maintainer's recorded instruction (RULES 1.3, D-040 b)
+# ---------------------------------------------------------------------------
+
+PUBLISHED_BY = {"login": "hculap", "decision": "D-040", "read_by_person": False,
+                "agent_check": "docs/build/evidence/content-check/thomson.yaml"}
+
+
+def published(doc: dict, **pb) -> dict:
+    return dict(doc, state="published", published_by=dict(PUBLISHED_BY, **pb))
+
+
+def as_draft(doc: dict) -> dict:
+    """The same file as a draft: a catalog seed entry may be published under D-040."""
+    return {k: v for k, v in dict(doc, state="draft").items() if k != "published_by"}
+
+
+@pytest.mark.req("R-A-83")
+@pytest.mark.parametrize("name, doc", [("problem", numeric_problem()), ("problem", formal_problem()),
+                                       ("catalog", as_draft(o.load_yaml(REPO / "catalog" / "dark-matter.yaml")))])
+def test_published_requires_published_by_and_a_draft_has_none(name, doc):
+    assert accepts(doc, name), "the draft itself is valid"
+    assert doc["state"] == "draft" and "published_by" not in doc
+    assert accepts(published(doc), name), o.validate(published(doc), name)
+    assert accepts(published(doc, read_by_person=True), name)
+    assert o.validate(dict(doc, state="published"), name), "published without published_by"
+    assert o.validate(dict(doc, published_by=PUBLISHED_BY), name), "a draft carries no published_by"
+    # on `reviewed` the record is allowed and means nothing: a person's review decides (D-043)
+    assert accepts(dict(published(doc), state="reviewed"), name), "a reviewed item keeps its publication record"
+    assert accepts(dict(doc, state="reviewed"), name), "a reviewed item needs no publication record"
+    for key in PUBLISHED_BY:
+        assert o.validate(with_(published(doc), f"published_by/{key}", DELETE), name), key
+    assert o.validate(with_(published(doc), "published_by/reviewed_by", "hculap"), name)
+    for key, bad in (("login", "Some One"), ("login", "@hculap"), ("login", None),
+                     ("decision", "D-40"), ("decision", "D-0400"), ("decision", "d-040"), ("decision", "D-040 "),
+                     ("read_by_person", "false"), ("read_by_person", 0), ("read_by_person", None),
+                     ("agent_check", "/etc/passwd"), ("agent_check", "docs/build/DECISIONS.md"),
+                     ("agent_check", "docs/build/evidence/content-check/../../../x.yaml"),
+                     ("agent_check", "docs/build/evidence/content-check/.hidden.yaml"),
+                     ("agent_check", "docs/build/evidence/content-check/thomson.md"),
+                     ("agent_check", "docs/build/evidence/content-check/a\nb.yaml"),
+                     ("agent_check", "docs/build/evidence/content-check/" + "a" * 200 + ".yaml")):
+        assert errors_at(with_(published(doc), f"published_by/{key}", bad), name, "published_by"), (key, bad)
+    assert accepts(published(doc, agent_check="docs/build/evidence/content-check/formal/qho-1.yaml"), name)
+
+
+def test_published_by_sits_on_the_family_and_covers_its_instances():
+    fam = numeric_problem()
+    assert all("state" not in i or i["state"] == "draft" for i in fam["instances"])
+    one = with_(fam, "instances/0/state", "published")
+    assert accepts(published(one), "problem"), "the family's one record covers its published instance"
+    assert accepts(with_(published(fam), "instances/0/state", "draft"), "problem")
+    assert o.validate(with_(published(one), "instances/0/published_by", PUBLISHED_BY), "problem"), (
+        "an instance carries no record of its own")
+    assert o.validate(dict(one, published_by=PUBLISHED_BY), "problem"), "a draft family carries no published_by"
+    # A published instance under a draft family validates: the schema has only the two rules of D-040
+    # (required when the family is published, forbidden on a draft). In the repository's own files the
+    # guard refuses it, because no published_by stands behind it (tests/contracts/test_no_agent_reviewed.py).
+    assert accepts(one, "problem")
+
+
+@pytest.mark.parametrize("name, doc", [("problem", numeric_problem()), ("problem", formal_problem()),
+                                       ("catalog", as_draft(o.load_yaml(REPO / "catalog" / "dark-matter.yaml")))])
+def test_known_gaps_is_an_optional_list_of_short_plain_strings_on_any_state(name, doc):
+    """D-040 (c): the reader-facing gaps from the agent source check, shown by the site."""
+    gaps = ["The table gives no error bound for N = 470.", "x" * 1200]
+    assert "known_gaps" not in doc and accepts(doc, name), "optional"
+    for state_doc in (doc, published(doc), dict(published(doc), state="reviewed")):
+        assert accepts(dict(state_doc, known_gaps=gaps), name), state_doc["state"]
+    assert accepts(dict(doc, known_gaps=["é, ℏ and a tab-free line"] * 20), name)
+    for bad in ([], ["x"] * 21, [""], ["x" * 1201], ["two\nlines"], ["a\ttab"], ["nul\x00"], ["del\x7f"],
+                ["c1\x85"], ["trailing newline\n"], [3], [None], "one string", {"gap": "x"}, None):
+        assert errors_at(dict(doc, known_gaps=bad), name, "known_gaps"), bad
 
 
 # ---------------------------------------------------------------------------

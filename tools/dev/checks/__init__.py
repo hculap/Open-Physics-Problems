@@ -118,11 +118,13 @@ NUMERIC_REQUIRED = {
              "test_starter_example_accepted_with_the_exact_energy"],
     "N2": [f"test_invalid_objects_rejected_through_the_runner[{c}]"
            for c in ("wrong-count", "zero-vector", "exact-duplicate", "positive-multiple")]
-          + ["test_same_direction_rejected_and_reason_names_both_points"],
+          + ["test_same_direction_rejected_and_reason_names_both_points",
+             "test_f1_duplicate_direction_positive_multiple_rejected"],
     "N3": ["test_antipodal_pair_is_two_points", "test_antipodal_pair_inside_a_larger_configuration",
            "test_f2_close_pair_inconclusive_through_the_runner",
            "test_pair_below_the_last_rung_is_inconclusive_never_a_duplicate",
-           "test_close_pair_accepted_at_a_higher_rung_through_the_runner"],
+           "test_close_pair_accepted_at_a_higher_rung_through_the_runner",
+           "test_f2_close_distinct_directions_inconclusive", "test_f2b_ladder_step_then_accepted"],
     "N4": [f"test_hostile_input_rejected_quickly_without_traceback[{c}]"
            for c in ("oversized", "10000-digit-literal", "NaN", "Infinity", "-Infinity", "deep-nesting",
                      "duplicate-keys", "invalid-utf8", "lone-surrogate")],
@@ -133,7 +135,8 @@ NUMERIC_REQUIRED = {
            "test_mpmath_cannot_separate_what_arb_leaves_inconclusive",
            "test_both_libraries_certify_a_ladder_step_case_on_the_same_rung"],
 }
-NUMERIC_PATHS = ["tests/judge", "problems/thomson/tests", "problems/selftest/tests"]
+NUMERIC_PATHS = ["tests/judge", "problems/thomson/tests", "problems/selftest/tests",
+                 "tests/contracts/test_step0_fixtures.py"]
 
 
 def _numeric(check_id):
@@ -154,7 +157,8 @@ INDEX_REQUIRED = {
     "I2": ["test_review_order_does_not_change_credit", "test_f8_review_order_does_not_change_credit",
            "test_tie_break_lower_pr_number_then_smaller_submission_hash"],
     "N6": ["test_beats_the_recomputed_reference_not_the_published_value_platform_record_without_literature_claim",
-           "test_results_just_inside_and_just_outside_the_margin"],
+           "test_results_just_inside_and_just_outside_the_margin",
+           "test_f3_platform_record_without_literature_claim"],
 }
 INDEX_PATHS = ["tests/index", "tests/contracts/test_step0_fixtures.py", "tests/fixtures/step0"]
 

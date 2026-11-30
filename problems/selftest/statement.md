@@ -42,3 +42,15 @@ The verifier returns a certified enclosure `{"lo", "hi"}` of the energy, compute
 | `n-0006` | 6 | 9.985281374 |
 
 The self-test baselines have no recomputed reference (`recomputed: null`), so the first result on an instance seeds the frontier and a later, strictly better result sets a record. `starter/` holds one example file per instance.
+
+## Physics context
+
+The family reuses the Thomson problem: place N unit point charges on the unit sphere so that their Coulomb energy is as small as possible (`problems/thomson/statement.md`). The Thomson family takes its baselines from the Cambridge Cluster Database's table of global minima for the Thomson problem, and that table page cites Wales and Ulker (2006). The four self-test instances, N = 2, 3, 4 and 6, are here to exercise the pipeline. No result on this family is a scientific claim.
+
+## References
+
+These are the sources the Thomson family cites (`problems/thomson/problem.yaml`). The self-test's baseline values come from the source named in each file under `baselines/`.
+
+- David J. Wales and Sidika Ulker, Structure and Dynamics of Spherical Crystals Characterised for the Thomson Problem, Phys. Rev. B, 74, 212101 (2006).
+- The Cambridge Cluster Database, D. J. Wales, J. P. K. Doye, A. Dullweber, M. P. Hodges, F. Y. Naumkin F. Calvo, J. Hernández-Rojas and T. F. Middleton, URL http://www-wales.ch.cam.ac.uk/CCD.html
+- Global Minima for the Thomson Problem (Cambridge Cluster Database table): https://www-wales.ch.cam.ac.uk/~wales/CCD/Thomson/table.html

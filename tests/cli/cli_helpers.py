@@ -145,6 +145,11 @@ def receipt_of(result: subprocess.CompletedProcess) -> dict:
 # Fixture families, written into a temporary clone only
 # ---------------------------------------------------------------------------
 
+# a published fixture family carries the record of who published it (RULES 1.3, D-040 b)
+PUBLISHED_BY_LINES = ["published_by:", "  login: opp-maintainer", "  decision: D-040", "  read_by_person: false",
+                 "  agent_check: docs/build/evidence/content-check/fixture.yaml"]
+
+
 def add_numeric_family(clone: Path, name: str, *, state: str = "draft", selftest: bool = False,
                        fields: tuple[str, ...] = ("electromagnetism",), kind: str = "record",
                        instances: tuple[tuple[str, int, str], ...] = (("n-0002", 2, "published"),)) -> Path:
@@ -166,6 +171,8 @@ def add_numeric_family(clone: Path, name: str, *, state: str = "draft", selftest
         'references: ["Test fixture for tests/cli only; a copy of problems/selftest."]', "license: CC-BY-4.0",
         "instances:",
     ]
+    if state == "published":
+        lines[10:10] = PUBLISHED_BY_LINES
     for iid, n, inst_state in instances:
         base = SELFTEST / "baselines" / f"n-{n:04d}.yaml"
         shutil.copyfile(base, fam / "baselines" / f"{iid}.yaml")
@@ -197,6 +204,8 @@ def add_formal_family(clone: Path, name: str, *, selftest: bool = True, state: s
         'references: ["Test fixture for tests/cli only; the statement is formal/Challenge.lean."]',
         "license: Apache-2.0",
     ]
+    if state == "published":
+        lines[9:9] = PUBLISHED_BY_LINES
     (fam / "problem.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
     o.load_problem(clone, name)
     return fam

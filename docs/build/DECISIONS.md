@@ -384,3 +384,30 @@ Note to D-041 (2026-11-30, from the lock-down dry run on 9158490):
   8. `records` keeps `enforce_admins: true` under the single-maintainer profile. Only `main` relaxes it.
 - **Reason:** contract questions from the sec-fixes slice.
 - **PRD section:** Workflows; RULES 2.1, 6 and 12.
+
+## D-045 The contracts-followup amendments to the frozen contracts
+- **Decision:** the contracts-followup slice's changes to `contracts/` stand as amendments to the contracts frozen at 3a8773f. `tests/contracts/test_git_order.py` names this entry for them.
+  1. **Problem fields** (RULES 1.4 and 1.6, `problem.schema.json`; commit 817230f).
+     - `bound` is null or `{kind: lower | upper, value, source}`, and `value` is exact decimal text (PRD L400, R-B-150).
+     - `proposer` and `verifier_author` are GitHub logins or null, and every `reviewers` item is a login (PRD L401 and L402, R-B-151, R-B-152).
+     - An instance's `kind` is its family's kind or `warmup`, so an `object` family's instances may be `object` (PRD L410, R-B-158).
+     - The family id `catalog` is reserved for the catalog's decision files.
+     - A family carries `scientific_status` and `status_checked` together or neither. RULES 1.4 also states what `catalog.schema.json` already required at the freeze: a catalog entry carries `status` and `status_checked`, and may carry `status_note` (PRD L137, R-A-84).
+  2. **Record score and review** (RULES 3.2, `record.schema.json`; commits 09a01a7 and 36ddb60).
+     - A record has a score only on an `accepted` evaluation, never on a formal one, and always on an accepted `reference` evaluation. An accepted `satisfy` result has none (RULES 5.1).
+     - A `rejected` result carries a `code` and a `reason`.
+     - `review` names logins (`approved_by`, `merged_by`) and a UTC `merged_at`. It is null on a `reference` record and when no PR exists. It is allowed on `reverify` and `audit`, which repeat the review of the file's merge (PRD L512 and L514, R-B-224, R-B-225).
+     - The record does not name its objective, so the record schema cannot require a score on an accepted `minimize` or `maximize` result. The judge-output schema requires it there.
+  3. **A person's review decisions** (RULES 1.3, 1.4 and 3.3, `decision.schema.json`; commits 61507c9 and 5b460fd).
+     - `reviewed` on a family, an instance or a catalog entry lives in `decisions/<family>/family.yaml` or `decisions/catalog/<entry>.yaml`. So do a catalog `resolved` and `statement-reviewed`, which names the reviewed `statement.version`.
+     - Every such entry names the reviewer's login and the roster role it is made in: `scientific`, or `lean` for `statement-reviewed`.
+     - Publication is not a decision kind. `published_by` records it in the file that holds the state (D-040).
+     - PRD L135, L252, L392, L520, L851 and L875; R-A-83, R-B-143, R-B-229.
+  4. **`derived_from`** (RULES 8; commit 61507c9). The gate checks only its format. The index resolves it on `main` at index time (D-031). An unresolved value never fails the gate or the index (R-B-239, R-C-117).
+  5. **The index rules** (RULES 3.3 and 7; commit 7b225b7, from the index slice, which no entry named).
+     - An `instance.yaml` decision entry has `path: null`.
+     - `problems.json` never lists a draft family. `leaderboard.json` carries self-test instances, flagged `selftest: true`.
+     - A build without a `records` checkout has `records_sha: null`.
+     - A record that fails to parse or validate shows as an `error` evaluation with code `unparseable-record`.
+- **Reason:** the contracts-followup brief (`docs/build/briefs/contracts-followup.md`) asks for these rows, and the lead records the amendment list. The brief planned that entry as D-035, but D-035 to D-044 went to other decisions.
+- **PRD section:** problem.yaml (L392 to L410); Record (L512 to L520); List (L135, L137); Lean statements (L252, L851, L875).
