@@ -1,0 +1,33 @@
+# pre-flight: uv run tools/dev/accept.py --all --no-write, fresh clone of origin/main 8773ab4, OPP_SITE_URL set, 2026-11-30 (before the lock-down; W10 FAIL expected)
+N1   PASS     Scoring is right (exact configurations N=2,3,4,6; enclosures contain 1/2, sqrt3, 3sqrt6/2, 6sqrt2+3/2) — 14 tests marked N1 passed; 6 required present
+N2   PASS     Invalid objects are rejected, with the reason — 61 tests marked N2 passed; 6 required present
+N3   PASS     Closeness is not equality (antipodal, close-but-distinct, one real inconclusive) — 17 tests marked N3 passed; 7 required present
+N4   PASS     Hostile input is safe (size, huge literal, NaN/Infinity, nesting, duplicate keys, encoding) — 26 tests marked N4 passed; 9 required present
+N5   PASS     Determinism and purity (identical bytes, network off, writes nothing) — 12 tests marked N5 passed; 3 required present
+N6   PASS     The comparison policy (just inside/outside margin; platform record without literature claim) — 3 tests marked N6 passed; 3 required present
+N7   PASS     Enclosures can be trusted (second interval library agrees on every fixture) — 20 tests marked N7 passed; 3 required present
+N8   PASS     Baselines are real (re-fetched from source; date, decimals, uncertainty basis present) — every baseline re-fetched from its source and matched; date, decimals and basis checked
+C1   PASS     The solver loop works from nothing (clone, list, show, get, new, verify exit 0/1/2/3, check-pr) — 2 tests marked C1 passed; 2 required present
+C2   PASS     Lean never runs unsandboxed by accident (sandboxed verify, refusal, --unsandboxed receipt) — 5 tests marked C2 passed; 3 required present
+W1   PASS     A solution PR gets its verdict (self-test PR, verdict succeeds on head commit) — PR #102: check-pr ran and verdict succeeded on the head commit 6d00e10c265d
+W2   PASS     A verdict belongs to one revision (new commit invalidates; Lean label re-applied) — a new commit leaves the earlier green verdict behind (numeric and formal); the judge label had to be applied again on the new revision
+W3   PASS     The routes (catalog, decision, verifier, formal/, platform; mixed fails with split message) — each PR took its own route and failed only on the listed expected red lines (missing approvals, the self-test copy test); the mixed PR failed with the split message
+W4   PASS     No free pass (skipped, cancelled or wrong-revision judge run fails verdict) — skipped, cancelled and wrong-revision judge runs each failed verdict (live, and replayed on real artifacts)
+W5   PASS     The record pipeline (squash-merge, read-only judge token, record at contract path, first_seen, both commit ids deployed) — merged, recorded at the contract path, validated, first_seen from the API, both commit ids built and deployed
+W6   PASS     Workflows are safe by construction (static scan) — 5 workflows scanned, 0 violations; scanner rules self-tested
+W7   PASS     The Lean judge is real (hosted runner: valid accepted, 3 bad rejected, credential unreadable, trusted inputs immutable, times) — the Lean judge passed its fixtures on a hosted runner and judged a self-test PR through workflow_call
+W8   PASS     Audits add and never overwrite (error/inconclusive keep acceptance, shown; nothing revoked) — a dispatched audit added evaluations and changed nothing; the results stay in effect on their record evaluations; error/inconclusive audits keep the acceptance (unit, fixtures F5/F6)
+W9   HUMAN    An outsider can contribute (fork, PR, first-run approval, verdict, review, merge, record, site) — no OPP_E2E_OUTSIDE_TOKEN: W9 needs an account outside the repository (human gate 1). Steps: (1) after the move to a public organization repository (D-002), create a fine-grained or classic token for a second GitHub account that is not a collaborator (public_repo scope; delete_repo if the driver should delete its fork); (2) export it as OPP_E2E_OUTSIDE_TOKEN in the shell, never in a file; (3) run `uv run tools/dev/e2e.py w9`: it forks, pushes a self-test solution to the fork, opens the PR, approves the first run as the maintainer, waits for verdict, reviews, squash-merges and follows the record run; (4) run `uv run tools/dev/accept.py --only W9`. Expected: the first check-pr run waits for approval (action_required), verdict succeeds after approval, the merge writes a record for the outsider's path on `records`, and the site shows it.
+W10  FAIL     The repository is locked down (auto-merge off, squash only, verdict required, code-owner review, stale dismissed) — merges: squash True, merge commit True, rebase True; main has no branch protection yet (the plan allows it): Phase 7 runs tools/dev/lockdown.py --apply
+I1   PASS     The index is reproducible (two builds, identical tables, both commits named) — unit tests pass; two real builds from origin/main and origin/records are byte-identical and name both commits
+I2   PASS     Credit does not depend on review order (and the tie-break) — 4 tests marked I2 passed; 3 required present
+I3   PASS     Specification changes behave (version bump on self-test: old kept, new spec_id, pending then re-verified; manifest rebuild; site-only change) — a version bump kept the old evaluations, made new spec_ids, left results pending until the reverify run, and its manifest rebuilds; a site-only commit changed no spec_id
+I4   PASS     Records are append-only (no file under records/ or specs/ ever modified or deleted) — 73 files only ever added, none modified or deleted
+S1   PASS     The site reads records and runs no judge (full build < 5 min, judges unavailable) — fixture and scaled builds pass with judges blocked; the real build from main runs no judge and finishes in under 5 minutes
+S2   PASS     The landing delivers (3 viewports, animates, reduced motion still, complete without JS, no console errors, no third-party requests, AA) — 34 tests marked S2 passed; 7 required present
+S3   PASS     It is fast (page weight, script size, frame time, paused when hidden) — 9 tests marked S3 passed; 4 required present
+S4   PASS     Published data is consistent (links resolve, join.txt == AGENTS.md, JSON and feed validate, drafts outside counters) — links, join.txt, JSON, feed and draft exclusion hold on fixtures and on the real build
+S5   PASS     It is live (deployed /, /problems/, a problem page, /join.txt, data files; self-test page shows W5 record) — deployed site at https://open-physics-problems.netlify.app/ is built from this commit, answers, and shows the W5 record in effect
+summary: 27 PASS · 1 FAIL · 0 NOT-RUN · 1 HUMAN · 0 FALLBACK of 29
+ACCEPTANCE: FAIL
+exit=1 seconds=574
