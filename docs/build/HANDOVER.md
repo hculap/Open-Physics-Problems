@@ -170,6 +170,7 @@ The three variants are selectable with `?bg=orbits|tracks|lensing`. The design c
 - **To change the variant later:** set `DEFAULT_VARIANT` in `site/assets/field.js`, and `default:` in `critic.yaml` (the test reads it). The other two stay selectable with `?bg=`.
 
 ## 5. Publishing
+- **Done at 761706c (D-040):** 5 families (Thomson with 8 instances; 4 formal) and 23 catalog entries are `state: published`, each with `published_by` naming hculap and D-040, its `agent_check` file and the reviewers' `known_gaps`. Answered gaps were dropped or shortened as `families.yaml` `lead_notes` record. Two catalog entries stay draft (section 6). The formal track is open (D-040(e)).
 - **Today's path (D-040):** the lead sets `state: published` with `published_by: {login: hculap, decision: D-040, read_by_person: false, agent_check: <file>}` on each item that passed the agent source check. The site shows the "Not reviewed by a person" label for each.
 - **Later, the person path:** `reviewed` and `resolved` need a person, through the decision kinds in `docs/build/handover-publish.md`. No agent ever writes one.
 
