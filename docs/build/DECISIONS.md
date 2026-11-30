@@ -216,3 +216,13 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
   - Until gate 6 picks a domain, the variable holds the Netlify default address.
 - **Reason:** conformance finding CONF-02; PRD L95, L715 and L724.
 - **PRD section:** Site; Downloads, scripts and agent instructions.
+
+## D-033 A later copy never blocks the original, and a copy is never credited
+- **Decision:**
+  - RULES 2.1 contradicted itself whenever the copy on the base commit was the later one by priority: it said the gate rejects a file whose bytes are already on base, and also that a later copy never blocks the original (red team RT-01).
+  - The base-commit clause now compares priorities. It rejects only when the base file's record `first_seen` is not later than this PR's `earliest_run`.
+  - A base file with no record yet fails the gate with a re-run message. The gate never guesses its priority.
+  - A copy (`duplicate_of` set) never sets or holds a record and is never credited, not even as an original or improvement under D-031, also after the earlier result is revoked by path (RT-03). It stays visible as an evaluation.
+  - Closed, unmerged PRs are not searched for copies, because the API cost is unbounded (SEC-03). Priority still goes to the first check run (5.6), so a copy merged first loses the record once the original is merged.
+- **Reason:** red team findings RT-01 and RT-03. The PRD credits original discovery (L643, L865).
+- **PRD section:** Rules for participants; Leaderboard.
