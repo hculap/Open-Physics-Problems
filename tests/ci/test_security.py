@@ -207,6 +207,142 @@ def test_a_bounded_lookup_still_finds_an_earlier_copy(tmp_path):
 
 
 # ---------------------------------------------------------------------------
+# SR2-02: the pending snapshot spends a fixed API budget per open PR and per snapshot
+# ---------------------------------------------------------------------------
+
+EARLY = "2026-11-01T00:00:00Z"      # every check run in these worlds; the true earliest_run of every file
+
+
+def _head(n: int) -> str:
+    return "a" + f"{n:039x}"
+
+
+def _sol_files(n: int, count: int) -> list[tuple[str, str]]:
+    """`count` distinct valid self-test solution paths of PR `n`, each with its own blob id."""
+    return [(f"problems/selftest/solutions/n-0002/u{n}/2026-11-20-{i:07x}.json", "b" + f"{n:019x}{i:020x}")
+            for i in range(count)]
+
+
+def _world(prs: list[tuple[int, str, list[tuple[str, str]]]], history: int = 0, runs: int = 1) -> FakeGitHub:
+    """Open PRs (number, author, [(path, blob)]). Every path has `history` earlier commits that change it,
+    every commit holds the path with its blob, and every commit has `runs` check-pr runs at EARLY. Every
+    route the old code could call is declared, so a test that fails on it fails on a count."""
+    api = FakeGitHub()
+    api.on("GET", "/pulls", [pr_obj(n, author, _head(n)) for n, author, _ in prs])
+    blob_of: dict[str, str] = {}
+    commits: dict[tuple[str, str], list[dict]] = {}
+    for n, _, files in prs:
+        api.on("GET", f"/pulls/{n}/files", [{"filename": p, "status": "added", "sha": b} for p, b in files])
+        for k, (p, b) in enumerate(files):
+            blob_of[p] = b
+            api.on("GET", f"/git/blobs/{b}", {"content": base64.b64encode(p.encode()).decode(), "size": len(p)})
+            api.on("GET", f"/contents/{p}", lambda params, body, b=b: {"type": "file", "sha": b})
+            commits[(_head(n), p)] = [{"sha": "c" + f"{n:013x}{k:013x}{j:013x}"} for j in range(history)]
+    api.on("GET", "/commits", lambda params, body: commits.get((params.get("sha"), params.get("path")), []))
+    api.on("GET", "/actions/runs", lambda params, body: runs_payload(
+        [check_run(j + 1, params["head_sha"], EARLY) for j in range(runs)]))
+    return api
+
+
+def _per_pr_calls(api: FakeGitHub) -> dict[int, int]:
+    """Calls made for each PR: from its file listing up to the next PR's."""
+    out: dict[int, int] = {}
+    current = None
+    for _, path, _, _ in api.log:
+        if path.startswith("/pulls/") and path.endswith("/files"):
+            current = int(path.split("/")[2])
+        if current is not None:
+            out[current] = out.get(current, 0) + 1
+    return out
+
+
+def _snapshot(api: FakeGitHub) -> tuple[dict, list[str]]:
+    errors: list[str] = []
+    doc = ci.pending_snapshot(api, "acme/opp", POLICY, "2026-11-26T00:00:00Z", errors)
+    assert o.validate(doc, "pending") == []
+    assert api.calls == len(api.log)          # every counted call reached the API, none was skipped silently
+    return doc, errors
+
+
+@pytest.mark.parametrize("n_prs", [1, 60])
+def test_outside_prs_adding_300_solution_paths_cost_only_their_file_listing(n_prs):
+    """SR2-02: one outside PR adding max_changed_files solution paths cost about 3 calls per path (906 in
+    the review). The gate refuses a solutions/ PR with more than one change, so such a PR is listed from
+    its file listing alone, with no sha256 and no earliest_run; and N of them never spend more than the
+    snapshot's budget."""
+    width = POLICY["limits"]["max_changed_files"]
+    pages = -(-width // 100)
+    prs = [(n, f"mallory{n}", _sol_files(n, width)) for n in range(1, n_prs + 1)]
+    api = _world(prs)
+    doc, errors = _snapshot(api)
+    assert api.calls <= ci.SNAPSHOT_CALLS, api.calls
+    listed = [p["number"] for p in doc["prs"]]
+    assert listed == list(range(1, len(listed) + 1)) and listed, listed      # the lowest numbers, in order
+    for p in doc["prs"]:
+        assert len(p["files"]) == width
+        assert all(f["sha256"] is None and f["earliest_run"] is None and f["problem"] == "selftest/n-0002"
+                   and f["status"] == "A" for f in p["files"])
+    for n in range(len(listed) + 1, n_prs + 1):
+        assert any(e.startswith(f"#{n}:") for e in errors), (n, errors[:3])
+    if n_prs == 1:
+        assert [path for _, path, _, _ in api.log] == ["/pulls"] + ["/pulls/1/files"] * pages
+    assert all(c <= pages for c in _per_pr_calls(api).values())
+
+
+def test_a_solution_with_another_change_is_listed_without_lookups():
+    """SR2-02: the gate refuses a solution path together with any other change (mixed-solution)."""
+    (sol,) = _sol_files(4, 1)
+    api = _world([(4, "mallory", [sol, ("README.md", "d" * 40)])])
+    doc, _ = _snapshot(api)
+    assert [path for _, path, _, _ in api.log] == ["/pulls", "/pulls/4/files"]
+    files = {f["path"]: f for f in doc["prs"][0]["files"]}
+    assert files[sol[0]] == {"path": sol[0], "status": "A", "sha256": None, "problem": "selftest/n-0002",
+                             "earliest_run": None}
+    assert files["README.md"]["problem"] is None and files["README.md"]["earliest_run"] is None
+
+
+def test_single_file_outside_prs_at_the_worst_case_never_exceed_the_budgets():
+    """SR2-02: N authors each open one single-file PR whose path has PATH_COMMIT_CAP earlier commits (the
+    most a lookup reads). Each PR stays within PR_SNAPSHOT_CALLS, the snapshot within SNAPSHOT_CALLS, the
+    lowest-numbered legitimate PR keeps its earliest_run, and no file is ever given an earlier one."""
+    legit = (1, "alice", _sol_files(1, 1))
+    hostile = [(n, f"m{n}", _sol_files(n, 1)) for n in range(2, 22)]
+    api = _world([legit] + hostile, history=ci.PATH_COMMIT_CAP)
+    doc, errors = _snapshot(api)
+    assert api.calls <= ci.SNAPSHOT_CALLS, api.calls
+    per_pr = _per_pr_calls(api)
+    assert all(c <= ci.PR_SNAPSHOT_CALLS for c in per_pr.values()), per_pr
+    by_n = {p["number"]: p for p in doc["prs"]}
+    assert by_n[1]["files"][0]["earliest_run"] == EARLY and by_n[1]["files"][0]["sha256"] is not None
+    assert all(f["earliest_run"] in (None, EARLY) for p in doc["prs"] for f in p["files"])
+    for n, _, _ in hostile:
+        if n not in by_n:
+            assert any(e.startswith(f"#{n}:") for e in errors), (n, errors[:3])
+    assert len(by_n) < 21, "the budget left some PRs out"
+
+
+def test_a_lookup_over_its_pr_budget_is_unknown_and_spares_the_next_pr():
+    """SR2-02: a path with PATH_COMMIT_CAP earlier commits, each with 250 check runs (3 pages), needs more
+    than PR_SNAPSHOT_CALLS calls: its earliest_run is unknown (null, never earlier), and the next PR is
+    still read in full."""
+    heavy = (2, "mallory", _sol_files(2, 1))
+    api = _world([heavy], history=ci.PATH_COMMIT_CAP, runs=250)
+    plain = (3, "alice", _sol_files(3, 1))
+    for path, blob in plain[2]:
+        api.on("GET", f"/git/blobs/{blob}", {"content": base64.b64encode(b"ok").decode(), "size": 2})
+        api.on("GET", f"/contents/{path}", {"type": "file", "sha": blob})
+    api.on("GET", "/pulls", [pr_obj(2, "mallory", _head(2)), pr_obj(3, "alice", _head(3))])
+    api.on("GET", "/pulls/3/files", [{"filename": p, "status": "added", "sha": b} for p, b in plain[2]])
+    doc, errors = _snapshot(api)
+    by_n = {p["number"]: p for p in doc["prs"]}
+    assert by_n[2]["files"][0]["earliest_run"] is None
+    assert any(e.startswith(f"#2 {heavy[2][0][0]}:") and "budget" in e for e in errors), errors
+    assert by_n[3]["files"][0]["earliest_run"] == EARLY
+    per_pr = _per_pr_calls(api)
+    assert per_pr[2] <= ci.PR_SNAPSHOT_CALLS, per_pr
+
+
+# ---------------------------------------------------------------------------
 # SEC-08 / RT-04: an earlier lean-judge run counts only on the current base or an ancestor of it
 # ---------------------------------------------------------------------------
 
