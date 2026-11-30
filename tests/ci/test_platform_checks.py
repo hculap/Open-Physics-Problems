@@ -78,7 +78,6 @@ def test_an_empty_pending_snapshot_validates_and_names_the_repository():
             ci.empty_pending_snapshot(bad, TS)
 
 
-@pytest.mark.req("R-D-90")
 def test_the_platform_site_build_needs_no_api_and_builds_from_a_clean_clone(tmp_path):
     """E2E-01: the smoke build passes an empty snapshot the way build-deploy passes the real one, so
     build_site can name the repository; it makes no API call (the job holds no token)."""
