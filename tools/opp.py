@@ -732,7 +732,7 @@ def finish_verify(repo: Path, out: dict, sandbox: str, run_id: str, receipt_arg:
     if out.get("code"):
         what += f", code {out['code']}"
     warn(f"opp verify: {what}")
-    if out.get("reason"):
+    if out.get("reason") and "contract" in out:      # opp's own errors were explained already
         warn(f"opp verify: {out['reason']}")
     warn(f"opp verify: diagnostic receipt written to {display(repo, target)} (not the authoritative result)")
     return o.EXIT_CODES[out["outcome"]]
