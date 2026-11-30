@@ -345,3 +345,13 @@ Note to D-036: the hosting account was connected on 2026-11-30 with Szymon's OK 
     The admin can merge platform fixes without a second person. Outside PRs still need a code-owner approval. W10 accepts this profile only because this entry names it.
 - **Reason:** Szymon is the only maintainer. With the strict profile, no change of his could ever land.
 - **PRD section:** Launch gates 1 and 3; Roles; Workflows (branch protection).
+
+## D-042 Landing section 00: the idea and how it works
+- **Szymon's words (2026-11-30, verbatim):** "na landigngo prze dskecj 01 brkauje mi 00 ktor wyjani misje / idee teog prjektu i jak to dziala". In plain English: "on the landing, before section 01, I am missing a 00 that explains the mission and idea of this project and how it works."
+- **Decision:**
+  - The landing gets a section `00 The idea` between the hero and `01 The list`. This adds to the PRD's list of landing sections (PRD "Landing and problem pages").
+  - Its text is drawn only from the PRD's Summary and "Problem and thesis": the missing place for problem, verifier and results; the one rule ("a problem accepts submissions only once it has a deterministic, cheap verifier"); the three judgeable classes; the five separate claims a result certifies; and "we do not solve the problems".
+  - It also gives a one-line overview of the flow: list → your agent → judge → review → record. Section `02` keeps the details.
+  - It carries the D-040 beta note: no person has reviewed the content yet.
+- **Reason:** Szymon's request.
+- **PRD section:** Landing and problem pages; Summary; Problem and thesis.
