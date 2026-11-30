@@ -130,7 +130,7 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
 - **PRD section:** Keeping the Lean judge from eating that capacity; Risks.
 
 ## D-024 Runner fingerprint confirmations without a runner-id bump
-- **Decision:** commits 221b1f1, 8f91504 and the D-022/D-023 commit changed runner files and moved the fingerprints, with the runner ids still `/1`. The lead confirms that no recorded outcome can change:
+- **Decision:** commits 221b1f1, 8f91504 and fb1905f changed runner files and moved the fingerprints, with the runner ids still `/1`. The lead confirms that no recorded outcome can change:
   - No records exist yet.
   - The numeric runner already enforced a score on accepted and a code and reason on rejected (`judge_numeric._check_verifier_result`).
   - Both current verifiers return only codes RULES 1.5 lists, so the new code allowlist changes no outcome.
