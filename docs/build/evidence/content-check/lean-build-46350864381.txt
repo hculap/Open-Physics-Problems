@@ -1,0 +1,21 @@
+# Hosted Lean judge run 46350864381 (workflow_dispatch on b68db5d6, conclusion success)
+# https://github.com/hculap/Open-Physics-Problems/actions/runs/46350864381
+# Extracted by the lead on 2026-11-30T07:50:16Z with: gh run view 46350864381 --log | grep prefetch
+2026-11-30T04:13:37.3132169Z prefetch: Lean 4.36.0, lake /opt/lean-4.36.0-linux/bin/lake
+2026-11-30T04:13:37.3133152Z prefetch: packages and the Mathlib cache from the committed manifest in 109 s
+2026-11-30T04:13:37.3134078Z prefetch: Physlib 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+2026-11-30T04:13:37.3134577Z prefetch: mathlib fc4f59e577feb1a4956671bc04ac18aaaf8cd842
+2026-11-30T04:13:37.3135160Z prefetch: plausible 054b228ce0ac61d767c6e71ba73a24728f191b72
+2026-11-30T04:13:37.3135819Z prefetch: LeanSearchClient 4fb58e749ef3fc0395fe274f6cab70c2ea85f1c9
+2026-11-30T04:13:37.3136503Z prefetch: importGraph 8370c640afcd1cc3fb1cb9bf1560cc66eafee5e0
+2026-11-30T04:13:37.3137169Z prefetch: proofwidgets 2f0f3520daeac2d9310ff25b7a877a0e5cdaa203
+2026-11-30T04:13:37.3137818Z prefetch: aesop 66ff77cf0c4c898799e4b94d14db55f7a02d0c5a
+2026-11-30T04:13:37.3138434Z prefetch: Qq ff055a2fcc835935e0ae607339b455a5f5896b4b
+2026-11-30T04:13:37.3139079Z prefetch: batteries b4b25a3886a16daacaf6615c2eea7170a6e8f458
+2026-11-30T04:13:37.3139664Z prefetch: Cli 50810f72af7618bee62fe9800dc26e806c188703
+2026-11-30T04:13:37.3192166Z prefetch: lorentz-restricted-connected: `lake build Challenge` exit 0 in 169 s, Physlib modules compiled 55, Mathlib modules compiled 0
+2026-11-30T04:13:37.3206875Z prefetch: qho-hamiltonian-essentially-self-adjoint: `lake build Challenge` exit 0 in 62 s, Physlib modules compiled 16, Mathlib modules compiled 0
+2026-11-30T04:13:37.3219429Z prefetch: qho-number-operators-essentially-self-adjoint: `lake build Challenge` exit 0 in 46 s, Physlib modules compiled 13, Mathlib modules compiled 0
+2026-11-30T04:13:45.7845420Z prefetch: selftest-lean: `lake build Challenge` exit 0 in 17 s, Physlib modules compiled 10, Mathlib modules compiled 0
+2026-11-30T04:13:45.7853950Z prefetch: solid-sphere-inertia-tensor: `lake build Challenge` exit 0 in 8 s, Physlib modules compiled 3, Mathlib modules compiled 0
+2026-11-30T04:13:45.7855477Z prefetch: done; the tree is bound read-only into every sandbox, Physlib's build dir as a fresh copy
