@@ -148,20 +148,17 @@ def _pep723(path) -> dict:
     return tomllib.loads("\n".join(line[2:] for line in m.group(1).splitlines()))
 
 
-# Owned by site-followup (docs/build/PLAN.md path ownership); the lead adds the same two header lines.
-_HEADER_ELSEWHERE = {"tools/build_index.py", "tools/build_site.py"}
-
-
 def test_every_tool_a_workflow_runs_resolves_no_newer_than_the_verifiers():
     """SEC-06: the PEP 723 block of each tool a workflow runs (and of W6, which platform-checks runs, and
     of the two runners) pins `[tool.uv] exclude-newer` to the verifiers' date, so the transitive
-    dependencies of a write or build job cannot float."""
+    dependencies of a write or build job cannot float. build_index and build_site run in build-deploy's
+    `build` job, whose output is deployed, so they are covered like every other tool."""
     want = {_pep723(REPO / "problems" / fam / "verifier.py")["tool"]["uv"]["exclude-newer"] for fam in ("thomson",)}
     assert len(want) == 1
     ran = {m.group(1) for n in (*NAMES, "lean-judge") for m in
            re.finditer(r"uv run (?:[a-z]+/)?(tools/[A-Za-z0-9_/]+\.py)", text(n))}
-    assert {"tools/ci.py", "tools/judge_lean.py"} <= ran and _HEADER_ELSEWHERE <= ran
-    tools = (ran - _HEADER_ELSEWHERE) | {"tools/dev/checks/w6.py", "tools/judge_numeric.py", "tools/dev/lockdown.py"}
+    assert {"tools/ci.py", "tools/judge_lean.py", "tools/build_index.py", "tools/build_site.py"} <= ran
+    tools = ran | {"tools/dev/checks/w6.py", "tools/judge_numeric.py", "tools/dev/lockdown.py"}
     for t in sorted(tools):
         meta = _pep723(REPO / t)
         assert meta.get("tool", {}).get("uv", {}).get("exclude-newer") in want, t
