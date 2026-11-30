@@ -109,6 +109,7 @@ Requested on 2026-11-30 (UTC) by `uv run tools/dev/catalog_check.py --online --m
 
 Also read and not cited as sources: the PDF copies of arXiv 2002.03233v2 and 1710.02105 (for the
 problem statements and the cosmic censorship section), and the codetables.de menu and qubit
-table pages. Web searches on the same day looked for newer results on each quantum-information
-problem, the Kochen–Specker bound and the tetrahedra record; every result an entry relies on is
-one of the sources above.
+table pages. Web searches on the same day looked for newer results on SIC-POVMs (Zauner's
+conjecture), on bound entanglement with a negative partial transpose and the two-copy
+distillability of Werner states, on the Kochen–Specker lower bound and on the tetrahedra
+packing record; every result an entry relies on is one of the sources above.

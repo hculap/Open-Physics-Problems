@@ -11,9 +11,10 @@ summary: >-
   A quantum error-correcting code [[n, k, d]] encodes k qubits into n with minimum distance d.
   The tables at codetables.de, maintained by Markus Grassl, give lower and upper bounds on the
   largest possible d for qubit codes up to length 256 and for codes over local dimensions
-  q = 3, 4, 5, 7 and 8 up to length 100, with a construction behind most lower bounds. Where the
-  two bounds differ, the best distance is not known; for [[20, 2]], for example, the table gives
-  a lower bound of 6 and an upper bound of 7. The site asks for new codes to be sent by email.
+  q = 3, 4, 5, 7 and 8 up to length 100. Where the two bounds differ, the best distance is not
+  known; for [[20, 2]], for example, the lookup page gives a lower bound of 6, with the
+  construction that reaches it, and an upper bound of 7. The site asks for new codes to be sent
+  by email.
 sources:
   - "https://www.codetables.de/main.html"
   - "https://www.codetables.de/QECC/index.html"
