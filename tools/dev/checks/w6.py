@@ -23,10 +23,12 @@ Rules (brief section 6 W6, plus the PRD and DECISIONS rules a static scan can se
   R9  every `lake comparator` call passes `--paranoid`; `--inadvisably-no-sandbox` never appears.
   R10 a pull_request-triggered workflow saves no cache: `astral-sh/setup-uv` sets `enable-cache: false`,
       and `actions/cache` (save) is not used (only `actions/cache/restore`).
-  R11 a job that executes submission code (R5) neither saves nor restores any cache, whatever its
-      trigger: it uses only actions/checkout, actions/upload-artifact, actions/download-artifact and
-      astral-sh/setup-uv, the last with `enable-cache: false` (RULES 12). Any other action (for
-      example setup-python with `cache:`, or lean-action, which caches .lake by default) is a violation.
+  R11 no job in any workflow saves or restores a cache (RULES 12): no `actions/cache*`, every
+      `astral-sh/setup-uv` sets `enable-cache: false`, no step passes a `cache` input, and no step uses
+      a local action (`uses: ./...`), which this scan cannot see into. A job that executes submission
+      code (R5, or any job that downloads the `targets` artifact) uses only actions/checkout,
+      actions/upload-artifact, actions/download-artifact and astral-sh/setup-uv, and its
+      download-artifact steps take no `run-id` or `github-token` (no channel from another run).
 """
 from __future__ import annotations
 
@@ -163,7 +165,9 @@ def scan_text(text: str, name: str) -> list[Violation]:
                     v.append(Violation(name, jid, "R4", "`${{ }}` inside a github-script script"))
         # R5 / R6
         runs = "\n".join(_runs(job))
-        executes = pr_workflow or "judge" in jid.lower() or bool(EXEC_RE.search(runs))
+        downloads_targets = any(str(st.get("uses", "")).startswith("actions/download-artifact@")
+                                and str((st.get("with") or {}).get("name", "")) == "targets" for st in _steps(job))
+        executes = pr_workflow or "judge" in jid.lower() or bool(EXEC_RE.search(runs)) or downloads_targets
         jt = _job_text(job)
         if executes:
             if writes:
@@ -181,9 +185,22 @@ def scan_text(text: str, name: str) -> list[Violation]:
                 base = u.split("@", 1)[0]
                 if u and not u.startswith("./") and base not in EXEC_ALLOWED_ACTIONS:
                     v.append(Violation(name, jid, "R11", f"action {base} is not allowed in a job that executes submission code"))
-                if u.startswith("astral-sh/setup-uv@") and \
-                        str((st.get("with") or {}).get("enable-cache", "")).lower() != "false":
-                    v.append(Violation(name, jid, "R11", "setup-uv in a submission-executing job needs `enable-cache: false`"))
+                if base == "actions/download-artifact" and \
+                        {"run-id", "github-token", "repository"} & set((st.get("with") or {})):
+                    v.append(Violation(name, jid, "R11", "download-artifact from another run in a job that executes submission code"))
+        # R11, every job
+        for st in _steps(job):
+            u = str(st.get("uses", ""))
+            w = st.get("with") or {}
+            if u.startswith("./"):
+                v.append(Violation(name, jid, "R11", f"local step action {u} is not allowed (the scan cannot see into it)"))
+            if u.startswith("actions/cache"):
+                v.append(Violation(name, jid, "R11", "no workflow may save or restore a cache"))
+            if u.startswith("astral-sh/setup-uv@") and str(w.get("enable-cache", "")).lower() != "false":
+                v.append(Violation(name, jid, "R11", "setup-uv needs `enable-cache: false`"))
+            if isinstance(w, dict) and any(str(k).lower() in ("cache", "cache-dependency-path", "use-cache")
+                                           and str(val).lower() not in ("false", "") for k, val in w.items()):
+                v.append(Violation(name, jid, "R11", f"step {u or st.get('name', '?')} passes a cache input"))
         if writes and EXEC_RE.search(runs):
             v.append(Violation(name, jid, "R6", "a job with write permission runs a judge, verifier or Lean"))
         # R7

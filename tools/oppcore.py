@@ -299,7 +299,11 @@ def load_yaml(path: Path) -> Any:
         data = fh.read()
     if len(data) > 2_000_000:
         raise ContractError(f"{path}: YAML file too large")
-    return load_yaml_text(data.decode("utf-8"), str(path))
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ContractError(f"{path}: YAML file is not valid UTF-8") from None
+    return load_yaml_text(text, str(path))
 
 
 _REGISTRY = None
@@ -617,7 +621,7 @@ def overlaps(a: Enclosure, b: Enclosure) -> bool:
 
 
 def literature_claim(objective: str, score: Enclosure, baseline: dict | None, delta: Fraction,
-                     confirmed: bool, reference_current: bool = True) -> str:
+                     confirmed: bool, *, reference_current: bool) -> str:
     """RULES 5.5. `confirmed` is True when a literature-confirmed decision exists
     for the submission. A discrepancy blocks the claim even with a decision. While
     the recomputed reference is not current (stale or unverified) no claim is made."""
@@ -644,27 +648,37 @@ def _same_enclosure(score: Any, rec: dict) -> bool:
 
 
 def reference_state(baseline: dict | None, current_spec: str,
-                    reference_records: list[dict] | None = None) -> tuple[Enclosure | None, str]:
+                    reference_records: list[dict]) -> tuple[Enclosure | None, str]:
     """RULES 5.3/5.4.2. The recomputed reference anchors the replay only if it was
     produced under the instance's current spec_id AND a `reference` record on the
-    records branch backs it (same spec, run_id, configuration hash and enclosure).
-    `reference_records` are the instance's reference record dicts; None skips the
-    backing check (unit use only)."""
-    if not baseline or not baseline.get("recomputed"):
-        return None, "none"
-    rec = baseline["recomputed"]
+    records branch backs it (same spec, run_id, configuration hash and source as
+    `reference_config`, same enclosure by value). `reference_records` are the
+    instance's reference record dicts (required; pass [] when there are none).
+    A baseline that names a `reference_config` but has no `recomputed` yet is
+    `unverified`, never `none`: it must not seed records (D-015 applies only when
+    the baseline has no reference configuration at all)."""
+    if reference_records is None:
+        raise ContractError("reference_records is required; pass [] when there are none")
+    cfg = (baseline or {}).get("reference_config")
+    rec = (baseline or {}).get("recomputed")
+    if not rec:
+        return None, ("unverified" if cfg else "none")
+    if not cfg:
+        raise ContractError("baseline has `recomputed` without `reference_config`")
     if rec.get("spec_id") != current_spec:
         return None, "stale"
-    if reference_records is not None:
-        ok = any(r.get("run", {}).get("kind") == "reference"
-                 and r.get("spec", {}).get("spec_id") == current_spec
-                 and r.get("run", {}).get("run_id") == rec.get("run_id")
-                 and (r.get("reference") or {}).get("config_sha256") == rec.get("config_sha256")
-                 and r.get("result", {}).get("outcome") == "accepted"
-                 and _same_enclosure(r.get("result", {}).get("score"), rec)
-                 for r in reference_records)
-        if not ok:
-            return None, "unverified"
+    if rec.get("config_sha256") != cfg.get("sha256"):
+        return None, "unverified"
+    ok = any(r.get("run", {}).get("kind") == "reference"
+             and r.get("spec", {}).get("spec_id") == current_spec
+             and r.get("run", {}).get("run_id") == rec.get("run_id")
+             and (r.get("reference") or {}).get("config_sha256") == rec.get("config_sha256")
+             and (r.get("reference") or {}).get("config_source") == cfg.get("source")
+             and r.get("result", {}).get("outcome") == "accepted"
+             and _same_enclosure(r.get("result", {}).get("score"), rec)
+             for r in reference_records)
+    if not ok:
+        return None, "unverified"
     return Enclosure.of(rec), "current"
 
 
@@ -716,7 +730,8 @@ def reconcile(records: list[dict], current_spec: str) -> dict:
     Any decisive disagreement among current-spec evaluations (accepted vs rejected,
     or accepted enclosures that do not overlap) flags `contradicted`; otherwise a
     later audit ending error or inconclusive flags audit-error / audit-inconclusive."""
-    cur = sorted((_flat(e) for e in records if e["spec"]["spec_id"] == current_spec),
+    cur = sorted((_flat(e) for e in records if e["spec"]["spec_id"] == current_spec
+                  and e["run"]["kind"] in ("record", "reverify", "audit")),
                  key=lambda f: run_order(f["run_id"]))
     rv = [f for f in cur if f["kind"] in ("record", "reverify")]
     accepted = [f for f in rv if f["outcome"] == "accepted"]
@@ -740,8 +755,9 @@ def reconcile(records: list[dict], current_spec: str) -> dict:
                 if not overlaps(x, y):
                     flag = "contradicted"
     if flag is None:
-        audits = [f for f in cur if f["kind"] == "audit" and f["outcome"] in ("error", "inconclusive")]
-        if audits and deciding is not None:
+        audits = [f for f in cur if f["kind"] == "audit" and f["outcome"] in ("error", "inconclusive")
+                  and deciding is not None and run_order(f["run_id"]) > run_order(deciding["run_id"])]
+        if audits:
             flag = "audit-error" if audits[-1]["outcome"] == "error" else "audit-inconclusive"
     failed = [f for f in rv if f["outcome"] in ("error", "inconclusive")]
     return {"deciding": deciding["record"] if deciding else None, "state": state, "audit_flag": flag,
@@ -756,7 +772,7 @@ class ReplayStep:
 
 
 def replay(objective: str, results: Iterable[Result], reference: Enclosure | None,
-           delta: Fraction, reference_state: str = "current") -> tuple[list[ReplayStep], Result | None]:
+           delta: Fraction, *, reference_state: str) -> tuple[list[ReplayStep], Result | None]:
     """RULES 5.4. A result sets a record iff it beats, by the certified margin,
     the best bound among the reference and EVERY earlier valid result (whether or
     not that earlier result set a record). Returns (history, holder); holder is
@@ -815,7 +831,8 @@ def replay(objective: str, results: Iterable[Result], reference: Enclosure | Non
 
 RUNNER_FILES = {
     RUNNER_NUMERIC: ("tools/judge_numeric.py", "tools/oppcore.py", "contracts/schemas/solution.schema.json",
-                     "contracts/schemas/defs.schema.json", "contracts/schemas/judge-output.schema.json"),
+                     "contracts/schemas/defs.schema.json", "contracts/schemas/judge-output.schema.json",
+                     "tools/reference_convert.py"),
     RUNNER_LEAN: ("tools/judge_lean.py", "tools/oppcore.py", "contracts/schemas/solution.schema.json",
                   "contracts/schemas/defs.schema.json", "contracts/schemas/judge-output.schema.json"),
 }

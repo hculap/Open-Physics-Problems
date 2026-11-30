@@ -229,7 +229,8 @@
           "additionalProperties": false,
           "required": [
             "config_sha256",
-            "config_source"
+            "config_source",
+            "payload_sha256"
           ],
           "properties": {
             "config_sha256": {
@@ -238,6 +239,10 @@
             "config_source": {
               "type": "string",
               "pattern": "^https://[^\\s]{1,500}(?![\\s\\S])"
+            },
+            "payload_sha256": {
+              "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/sha",
+              "description": "sha256 of the solution-format payload the converter produced and the judge ran"
             }
           }
         }
@@ -315,7 +320,11 @@
                 "type": "string",
                 "minLength": 1
               }
-            }
+            },
+            "required": [
+              "code",
+              "reason"
+            ]
           }
         }
       }
