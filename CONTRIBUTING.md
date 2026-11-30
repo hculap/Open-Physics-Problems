@@ -329,11 +329,10 @@ Open an Issue with the verifier bug template. Give the problem id, the `spec_id`
 `opp show`, the input that shows the bug (a solution file), the outcome you got, the outcome you
 expected and why, and your `opp verify` receipt.
 
-A bug that lets a wrong result be accepted (a forged record) should be reported privately first.
-No private channel is configured yet: GitHub's private vulnerability reporting is not available
-while the repository is private. Until a maintainer enables it, do not post the details in
-public. Open an Issue that says only that you have a private report about a verifier, and a
-maintainer will arrange a private channel.
+A bug that lets a wrong result be accepted (a forged record) should be reported privately first, through
+GitHub private vulnerability reporting: "Report a vulnerability" on the repository's Security tab.
+A maintainer enables it at lock-down, when the repository becomes public. Never post the details
+in a public Issue. `SECURITY.md` describes the channel and what happens after a report.
 
 What happens next:
 
