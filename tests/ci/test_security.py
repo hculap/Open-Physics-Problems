@@ -748,11 +748,13 @@ def test_every_retry_attempt_is_counted_and_a_budget_stops_the_retries(monkeypat
 MINE_RUN, LATER = "2026-11-20T09:00:00Z", "2026-11-21T09:00:00Z"
 
 
-def _gate_world(tmp_path, commits: int = 1, others=(), copies=(), copy_history: int = 0, copy_run: str = LATER):
+def _gate_world(tmp_path, commits: int = 1, others=(), copies=(), copy_history: int = 0, copy_run: str = LATER,
+                reviews: int = 0):
     """Alice's gate on a valid solution in a PR of `commits` commits, each holding the file with one check
     run at MINE_RUN. `others` are open PRs (number, author, [(path, blob)]) holding other bytes; `copies`
     are open PRs (number, author) adding Alice's bytes at their author's path, each with `copy_history`
-    earlier commits that change it, every one of them holding the bytes with one run at `copy_run`."""
+    earlier commits that change it, every one of them holding the bytes with one run at `copy_run`. Alice's
+    PR has `reviews` COMMENTED reviews (SR7-01: the gate counts them)."""
     data = solution_doc(note="sr3")
     mine = solution_path(data, "alice")
     pr = make_pr(tmp_path, {mine: data})
@@ -775,7 +777,9 @@ def _gate_world(tmp_path, commits: int = 1, others=(), copies=(), copy_history: 
             runs[c] = [check_run(1000 * n + j, c, copy_run)]
             contents[(c, path)] = blob
     api = gate_api(pr, open_prs=open_prs, files=files, runs=runs, commits=mine_commits, contents=contents,
-                   blobs={blob: data}, path_commits=path_commits)
+                   blobs={blob: data}, path_commits=path_commits,
+                   reviews=[{"user": {"login": f"r{k}"}, "state": "COMMENTED", "commit_id": pr.head_sha}
+                            for k in range(reviews)])
     return pr, api
 
 
@@ -826,19 +830,21 @@ def test_the_two_shapes_together_stay_within_the_budget(tmp_path):
                           others=[(n, f"h{n}", _sol_files(n, 3000)) for n in HEAVY])
     res = _run_gate(tmp_path / "cap", pr, api)
     assert res.ok, res.message
-    assert api.calls <= 3 + ci.PR_COMMIT_CAP + len(HEAVY), api.calls
+    assert api.calls <= 3 + ci.PR_COMMIT_CAP + len(HEAVY) + 1, api.calls     # + one page of reviews (SR7-01)
 
 
 def test_the_legitimate_worst_case_passes_within_the_gate_budget(tmp_path):
     """SR3-01: GATE_CALLS is pinned by this shape. Alice's PR is at the commit cap and OPEN_PR_SCAN other
     open solution PRs are read; three of them (D-016's limit for one author) copy her bytes with the
-    longest path history SEC-03 reads, every run of theirs later than hers. The gate passes."""
+    longest path history SEC-03 reads, every run of theirs later than hers. SR7-01: her PR has the most
+    reviews a gate passes, so the review count reads GATE_REVIEW_PAGES pages. The gate passes."""
     copies = [(40, "mallory"), (41, "mallory"), (42, "mallory")]
     others = [(n, f"u{n}", _single(n)) for n in range(100, 100 + ci.OPEN_PR_SCAN - len(copies))]
     pr, api = _gate_world(tmp_path, commits=ci.PR_COMMIT_CAP, others=others, copies=copies,
-                          copy_history=ci.PATH_COMMIT_CAP)
+                          copy_history=ci.PATH_COMMIT_CAP, reviews=ci.GATE_REVIEW_PAGES * 100 - 1)
     res = _run_gate(tmp_path, pr, api)
     assert res.ok, (res.message, api.calls)
+    assert _calls_to(api, f"/pulls/{pr.number}/reviews") == ci.GATE_REVIEW_PAGES
     assert api.calls <= ci.GATE_CALLS, api.calls
 
 
@@ -1669,7 +1675,8 @@ def test_a_review_flood_after_the_merge_never_blocks_the_records_of_that_pr(tmp_
     The writer read all of the merged PR's reviews (50 pages), so 5,001 COMMENTED reviews left every
     target of the PR stuck for good, and the alert advised deleting check-pr runs. A record's review is
     the review of the merge (RULES 3.2): the listing is read up to the merge, once a run, so the PR's three
-    targets are written with the approval given before the merge, in one call."""
+    targets are written with the approval given before the merge, in two calls (SR7-02: page 1 holds the
+    approval, so page 2, wholly after the merge, is read too and ends the read)."""
     from ci_helpers import review
     pl, (pa, a), (pb, b), (pc, c), contents = _flooded_and_clean(tmp_path)
     plan_out, _ = pl.plan()
@@ -1684,7 +1691,7 @@ def test_a_review_flood_after_the_merge_never_blocks_the_records_of_that_pr(tmp_
     assert set(recs) == {pa, pb, pc}
     assert all(r["review"] == {"approved_by": ["hculap"], "merged_by": "hculap", "merged_at": MERGED_AT}
                for r in recs.values()), recs
-    assert _review_calls(api) == 1
+    assert _review_calls(api) == 2
     assert api.posts("/issues") == []
 
 
@@ -1712,15 +1719,16 @@ def test_only_reviews_submitted_by_the_merge_count(reviews, approved):
 
 
 def test_the_review_listing_is_read_up_to_the_first_page_past_the_merge():
-    """SR6-01: 150 reviews before the merge (an approval among them on page 2), then 5,000 after it: two
-    pages are read, and nothing after the page where the merge is passed."""
+    """SR6-01: 150 reviews before the merge (an approval among them on page 2), then 5,000 after it. SR7-02:
+    page 2 also holds reviews of the merge, so page 3, the first with none, is read and ends the read;
+    nothing after it is read."""
     from ci_helpers import review
     before = [review(f"u{k}", "COMMENTED", "c" * 40) for k in range(150)]
     before[120] = review("hculap", "APPROVED", "c" * 40)
     after = [review(f"v{k}", "COMMENTED", "c" * 40, AFTER_MERGE) for k in range(5000)]
     api = FakeGitHub().on("GET", "/pulls/12/reviews", before + after)
     assert ci.merge_approvals(api, 12, MERGED_AT) == {"hculap": "c" * 40}
-    assert _review_calls(api) == 2
+    assert _review_calls(api) == 3
 
 
 def test_a_review_flood_before_the_merge_is_stuck_and_the_alert_names_the_review_listing(tmp_path):
@@ -1746,7 +1754,9 @@ def test_a_review_flood_before_the_merge_is_stuck_and_the_alert_names_the_review
     (issue,) = api.posts("/issues")
     body = issue["body"]
     assert f"- the read that stopped: {read}" in body, body
-    assert f"more than {ci.REVIEW_PAGES} pages ({ci.REVIEW_PAGES * 100} reviews) submitted before the merge" in body
+    assert (f"the review listing has {ci.REVIEW_PAGES} or more full pages (at least {ci.REVIEW_PAGES * 100:,} "
+            "reviews)") in body, body                     # SR7-03: page 11 is never read
+    assert f"more than {ci.REVIEW_PAGES} pages" not in body, body
     assert "submitted reviews cannot be deleted" in body and "block the account" in body, body
     assert "check-pr runs" not in body, body
 
@@ -1854,3 +1864,279 @@ def test_a_bug_in_one_targets_origin_read_still_fails_the_write_loudly(tmp_path)
     with pytest.raises(TypeError, match="a bug in the writer"):
         pl.write(plan_out, rdir, api=api)
     assert pl.records() == {}
+
+
+# ---------------------------------------------------------------------------
+# SR7-01: the gate of a solution PR refuses a review listing of GATE_REVIEW_PAGES full pages
+# ---------------------------------------------------------------------------
+
+FORMAL_PATH = "problems/selftest-lean/solutions/v1/alice.lean"
+
+
+def _flood_gate(tmp_path, track: str, count: int, event: str = "pull_request"):
+    """Alice's gate on a valid solution of `track` whose PR has `count` COMMENTED reviews."""
+    from ci_helpers import add_formal_family, lean_solution, review
+    if track == "numeric":
+        data = solution_doc(note="sr7")
+        files, prepare = {solution_path(data, "alice"): data}, None
+    else:
+        files, prepare = {FORMAL_PATH: lean_solution()}, add_formal_family
+    action = "submitted" if event == "pull_request_review" else "opened"
+    return gate(tmp_path, files, prepare=prepare, env_kw={"event": event, "action": action},
+                api_kw={"reviews": [review(f"user{k}", "COMMENTED", "c" * 40) for k in range(count)]})
+
+
+def _gate_review_calls(api, pr) -> int:
+    return sum(1 for _, p, _, _ in api.log if p == f"/pulls/{pr.number}/reviews")
+
+
+@pytest.mark.parametrize("event", ["pull_request", "pull_request_review"])
+@pytest.mark.parametrize("track", ["numeric", "formal"])
+@pytest.mark.parametrize("count", [ci.GATE_REVIEW_PAGES * 100, 1001, 5001])
+def test_a_solution_pr_with_500_or_more_reviews_is_refused_by_the_gate(tmp_path, track, event, count):
+    """SR7-01 (the reviewer's probe_gate): the solution gate read no reviews, so a solution PR merged green
+    with 1,001 reviews posted before its merge, and the writer could then never read the review of its
+    merge (more than REVIEW_PAGES pages): every record and reverify target of its instance was held back
+    for good. The gate now reads the review listing, at most GATE_REVIEW_PAGES pages within as many calls,
+    and refuses at GATE_REVIEW_PAGES full pages, naming the count and the remedy, on both tracks and on the
+    review-started runs too."""
+    res, _, pr, api = _flood_gate(tmp_path, track, count, event)
+    assert not res.ok and res.judge == "none", res.message
+    assert res.route == f"solution-{track}"
+    assert f"{ci.GATE_REVIEW_PAGES * 100} or more reviews" in res.message, res.message
+    assert f"reached {ci.GATE_REVIEW_PAGES} full pages" in res.message, res.message
+    assert "Close it and open a new pull request with the same file" in res.message, res.message
+    assert "interaction limits" in res.message and len(res.message) < 500, res.message
+    assert _gate_review_calls(api, pr) == ci.GATE_REVIEW_PAGES
+    assert api.calls <= ci.GATE_CALLS
+
+
+@pytest.mark.parametrize("track", ["numeric", "formal"])
+@pytest.mark.parametrize("count", [0, 99, 100, ci.GATE_REVIEW_PAGES * 100 - 1])
+def test_a_solution_pr_with_fewer_than_500_reviews_passes_the_gate(tmp_path, track, count):
+    """SR7-01: below GATE_REVIEW_PAGES full pages the gate passes and says how many reviews it counted."""
+    res, _, pr, api = _flood_gate(tmp_path, track, count)
+    assert res.ok, res.message
+    assert f"{count} review(s) on the pull request (fewer than {ci.GATE_REVIEW_PAGES * 100})" in res.checks
+    assert _gate_review_calls(api, pr) == count // 100 + 1
+
+
+@pytest.mark.parametrize("answer", [Resp(500, {"message": "boom"}), Resp(404, {"message": "Not Found"}),
+                                    {"not": "a list"}])
+def test_an_unreadable_review_listing_fails_the_solution_gate_closed(tmp_path, answer):
+    """SR7-01: the count is read with the gate's other reads; an error or an answer of the wrong shape
+    fails the gate, never passes it unread."""
+    data = solution_doc(note="sr7")
+    pr = make_pr(tmp_path, {solution_path(data, "alice"): data})
+    api = gate_api(pr)
+    api.on("GET", f"/pulls/{pr.number}/reviews", answer)
+    res = ci.run_gate(pr.base, pr.head, ci.load_event(pr_env(tmp_path, pr)), api)[0]
+    assert not res.ok and res.judge == "none", res.message
+    assert f"/pulls/{pr.number}/reviews" in res.message, res.message
+
+
+def test_retries_that_spend_the_review_budget_fail_the_gate_with_the_read_limit_message(tmp_path):
+    """SR7-01: the read has a budget of its own (GATE_REVIEW_PAGES calls inside GATE_CALLS), and a retry of a
+    temporary error is a call. A budget spent on retries is a read limit, never taken for a flood and never
+    a pass."""
+    data = solution_doc(note="sr7")
+    pr = make_pr(tmp_path, {solution_path(data, "alice"): data})
+    api = gate_api(pr)
+    api.on("GET", f"/pulls/{pr.number}/reviews", [{"state": "COMMENTED"}] * 450)
+    real = api._request
+
+    def flaky(method, path, params, body):
+        if path.endswith("/reviews"):
+            api._spend(f"{method} {path} (retry)")         # as GitHub._request counts a 502 retry
+        return real(method, path, params, body)
+    api._request = flaky
+    res = ci.run_gate(pr.base, pr.head, ci.load_event(pr_env(tmp_path, pr)), api)[0]
+    assert not res.ok and res.judge == "none", res.message
+    assert "read limit" in res.message and "or more reviews" not in res.message, res.message
+
+
+def test_the_review_refusal_is_a_gate_failure_the_verdict_reports(tmp_path):
+    """SR7-01: the gate job fails with the refusal in its result, and the verdict fails on it and prints
+    it, like every other gate refusal."""
+    from ci_helpers import review
+    data = solution_doc(note="sr7")
+    pr = make_pr(tmp_path, {solution_path(data, "alice"): data})
+    env = pr_env(tmp_path, pr, event="pull_request_review", action="submitted")
+    api = gate_api(pr, reviews=[review(f"user{k}", "COMMENTED", pr.head_sha) for k in range(1001)])
+    out = tmp_path / "gate-out"
+    rc = ci.main(["gate", "--base", str(pr.base), "--head", str(pr.head), "--out", str(out)], api=api, env=env)
+    assert rc == 1 and outputs(env)["ok"] == "false" and outputs(env)["judge"] == "none"
+    assert "500 or more reviews" in summary_text(env)
+    assert not (out / "targets").exists()
+    doc = json.loads((out / "gate.json").read_text())
+    needs = needs_of(dict(NUMERIC_NEEDS, gate="failure", **{"numeric-judge": "skipped"}))
+    (tmp_path / "v").mkdir()
+    vrc, text = run_verdict(tmp_path / "v", doc, {}, needs, event="pull_request_review", action="submitted")
+    assert vrc == 1 and "**FAIL**" in text, text
+    assert "the gate failed" in text and "500 or more reviews" in text, text
+
+
+def test_the_gate_refuses_reviews_well_before_the_writer_stops_reading_them():
+    """SR7-01: the writer must never meet a review listing the gate let through. GATE_REVIEW_PAGES is
+    strictly below REVIEW_PAGES, and the longest listing a gate passes (GATE_REVIEW_PAGES * 100 - 1
+    reviews before the merge), followed by any post-merge flood, is read by merge_approvals in full."""
+    from ci_helpers import review
+    assert ci.GATE_REVIEW_PAGES < ci.REVIEW_PAGES
+    before = [review(f"u{k}", "COMMENTED", "c" * 40) for k in range(ci.GATE_REVIEW_PAGES * 100 - 1)]
+    before[-1] = review("hculap", "APPROVED", "c" * 40)
+    after = [review(f"v{k}", "COMMENTED", "c" * 40, AFTER_MERGE) for k in range(5000)]
+    api = FakeGitHub().on("GET", "/pulls/12/reviews", before + after)
+    assert ci.merge_approvals(api, 12, MERGED_AT) == {"hculap": "c" * 40}
+    assert _review_calls(api) < ci.REVIEW_PAGES
+
+
+# ---------------------------------------------------------------------------
+# SR7-02: the writer reads on past a page that holds any review submitted by the merge
+# ---------------------------------------------------------------------------
+
+def _p_a1(between: int = 100) -> list[dict]:
+    """The reviewer's probe P-a1, assuming GitHub lists reviews in creation order (unconfirmed; it agrees
+    with submission order unless a draft is submitted late). A draft created first and
+    submitted after the merge, `between` COMMENTED reviews of the merge, then the maintainer's approval."""
+    from ci_helpers import review
+    items = [review("attacker", "COMMENTED", "c" * 40, AFTER_MERGE)]
+    items += [review(f"u{k}", "COMMENTED", "c" * 40, "2026-11-21T00:00:00Z") for k in range(between)]
+    return items + [review("hculap", "APPROVED", "c" * 40, "2026-11-23T00:00:00Z")]
+
+
+@pytest.mark.parametrize("between, calls", [(100, 2), (250, 3), (50, 1)])
+def test_a_draft_submitted_after_the_merge_never_hides_a_later_listed_approval(between, calls):
+    """SR7-02 (P-a1): the reader stopped after the first page holding any review submitted after the merge,
+    so an early-created draft submitted after it pushed the maintainer's approval onto an unread page and
+    `approved_by` silently lost it. A page that holds any review of the merge is read on."""
+    api = FakeGitHub().on("GET", "/pulls/12/reviews", _p_a1(between))
+    assert ci.merge_approvals(api, 12, MERGED_AT) == {"hculap": "c" * 40}
+    assert _review_calls(api) == calls
+
+
+def test_drafts_submitted_after_the_merge_at_the_head_of_several_pages_are_read_past():
+    """SR7-02: one such draft at the head of each of three pages, the approval on the fourth."""
+    from ci_helpers import review
+    items = []
+    for p in range(3):
+        items += [review(f"x{p}", "COMMENTED", "c" * 40, AFTER_MERGE)]
+        items += [review(f"u{p}-{k}", "COMMENTED", "c" * 40) for k in range(99)]
+    items += [review("hculap", "APPROVED", "c" * 40)]
+    api = FakeGitHub().on("GET", "/pulls/12/reviews", items)
+    assert ci.merge_approvals(api, 12, MERGED_AT) == {"hculap": "c" * 40}
+    assert _review_calls(api) == 4
+
+
+def test_a_page_with_no_review_of_the_merge_ends_the_read():
+    """SR7-02: the read ends at the first full page that holds reviews submitted after the merge and none
+    submitted by it, so a flood after the merge costs one page past the merge, never the whole listing."""
+    from ci_helpers import review
+    items = [review(f"u{k}", "COMMENTED", "c" * 40) for k in range(100)]
+    items += [review(f"v{k}", "COMMENTED", "c" * 40, AFTER_MERGE) for k in range(100)]
+    items += [review("late", "APPROVED", "c" * 40)] + [review(f"w{k}", "COMMENTED", "c" * 40, AFTER_MERGE)
+                                                         for k in range(5000)]
+    api = FakeGitHub().on("GET", "/pulls/12/reviews", items)
+    assert ci.merge_approvals(api, 12, MERGED_AT) == {}
+    assert _review_calls(api) == 2
+
+
+def test_a_full_page_with_no_dated_review_never_ends_the_read():
+    """SR7-02, a choice: a full page with no valid `submitted_at` at all (PENDING drafts, which only their
+    author sees) says nothing about the merge, so the read goes on rather than drop what comes after it."""
+    from ci_helpers import review
+    items = [review(f"d{k}", "PENDING", "c" * 40, None) for k in range(100)] + [review("hculap", "APPROVED", "c" * 40)]
+    api = FakeGitHub().on("GET", "/pulls/12/reviews", items)
+    assert ci.merge_approvals(api, 12, MERGED_AT) == {"hculap": "c" * 40}
+    assert _review_calls(api) == 2
+
+
+@pytest.mark.parametrize("before, after", [(999, 1), (1000, 0), (1000, 1)])
+def test_reviews_of_the_merge_on_all_ten_pages_are_a_read_limit_within_ten_calls(before, after):
+    """SR7-02: when every one of REVIEW_PAGES full pages holds a review of the merge, the read cannot tell
+    whether page 11 holds more, so it is a read limit (the gate refuses such a PR at GATE_REVIEW_PAGES
+    full pages, SR7-01). 999 before and 1 after the merge was read as complete before; it is a read limit
+    now, as page 10 still holds reviews of the merge."""
+    from ci_helpers import review
+    items = [review(f"u{k}", "COMMENTED", "c" * 40) for k in range(before)]
+    items += [review(f"v{k}", "COMMENTED", "c" * 40, AFTER_MERGE) for k in range(after)]
+    api = FakeGitHub().on("GET", "/pulls/12/reviews", items)
+    with pytest.raises(ci.ReadLimit, match=f"{ci.REVIEW_PAGES} or more full pages "
+                                           rf"\(at least {ci.REVIEW_PAGES * 100:,} reviews\)"):
+        ci.merge_approvals(api, 12, MERGED_AT)
+    assert _review_calls(api) == ci.REVIEW_PAGES
+
+
+def test_the_record_of_a_pr_with_a_late_submitted_draft_keeps_the_maintainers_approval(tmp_path):
+    """SR7-02 end to end: the writer records the merged file with the approval P-a1 used to drop."""
+    pl = Pipeline(tmp_path)
+    plan_out, _ = pl.plan()
+    rdir = pl.judge(plan_out)
+    api = pl.api()
+    api.on("GET", f"/pulls/{PR_N}/reviews", _p_a1())
+    rc, env, api = pl.write(plan_out, rdir, api=api)
+    assert rc == 0, summary_text(env)
+    (rec,) = _records_of(pl).values()
+    assert rec["review"] == {"approved_by": ["hculap"], "merged_by": "hculap", "merged_at": MERGED_AT}, rec
+    assert _review_calls(api) == 2
+
+
+# ---------------------------------------------------------------------------
+# SR7-03: the alert says what the writer read and why a call budget runs out
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("before", [ci.REVIEW_PAGES * 100, 5000])
+def test_the_review_alert_says_10_or_more_full_pages_never_more_than_10(tmp_path, before):
+    """SR7-03: at exactly REVIEW_PAGES full pages the alert said "more than 10 pages (1000 reviews)", though
+    page 11 is never read. It says what is known: 10 or more full pages, at least 1,000 reviews."""
+    from ci_helpers import review
+    pl = Pipeline(tmp_path)
+    plan_out, _ = pl.plan()
+    rdir = pl.judge(plan_out)
+    api = pl.api()
+    api.on("GET", f"/pulls/{PR_N}/reviews", [review(f"user{k}", "COMMENTED", pl.pr_head) for k in range(before)])
+    rc, env, api = pl.write(plan_out, rdir, api=api)
+    assert rc == 1 and pl.records() == {}
+    assert _review_calls(api) == ci.REVIEW_PAGES
+    (issue,) = api.posts("/issues")
+    assert ("- stopped at: a read limit: the review listing has 10 or more full pages (at least 1,000 reviews), "
+            "and the reviews submitted by the merge had not ended by page 10, the last the writer reads") \
+        in issue["body"], issue["body"]
+    (stuck,) = [x for x in summary_text(env).splitlines() if x.startswith("- STUCK")]
+    assert "10 or more full pages (at least 1,000 reviews)" in stuck and "more than 10" not in stuck, stuck
+
+
+def test_a_budget_spent_on_retries_says_retries_count_and_the_next_run_retries(tmp_path):
+    """SR7-03: the call budget's alert said "the same read needs as many calls on every run", but a retry
+    of a temporary error (HTTP 502, 503 or 504, or a network error) is a call too. Here every page of the
+    review listing (350 reviews before the merge) needs two retries, as GitHub._request makes them, so the
+    review read's REVIEW_PAGES calls run out on page 4: the alert says the budget ran out, that retries
+    count, and that the next run retries."""
+    from ci_helpers import review
+    pl = Pipeline(tmp_path)
+    plan_out, _ = pl.plan()
+    rdir = pl.judge(plan_out)
+    api = pl.api()
+    api.on("GET", f"/pulls/{PR_N}/reviews", [review(f"user{k}", "COMMENTED", pl.pr_head) for k in range(350)])
+    real = api._request
+
+    def two_retries(method, path, params, body):
+        if path == f"/pulls/{PR_N}/reviews":
+            for _ in range(2):
+                api._spend(f"{method} {path} (retry)")
+        return real(method, path, params, body)
+    api._request = two_retries
+    rc, env, api = pl.write(plan_out, rdir, api=api)
+    text = summary_text(env)
+    assert rc == 1 and pl.records() == {}, text
+    assert _review_calls(api) == 3, api.log                  # page 4's first retry is past the budget
+    read = f"the review listing of pull request #{PR_N}"
+    (stuck,) = [x for x in text.splitlines() if x.startswith("- STUCK")]
+    assert f"stopped on {read} (remedy: retried on the next run)" in stuck and "budget is spent" in stuck, stuck
+    (issue,) = api.posts("/issues")
+    body = issue["body"]
+    assert f"- the read that stopped: {read}" in body, body
+    assert ("- stopped at: the call budget ran out (at most 150 calls for one origin, 10 of them for its reviews; "
+            "every retry of a temporary error, HTTP 502, 503 or 504 or a network error, counts as a call)") in body
+    assert ("- remedy: the next run retries; if the budget runs out on the same read again, a maintainer looks at "
+            "what that read lists") in body, body
+    assert "as many calls on every run" not in body and "reviews cannot be deleted" not in body, body
