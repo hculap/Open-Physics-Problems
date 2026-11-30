@@ -21,3 +21,6 @@ formal/**/.lake/
 docs/build/ACCEPTANCE.local.md
 
 # Acceptance runner per-run logs
+
+# Orbit artifact gallery (local, never tracked)
+.artifacts/
