@@ -210,7 +210,7 @@ def test_the_problem_checks_job_writes_the_reverify_list(tmp_path):
 # formal-env route (fails closed until the Lean judge is on main)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.req("R-C-66")
+@pytest.mark.req("R-C-66", "R-E-186")
 def test_a_formal_env_change_fails_closed_and_lists_every_formal_result(tmp_path):
     def prepare(origin):
         roster_with_reviewers(origin)

@@ -186,7 +186,7 @@ def test_the_main_commit_is_a_pointer_outside_the_spec_id():
 # env_id (RULES 2.2)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.req("R-D-140")
+@pytest.mark.req("R-D-140", "R-E-186")
 @pytest.mark.parametrize("rel", o.FORMAL_ENV_FILES)
 def test_the_formal_env_id_is_a_hash_over_the_environment_files(repo, rel):
     env = o.formal_env(repo)

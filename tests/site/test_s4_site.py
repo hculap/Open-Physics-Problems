@@ -63,7 +63,7 @@ def _crawl(site) -> set[str]:
     return seen
 
 
-@pytest.mark.req("R-F-106", "R-F-98", "R-E-77", "R-E-78", "R-E-86", "R-E-188")
+@pytest.mark.req("R-F-106", "R-F-98", "R-E-77", "R-E-78", "R-E-86", "R-E-188", "R-D-143")
 def test_crawl_from_root_reaches_every_public_page_and_no_selftest_page(built):
     reached = _crawl(built)
     pages = {p for p in built.files if p.endswith(".html")}
@@ -90,7 +90,7 @@ def test_no_page_or_feed_names_a_selftest_page(built):
     assert "early" not in Doc(lb_page).section("recent")
 
 
-@pytest.mark.req("R-F-107", "R-E-79")
+@pytest.mark.req("R-F-107", "R-E-79", "R-A-01")
 def test_join_txt_is_byte_identical_to_agents_md(built, rich):
     assert built.files["join.txt"] == (rich[0] / "AGENTS.md").read_bytes()
     assert (built.out / "join.txt").read_bytes() == fd.AGENTS_MD.encode("utf-8")

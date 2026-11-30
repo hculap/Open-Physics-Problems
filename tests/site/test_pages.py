@@ -409,7 +409,7 @@ def test_records_are_shown_per_family_next_to_per_instance(built):
     assert len(re.findall(r"<tr>", inst)) == 4
 
 
-@pytest.mark.req("R-E-86", "R-E-118", "R-E-129")
+@pytest.mark.req("R-E-86", "R-E-118", "R-E-129", "R-D-145")
 def test_lean_page_says_browse_only_when_the_formal_track_is(built):
     doc = built.doc("lean/index.html")
     assert 'data-track-formal="browse-only"' in doc.raw and 'data-track-formal="open"' not in doc.raw

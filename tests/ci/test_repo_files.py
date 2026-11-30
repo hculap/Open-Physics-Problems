@@ -15,7 +15,7 @@ def maintainers() -> set[str]:
     return {p["login"].casefold() for p in roster["people"] if "maintainer" in p["roles"]}
 
 
-@pytest.mark.req("R-B-64", "R-D-268", "R-C-63")
+@pytest.mark.req("R-B-64", "R-D-268", "R-C-63", "R-B-62")
 def test_codeowners_gives_the_maintainers_every_path():
     rules = [line.split() for line in (REPO / "CODEOWNERS").read_text().splitlines()
              if line.strip() and not line.lstrip().startswith("#")]
@@ -26,7 +26,7 @@ def test_codeowners_gives_the_maintainers_every_path():
         assert {o.removeprefix("@").casefold() for o in rule[1:]} & maintainers(), rule
 
 
-@pytest.mark.req("R-E-69")
+@pytest.mark.req("R-E-69", "R-B-82", "R-D-281")
 def test_the_pr_template_has_the_license_agreement_and_names_no_evidence_but_ci():
     t = (REPO / ".github" / "PULL_REQUEST_TEMPLATE.md").read_text()
     assert "- [ ] I license my contribution" in t and "CC BY 4.0" in t and "Apache-2.0" in t
@@ -35,7 +35,7 @@ def test_the_pr_template_has_the_license_agreement_and_names_no_evidence_but_ci(
     assert "A solution mixed with any other change fails" in t
 
 
-@pytest.mark.req("R-E-69")
+@pytest.mark.req("R-E-69", "R-B-82", "R-A-36")
 @pytest.mark.parametrize("name, label", [("problem-proposal", "problem-proposal"),
                                          ("verifier-bug", "verifier-bug"), ("catalog-error", "catalog-error")])
 def test_the_issue_forms_parse_and_ask_for_what_they_need(name, label):

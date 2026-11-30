@@ -18,11 +18,13 @@ from docs_helpers import ALL_DOCUMENTS, DOCS, REPO, prose, read
 ALLOWED_NON_ASCII = set("·–—’“”…→×≈≤≥±")
 
 
+@pytest.mark.req("R-B-62")
 def test_root_documents_exist():
     for name in ALL_DOCUMENTS:
         assert (REPO / name).is_file(), name
 
 
+@pytest.mark.req("R-A-01")
 @pytest.mark.parametrize("name", DOCS)
 def test_product_name(name):
     first = read(name).splitlines()[0]
