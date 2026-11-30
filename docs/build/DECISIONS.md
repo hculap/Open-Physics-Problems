@@ -184,6 +184,8 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
 - **Reason:** the site slice's contract questions 1–11. The rest (prize shape, problems.json `url`/`bundle`, evaluation `env_id`, `issue` null, warm-up counts) are rendered as the frozen schemas give them.
 - **PRD section:** Site; Leaderboard.
 
+Note to D-029 (CONF-12): the feed is Atom 1.0 as `tools/build_index.py` writes it, not RSS 2.0; `build_site` accepts Atom only, and its ids are `tag:` URIs that need no registered domain.
+
 ## D-030 Answers to the workflows, lean and catalog slices' contract questions
 - **Decision:**
   - **Decision route (RULES 3.3, 4):** a path-bound entry needs a record for its own path, and the audit excludes revoked results. These readings stand.
@@ -246,3 +248,81 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
   - (e) Two self-test version bumps (PRs #4 and #22) were merged with `verdict` red on the missing scientific approval only. That happened before lock-down, and the PRs held self-test content only. After Phase 7 such a merge is impossible without a reviewer (gate 8).
 - **Reason:** e2e findings E2E-01 and E2E-05, and the W3 allowlist question.
 - **PRD section:** Workflows; Launch gates 3 and 8.
+
+## D-036 Hosting is gate 6: S5, and the deploy step of W5, may be HUMAN only while the hosting account is not connected
+- **Decision:**
+  - Brief section 8 gate 6 is "the domain, DNS and the custom domain on Pages; enabling Pages if you cannot". D-001 replaces Pages with Netlify, on Szymon's instruction. Connecting the hosting account means creating a site under Szymon's Netlify account and storing its token as a repository secret. That is outward-facing, and the lead may not lift Szymon's local Netlify login into the repository without his say-so (constraint recorded in STATE).
+  - So S5 returns HUMAN (gate 6) exactly when `OPP_SITE_URL` is unset, with the steps.
+  - W5 returns HUMAN (gate 6) exactly when every claim before the deploy holds and the deploy job's only error is the "production environment has no secret(s)" message. Any other failure is FAIL.
+  - Once Szymon connects the hosting account (option A or B in STATE), both run in full and must PASS.
+  - `accept.py` `HUMAN_ALLOWED` lists both with that condition.
+- **Reason:** the hosting decision is Szymon's (asked 2026-11-30, unanswered). The checks must neither fake a deploy nor fail on a step only a person may take.
+- **PRD section:** Hosting; BUILD_BRIEF section 8 gate 6.
+
+## D-037 Gate 7: the landing background is `tracks`
+- **Decision:** Szymon chose `tracks` on 2026-11-30, in this session: "wybieram tracks". The design critic ranked it first (critic.yaml). `orbits` and `lensing` stay selectable with `?bg=`. The landing-polish slice sets `DEFAULT_VARIANT` to `tracks`.
+- **Reason:** human gate 7 (brief section 8).
+- **PRD section:** Site, landing.
+
+## D-038 Who reviews what during testing
+- **Decision:**
+  - Szymon clarified on 2026-11-30, in Polish, that the agent's reviewer role means reviewing pull requests that submit results: new physics discoveries and proofs. It does not mean reviewing the project's own content.
+  - During the build and testing period the lead agent acts as the maintainer who reviews solution PRs: the self-test PRs and an outside account's PR under W9. It works through Szymon's account. GitHub forbids approving one's own PR, so a PR that the same account opened is merged without an approval and is never counted as reviewed.
+  - The agent never reviews the project's content: verifiers, statements, Lean challenges, baselines and catalog entries. It never moves anything to `reviewed`, `published` or `resolved`. Those stay human gates 3, 4 and 8.
+  - In production, people review solution PRs (gate 8).
+- **Reason:** Szymon's instruction; the goal's constraint that an agent marks nothing published or reviewed.
+- **PRD section:** Review; Launch gates; BUILD_BRIEF section 8.
+
+## D-039 Site follow-up contract answers (amends D-031)
+- **Decision:**
+  - (a) **Originals and improvements, amending D-031.** PRD L864 calls building on "a merged result or a published configuration" derivative work. So a result counts as an *original* only when `derived_from` is `none` and no `derivative` decision replaced it. Every declared derivation counts as an *improvement*: a merged result, `literature:<family>/<instance>`, or a hash with no file on main. The last of these breaks the open-PR rule, but the result still declared that it built on something. A byte copy is neither (D-033).
+  - (b) **`problems.json` URLs.** `url` is the absolute page address under the build's `--base-url`: `<base>p/<family>/<instance>/` for an instance and `<base>catalog/<id>/` for a catalog entry. The old `/problems/<family>/<instance>/` matched no route in the PRD's table and gave 404 on the deployed site.
+  - (c) **`/submit/`.** The submission guide page is kept as an addition to the PRD route table. It renders AGENTS.md word for word, so it adds no rule of its own, and `join.txt` remains the protocol.
+  - (d) **Feed ids.** The `tag:` authority is the fixed constant `hculap.github.io,2026-11-30`, not a value derived from the repository owner. A repository transfer would otherwise change every entry id. RFC 4151 pins the authority to the date the minter held it.
+  - (e) **Base URL.** It must be https with a DNS host name. IP-address hosts, userinfo, query and fragment are refused.
+  - (f) **Formal bundles.** The per-family `comparator.json` and a buildable lake layout go to the lean-env-route slice. The shared `formal/comparator.json` names the warm-up theorem, so bundles for the other families would carry the wrong theorem name.
+- **Reason:** contract questions from the site-followup slice, checked against PRD L643, L673, L706 and L864 and against the deployed site.
+- **PRD section:** Derivative work; Landing and problem pages; Leaderboard.
+
+Note to D-036: the hosting account was connected on 2026-11-30 with Szymon's OK (site `open-physics-problems`, run 46371253161). S5 and W5 were removed from `HUMAN_ALLOWED`, so both must PASS. A missing deploy now reports FAIL.
+
+## D-040 Szymon publishes the project content without a person's read, and launches today
+- **Szymon's words (2026-11-30, in this session, in Polish, verbatim with his typos):**
+  1. "ok prczytlam co jes potrbz do wypuszcz za duzo oczekuj ode i zepolu kotreog nei mam, chce zeby poskoczni prayc agnew i zamknie wsyzki bylo to do wypuszcz z danymi cyzli z problemami z researchu z braki itp  i nie bed sma teog przgld nawej jelsi inaczj interpretujsz rules to rbz o zmini o demnie mozesz odstc nowa orgnaizajc i miejsc w repo ale ma to poleciec naprodukcje dzisiaj"
+  2. "ale nie myl prac na d profjtem i reiv prjektu (w tym dnaych pic\tkowych katlogu) od zgloszn problmow przez ludzi"
+- **Plain English:** "I have read what the launch needs. It expects too much from me and from a team I do not have. When the agents have finished and closed everything, the project should be ready to release with its data: the researched problems, gaps included. I will not review it myself. Even if you read the rules differently, make the change on my authority. You may get a new organization and a new place for the repository, but it goes to production today." And: "Do not confuse the work on the project and the review of the project, the catalog's seed data included, with problem submissions by people."
+- **What changes:**
+  - (a) **Project content may be published without a person's read.** This covers:
+    - the Thomson family and its instances;
+    - the four formal families (`lorentz-restricted-connected`, `solid-sphere-inertia-tensor`, `qho-hamiltonian-essentially-self-adjoint`, `qho-number-operators-essentially-self-adjoint`);
+    - the catalog's seed entries.
+
+    Each moves `draft → published` on Szymon's decision as maintainer. The lead writes the change on his recorded instruction. This amends RULES 1.3 ("agents write only `draft`") for these files and this decision only. Brief gates 3, 4 and 8 (PRD launch gates 6 and the review half of 2) are waived by Szymon for this content. They are not passed.
+  - (b) **The record of that decision lives in the file that holds the state:**
+    ```yaml
+    state: published
+    published_by:
+      login: hculap            # a roster maintainer
+      decision: D-040          # this entry
+      read_by_person: false    # no person read this content before it was published
+      agent_check: docs/build/evidence/content-check/<file>.yaml   # the fresh agents' source check
+    ```
+    The guard test changes from "nothing is published" to:
+    - every `published` item has `published_by` with a roster maintainer, an existing DECISIONS id and an existing agent-check file;
+    - nothing is `reviewed`;
+    - no Lean statement is `review: reviewed`;
+    - nothing is `resolved` without a decision file.
+  - (c) **Honest labels.** Every published item with `read_by_person: false` shows a visible label on its page and its list row: "Not reviewed by a person. Published by the maintainer without expert review (D-040); checked by agents against its sources. Report an error." `problems.json` carries the same fact. Gaps found by the agent check are shown on the page and never filled in.
+  - (d) **An agent check comes before any publication.** Reviewer agents that wrote none of the content re-fetch every source and compare each claim. An item that fails stays `draft` and is listed in HANDOVER. Lean statements stay `provisional`, so the formal claim is `valid-provisional-statement` (RULES 1.2).
+  - (e) **Tracks.** On Szymon's decision the formal track switch goes `browse-only → open`. The Lean judge passed on the hosted runner (W7; PRD gate 4). The numeric track is already open.
+- **What does not change:**
+  - **People's solution submissions.** The judge verdict, the routes, the review of each solution PR before merge (D-038), the priority and record rules are all as they were.
+  - **Person-only states.** `reviewed`, Lean `review: reviewed` and `resolved` stay person-only, with no agent and no waiver.
+  - **Science.** None is invented.
+  - **Security and integrity rules.** Every one stays, and every acceptance check stays as strict. The checks that encoded "nothing is published" are converted to the checks in (b) and (c), never deleted.
+- **Open, for Szymon:**
+  - repository visibility, or the organization to transfer to;
+  - the W9 outside-account token;
+  - the lock-down profile for a single maintainer.
+- **Reason:** Szymon's instruction. The brief's closed gate list assumed a team he does not have.
+- **PRD section:** Launch gates; Launch problem set; Roles. RULES 1.3. BUILD_BRIEF section 8 gates 3, 4 and 8.

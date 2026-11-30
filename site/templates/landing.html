@@ -117,6 +117,13 @@
         {% else %}
         <p class="empty">No claims pending review.</p>
         {% endif %}
+        {% if prs %}
+        <ul class="events" data-prs>
+          {% for pr in prs[:6] %}
+          <li data-pr="{{ pr.number }}"><span class="when">{{ pr.created_at[:10] }}</span> <span class="what">Pull request awaiting review</span> <a href="{{ pr.url }}">#{{ pr.number }}</a>{% for f in pr.files if f.problem %} on {% if f.href %}<a href="{{ root }}{{ f.href }}">{{ f.problem }}</a>{% else %}{{ f.problem }}{% endif %}{% endfor %} <span class="who">by {{ pr.author }}</span>{% if pr.draft %} <span class="detail">draft</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
         <p class="more"><a href="{{ root }}pending/">Open solution pull requests awaiting their check and review</a></p>
       </div>
     </div>

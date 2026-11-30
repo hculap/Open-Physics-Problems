@@ -317,7 +317,10 @@ def check_s1(ctx):
     Outcome, PASS, FAIL = _types()
     unit = pytest_marker(ctx, "S1", ["test_positive_control_the_harness_refuses_a_judge_module",
                                      "test_build_from_the_fixture_records_with_judges_unavailable",
-                                     "test_scaled_build_finishes_in_under_five_minutes"], SITE_PATHS)
+                                     "test_scaled_build_finishes_in_under_five_minutes",
+                                     # CONF-03: records -> build_index -> build_site at 2500 records, timed end to end
+                                     "test_the_chained_rebuild_from_records_at_s1_scale_finishes_in_under_five_minutes"],
+                  SITE_PATHS)
     evidence = [f"unit: {e}" for e in unit.evidence]
     if unit.status != PASS:
         return Outcome(FAIL, f"tests: {unit.detail}", evidence=evidence)
@@ -336,7 +339,7 @@ def check_s1(ctx):
 def check_s4(ctx):
     Outcome, PASS, FAIL = _types()
     unit = pytest_marker(ctx, "S4", ["test_every_internal_link_and_anchor_resolves", "test_join_txt_is_byte_identical_to_agents_md",
-                                     "test_served_json_validates_and_is_the_index_copy", "test_feed_is_a_valid_rss_2_feed",
+                                     "test_served_json_validates_and_is_the_index_copy", "test_feed_is_the_atom_feed_that_build_index_writes",
                                      "test_drafts_are_outside_every_counter_and_only_in_the_draft_queue"], SITE_PATHS)
     evidence = [f"unit: {e}" for e in unit.evidence]
     if unit.status != PASS:
@@ -408,7 +411,8 @@ def _site_url(ctx) -> str | None:
     url = os.environ.get("OPP_SITE_URL", "").strip()
     if not url:
         p = ctx.sh(["gh", "variable", "get", "OPP_SITE_URL"], timeout=60)
-        url = p.stdout.strip() if p.returncode == 0 else ""
+        out = p.stdout.decode() if isinstance(p.stdout, bytes) else (p.stdout or "")
+        url = out.strip() if p.returncode == 0 else ""
     if not re.fullmatch(r"https://[a-z0-9.-]+(/[A-Za-z0-9._~/-]*)?", url):
         return None
     return url if url.endswith("/") else url + "/"
@@ -421,8 +425,14 @@ def check_s5(ctx):
     Outcome, PASS, FAIL = _types()
     base = _site_url(ctx)
     if not base:
-        return Outcome(FAIL, "no deployed site: the repository variable OPP_SITE_URL is unset or not an https URL "
-                             "(needs the Netlify site and secrets, D-001, D-032)")
+        import os
+        if os.environ.get("OPP_SITE_URL", "").strip():
+            return Outcome(FAIL, "OPP_SITE_URL is set but is not an https URL")
+        from checks.e2e_checks import HOSTING_STEPS
+        import __main__
+        HUMAN = getattr(__main__, "HUMAN", "HUMAN")
+        return Outcome(HUMAN, "no deployed site: the hosting account was never connected (OPP_SITE_URL unset). "
+                              + HOSTING_STEPS)
     w5 = REPO / "docs" / "build" / "evidence" / "W5" / "e2e.json"
     if not w5.is_file():
         return Outcome(FAIL, "no W5 evidence: run tools/dev/e2e.py w5 first")
@@ -450,7 +460,8 @@ def check_s5(ctx):
                        timeout=120, cwd=REPO)
             evidence.append(f"{rel} validates against {name}: {v.returncode == 0}")
             if v.returncode != 0:
-                return Outcome(FAIL, f"{rel} does not validate: {v.stdout.strip()[:300]}", evidence=evidence)
+                msg = v.stdout.decode(errors="replace") if isinstance(v.stdout, bytes) else str(v.stdout)
+                return Outcome(FAIL, f"{rel} does not validate: {msg.strip()[:300]}", evidence=evidence)
         lb = json.loads(got["leaderboard.json"])
         evidence.append(f"leaderboard.json main_sha {lb.get('main_sha')}, records_sha {lb.get('records_sha')}")
         page = got["p/selftest/n-0002/"].decode("utf-8", errors="replace")

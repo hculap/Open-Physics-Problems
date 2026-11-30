@@ -31,7 +31,7 @@ Re-read this file, PLAN.md, DECISIONS.md and REVIEW.md after any context compact
 5. Phase 7: lockdown.py --apply with read-back, HANDOVER.md, fresh-clone verifier run.
 
 ## Open questions for Szymon
-- **Netlify (blocks S5 and the deploy half of W5; not a human gate):** (A) the lead uses the Netlify CLI login on this machine to create the site and set NETLIFY_AUTH_TOKEN, NETLIFY_SITE_ID and the repository variable OPP_SITE_URL; or (B) Szymon does it.
+- **Netlify: done 2026-11-30 with Szymon's OK (option A).** Site `open-physics-problems` (https://open-physics-problems.netlify.app/, site id 4aea5b88-3f83-46af-917d-6096a9d42052) on the hculap account; `production` secrets NETLIFY_AUTH_TOKEN (the CLI login token) and NETLIFY_SITE_ID; repository variable OPP_SITE_URL; `production` restricted to `main` (SEC-07, applied by API, lockdown.py must still verify it). First deploy: run 46371253161 (snapshot, build, deploy all success). S5 PASS.
 - **Gate 7:** the landing variant (critic recommends tracks).
 - **Gate 8:** a scientific and a Lean reviewer, needed for any problem-route merge (D-035 e).
 

@@ -63,6 +63,9 @@ HUMAN_ALLOWED = {
     "W9": "gate 1: outside-account loop and fork tests, when no second token was provided",
     "W10": "gate 2: repository settings, when admin rights are missing",
 }
+# S5 and W5 were HUMAN-able under gate 6 until the hosting account was connected (D-036); it was connected on
+# 2026-11-30 (run 46371253161), so both must PASS (D-036 closed).
+
 FALLBACK_ALLOWED = {"W7": "PRD fallback: the formal track is browse-only until the Lean judge passes Step 1"}
 
 

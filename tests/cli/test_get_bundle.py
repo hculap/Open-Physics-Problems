@@ -85,7 +85,9 @@ def test_opp_get_bundle(site, no_clone, tmp_path, family):
     got = files_under(work / family)
     assert got == expected                                  # byte for byte, no more and no fewer files
     for rel, data in got.items():
-        if rel != "records.json":                           # records.json comes from the index
+        if rel.startswith("formal/"):                       # a formal bundle's pinned environment (R-D-94)
+            assert data == (clone / rel).read_bytes(), rel
+        elif rel != "records.json":                         # records.json comes from the index
             assert data == (clone / "problems" / family / rel).read_bytes(), rel
         mode = stat.S_IMODE((work / family / rel).stat().st_mode)
         assert not mode & 0o111, f"{rel} must not be executable"
