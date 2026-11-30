@@ -261,3 +261,12 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
 - **Decision:** Szymon chose `tracks` on 2026-11-30, in this session: "wybieram tracks". The design critic ranked it first (critic.yaml). `orbits` and `lensing` stay selectable with `?bg=`. The landing-polish slice sets `DEFAULT_VARIANT` to `tracks`.
 - **Reason:** human gate 7 (brief section 8).
 - **PRD section:** Site, landing.
+
+## D-038 Who reviews what during testing
+- **Decision:**
+  - Szymon clarified on 2026-11-30, in Polish, that the agent's reviewer role means reviewing pull requests that submit results: new physics discoveries and proofs. It does not mean reviewing the project's own content.
+  - During the build and testing period the lead agent acts as the maintainer who reviews solution PRs: the self-test PRs and an outside account's PR under W9. It works through Szymon's account. GitHub forbids approving one's own PR, so a PR that the same account opened is merged without an approval and is never counted as reviewed.
+  - The agent never reviews the project's content: verifiers, statements, Lean challenges, baselines and catalog entries. It never moves anything to `reviewed`, `published` or `resolved`. Those stay human gates 3, 4 and 8.
+  - In production, people review solution PRs (gate 8).
+- **Reason:** Szymon's instruction; the goal's constraint that an agent marks nothing published or reviewed.
+- **PRD section:** Review; Launch gates; BUILD_BRIEF section 8.

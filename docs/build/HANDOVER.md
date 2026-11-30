@@ -87,6 +87,7 @@ PRD "Launch gates": a track accepts submissions once gates 1, 3, 5 and 6 hold, p
 **Decided:** Szymon chose `tracks` on 2026-11-30 (D-037). Nothing left to do.
 
 ### Gate 8: second maintainer, reviewers, and the decision to publish
+- **During testing (D-038):** the agent reviews solution PRs (discoveries and proofs) as the maintainer, through Szymon's account. It never reviews or publishes project content. In production, people review solution PRs.
 - **Name the people:** a second maintainer, and at least one `scientific` and one `lean` reviewer. Add them to the roster file and to CODEOWNERS through a reviewed PR.
 - **Pending on a scientific reviewer:**
   - Copying the recomputed Thomson reference values into `problems/thomson/baselines/*.yaml`. The lead dispatches the reference chain; the copy PR is on the problem route and needs a scientific approval.
