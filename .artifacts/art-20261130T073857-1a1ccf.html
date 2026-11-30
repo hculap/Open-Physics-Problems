@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nowy prompt celu</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1d1c1a; --muted:#6b675f; --card:#ffffff; --line:#e4e0d7; --accent:#1f5fbf; --mark:#fff3c4; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#141413; --fg:#ecebe6; --muted:#a19d93; --card:#1d1c1a; --line:#34322e; --accent:#7fb0ff; --mark:#4a3f12; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 28px 16px 48px; }
+  h1 { font-size: 1.45rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  h2 { font-size: 1.05rem; margin: 28px 0 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  pre { white-space: pre-wrap; word-wrap: break-word; margin: 0; font: 14px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .bar { display:flex; gap:10px; align-items:center; margin-bottom: 10px; flex-wrap: wrap; }
+  button { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+  .hint { color: var(--muted); font-size: .9rem; }
+  ul { padding-left: 20px; margin: 0; }
+  li { margin: 6px 0; }
+  code { font: 13.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--mark); padding: 0 4px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Nowy prompt celu: Open Physics Problems</h1>
+  <p class="sub">Poprawiony zgodnie z Twoimi decyzjami D-040 i D-041 z 2026-11-30. Wklej go w sesji jako <code>/goal …</code>, a stary cel zostanie zastąpiony.</p>
+
+  <div class="card">
+    <div class="bar">
+      <button id="copy" type="button">Kopiuj prompt</button>
+      <span class="hint" id="status">Kopiuje sam tekst, bez <code>/goal</code> na początku.</span>
+    </div>
+<pre id="goal">Build and verify the product specified in docs/PRD.md by following docs/BUILD_BRIEF.md: its rules, phases, subagent roster and reporting contract, as amended by Szymon in docs/build/DECISIONS.md D-040 and D-041. The goal is met only when all of the following are shown in this conversation. (1) A verifier subagent with a fresh context ran `uv run tools/dev/accept.py --all` on a fresh clone of the final commit of main, and its complete output is shown: every check from section 6 of the brief is listed, each is PASS, or HUMAN only for W9 (gate 1, the outside-account loop, which D-041 launches without), or FALLBACK for the Lean judge under the PRD's own fallback, the last line is `ACCEPTANCE: PASS` and the exit code is 0. (2) `git status --short` prints nothing and `git log origin/main -1 --oneline` matches the commit that was verified. (3) docs/build/REVIEW.md is shown with no open blocker or major finding. (4) docs/build/HANDOVER.md is shown: the PRD's launch gates with status and evidence (a gate Szymon waived is shown as waived, never as passed), exact steps for every HUMAN gate, every deviation from the PRD, and the chosen landing variant beside the others. (5) Production: the deployed site at OPP_SITE_URL is built from the verified commit, the single-maintainer lock-down (D-041) is applied and read back by W10, and after a fresh secret scan of every ref the repository hculap/Open-Physics-Problems is public. These constraints hold all the way: auto-merge is never enabled; no workflow uses pull_request_target; no job that executes submission code holds write or publish permission; no check is PASS without an executed command or a GitHub run URL stored under docs/build/evidence/; no acceptance check is removed or weakened, and none is moved to HUMAN except W9, apart from the conversions D-040 and D-041 record (checks that required "nothing is published" now require a valid published_by; W10 accepts the single-maintainer profile); no scientific content is invented; project content (the Thomson family, the formal families and the catalog's seed entries) is published only as D-040 allows: with published_by naming hculap and D-040, after a fresh agent source check stored under docs/build/evidence/content-check/, with its gaps shown and the visible "Not reviewed by a person" label, and an item that fails the check stays draft; nothing is marked reviewed or resolved by an agent, and Lean statements stay provisional; people's solution submissions keep the full judge and review path. End every turn with the STATUS block from section 9 of the brief. If the only work left needs a person, print `BLOCKED: &lt;what and why&gt;`, write the handover and stop. Otherwise stop after 300 turns.</pre>
+  </div>
+
+  <h2>Co się zmieniło względem starego celu</h2>
+  <div class="card">
+    <ul>
+      <li><strong>Publikacja:</strong> zamiast „nic nie jest oznaczane jako published przez agenta” jest „publikacja tylko na zasadach D-040”: Twoja decyzja, źródła sprawdzone przez świeżych agentów i widoczna etykieta „Not reviewed by a person”. Treść, która nie przejdzie sprawdzenia, zostaje szkicem.</li>
+      <li><strong>Bez zmian:</strong> <code>reviewed</code> i <code>resolved</code> może ustawić tylko człowiek, a sformułowania w Leanie zostają <code>provisional</code>.</li>
+      <li><strong>Bramki HUMAN:</strong> został tylko W9 (zewnętrzne konto), bo startujesz bez niego (D-041). W10 musi przejść z profilem single-maintainer.</li>
+      <li><strong>Nowy warunek (5), produkcja:</strong> strona wdrożona ze zweryfikowanego commita, nałożony lock-down, skan sekretów i publiczne repo <code>hculap/Open-Physics-Problems</code>.</li>
+      <li><strong>Zakaz osłabiania checków:</strong> nadal obowiązuje. Wyjątkiem są dwie zamiany opisane w D-040 i D-041: „nic nie opublikowane” zamieniono na „każda publikacja ma poprawne <code>published_by</code>”, a W10 przyjmuje profil single-maintainer.</li>
+      <li><strong>Zgłoszenia ludzi:</strong> pełna ścieżka sędziego i recenzji, bez zmian.</li>
+      <li><strong>Raport z bramek:</strong> bramka, którą uchyliłeś, jest w raporcie oznaczona jako uchylona, nigdy jako zaliczona.</li>
+    </ul>
+  </div>
+</main>
+<script>
+  document.getElementById('copy').addEventListener('click', async () => {
+    const text = document.getElementById('goal').textContent;
+    const s = document.getElementById('status');
+    try { await navigator.clipboard.writeText(text); s.textContent = 'Skopiowano.'; }
+    catch (e) {
+      const r = document.createRange(); r.selectNodeContents(document.getElementById('goal'));
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      s.textContent = 'Zaznaczono tekst: skopiuj Ctrl+C / Cmd+C.';
+    }
+  });
+</script>
+</body>
+</html>
