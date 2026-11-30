@@ -33,6 +33,13 @@ UNREAD_FAMILIES = ("fixture-beta", "fixture-delta")   # published: formal, and n
 UNREAD_CATALOG = "fixture-cat-open"                   # published
 READ_CATALOG = "fixture-cat-read"                     # published, read by a person: no label, not reviewed
 DRAFT_INSTANCE = "fixture-delta/d-0002"               # a draft instance inside an unread family
+# known_gaps (D-040 c): synthetic test strings, one hostile, one that would be Markdown if rendered.
+GAPS = {
+    "fixture-delta": ["Synthetic gap: the source gives no uncertainty for d-0001.",
+                      '<script>alert("gap")</script> & <b>not bold</b>',
+                      "**not emphasis** and [not a link](https://example.invalid/gap)"],
+    UNREAD_CATALOG: ["Synthetic gap: the second source could not be fetched."],
+}
 
 UNREAD_PAGES = ("p/fixture-beta/index.html", "p/fixture-beta/v1/index.html", "p/fixture-delta/index.html",
                 "p/fixture-delta/d-0001/index.html", f"catalog/{UNREAD_CATALOG}/index.html")
@@ -49,9 +56,15 @@ def _block(pb: dict) -> str:
     return "published_by:\n" + "".join(f"  {k}: {json.dumps(v)}\n" for k, v in pb.items())
 
 
+def _gaps(name: str) -> str:
+    gaps = GAPS.get(name)
+    return "known_gaps:\n" + "".join(f"  - {json.dumps(g)}\n" for g in gaps) if gaps else ""
+
+
 def _write_checked(path: Path, text: str, schema: str, pb: dict) -> None:
     doc = yaml.safe_load(text)
     assert doc["published_by"] == pb and doc["state"] == "published", path
+    assert doc.get("known_gaps") == GAPS.get(doc["id"]), path
     assert o.validate(doc, schema) == [], (path.name, o.validate(doc, schema))   # the contract takes the D-040 field
     path.write_text(text, encoding="utf-8")
 
@@ -64,14 +77,16 @@ def unread(tmp_path_factory):
         path = main / "problems" / fid / "problem.yaml"
         text = path.read_text(encoding="utf-8")
         assert "\nstate: published\n" in text and "published_by" not in text
-        text = text.replace("\nstate: published\n", "\nstate: published\n" + _block(published_by(fid, False)), 1)
+        text = text.replace("\nstate: published\n", "\nstate: published\n" + _block(published_by(fid, False))
+                            + _gaps(fid), 1)
         if fid == "fixture-delta":
             assert text.endswith("    kind: object\n")
             text += "  - id: d-0002\n    params: {n: 2}\n    kind: object\n    state: draft\n"
         _write_checked(path, text, "problem", published_by(fid, False))
     cat = main / "catalog"
     text = (cat / f"{UNREAD_CATALOG}.yaml").read_text(encoding="utf-8")
-    _write_checked(cat / f"{UNREAD_CATALOG}.yaml", text + _block(published_by(UNREAD_CATALOG, False)), "catalog",
+    _write_checked(cat / f"{UNREAD_CATALOG}.yaml", text + _block(published_by(UNREAD_CATALOG, False)) + _gaps(UNREAD_CATALOG),
+                   "catalog",
                    published_by(UNREAD_CATALOG, False))
     read = text.replace(UNREAD_CATALOG, READ_CATALOG).replace("(published)", "(published, read by a person)")
     _write_checked(cat / f"{READ_CATALOG}.yaml", read + _block(published_by(READ_CATALOG, True)), "catalog",
@@ -318,3 +333,73 @@ def test_both_builders_read_the_same_rule_from_the_file():
         assert build_index.read_by_no_person(doc) is build_site.read_by_no_person(doc), (state, doc)
         if doc is not None and isinstance(doc.get("published_by", {}), dict):   # the fixture's own oracle
             assert fd.reviewed_by_person(dict(doc, state=state)) is reviewed, (state, doc)
+
+
+GAP_PAGES = {"p/fixture-delta/index.html": "fixture-delta", "p/fixture-delta/d-0001/index.html": "fixture-delta",
+             f"catalog/{UNREAD_CATALOG}/index.html": UNREAD_CATALOG}
+
+
+def test_known_gaps_show_directly_after_the_label_on_family_instance_and_catalog_pages(unread):
+    _main, _problems, site, _tmp = unread
+    for page, name in GAP_PAGES.items():
+        raw = site.text(page)
+        m = re.search(r'<p class="unread" data-unread="D-040">.*?</p>\s*(<section id="known-gaps"[^>]*>.*?</section>)',
+                      raw, re.DOTALL)
+        assert m, page                                    # the section follows the label, nothing between
+        section = m.group(1)
+        assert re.search(r"<h2>Known gaps</h2>", section), page
+        items = [html.unescape(i) for i in re.findall(r"<li>(.*?)</li>", section, re.DOTALL)]
+        assert items == GAPS[name], page
+        assert raw.count('id="known-gaps"') == 1 and raw.count(">Known gaps<") == 1, page
+
+
+def test_a_known_gap_is_escaped_text_never_markup_or_markdown(unread):
+    _main, _problems, site, _tmp = unread
+    for page in ("p/fixture-delta/index.html", "p/fixture-delta/d-0001/index.html"):
+        raw = site.text(page)
+        section = re.search(r'<section id="known-gaps".*?</section>', raw, re.DOTALL).group(0)
+        assert "&lt;script&gt;alert(&#34;gap&#34;)&lt;/script&gt; &amp; &lt;b&gt;not bold&lt;/b&gt;" in section, page
+        assert "<script" not in section and "<b>" not in section, page
+        assert "**not emphasis** and [not a link](https://example.invalid/gap)" in section, page
+        assert "<strong" not in section and "<em" not in section and "<a " not in section, page
+        assert 'alert("gap")' not in raw, page               # nowhere on the page as live markup
+
+
+def test_an_item_without_gaps_has_no_heading_and_lists_none(unread):
+    _main, problems, site, _tmp = unread
+    for page in site.pages():
+        if page not in GAP_PAGES:
+            raw = site.text(page)
+            assert 'id="known-gaps"' not in raw and "Known gaps" not in raw, page
+    assert "p/fixture-beta/index.html" in UNREAD_PAGES       # labelled, with no gaps: label only
+    items = _items(problems)
+    want = {k: GAPS.get(k.split("/")[0] if not k.startswith("catalog/") else k[len("catalog/"):], []) for k in items}
+    assert {k: v["known_gaps"] for k, v in items.items()} == want
+    assert items["fixture-beta/v1"]["known_gaps"] == [] and items[f"catalog/{READ_CATALOG}"]["known_gaps"] == []
+
+
+@pytest.mark.parametrize("ref,gaps", [
+    ("fixture-delta/d-0001", []), ("fixture-delta/d-0001", None), ("fixture-beta/v1", ["an invented gap"]),
+    (f"catalog/{UNREAD_CATALOG}", GAPS[UNREAD_CATALOG][::-1] + ["another"]),
+], ids=["gaps-dropped", "gaps-missing", "gap-invented", "catalog-gaps-changed"])
+def test_the_site_refuses_an_index_whose_known_gaps_are_not_mains(unread, tmp_path, ref, gaps):
+    main, _problems, _site, tmp = unread
+    idx = shutil.copytree(tmp / "build" / "index", tmp_path / "index")
+    doc = json.loads((idx / "problems.json").read_text(encoding="utf-8"))
+    item = _items(doc)[ref]
+    if gaps is None:
+        item.pop("known_gaps")
+    else:
+        item["known_gaps"] = gaps
+    (idx / "problems.json").write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(build_site.BuildError, match=rf"{re.escape(ref)} lists known_gaps that are not main's"):
+        build_site.build(main, idx, tmp_path / "out", base_url=BASE_URL)
+
+
+@pytest.mark.parametrize("bad", ["one string", [1, 2], [None], {"a": "b"}])
+def test_both_builders_refuse_known_gaps_that_are_not_a_list_of_strings(bad):
+    with pytest.raises(build_site.BuildError, match="known_gaps must be a list of strings"):
+        build_site.known_gaps({"known_gaps": bad}, "x.yaml")
+    with pytest.raises(build_index.IndexError_, match="known_gaps must be a list of strings"):
+        build_index.known_gaps({"known_gaps": bad}, "x.yaml")
+    assert build_site.known_gaps({}, "x.yaml") == build_index.known_gaps({}, "x.yaml") == []
