@@ -766,7 +766,7 @@ class Site:
                 raise BuildError(f"problems.json lists {pid}, which is a draft or self-test on main")
             if self._spec(pid) != item["spec_id"]:
                 raise BuildError(f"{pid}: the index spec_id {item['spec_id']} is not the spec_id of main")
-            self._check_reviewed_by_person(pid, item, item["state"], fam.prob)
+            self._check_reviewed_by_person(pid, item, fam.prob["state"], fam.prob)
             self._check_known_gaps(pid, item, known_gaps(fam.prob, f"problems/{fam.id}/problem.yaml"))
         for pid, inst_lb in self.lb.items():
             if not PROBLEM_ID.fullmatch(pid) or pid.split("/")[0] != inst_lb["family"]:

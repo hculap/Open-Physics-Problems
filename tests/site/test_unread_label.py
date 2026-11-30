@@ -301,8 +301,13 @@ def test_a_formal_family_published_unread_stays_provisional(unread, tmp_path):
     ("fixture-alpha/a-0001", lambda i: i.__setitem__("reviewed_by_person", False), r"reviewed_by_person False"),
     (f"catalog/{UNREAD_CATALOG}", lambda i: i.__setitem__("reviewed_by_person", True), r"reviewed_by_person True"),
     (f"catalog/{READ_CATALOG}", lambda i: i.pop("reviewed_by_person"), r"reviewed_by_person None"),
+    ("fixture-delta/d-0001", lambda i: i.__setitem__("state", "reviewed"),
+     r"reviewed_by_person False and state 'reviewed'; main says False and 'published'"),
+    (f"catalog/{UNREAD_CATALOG}", lambda i: i.__setitem__("state", "reviewed"),
+     r"reviewed_by_person False and state 'reviewed'; main says False and 'published'"),
 ], ids=["unread-instance-said-reviewed", "unread-instance-without-it", "reviewed-instance-said-unreviewed",
-        "unread-catalog-said-reviewed", "read-catalog-without-it"])
+        "unread-catalog-said-reviewed", "read-catalog-without-it", "instance-state-said-reviewed",
+        "catalog-state-said-reviewed"])
 def test_the_site_refuses_an_index_whose_reviewed_by_person_is_not_mains(unread, tmp_path, ref, edit, match):
     main, _problems, _site, tmp = unread
     idx = shutil.copytree(tmp / "build" / "index", tmp_path / "index")
