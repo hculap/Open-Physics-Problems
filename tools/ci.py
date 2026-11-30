@@ -1953,7 +1953,7 @@ def check_report(rep: Any, target: dict, top_kind: str, main: Path, main_sha: st
     if errs:
         raise Rejected("does not validate against judge-output.schema.json")
     expected_kind = target.get("kind", top_kind)
-    if rep["kind"] not in (expected_kind, top_kind):
+    if rep["kind"] != expected_kind:
         raise Rejected("kind differs from the plan")
     if rep["runner"] != TRACK_RUNNER[target["track"]]:
         raise Rejected("runner does not match the track")

@@ -305,8 +305,9 @@ def outputs(env: dict) -> dict[str, str]:
 
 
 def summary_text(env: dict) -> str:
+    """The job summary with ci.md()'s Markdown escapes removed."""
     p = Path(env["GITHUB_STEP_SUMMARY"])
-    return p.read_text() if p.exists() else ""
+    return p.read_text().replace("\\", "") if p.exists() else ""
 
 
 def gate_api(pr: PR, author: str = "alice", open_prs: list[dict] | None = None, files: dict | None = None,
