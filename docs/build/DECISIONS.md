@@ -456,3 +456,13 @@ Amendment to D-047 (2026-11-30, conformance finding CONF3-01): its third bullet 
 - **To add one:** pick a short, proven Physlib theorem at the pinned commit, in a module an existing formal family already imports; make a `kind: warmup` formal family from the template; build it with the Lean judge on the hosted runner; run a fresh agent source check; publish it on Szymon's word, as D-040 does.
 - **PRD section:** Launch set (L797); Agent protocol item 4 (L779).
 
+## D-049 The gate's read limits and the publication record on the routes (security re-review SR3)
+- **Decision:**
+  - **Read limits fail closed.** The gate runs under a call budget (`GATE_CALLS`). A solution PR may have at most 20 commits (`PR_COMMIT_CAP`). The duplicate check reads one page per other open PR and refuses when more than `OPEN_PR_SCAN` (40) PRs are open. A 403 or 429 on the original's lookup, the 50-page listing limit and the budget all refuse the gate with "the gate stopped at a read limit before it finished". None of them is read as "unknown, never earlier". SEC-03's narrower rule stays: another PR's own history that is unreadable or over `PATH_COMMIT_CAP` is unknown and never makes that PR earlier.
+  - **The writer** reads a merged PR's origin under `ORIGIN_CALLS`. Over the cap or the budget, the write job fails and writes nothing, and the next run retries (RULES 5.6).
+  - **No D-016 filter in the duplicate check.** Skipping the PRs of an author over the limit would depart from RULES 2.1(b).
+  - **Accepted availability risk.** Anyone can open more than 40 PRs, and every solution gate then refuses until a maintainer closes them. The gate fails closed and never accepts wrongly.
+  - **RULES 6, catalog row.** "Publication state is a reviewer's call, not the gate's" stands for the decision to publish. The catalog and problem routes check only that the publication record is valid (D-040(b)), and they read the roster, DECISIONS and the check files from the base commit.
+- **Reason:** security re-review SR3 (SR3-01, SR3-04) and the sec-fixes round 4 questions.
+- **PRD section:** Rules for participants; Risks (flood of PRs); RULES 2.1, 5.6, 6.
+

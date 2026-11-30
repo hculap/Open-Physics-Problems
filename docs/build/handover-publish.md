@@ -38,6 +38,9 @@ Any other content needs a new DECISIONS entry first.
    An item that fails stays `draft` and is listed in HANDOVER. Gaps the check finds are shown on the
    page and never filled in.
 2. The maintainer's login holds `maintainer` in `contracts/roster.yaml` `people` (today: `hculap`).
+3. The check file and, for an item whose check failed, the DECISIONS entry that names it are already on
+   `main`. The catalog and problem routes read the roster, DECISIONS and the check files from the base
+   commit (SR3-04, D-049), so a publishing PR cannot bring its own.
 
 ### The flip, in one pull request per item or batch
 
@@ -86,16 +89,9 @@ The tests on `main` also read the state from these files:
 A throwaway flip showed two failures: the catalog entry page needed `status_note`, and the CLI tests
 named another pending repository. Both were fixed before the D-040 publication at 761706c.
 
-### Not done yet
+### Done since
 
-These are needed for the routes to hold the same line as the guard test. They are not in this slice:
-- `tools/ci.py`:
-  - the `problem` route and the `catalog` route (`tools/dev/catalog_check.py`) check that a new or
-    changed `published_by` login holds `maintainer` on the base commit's roster;
-  - they check that `decision` is a DECISIONS entry on the base commit;
-  - they check that `agent_check` exists there.
-
-  `catalog_check.py` today leaves publication state to the reviewer (its line 32).
+The catalog and problem routes run the publication guard (`tools/publication.py`) on the PR's files, reading the roster, DECISIONS and the check files from the base commit (SR3-04). The site and the index show the D-040 label.
 
 ## Reviewing and resolving: a person's decision (later)
 

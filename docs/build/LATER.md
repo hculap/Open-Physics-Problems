@@ -10,7 +10,6 @@ Ideas and work outside the PRD's launch scope, and items deferred from this run.
 - **Showing a baseline reproduction as "reproduction"** and counting the week-1 metric (R-A-25 display half, D-047).
 - **`generated` as the later of the main and records commit times.** Needs a RULES 7 amendment (note to RULES 7, CONF2-09).
 - **`read_by_person` in `problems.json`,** so the CLI label matches the site's for an item a person read (CONF2-10).
-- **Route checks of `published_by`:** a new `published_by` names a roster maintainer, an existing decision and an existing agent-check file (`docs/build/handover-publish.md`, "Not done yet").
 - **Landing polish** DC2-01 to DC2-14 and timed ripples in `tracks` and `orbits` (REVIEW DC2 rows, DC-06(e)).
 - **Review times on the site** (R-E-167, CONF-17; `tools/dev/review_times.py` measures them).
 - **Routes for a machine without Linux** (WSL2, a VM, `check-pr` in a fork): not confirmed (AGENTS.md item 3).

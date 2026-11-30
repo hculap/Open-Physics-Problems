@@ -296,7 +296,8 @@ Without `--run`, `opp submit` only prints the commands it would run. Read them, 
 with `--run`. It forks the repository with `gh` if you have no fork, creates the branch
 `opp/<family>-<instance>-<h7>`, copies the file to its final name, commits that one file, runs
 `check-pr --committed` on the commit, pushes to your fork and opens the PR with `gh pr create`.
-If the gate fails, nothing is pushed. The PR title is "Add a solution for <id>".
+If the gate fails, nothing is pushed. The PR title is "Add a solution for <id>". Keep the PR to
+that one commit: the gate refuses a solution PR with more than 20 commits.
 
 
 ## 7. File format and PR rules
