@@ -94,12 +94,13 @@ def test_error_lines_from_the_real_deploy_log():
     assert len(errs) == 2 and errs[0].startswith("deploy: the production environment has no secret(s): NETLIFY_AUTH_TOKEN")
 
 
-def test_route_check_fail_lines():
+def test_route_check_fail_lines_need_a_complete_report():
     log = ("2026-11-30T02:35:20.1Z ## problem checks\n2026-11-30T02:35:20.1Z - `selftest`: specification validates\n"
            "2026-11-30T02:35:20.1Z - FAIL: `selftest` needs an approving review on this head commit from a roster "
            "reviewer with role `scientific`\n")
-    assert e2e.report_fail_lines(log) == ["`selftest` needs an approving review on this head commit from a roster "
-                                          "reviewer with role `scientific`"]
+    assert e2e.report_fail_lines(log) == []      # truncated: no **PASS**/**FAIL** line
+    assert e2e.report_fail_lines(log + "2026-11-30T02:35:20.1Z \n2026-11-30T02:35:20.1Z **FAIL**\n") == [
+        "`selftest` needs an approving review on this head commit from a roster reviewer with role `scientific`"]
 
 
 def test_verdict_needs_are_rebuilt_from_the_real_job_conclusions():
@@ -191,3 +192,88 @@ def test_the_lean_solution_is_the_valid_fixture_with_the_drivers_header():
     h = o.parse_lean_header(text, "selftest-lean", "1")
     assert h["agent"] == "opp-e2e-driver-r1"
     assert text.split("-/\n", 1)[1] == (REPO / "tests/lean/valid/Solution.lean").read_text().split("-/\n", 1)[1]
+
+
+# Recorded: job 141596506454 (`platform-checks`, W3 platform PR #12, run 46342264916), trimmed: the step
+# header, one report-shaped block from the unit tests' captured output, a pytest FAILED line, and the
+# job's own report.
+PLATFORM_LOG = r"""2026-11-30T02:40:13.4533538Z ##[group]Run uv run base/tools/ci.py platform-checks --base base --head head
+2026-11-30T02:43:18.8481868Z - \`selftest\`: 4 instance\(s\) get a new spec\_id
+2026-11-30T02:43:18.8482313Z - re-verification list: 2 result\(s\), 0 reference\(s\) that become stale
+2026-11-30T02:43:18.8482745Z - re-verify selftest/n-0002 problems/selftest/solutions/n-0002/carol/2026-11-20-aa6284f.json
+2026-11-30T02:43:18.8483189Z - re-verify selftest/n-0002 problems/selftest/solutions/n-0002/hculap/2026-11-30-c4dc79b.json
+2026-11-30T02:43:18.8484041Z - FAIL: \`selftest\`: a hashed input \(schema.json, verifier.py or Challenge.lean, the judge block or instance params\) changed, so \`version\` must increase \(is 2\)
+2026-11-30T02:43:18.8484076Z 
+2026-11-30T02:43:18.8484214Z **FAIL**
+2026-11-30T02:43:18.8484568Z _ test_sandboxed_lean_verify_passes_the_probe_and_hands_over_to_the_lean_judge _
+2026-11-30T02:43:18.8484576Z 
+2026-11-30T02:43:18.8603027Z FAILED tests/ci/test_routes.py::test_a_verifier_change_without_a_version_bump_fails - AssertionError: ['`selftest`: a hashed input (schema.json, verifier.py or Challenge.lean, the judge block or instance params) changed, so `version` must increase (is 2)']
+2026-11-30T02:43:19.5100666Z ## platform checks
+2026-11-30T02:43:19.5101010Z 
+2026-11-30T02:43:19.5101271Z - byte-compile tools, tests: exit 0
+2026-11-30T02:43:19.5102145Z - W6 scan of the PR's workflows \(main's scanner\): exit 0
+2026-11-30T02:43:19.5102973Z - FAIL: unit tests: exit 1
+2026-11-30T02:43:19.5103655Z - FAIL: site build: exit 1
+2026-11-30T02:43:19.5120236Z 
+2026-11-30T02:43:19.5143846Z **FAIL**
+2026-11-30T02:43:19.5194809Z ##[error]Process completed with exit code 1.
+"""
+
+# Recorded: job 141596451786 (`problem-checks`, W3 problem PR #10, run 46342251092), trimmed: its two
+# tools/ci.py steps (approvals without tests, then tests without approvals).
+PROBLEM_LOG = r"""2026-11-30T02:40:04.3796049Z ##[group]Run uv run base/tools/ci.py problem-checks --base base --head head --out problem-out --no-tests
+2026-11-30T02:40:05.4355756Z ## problem checks
+2026-11-30T02:40:05.4375893Z 
+2026-11-30T02:40:05.4376247Z - \`selftest\`: specification validates \(4 instance\(s\)\)
+2026-11-30T02:40:05.4377899Z - \`selftest\`: 4 instance\(s\) get a new spec\_id
+2026-11-30T02:40:05.4378259Z - re-verification list: 1 result\(s\), 0 reference\(s\) that become stale
+2026-11-30T02:40:05.4378796Z - re-verify selftest/n-0002 problems/selftest/solutions/n-0002/hculap/2026-11-30-c4dc79b.json
+2026-11-30T02:40:05.4379384Z - FAIL: \`selftest\` needs an approving review on this head commit from a roster reviewer with role \`scientific\`
+2026-11-30T02:40:05.4379743Z 
+2026-11-30T02:40:05.4379816Z **FAIL**
+2026-11-30T02:40:05.4664867Z ##[group]Run uv run base/tools/ci.py problem-checks --base base --head head --out problem-out --no-approvals
+2026-11-30T02:40:06.5857614Z FAILED problems/selftest/tests/test_selftest_family.py::test_verifier_and_schema_are_byte_identical_copies_of_thomson - assert b'# /// scrip...out merging\n' == b'# /// scrip...xit(main())\n'
+2026-11-30T02:40:06.6666740Z ## problem checks
+2026-11-30T02:40:06.6667368Z 
+2026-11-30T02:40:06.6667789Z - \`selftest\`: specification validates \(4 instance\(s\)\)
+2026-11-30T02:40:06.6668268Z - \`selftest\`: 4 instance\(s\) get a new spec\_id
+2026-11-30T02:40:06.6668773Z - re-verification list: 1 result\(s\), 0 reference\(s\) that become stale
+2026-11-30T02:40:06.6669405Z - re-verify selftest/n-0002 problems/selftest/solutions/n-0002/hculap/2026-11-30-c4dc79b.json
+2026-11-30T02:40:06.6669980Z - FAIL: \`selftest\`: family tests exit 1
+2026-11-30T02:40:06.6670218Z 
+2026-11-30T02:40:06.6670305Z **FAIL**
+"""
+
+
+def test_report_fail_lines_read_only_each_steps_own_report():
+    # the captured block inside the unit-test output ("version must increase (is 2)") is not the job's report
+    assert e2e.report_fail_lines(PLATFORM_LOG) == ["unit tests: exit 1", "site build: exit 1"]
+    assert [(b["title"], b["outcome"]) for b in e2e.report_blocks(PLATFORM_LOG)] == [("platform checks", "FAIL")]
+    assert e2e.report_fail_lines(PROBLEM_LOG) == [
+        "`selftest` needs an approving review on this head commit from a roster reviewer with role `scientific`",
+        "`selftest`: family tests exit 1"]
+
+
+def test_failed_tests_lists_pytest_node_ids():
+    assert e2e.failed_tests(PROBLEM_LOG) == [e2e.SELFTEST_COPY_TEST]
+    assert e2e.failed_tests(PLATFORM_LOG) == [
+        "tests/ci/test_routes.py::test_a_verifier_change_without_a_version_bump_fails"]
+
+
+def test_w3_expected_red_lines_are_route_specific_and_exact():
+    lines = e2e.report_fail_lines(PROBLEM_LOG)
+    assert e2e.w3_unexpected("problem", lines, PROBLEM_LOG) == []
+    # the same lines on another route are not explained
+    assert e2e.w3_unexpected("catalog", lines, PROBLEM_LOG) == lines
+    # family tests may fail only on the copy test
+    other = PROBLEM_LOG.replace(e2e.SELFTEST_COPY_TEST, "problems/selftest/tests/test_selftest_family.py::test_other")
+    assert e2e.w3_unexpected("problem", lines, other) == ["`selftest`: family tests exit 1"]
+    # the platform route has no expected red line
+    assert e2e.w3_unexpected("platform", e2e.report_fail_lines(PLATFORM_LOG), PLATFORM_LOG) == [
+        "unit tests: exit 1", "site build: exit 1"]
+    assert e2e.w3_unexpected("decision", ["reviewer `hculap` named in a new entry has not approved this head commit"], "") == []
+    assert e2e.w3_unexpected("decision", ["reviewer `hculap` named in a new entry has not approved this head commit; x"], "") != []
+
+
+def test_unmd_undoes_the_ci_escaping():
+    assert e2e.unmd(r"\`selftest\`: 4 instance\(s\) get a new spec\_id") == "`selftest`: 4 instance(s) get a new spec_id"

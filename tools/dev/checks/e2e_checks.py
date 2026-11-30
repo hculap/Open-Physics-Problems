@@ -274,9 +274,21 @@ def check_w3(ctx, rep: Report):
         rep.need(gate.get("routes") == [route] and jobs.get(own) in ("success", "failure")
                  and all(jobs.get(o) == "skipped" for o in others),
                  f"{route} PR #{r['pr']} ({', '.join(r['files'])}): routes {gate.get('routes')}, {own} {jobs.get(own)}, "
-                 f"others skipped; verdict {jobs.get('verdict')}"
-                 + (f"; red lines: {' | '.join(r['route_fail_lines'])[:300]}" if r.get("route_fail_lines") else ""))
-    return finish(rep, "each PR took its own route; the mixed PR failed with the split message")
+                 f"others skipped; verdict {jobs.get('verdict')}")
+        # the route job's own report, re-read from its log: only the expected red lines may appear
+        job = jobs_of_role(doc, live, f"{route}-opened").get(own) or {}
+        if job.get("id") and jobs.get(own) == "failure":
+            log = api.raw(f"/actions/jobs/{job['id']}/logs").decode("utf-8", "replace")
+            lines = e2e.report_fail_lines(log)
+            bad = e2e.w3_unexpected(route, lines, log)
+            ok = [l for l in lines if l not in bad]
+            rep.need(bool(lines) and not bad,
+                     f"{route} PR #{r['pr']} run {r['run']} {own} job {job['id']}: "
+                     + (f"unexpected red: {' | '.join(bad)[:600]}" if bad else "no report found in the log" if not lines
+                        else f"red only for reasons outside the route ({len(ok)} expected line(s))")
+                     + (f"; failed tests: {', '.join(e2e.failed_tests(log))[:400]}" if bad and e2e.failed_tests(log) else ""))
+    return finish(rep, "each PR took its own route and failed only on the listed expected red lines (missing approvals, "
+                       "the formal-env stub, the self-test copy test); the mixed PR failed with the split message")
 
 
 # ---------------------------------------------------------------------------

@@ -345,9 +345,87 @@ def error_lines(text: str) -> list[str]:
     return [line.split("##[error]", 1)[1].strip() for line in log_lines(text) if "##[error]" in line]
 
 
+def unmd(text: str) -> str:
+    """Undo tools/ci.py `md()` escaping."""
+    return re.sub(r"\\([\\`*_{}\[\]<>()#+!|])", r"\1", text)
+
+
+def report_blocks(text: str) -> list[dict]:
+    """The report each `tools/ci.py` step prints last (`_report`): per `##[group]Run` step, the last
+    `## <title>` block made only of `- ` lines up to its `**PASS**` / `**FAIL**` line. Report-shaped
+    text printed earlier in the same step (platform-checks runs the unit tests, whose captured output
+    holds such blocks) is not the step's report and is ignored."""
+    steps: list[list[str]] = [[]]
+    for line in log_lines(text):
+        if line.startswith("##[group]Run "):
+            steps.append([])
+        steps[-1].append(line)
+    out = []
+    for lines in steps:
+        last = None
+        for i, line in enumerate(lines):
+            if not line.startswith("## ") or line.startswith("##["):
+                continue
+            body = []
+            for nxt in lines[i + 1:]:
+                if nxt.strip() in ("**PASS**", "**FAIL**"):
+                    last = {"title": line[3:].strip(), "lines": body, "outcome": nxt.strip().strip("*")}
+                    break
+                if nxt.strip() and not nxt.startswith("- "):
+                    break
+                if nxt.strip():
+                    body.append(nxt)
+        if last:
+            out.append(last)
+    return out
+
+
 def report_fail_lines(text: str) -> list[str]:
-    """`- FAIL: ...` lines that tools/ci.py route checks print (`_report`)."""
-    return [line.strip()[len("- FAIL: "):] for line in log_lines(text) if line.strip().startswith("- FAIL: ")]
+    """The `- FAIL: ...` lines of the reports the job's tools/ci.py steps printed (unescaped)."""
+    return [unmd(line[len("- FAIL: "):]) for b in report_blocks(text) for line in b["lines"]
+            if line.startswith("- FAIL: ")]
+
+
+def failed_tests(text: str) -> list[str]:
+    """pytest `FAILED <node id>` lines in a job log."""
+    out = []
+    for line in log_lines(text):
+        m = re.match(r"FAILED (\S+)", line)
+        if m and m.group(1) not in out:
+            out.append(m.group(1))
+    return out
+
+
+# W3: the red lines a route job may show for a reason outside the route itself. Anything else on a
+# route PR fails the scenario and the check. Each entry: (route, line pattern, reason).
+SELFTEST_COPY_TEST = ("problems/selftest/tests/test_selftest_family.py::"
+                      "test_verifier_and_schema_are_byte_identical_copies_of_thomson")
+W3_EXPECTED_RED = [
+    ("decision", r"reviewer `[A-Za-z0-9-]+` named in a new entry has not approved this head commit",
+     "the only roster member is the PR author, and GitHub refuses an approval from the PR author"),
+    ("problem", r"`selftest` needs an approving review on this head commit from a roster reviewer with role `scientific`",
+     "contracts/roster.yaml has no reviewer with role scientific"),
+    ("problem", r"`selftest`: family tests exit 1",
+     "only the family test that keeps the self-test verifier a byte copy of thomson's fails; W3 cannot "
+     "change thomson, so any verifier change on the self-test family trips it"),
+    ("formal-env", r"a formal/ change needs an approving review on this head commit from a roster reviewer with role `lean`",
+     "contracts/roster.yaml has no reviewer with role lean"),
+    ("formal-env", r"the environment build and the judge fixtures run in lean-judge\.yml; wire its formal-env call "
+                   r"into check-pr before this route can pass",
+     "tools/ci.py cmd_formal_env_checks is a stub that always fails (reported as a finding)"),
+]
+
+
+def w3_unexpected(route: str, fail_lines: list[str], log_text: str) -> list[str]:
+    """The red lines of a W3 route job that W3_EXPECTED_RED does not explain."""
+    bad = []
+    for line in fail_lines:
+        hit = next((e for e in W3_EXPECTED_RED if e[0] == route and re.fullmatch(e[1], line)), None)
+        if hit and "family tests" in hit[1] and failed_tests(log_text) != [SELFTEST_COPY_TEST]:
+            hit = None
+        if hit is None:
+            bad.append(line)
+    return bad
 
 
 def run_entry(run: dict, role: str) -> dict:
@@ -1027,15 +1105,28 @@ def scenario_w3(s: Session) -> None:
         run, jobs = s.run_cycle(head, CHECK_PR, "pull_request", set(), f"{route}-opened")
         gate = s.gate_doc(run["id"])
         jobs_by = {j["name"]: j.get("conclusion") for j in jobs}
-        fails = []
+        fails, unexpected, failed = [], [], []
         for name in ROUTE_JOBS.values():
             if jobs_by.get(name) not in (None, "skipped"):
-                fails += [f"{name}: {l}" for l in report_fail_lines(s.job_log(job_by_name(jobs, name)["id"]))]
+                log = s.job_log(job_by_name(jobs, name)["id"])
+                lines = report_fail_lines(log)
+                fails += [f"{name}: {l}" for l in lines]
+                failed += failed_tests(log)
+                if name == ROUTE_JOBS.get(route):
+                    unexpected += [f"{name}: {l}" for l in w3_unexpected(route, lines, log)]
+                else:
+                    unexpected += [f"{name}: {l}" for l in lines]
         results[route] = {"pr": pr["number"], "head": head, "files": sorted(cases[route]), "run": run["id"],
                           "gate": gate and {k: gate.get(k) for k in ("route", "routes", "ok", "message", "head_sha")},
-                          "jobs": jobs_by, "route_fail_lines": fails[:20]}
-    s.doc["claims"] = {"routes": results, "mixed_message_on_main": policy_msg}
+                          "jobs": jobs_by, "route_fail_lines": fails[:20], "unexpected_fail_lines": unexpected[:20],
+                          "failed_tests": failed[:60]}
+    s.doc["claims"] = {"routes": results, "mixed_message_on_main": policy_msg,
+                       "expected_red": [{"route": r, "line": l, "why": w} for r, l, w in W3_EXPECTED_RED]}
     s.pin(s.main_sha)
+    red = {route: r["unexpected_fail_lines"] for route, r in results.items() if r["unexpected_fail_lines"]}
+    expect(not red, "a route job failed on more than its expected red lines: "
+           + "; ".join(f"{route} PR #{results[route]['pr']} run {results[route]['run']}: {' | '.join(ls)}"
+                       for route, ls in red.items()))
     for route, r in results.items():
         g = r["gate"] or {}
         if route == "mixed-solution":
