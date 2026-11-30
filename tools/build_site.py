@@ -1208,6 +1208,9 @@ class Site:
                 "group": "open-unverifiable",
                 "fields": e["fields"], "field_labels": [FIELD_LABELS[f] for f in e["fields"]],
                 "source": e.get("source_kind", ""), "source_label": SOURCE_LABELS.get(e.get("source_kind", ""), "—"),
+                # optional in the catalog schema: the templates run under StrictUndefined, so they read
+                # these from the row (None when absent), never from the raw entry
+                "source_kind": e.get("source_kind"), "status_note": e.get("status_note"),
                 "track": "none", "difficulty": "", "activity": "", "activity_label": "—",
                 "status": e["status"], "status_label": STATUS_LABELS[e["status"]],
                 "prize": "yes" if e.get("prize") else "no", "prize_info": self.prize(e.get("prize")),

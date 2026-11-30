@@ -8,11 +8,11 @@
 <ul class="facts">
   <li>Group: Open · not yet verifiable</li>
   <li>Field: {{ row.field_labels|join(", ") }}</li>
-  {% if entry.source_kind %}<li>Source: {{ row.source_label }}</li>{% endif %}
+  {% if row.source_kind %}<li>Source: {{ row.source_label }}</li>{% endif %}
   <li>Scientific status: {{ row.status_label }} (checked {{ entry.status_checked }})</li>
 </ul>
 {{ prize(row.prize_info) }}
-{% if entry.status_note %}<p class="note">{{ entry.status_note }}</p>{% endif %}
+{% if row.status_note %}<p class="note">{{ row.status_note }}</p>{% endif %}
 <section id="summary">
   <h2>Summary</h2>
   <p>{{ entry.summary }}</p>
