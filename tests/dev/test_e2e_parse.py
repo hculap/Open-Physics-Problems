@@ -315,3 +315,39 @@ def test_collected_count_reads_the_collect_only_line():
 
 def test_the_hosted_w7_file_collects_in_this_tree():
     assert (e2e.collected_count(REPO) or 0) >= 6
+
+
+# Recorded: job 141605979648 (`platform-checks`, W3 platform PR #32, run 46345240626), two of its 22
+# progress lines (`pytest -q` under addopts `-q`: no file names).
+PLATFORM_PROGRESS = """2026-11-30T03:11:18.0722356Z ....................F................................................... [ 36%]
+2026-11-30T03:12:04.9679622Z ......................................................F................. [ 68%]
+"""
+
+
+def test_progress_lines_are_read_without_file_names():
+    lines = e2e.progress_lines(PLATFORM_PROGRESS)
+    assert [len(c) for _, c in lines] == [72, 72]
+    assert lines[1][0].startswith("2026-11-30T03:12:04.9679622Z ")
+    assert e2e.progress_lines(W7_LOG) == []      # a line with a file name is another format
+
+
+def test_progress_is_attributed_by_position_only_when_the_counts_match():
+    lines = e2e.progress_lines(PLATFORM_PROGRESS)
+    ids = [f"tests/a/test_x.py::t{i}" for i in range(144)]
+    ids[20] = "tests/cli/test_c2_lean_sandbox.py::test_sandboxed"
+    ids[72 + 54] = "tests/judge/test_purity_sandbox.py::test_verifier_runs"
+    ids[72 + 55], ids[72 + 56] = f"{e2e.TIMING_FILE}::t[10]", f"{e2e.TIMING_FILE}::t[400]"
+    att = e2e.attribute_progress(ids, lines, e2e.TIMING_FILE)
+    assert att["total"] == 144 and [(t["id"], t["outcome"], t["index"]) for t in att["tests"]] == [
+        (f"{e2e.TIMING_FILE}::t[10]", ".", 127), (f"{e2e.TIMING_FILE}::t[400]", ".", 128)]
+    assert att["tests"][0]["log_line"] == lines[1][0]
+    every = e2e.attribute_progress(ids, lines, "")["tests"]
+    assert [t["id"] for t in every if t["outcome"] == "F"] == [ids[20], ids[126]]
+    assert e2e.attribute_progress(ids[:-1], lines, e2e.TIMING_FILE) is None
+
+
+def test_collected_ids_keep_the_run_order():
+    out = subprocess.CompletedProcess([], 0, stdout=(b"tests/b/test_b.py::t1\ntests/a/test_a.py::t2[x y]\n\n"
+                                                     b"2 tests collected in 0.1s\n"), stderr=b"")
+    assert e2e.collected_ids(REPO, run=lambda cmd, cwd: out) == ["tests/b/test_b.py::t1", "tests/a/test_a.py::t2[x y]"]
+    assert e2e.collected_ids(REPO, run=lambda cmd, cwd: subprocess.CompletedProcess([], 2, b"", b"")) is None

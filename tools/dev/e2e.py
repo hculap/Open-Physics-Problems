@@ -428,6 +428,47 @@ def collected_count(root: Path, test_file: str = W7_FILE,
     return int(m.group(1)) if p.returncode == 0 and m else None
 
 
+TIMING_FILE = "tests/judge/test_timing.py"   # R-B-54: the largest live instance within the budget
+
+
+def progress_lines(text: str) -> list[tuple[str, str]]:
+    """The bare pytest progress lines of a quiet run (`-qq`: no file names), as (raw log line, chars)."""
+    out = []
+    for raw in text.splitlines():
+        m = re.fullmatch(r"([.FEsxX]+) *\[ *\d+%\]", _TS.sub("", raw.rstrip("\r")).strip())
+        if m:
+            out.append((raw.rstrip("\r"), m.group(1)))
+    return out
+
+
+def collected_ids(root: Path, run: Callable[..., subprocess.CompletedProcess] | None = None) -> list[str] | None:
+    """The node ids pytest collects in `root` with the repository's configuration, in run order. Only
+    the verbosity of the addopts is overridden (`-q --import-mode=importlib` -> `--import-mode=importlib`)
+    so that ids, not per-file counts, are printed."""
+    run = run or (lambda cmd, cwd: subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=900))
+    p = run(["uv", "run", "--frozen", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
+             "-o", "addopts=--import-mode=importlib"], root)
+    out = (p.stdout or b"").decode("utf-8", "replace") if isinstance(p.stdout, bytes) else (p.stdout or "")
+    ids = [l.strip() for l in out.splitlines() if "::" in l and not l.startswith(" ")]
+    return ids if p.returncode == 0 and ids else None
+
+
+def attribute_progress(ids: list[str], lines: list[tuple[str, str]], prefix: str) -> dict | None:
+    """Map each progress character to the collected test at the same position (pytest reports in
+    collection order, one character per test) and return the tests under `prefix` with their
+    character and the log line that carries it. None when the counts differ (a teardown error or a
+    different collection on the runner would shift the positions, so nothing can be attributed)."""
+    chars = "".join(c for _, c in lines)
+    if len(ids) != len(chars):
+        return None
+    where = []
+    for raw, cs in lines:
+        where += [raw] * len(cs)
+    return {"total": len(ids),
+            "tests": [{"id": i, "index": k, "outcome": chars[k], "log_line": where[k]}
+                      for k, i in enumerate(ids) if i.startswith(prefix)]}
+
+
 # W3: the red lines a route job may show for a reason outside the route itself. Anything else on a
 # route PR fails the scenario and the check. Each entry: (route, line pattern, reason).
 SELFTEST_COPY_TEST = ("problems/selftest/tests/test_selftest_family.py::"
@@ -1152,7 +1193,32 @@ def scenario_w3(s: Session) -> None:
                           "gate": gate and {k: gate.get(k) for k in ("route", "routes", "ok", "message", "head_sha")},
                           "jobs": jobs_by, "route_fail_lines": fails[:20], "unexpected_fail_lines": unexpected[:20],
                           "failed_tests": failed[:60]}
-    s.doc["claims"] = {"routes": results, "mixed_message_on_main": policy_msg,
+    # R-B-54: did the platform PR's unit tests on the hosted runner run and pass tests/judge/test_timing.py?
+    rb54: dict[str, Any] = {"test_file": TIMING_FILE}
+    plat = results.get("platform")
+    pj = plat and job_by_name(s.jobs(plat["run"]), "platform-checks")
+    if pj and pj.get("conclusion") not in (None, "skipped"):
+        log = s.job_log(pj["id"])
+        plines = progress_lines(log)
+        _git("fetch", "-q", "origin", f"refs/heads/selftest/e2e-w3-{s.stamp.lower()}-platform")
+        with Worktrees() as wt:
+            ids = collected_ids(wt.at(plat["head"], "platform"))
+        att = attribute_progress(ids or [], plines, TIMING_FILE)
+        prob = _main_file(plat["head"], "problems/thomson/problem.yaml") or b""
+        lim = re.search(rb"^  time_limit_s: (\d+)\s*$", prob, re.M)
+        rb54.update({"job": pj["id"], "run": plat["run"], "head": plat["head"],
+                     "named_in_log": [l for l in log_lines(log) if TIMING_FILE in l][:10],
+                     "collected_at_head": len(ids) if ids else None,
+                     "progress_characters": sum(len(c) for _, c in plines),
+                     "attributed": att and att["tests"],
+                     "thomson_time_limit_s": int(lim.group(1)) if lim else None,
+                     "note": "platform-checks runs `pytest -q` under addopts `-q`: the log has no file names and "
+                             "the test's printed timing is captured, so the result is attributed by position"})
+        if att is None:
+            s.doc["notes"].append(f"R-B-54: {len(ids or [])} test(s) collected at the platform head but "
+                                  f"{rb54['progress_characters']} progress characters in job {pj['id']}: "
+                                  f"{TIMING_FILE} cannot be attributed")
+    s.doc["claims"] = {"routes": results, "mixed_message_on_main": policy_msg, "r_b_54": rb54,
                        "expected_red": [{"route": r, "line": l, "why": w} for r, l, w in W3_EXPECTED_RED]}
     s.pin(s.main_sha)
     red = {route: r["unexpected_fail_lines"] for route, r in results.items() if r["unexpected_fail_lines"]}

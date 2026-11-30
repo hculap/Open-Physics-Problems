@@ -287,6 +287,17 @@ def check_w3(ctx, rep: Report):
                      + (f"unexpected red: {' | '.join(bad)[:600]}" if bad else "no report found in the log" if not lines
                         else f"red only for reasons outside the route ({len(ok)} expected line(s))")
                      + (f"; failed tests: {', '.join(e2e.failed_tests(log))[:400]}" if bad and e2e.failed_tests(log) else ""))
+    # R-B-54 (information, not part of W3): the timing tests' progress characters, re-read from the live log
+    rb = doc["claims"].get("r_b_54") or {}
+    if rb.get("job"):
+        log = api.raw(f"/actions/jobs/{rb['job']}/logs").decode("utf-8", "replace")
+        chars = "".join(c for _, c in e2e.progress_lines(log))
+        att = rb.get("attributed") or []
+        live = [(a["id"], chars[a["index"]] if a["index"] < len(chars) else None) for a in att]
+        rep.lines.append(f"R-B-54: platform-checks job {rb['job']}: {len(chars)} progress characters, "
+                         f"{rb.get('collected_at_head')} tests collected at {str(rb.get('head'))[:12]}; "
+                         + (", ".join(f"{i} -> {c!r}" for i, c in live) if live else f"{e2e.TIMING_FILE} not attributed")
+                         + "; the log names the file: " + ("yes" if rb.get("named_in_log") else "no"))
     return finish(rep, "each PR took its own route and failed only on the listed expected red lines (missing approvals, "
                        "the formal-env stub, the self-test copy test); the mixed PR failed with the split message")
 
