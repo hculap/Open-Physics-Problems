@@ -1,0 +1,10 @@
+# c46533c (lean-env-route) re-pin of opp-judge-lean/1: sha256:401c15c4... -> sha256:f40693ca...
+# Command (lead, 2026-11-30T10:14:37Z, at 51db32f): old tree = git archive c46533c^1; for each formal family compare
+#   judge_lean.comparator_config and the files judge_lean.stage_project writes (old vs new), byte for byte.
+# Script: the lead's scratchpad cmp_stage.py; output:
+lorentz-restricted-connected config equal: True | staged files equal: True 
+qho-hamiltonian-essentially-self-adjoint config equal: True | staged files equal: True 
+qho-number-operators-essentially-self-adjoint config equal: True | staged files equal: True 
+solid-sphere-inertia-tensor config equal: True | staged files equal: True 
+selftest-lean config equal: True | staged files equal: True 
+exit=0

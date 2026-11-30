@@ -1,6 +1,6 @@
 # The inertia tensor of a solid sphere
 
-**Draft formal challenge.** The family is `state: draft` and its statement is `review: provisional`: no Lean reviewer and no scientific reviewer has read it yet, and it accepts no submissions until a maintainer publishes it (`contracts/RULES.md` 6). It was transcribed by an agent from the Physlib to-do list; its shortlist entry is `solid-sphere-inertia-tensor` in `formal/SHORTLIST.yaml`. The group is Known result · formalize.
+**Formal challenge, not reviewed by a person.** The family is `state: published` and its statement is `review: provisional`: no Lean reviewer and no scientific reviewer has read it yet. The maintainer published it without an expert's read (DECISIONS D-040), after an agent checked it against its sources, and it accepts submissions. An accepted proof counts as valid against a provisional statement. It was transcribed by an agent from the Physlib to-do list; its shortlist entry is `solid-sphere-inertia-tensor` in `formal/SHORTLIST.yaml`. The group is Known result · formalize.
 
 ## Statement
 

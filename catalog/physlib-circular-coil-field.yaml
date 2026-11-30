@@ -3,7 +3,12 @@ title: "Lean proof: the magnetic field around a circular current loop"
 kind: unverifiable
 fields: [electromagnetism]
 source_kind: physlib
-state: draft
+state: published           # D-040: published by the maintainer without a person's read
+published_by:
+  login: hculap
+  decision: D-040
+  read_by_person: false
+  agent_check: docs/build/evidence/content-check/catalog.yaml
 status: open
 status_note: >-
   What is missing is a Lean formalization in Physlib. This entry makes no claim that the physics

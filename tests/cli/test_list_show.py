@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+import oppcore as o
 import pytest
 from cli_helpers import (
     SELFTEST,
@@ -45,11 +46,14 @@ def listed(world, *args) -> set[str]:
     r = opp(clone, "list", "--json", *args, env=env)
     assert r.returncode == 0, r.stderr
     ids = {p["id"] for p in json.loads(r.stdout)["problems"]}
-    # The clone also carries the repository's own families (for example the draft Thomson family);
-    # these tests reason about the cli-* fixture families only. Drafts of the repository never
-    # show without --drafts, and self-tests never show at all.
+    # The clone also carries the repository's own families; these tests reason about the cli-* fixture
+    # families only. Without --drafts a repository problem shows only if its family is published (D-040)
+    # and the instance itself is not a draft; self-tests never show at all.
     if "--drafts" not in args:
-        assert {i for i in ids if not i.startswith("cli-")} == set(), ids
+        for i in ids - {i for i in ids if i.startswith("cli-")}:
+            prob = o.load_problem(clone, i.split("/")[0])
+            inst = next((x for x in prob.get("instances") or [] if x["id"] == i.split("/")[1]), {})
+            assert prob["state"] == "published" and inst.get("state", "published") != "draft", i
     assert not any(i.startswith("selftest/") for i in ids), ids
     return {i for i in ids if i.startswith("cli-")}
 
@@ -64,7 +68,9 @@ def test_list_is_grouped_and_hides_drafts_and_self_tests(world):
     assert "selftest" not in text and "cli-formal-self" not in text
     record_at, object_at = text.index("\nOpen \u00b7 record\n"), text.index("\nOpen \u00b7 object\n")
     assert record_at < text.index("cli-demo/n-0002") < object_at < text.index("cli-qi/n-0004")
-    assert "2 problem instance(s). Drafts are hidden; pass --drafts to see them." in text
+    # the count covers every listed instance: the two cli-* fixtures and the repository's published ones
+    every = json.loads(opp(clone, "list", "--json", env=env).stdout)["problems"]
+    assert f"{len(every)} problem instance(s). Drafts are hidden; pass --drafts to see them." in text
 
 
 def test_drafts_appear_only_with_the_flag_and_self_tests_never(world):

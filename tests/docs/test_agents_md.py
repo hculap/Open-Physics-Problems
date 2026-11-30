@@ -88,13 +88,13 @@ def test_item_3_says_what_setup_lean_does():
     assert "installs nothing" not in text and "lake exe cache get" not in text
 
 
-def test_status_says_nothing_is_published_yet():
-    """CONF-15: while no family is published, AGENTS.md (and so /join.txt) claims no public beta: it says
-    the project is not yet published and every problem is a draft."""
+def test_status_says_published_without_expert_review():
+    """CONF-15 and D-040: AGENTS.md (and so /join.txt) says the problems are published without an
+    expert's read, keeps Lean statements provisional, and claims no public beta."""
     text = read("AGENTS.md")
     status = next(" ".join(p.split()) for p in re.split(r"\n\s*\n", text) if p.startswith("Status:"))
-    assert status.startswith("Status: not yet published. Nothing is published yet: every problem is a draft")
-    has_all(status, "browse-only", "This problem is not open for submissions yet.")
+    assert status.startswith("Status: published without expert review.")
+    has_all(status, "D-040", "`review: provisional`", "This problem is not open for submissions yet.")
     assert "beta" not in text.lower()
 
 

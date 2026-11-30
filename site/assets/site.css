@@ -90,6 +90,11 @@ h3 { font-size: 1.05rem; margin: 1.5rem 0 0.5rem; }
 .badge-draft { border-style: dashed; }
 .banner { border: 1px solid var(--line); border-left: 3px solid var(--ink); background: var(--soft); padding: 0.75rem 1rem; max-width: 50rem; }
 .banner-draft, .banner-selftest { border-left-style: dashed; }
+/* D-040 (c): published without a person's read. Solid all round, never dashed like the draft label. */
+.unread { border: 1px solid var(--ink); border-left-width: 4px; background: var(--paper); color: var(--ink); padding: 0.6rem 0.9rem; max-width: 50rem; }
+td .unread { display: block; max-width: 32rem; margin: 0.35rem 0 0; padding: 0.2rem 0.5rem; font-size: 0.8rem; line-height: 1.35; white-space: normal; }
+.known-gaps { max-width: 50rem; margin: 0.75rem 0 1rem; }
+.known-gaps h2 { font-size: 1rem; margin: 0 0 0.25rem; }
 .prize { display: block; font-size: 0.88rem; color: var(--muted); }
 
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; list-style: none; padding: 0.75rem 0; margin: 0 0 1rem; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }

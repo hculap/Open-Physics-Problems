@@ -1,8 +1,10 @@
-"""Original discovery and later improvement are counted separately (DECISIONS D-031, CONF-09).
+"""Original discovery and later improvement are counted separately (DECISIONS D-031 as amended by
+D-039 (a), CONF-09).
 
-Each person row carries `originals` and `improvements`. A result is an improvement when its
-`derived_from` names a merged result (a solution file on main with that hash); otherwise it is an
-original. Only in-effect results on ranked instances count, and a byte copy (RULES 2.1) is neither.
+Each person row carries `originals` and `improvements`. A result is an original only when its
+`derived_from` is none, after any `derivative` decision; every declared derivation is an
+improvement: a merged result, `literature:<family>/<instance>`, or a hash with no file on main.
+Only in-effect results on ranked instances count, and a byte copy (RULES 2.1) is neither (D-033).
 All numbers are synthetic pipeline values (tests/index/scenario.py).
 """
 from __future__ import annotations
@@ -30,7 +32,7 @@ def _origin(out, login: str) -> tuple[int, int] | None:
 
 
 @pytest.mark.req("R-C-148", "R-D-265")
-def test_an_improvement_names_a_merged_result_and_everything_else_in_effect_is_original(sc):
+def test_every_declared_derivation_is_an_improvement_and_only_none_is_original(sc):
     sc.family("fam", min_improvement="1", instances=("n-0001", "n-0002"))
     for pid in ("fam/n-0001", "fam/n-0002"):
         sc.baseline(pid, recomputed=("100", "100"))
@@ -38,7 +40,8 @@ def test_an_improvement_names_a_merged_result_and_everything_else_in_effect_is_o
     ben = _rec(sc, sc.solution(PID, "ben", "b", derived_from=None), "gh-11-1", ("80", "80"),
                "2026-11-02T00:00:00Z", 2)
     # ben builds on ann's merged file; cat names the published configuration; dan names a hash
-    # that is on no file of main; eve builds on ann's result from the other instance
+    # that is on no file of main; eve builds on ann's result from the other instance. All four
+    # declared a derivation, so all four are improvements (D-039 a)
     ben = _rec(sc, sc.solution(PID, "ben", "b2", derived_from=_ref(ann), date="2026-11-03"), "gh-12-1",
                ("70", "70"), "2026-11-03T00:00:00Z", 3)
     cat = _rec(sc, sc.solution(PID, "cat", "c", derived_from=f"literature:{PID}"), "gh-13-1", ("60", "60"),
@@ -51,8 +54,10 @@ def test_an_improvement_names_a_merged_result_and_everything_else_in_effect_is_o
     assert out.result(ben)["derived_from"] == _ref(ann) and out.result(eve)["derived_from"] == _ref(ann)
     assert _origin(out, "ann") == (1, 0)
     assert _origin(out, "ben") == (1, 1)          # one original file and one improvement on ann's
-    assert _origin(out, "cat") == (1, 0)          # literature: names no merged result (D-031)
-    assert _origin(out, "dan") == (1, 0)          # a dangling reference names no merged result
+    assert out.result(cat)["derived_from"] == f"literature:{PID}"
+    assert _origin(out, "cat") == (0, 1)          # building on the published configuration (D-039 a)
+    assert out.result(dan)["derived_from"] == f"{PID}/{'e' * 64}"
+    assert _origin(out, "dan") == (0, 1)          # a hash no file on main carries: still a declared derivation
     assert _origin(out, "eve") == (0, 1)          # a merged result on another instance counts
     for p in out.lb["people"]:
         assert isinstance(p["originals"], int) and isinstance(p["improvements"], int)
@@ -122,15 +127,43 @@ def test_warmups_and_selftests_count_for_neither_unless_the_test_switch_is_given
     assert (_origin(on, "sam"), _origin(on, "sid")) == ((1, 0), (0, 1))
 
 
-def test_a_result_naming_itself_is_not_an_improvement():
+@pytest.mark.req("R-C-148")
+def test_only_a_result_without_derived_from_is_an_original():
     r = build_index.Res(PID, "problems/fam/solutions/n-0001/ann/2026-11-01-aaaaaaa.json", "sha256:" + "a" * 64,
-                        "ann", {}, f"{PID}/{'a' * 64}")
-    assert build_index.names_merged_result(r, {(PID, r.sha)}) is False
-    r.derived_from = f"{PID}/{'b' * 64}"
-    assert build_index.names_merged_result(r, {(PID, r.sha), (PID, "sha256:" + "b" * 64)}) is True
-    for bad in (None, "", f"literature:{PID}", f"{PID}/{'b' * 63}", f"{PID}/{'B' * 64}", f"{PID}/{'b' * 64}\n"):
-        r.derived_from = bad
-        assert build_index.names_merged_result(r, {(PID, "sha256:" + "b" * 64)}) is False, bad
+                        "ann", {}, None)
+    for none in (None, ""):
+        r.derived_from = none
+        assert build_index.declares_derivation(r) is False, none
+    for declared in (f"{PID}/{'b' * 64}", f"literature:{PID}", f"{PID}/{'e' * 64}", f"fam/n-0002/{'a' * 64}"):
+        r.derived_from = declared
+        assert build_index.declares_derivation(r) is True, declared
+
+
+@pytest.mark.req("R-C-148", "R-D-265")
+def test_a_literature_derivation_is_an_improvement_also_on_a_fresh_instance(sc):
+    """D-039 (a): the first result of an instance that starts from the published configuration
+    builds on that configuration, so it is an improvement, not an original discovery."""
+    sc.family("fam", min_improvement="1")
+    sc.baseline(PID, recomputed=("100", "100"))
+    lit = _rec(sc, sc.solution(PID, "lia", "l", derived_from=f"literature:{PID}"), "gh-10-1", ("90", "90"))
+    out = sc.build()
+    assert out.result(lit)["sets_record"] is True and out.result(lit)["derived_from"] == f"literature:{PID}"
+    assert _origin(out, "lia") == (0, 1)
+
+
+@pytest.mark.req("R-C-148", "R-D-265")
+def test_a_dangling_hash_is_an_improvement_and_a_copy_of_it_is_neither(sc):
+    """D-039 (a): a derived_from hash that no file on main carries breaks the open-PR rule, but the
+    result still declared that it built on something. A byte copy of that file counts for nothing."""
+    sc.family("fam", min_improvement="1")
+    sc.baseline(PID, recomputed=("100", "100"))
+    ghost = f"{PID}/{'c' * 64}"
+    dan = _rec(sc, sc.solution(PID, "dan", "d", derived_from=ghost), "gh-10-1", ("90", "90"))
+    cat = _rec(sc, sc.copy(dan, "cat"), "gh-11-1", ("90", "90"), "2026-11-03T00:00:00Z", 3)
+    out = sc.build()
+    assert not [r for r in out.inst(PID)["results"] if r["submission_sha256"] == "sha256:" + "c" * 64]
+    assert out.result(dan)["derived_from"] == ghost and out.result(cat)["duplicate_of"] == dan.path
+    assert _origin(out, "dan") == (0, 1) and out.person("cat") is None
 
 
 def test_a_copy_is_never_credited_even_by_a_decision_on_its_bytes(sc):

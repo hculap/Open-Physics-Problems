@@ -152,6 +152,7 @@ Every deviation has a DECISIONS entry. The ones marked **confirm** wait for Szym
 
 **Other known gaps, to be closed or recorded by Phase 7:**
 - **Lean:** a wrong proof's judge reason is only `error: Child exited with 1`, with no Lean message. The memory cap is enforced by polling. `opp setup --lean` asks for 12 GiB, against the brief's "about 10 GB"; one measured install took 11.7 GB.
+- **Formal-env PRs are not merged until a `lean` reviewer is on the roster (D-046(5) amendment, SR2-04).** Never bypass a red `verdict` on the formal-env route, even as the single maintainer: a merged environment runs with sudo in the authoritative Lean judge.
 - **Formal-env route (E2E-03, D-046):** the route now builds the PR head's environment and runs the judge fixtures in it, in about 14 minutes per run. Each review event re-runs it. PR-named code runs in that job without a token or secret, so a green result there is evidence for the `lean` approver, never an authorization by itself. Deferred: Lean error text in the judge reason (`reason` is capped at 200 characters) and a prefetch scoped to the targeted families.
 - **Catalog live test:** it can flake on third-party outages. It passes on rerun.
 - **Review times (R-E-167):** measured by `tools/dev/review_times.py`, not shown on the site.
@@ -166,10 +167,11 @@ The three variants are selectable with `?bg=orbits|tracks|lensing`. The design c
 3. **lensing.** The most literal lensing and the best on mobile, but the heaviest grid, which reads as graph paper. p95 12.2 ms.
 
 - **Evidence:** screenshots at 390×844, 1440×900 and 1920×1080 per variant, plus recordings, under `docs/build/evidence/landing/<variant>/`. The landing-polish slice adds DPR 2 stills and recordings of 10 s or more.
-- **Ripples (critic D10, left for gate 7):** in `tracks` and `orbits` the field sends no ripple on its own (`ripple: 0` in `site/assets/field.js`); a click or a tap still sends one. `lensing` keeps its own ripples. To turn them on, raise `ripple` for the variant.
+- **Ripples (critic D10, left for gate 7):** in `tracks` and `orbits` the field schedules no ripple on a timer (`ripple: 0` in `site/assets/field.js`). A click or a tap sends one, and so does every capture of a particle by a mass: rare in `tracks`, frequent in `orbits`. `lensing` also schedules its own about every 6.5 s. To schedule them in a variant, raise its `ripple`. The critic's re-pass (`critic.yaml`, DC2-01) notes that ripples render as a dot lattice; that is listed for a later landing round.
 - **To change the variant later:** set `DEFAULT_VARIANT` in `site/assets/field.js`, and `default:` in `critic.yaml` (the test reads it). The other two stay selectable with `?bg=`.
 
 ## 5. Publishing
+- **Done at 761706c (D-040):** 5 families (Thomson with 8 instances; 4 formal) and 23 catalog entries are `state: published`, each with `published_by` naming hculap and D-040, its `agent_check` file and the reviewers' `known_gaps`. Answered gaps were dropped or shortened as `families.yaml` `lead_notes` record. Two catalog entries stay draft (section 6). The formal track is open (D-040(e)).
 - **Today's path (D-040):** the lead sets `state: published` with `published_by: {login: hculap, decision: D-040, read_by_person: false, agent_check: <file>}` on each item that passed the agent source check. The site shows the "Not reviewed by a person" label for each.
 - **Later, the person path:** `reviewed` and `resolved` need a person, through the decision kinds in `docs/build/handover-publish.md`. No agent ever writes one.
 

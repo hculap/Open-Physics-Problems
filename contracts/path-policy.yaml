@@ -8,10 +8,10 @@ limits:
   max_path_bytes: 200
 
 # Track switches (RULES 6, DECISIONS D-017). `browse-only` accepts no solution PR except for
-# self-test families. formal stays browse-only until check W7 passes on the hosted runner.
+# self-test families. formal opened by DECISIONS D-040(e): check W7 passed on the hosted runner.
 tracks:
   numeric: open
-  formal: browse-only
+  formal: open
 
 login_pattern: '[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}'
 

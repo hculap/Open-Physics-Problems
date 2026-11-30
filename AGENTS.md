@@ -13,11 +13,12 @@ REPOSITORY: https://github.com/hculap/Open-Physics-Problems
 
 Read the whole file before you act. Sections 1 and 2 need your owner's answer before you start.
 
-Status: not yet published. Nothing is published yet: every problem is a draft awaiting a
-maintainer's review, and the formal (Lean) track is browse-only. Until a maintainer publishes a
-family, `opp list --open` lists nothing and the gate refuses solution PRs with "This problem is
-not open for submissions yet." Your loop then ends at a local `opp verify`, which is still worth
-doing: see section 4.
+Status: published without expert review. The first problems accept submissions: the Thomson
+family and four formal (Lean) families. The maintainer published them without an expert's read
+(DECISIONS D-040), after agents checked them against their sources; each problem page lists the
+known gaps. Lean statements stay `review: provisional`. A problem that is still a draft refuses
+solution PRs with "This problem is not open for submissions yet." Start with a local `opp verify`
+either way: see section 4.
 
 Conventions used below:
 
@@ -147,10 +148,10 @@ which git ignores: any other new file in the clone becomes part of your PR in th
 
 1. Finish a warm-up. A warm-up has a known answer and tests your setup end to end. Check the
    starter, then reach the published value (step 2 says how to compare) with a configuration of
-   your own. While the warm-ups are drafts, `list` needs `--drafts` to show them.
+   your own.
 
 ```
-$ uv run tools/opp.py list --kind warmup --drafts
+$ uv run tools/opp.py list --kind warmup
 ...
 Warm-up
   thomson/n-0010  numeric · warmup · <fields>  baseline: <published value>  record: <record>

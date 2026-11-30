@@ -64,10 +64,11 @@ PROBLEMS_CONTRACT = "opp-problems/1"
 # changes this constant; it is not read from the environment so that two builds stay identical.
 REPOSITORY = "hculap/Open-Physics-Problems"
 # The feed is Atom 1.0 (RFC 4287; DECISIONS D-029 as corrected). Its ids and the namespace of its
-# extension elements are tag: URIs (RFC 4151) minted under `hculap.github.io`, the host GitHub assigns
-# to the account that owns REPOSITORY, on the date the format was frozen. No domain has to be
-# registered, nothing has to resolve, and the ids stay the same when the repository or the site moves.
-FEED_TAG = "tag:hculap.github.io,2026-11-30:open-physics-problems"
+# extension elements are tag: URIs (RFC 4151) under the fixed authority FEED_AUTHORITY (DECISIONS
+# D-039 d): a name and the date its minter held it, written once and never derived from REPOSITORY,
+# so a repository transfer or a site move changes no entry id. Nothing has to resolve.
+FEED_AUTHORITY = "hculap.github.io,2026-11-30"
+FEED_TAG = f"tag:{FEED_AUTHORITY}:open-physics-problems"
 FEED_ID = f"{FEED_TAG}:recent-results"
 FEED_NS = f"{FEED_TAG}:ns:index:1"
 FEED_TYPES = ("record", "formalized", "resolved", "new-problem", "revoked")
@@ -759,26 +760,20 @@ def _instance_out(it: Inst) -> dict:
                                 if r.status == "awaiting-record"]}
 
 
-DERIVED_RESULT = re.compile(rf"({_ID}/{_ID})/({_HEX64})")
-
-
-def names_merged_result(r: Res, merged: set[tuple[str, str]]) -> bool:
-    """DECISIONS D-031: `derived_from` names a merged result, i.e. a solution file on main with that
-    hash on that instance (any instance), other than this result itself. `literature:<id>`, a
-    malformed value or a hash with no file on main names none, so the result counts as original."""
-    m = DERIVED_RESULT.fullmatch(r.derived_from or "")
-    if not m:
-        return False
-    key = (m.group(1), "sha256:" + m.group(2))
-    return key in merged and key != (r.pid, r.sha)
+def declares_derivation(r: Res) -> bool:
+    """DECISIONS D-039 (a), amending D-031: a result is an improvement when it declares that it builds
+    on something, whatever it names: a merged result, `literature:<family>/<instance>`, or a hash
+    that no file on main carries (that breaks the open-PR rule, but the derivation was declared).
+    It is an original only when `derived_from` is none, after any `derivative` decision."""
+    return bool(r.derived_from)
 
 
 def _origins(insts: list[Inst]) -> dict[str, dict[str, int]]:
-    """Original discovery and later improvement per login (DECISIONS D-031), after every instance has
-    been derived (a `derivative` decision may have replaced derived_from). Counted: in-effect results on
-    ranked instances (no warm-up, no self-test without the switch). A byte copy of an earlier file
-    (RULES 2.1, `duplicate_of`) is neither: it discovered nothing and improved nothing."""
-    merged = {(it.pid, r.sha) for it in insts for r in it.results}
+    """Original discovery and later improvement per login (DECISIONS D-031 as amended by D-039 (a)),
+    after every instance has been derived (a `derivative` decision may have replaced derived_from).
+    Counted: in-effect results on ranked instances (no warm-up, no self-test without the switch). A
+    byte copy of an earlier file (RULES 2.1, `duplicate_of`) is neither: it discovered nothing and
+    improved nothing (D-033)."""
     out: dict[str, dict[str, int]] = {}
     for it in insts:
         if not it.ranked:
@@ -787,7 +782,7 @@ def _origins(insts: list[Inst]) -> dict[str, dict[str, int]]:
             if not r.in_effect or r.duplicate_of is not None:
                 continue
             row = out.setdefault(r.login, {"originals": 0, "improvements": 0})
-            row["improvements" if names_merged_result(r, merged) else "originals"] += 1
+            row["improvements" if declares_derivation(r) else "originals"] += 1
     return out
 
 
@@ -910,6 +905,7 @@ def _event_page(e: dict) -> str:
 
 _HOST_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 _PATH_SEGMENT = re.compile(r"[A-Za-z0-9._~-]{1,100}")
+_NUMERIC_LABEL = re.compile(r"[0-9]+|0x[0-9a-f]*")
 
 
 def normalize_base_url(base_url: str | None) -> str | None:
@@ -923,10 +919,15 @@ def normalize_base_url(base_url: str | None) -> str | None:
     m = re.fullmatch(r"https://([^/]+)((?:/[^/]+)*)/?", base_url)
     labels = m.group(1).split(".") if m else []
     segments = m.group(2).split("/")[1:] if m else []
+    # D-039 (e): a DNS host name. A host whose last label is a number (decimal or 0x hex) is an IPv4
+    # address to a browser (the WHATWG URL "ends in a number" rule), in every spelling the label
+    # pattern lets through; IPv6 literals, userinfo, a port, a query and a fragment already fail the
+    # label and segment patterns.
     if not m or len(labels) < 2 or not all(_HOST_LABEL.fullmatch(x) for x in labels) \
+            or _NUMERIC_LABEL.fullmatch(labels[-1]) \
             or not all(_PATH_SEGMENT.fullmatch(s) and s not in (".", "..") for s in segments):
-        raise IndexError_(f"--base-url must be https://host[/path]/ (lowercase host, no port, credentials, "
-                          f"query or fragment), got {base_url[:80]!r}")
+        raise IndexError_(f"--base-url must be https://host[/path]/ (a lowercase DNS host name, not an IP "
+                          f"address; no port, userinfo, query or fragment), got {base_url[:80]!r}")
     return f"https://{m.group(1)}{m.group(2)}/"
 
 
@@ -974,8 +975,9 @@ def build(main_dir: Path, records_dir: Path | None, pending: bytes | None = None
           include_selftest: bool = False, *, base_url: str | None = None) -> dict[str, bytes]:
     """PLAN 2.4. Returns {"problems.json", "leaderboard.json", "feed.xml"} as bytes.
 
-    `base_url` (the deployed address, DECISIONS D-032) only makes the feed's links absolute; it
-    changes no byte of problems.json or leaderboard.json and no feed id."""
+    `base_url` (the deployed address, DECISIONS D-032) makes the feed's links and the `url` of every
+    problems.json item absolute (D-039 b); it changes no byte of leaderboard.json and no feed id.
+    Without it those links are relative to the site root, where build_site publishes both files."""
     base_url = normalize_base_url(base_url)
     main = Checkout.open(Path(main_dir), "main", clean=READ_PATHS)
     if _git_text(main.root, "rev-parse", "--is-shallow-repository") == "true":
@@ -1080,7 +1082,7 @@ def build(main_dir: Path, records_dir: Path | None, pending: bytes | None = None
                    "people": people, "agents": agents,
                    "instances": [_instance_out(it) for it in sorted(insts, key=lambda i: i.pid)],
                    "events": events}
-    problems = _problems_index(main, generated, records_sha, policy, fams, listed_fam, insts, catalog)
+    problems = _problems_index(main, generated, records_sha, policy, fams, listed_fam, insts, catalog, base_url)
     for doc, name in ((leaderboard, "leaderboard"), (problems, "problems-index")):
         errs = o.validate(doc, name)
         if errs:
@@ -1089,8 +1091,29 @@ def build(main_dir: Path, records_dir: Path | None, pending: bytes | None = None
             "feed.xml": _feed(generated, main.sha, records_sha, events, base_url)}
 
 
+def known_gaps(doc: dict, where: str) -> list[str]:
+    """D-040 (c): the gaps the agents' source check found, as the file lists them (`known_gaps`,
+    plain strings). Copied, never filled in; none is an empty list."""
+    gaps = doc.get("known_gaps") if isinstance(doc, dict) else None
+    if gaps is None:
+        return []
+    if not isinstance(gaps, list) or not all(isinstance(g, str) for g in gaps):
+        raise IndexError_(f"{where}: known_gaps must be a list of strings")
+    return list(gaps)
+
+
+def reviewed_by_person(state: str) -> bool:
+    """problems.json `reviewed_by_person` (DECISIONS D-040 c, D-043): true exactly for `state:
+    reviewed`, which only a person's review decision sets (RULES 1.3), whatever an older
+    `published_by` block says. A published item is never reviewed by a person; when its
+    `published_by.read_by_person` is false its pages also carry the label (build_site)."""
+    return state == "reviewed"
+
+
 def _problems_index(main: Checkout, generated: str, records_sha: str | None, policy: dict, fams: dict[str, dict],
-                    listed_fam: dict[str, bool], insts: list[Inst], catalog: list[dict]) -> dict:
+                    listed_fam: dict[str, bool], insts: list[Inst], catalog: list[dict],
+                    base_url: str | None = None) -> dict:
+    base = base_url or ""     # D-039 (b): `url` is the page build_site writes, under --base-url when given
     tracks = policy.get("tracks", {})
     open_track = {t: tracks.get(t) == "open" for t in ("numeric", "formal")}
     items = []
@@ -1119,13 +1142,15 @@ def _problems_index(main: Checkout, generated: str, records_sha: str | None, pol
             "id": it.pid, "family": it.inst.family, "title": prob["title"], "group": group, "kind": it.kind,
             "track": prob["track"], "fields": prob["fields"], "source": prob["source"],
             "difficulty": prob["difficulty"], "state": prob["state"],
+            "reviewed_by_person": reviewed_by_person(prob["state"]),   # the family's published_by covers it
+            "known_gaps": known_gaps(prob, f"problems/{it.inst.family}/problem.yaml"),
             "scientific_status": prob.get("scientific_status", "open"), "activity": activity,
             "prize": prob.get("prize") is not None, "spec_id": it.spec_id, "policy_id": it.policy_id,
             "accepts_submissions": open_track[prob["track"]] and it.inst.state != "draft",
             "statement_review": prob["statement"]["review"] if prob["track"] == "formal" else None,
             "record": None if h is None else {"login": h.login, "score": h.score_text,
                                               "provisional": it.provisional, "first_seen": h.first_seen},
-            "baseline": _baseline_out(it), "url": f"/problems/{it.pid}/", "bundle": None,
+            "baseline": _baseline_out(it), "url": f"{base}p/{it.pid}/", "bundle": None,
             "report_url": _report_url(it.pid)})
     cat_out = []
     live = {f for f, ok in listed_fam.items() if ok}
@@ -1137,8 +1162,10 @@ def _problems_index(main: Checkout, generated: str, records_sha: str | None, pol
         if entry["id"] not in live:         # R-A-59: a catalog entry with a live family leaves this group
             unverifiable += 1
         cat_out.append({"id": entry["id"], "title": entry["title"], "state": entry["state"],
+                        "reviewed_by_person": reviewed_by_person(entry["state"]),
+                        "known_gaps": known_gaps(entry, f"catalog/{entry['id']}.yaml"),
                         "status": entry["status"], "status_checked": entry["status_checked"],
-                        "fields": entry["fields"], "sources": entry["sources"], "url": f"/catalog/{entry['id']}/",
+                        "fields": entry["fields"], "sources": entry["sources"], "url": f"{base}catalog/{entry['id']}/",
                         "report_url": _report_url("catalog/" + entry["id"])})
     accepts = {"open-record": open_track["numeric"], "open-object": open_track["numeric"],
                "open-theorem": open_track["formal"], "known-formalize": open_track["formal"],

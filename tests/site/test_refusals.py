@@ -155,6 +155,17 @@ def test_refuses_a_listed_problem_that_is_a_draft_on_main(plain):
     _refuses(main, index, out, r"problems\.json lists fixture-delta/d-0001, which is a draft or self-test on main")
 
 
+def test_refuses_a_bound_value_that_is_markup_not_decimal_text(plain):
+    """RULES 1.6: a bound's value is exact decimal text, so marked-up text never reaches a page."""
+    main, index, out = plain
+    p = main / "problems/fixture-alpha/problem.yaml"
+    text = p.read_text()
+    assert "\nbound:" not in text and "\nproposer:" in text
+    p.write_text(text.replace("\nproposer:", '\nbound:\n  kind: lower\n  value: "<b>1.5</b>"\n'
+                              '  source: "https://example.invalid/site-fixture/bound"\nproposer:', 1))
+    _refuses(main, index, out, r"problems/fixture-alpha/problem\.yaml: bound: ")
+
+
 def test_refuses_a_listed_problem_missing_on_main(plain):
     main, index, out = plain
     shutil.rmtree(main / "problems/fixture-delta")
@@ -285,7 +296,12 @@ BAD_BASE_URLS = ["javascript:alert(1)", "https://example.invalid/?q=1", "ftp://e
                  "https://user@example.invalid/", "http://example.invalid/", "", "https://example.invalid:8443/",
                  "https://example.invalid/#x", "https://Example.invalid/", "https://localhost/",
                  "https://example.invalid/a b/", "https://example.invalid/../x/", "https://example.invalid//x/",
-                 "https://example.invalid/\n", "//example.invalid/", "https://-x.invalid/"]
+                 "https://example.invalid/\n", "//example.invalid/", "https://-x.invalid/",
+                 # D-039 (e): IP-address hosts (every spelling a browser reads as one), userinfo,
+                 # query and fragment
+                 "https://192.168.1.1/", "https://127.1/", "https://10.0.0.1/sub/", "https://1.2.3.0x4/",
+                 "https://[::1]/", "https://0x7f000001/", "https://user:secret@example.invalid/",
+                 "https://example.invalid@evil.example/", "https://example.invalid?q", "https://example.invalid#x"]
 
 
 @pytest.mark.req("R-D-05")
@@ -299,7 +315,7 @@ def test_refuses_a_bad_base_url(plain, url):
 
 
 @pytest.mark.parametrize("url", BAD_BASE_URLS + ["https://example.invalid/opp-site", "https://a.b.example/x/y/",
-                                                 "https://opp-x.netlify.app"])
+                                                 "https://opp-x.netlify.app", "https://123.example.invalid/"])
 def test_the_site_and_the_index_accept_the_same_base_urls(url):
     """build_site and build_index validate --base-url by one rule (each carries a copy)."""
     def run(fn, err):

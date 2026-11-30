@@ -2,11 +2,11 @@
 
 The problem statement for participants is `statement.md`. This file is for the people who review the family. It records why each launch size was proposed, where each baseline number comes from, and how to check both.
 
-Everything here is a **draft**. The family and every instance are `state: draft`. Two things are human gates: a person confirms the launch sizes (gate 4), and the Cambridge Cluster Database (CCD) maintainers agree to the reuse of their coordinate files (gate 5). Until then the coordinate files stay out of the repository.
+The family and its eight instances are `state: published`, without a person's review (DECISIONS D-040): human gate 4, where a person confirms the launch sizes, was waived for the launch, and an agent source check stands in for it (`docs/build/evidence/content-check/families.yaml`). Human gate 5 is still open: the Cambridge Cluster Database (CCD) maintainers have not agreed to the reuse of their coordinate files, so those files stay out of the repository.
 
 | path | owner | what it is |
 | --- | --- | --- |
-| `problem.yaml` | thomson slice | family definition, instances (all draft) |
+| `problem.yaml` | thomson slice | family definition, instances (all published, D-040) |
 | `statement.md` | thomson slice | the problem as participants read it |
 | `baselines/n-NNNN.yaml` | thomson slice | published value, reference configuration, `recomputed: null` |
 | `starter/` | thomson slice | optimizer sketch, drawing script, an example submission |

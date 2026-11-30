@@ -18,16 +18,19 @@ def section(title: str) -> str:
 
 def test_readme_covers_what_the_brief_asks():
     titles = [s.title for s in sections(read("README.md")) if s.level]
-    for want in ("Open Physics Problems", "Status: not yet published", "The list", "Two tracks", "How to start",
+    for want in ("Open Physics Problems", "Status: published without expert review", "The list", "Two tracks", "How to start",
                  "How a result is judged and recorded", "Where the rules live", "Licenses"):
         assert want in titles, want
 
 
-def test_not_yet_published_with_drafts_awaiting_review():
-    text = section("Status: not yet published")
-    assert "Nothing is published yet" in text
-    assert "every problem in it is a draft awaiting review" in text
-    assert "browse-only" in text
+def test_status_says_published_without_expert_review():
+    """D-040: the published content is labeled as not read by a person, its gaps are shown, Lean
+    statements stay provisional, and no line claims a review that did not happen."""
+    text = section("Status: published without expert review")
+    for want in ("No expert has read them yet", "D-040", "Not reviewed by a person", "Known gaps",
+                 "`review: provisional`", "Both tracks are open"):
+        assert want in text, want
+    assert "reviewed by" not in text.replace("Not reviewed by a person", "")
 
 
 def test_two_tracks():

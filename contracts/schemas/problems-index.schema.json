@@ -168,6 +168,17 @@
               "reviewed"
             ]
           },
+          "reviewed_by_person": {
+            "type": "boolean",
+            "description": "DECISIONS D-040 (c), D-043: true exactly for `state: reviewed`. A published item is false, and its page and list row carry the label when its `published_by.read_by_person` is false"
+          },
+          "known_gaps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "DECISIONS D-040 (c): the file's `known_gaps` (the family's, for an instance), as plain strings; an empty list when there are none"
+          },
           "scientific_status": {
             "enum": [
               "open",
@@ -304,6 +315,17 @@
               "published",
               "reviewed"
             ]
+          },
+          "reviewed_by_person": {
+            "type": "boolean",
+            "description": "DECISIONS D-040 (c), D-043: true exactly for `state: reviewed`. A published item is false, and its page and list row carry the label when its `published_by.read_by_person` is false"
+          },
+          "known_gaps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "DECISIONS D-040 (c): the file's `known_gaps` (the family's, for an instance), as plain strings; an empty list when there are none"
           },
           "status": {
             "enum": [
