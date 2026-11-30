@@ -158,6 +158,7 @@ Every deviation has a DECISIONS entry. The ones marked **confirm** wait for Szym
 | D-047 | A result that set no record (a baseline reproduction) counts in no ranking; on proofs and constructions only the first-wins holder counts, and on the formal track only once the statement is reviewed (amendment, CONF3-01) | PRD L674, L252; RULES 5.7; R-A-25, R-C-149 |
 | D-048 | The formal track launches without a public warm-up | A new family needs Szymon's word under D-040 |
 | D-049 | The gate's read limits fail closed (call budget, 20-commit cap, 40 open PRs scanned); routes check the publication record from the base | Security re-review SR3 |
+| D-050 | W5 checks the deployed ids on the fetch made right after its deploy, and live only that the site is at or after them | Every push to main redeploys the site (E2E-09) |
 | e928b2d (under D-040) | The recomputed Thomson reference values went to `main` directly, without the problem route's scientific approval | Project content, D-040 |
 
 **Open contacts (not gates).**

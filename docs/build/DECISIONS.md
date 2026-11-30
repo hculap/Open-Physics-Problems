@@ -466,3 +466,8 @@ Amendment to D-047 (2026-11-30, conformance finding CONF3-01): its third bullet 
 - **Reason:** security re-review SR3 (SR3-01, SR3-04) and the sec-fixes round 4 questions.
 - **PRD section:** Rules for participants; Risks (flood of PRs); RULES 2.1, 5.6, 6.
 
+## D-050 W5 checks the deployed site at the time of its run, and live only that it has not gone back
+- **Decision:** The W5 scenario fetches the deployed `leaderboard.json` right after its own record run's deploy job succeeds, and stores the URL, the time, the curl exit code, the body's sha256 and both commit ids in its evidence. The W5 check requires that fetch to name the canary's merge commit and the records commit of the run, re-reads the deploy job's conclusion from the API, and fetches the live site again. The live `main_sha` and `records_sha` must be those commits or descendants of them (GitHub's compare: identical or ahead). The site address comes from `OPP_SITE_URL` in the environment, else the repository variable.
+- **Reason:** The brief's W5 row ("the deployed `leaderboard.json` carries them") is a property of the record run. The check compared the live site with the canary merge, and every later push to main redeploys the site, so the check could never pass in the final acceptance run, which goal (5) requires to run on a site built from the final commit (finding E2E-09). The exact-id claim is now checked on the fetch made at the time of the run, and the live check still fails if the site goes back before the canary. No part of the row is dropped.
+- **PRD section:** Launch gates (the loop works); brief section 6, W5.
+
