@@ -387,12 +387,12 @@ Note to D-041 (2026-11-30, from the lock-down dry run on 9158490):
 
 ## D-045 The contracts-followup amendments to the frozen contracts
 - **Decision:** the contracts-followup slice's changes to `contracts/` stand as amendments to the contracts frozen at 3a8773f. `tests/contracts/test_git_order.py` names this entry for them.
-  1. **Problem fields** (RULES 1.3 and 1.6, `problem.schema.json` and `catalog.schema.json`; commit 817230f).
+  1. **Problem fields** (RULES 1.4 and 1.6, `problem.schema.json`; commit 817230f).
      - `bound` is null or `{kind: lower | upper, value, source}`, and `value` is exact decimal text (PRD L400, R-B-150).
      - `proposer` and `verifier_author` are GitHub logins or null, and every `reviewers` item is a login (PRD L401 and L402, R-B-151, R-B-152).
      - An instance's `kind` is its family's kind or `warmup`, so an `object` family's instances may be `object` (PRD L410, R-B-158).
      - The family id `catalog` is reserved for the catalog's decision files.
-     - A family carries `scientific_status` and `status_checked` together or neither. A catalog entry carries `status` and `status_checked` (PRD L137, R-A-84).
+     - A family carries `scientific_status` and `status_checked` together or neither. RULES 1.4 also states what `catalog.schema.json` already required at the freeze: a catalog entry carries `status` and `status_checked`, and may carry `status_note` (PRD L137, R-A-84).
   2. **Record score and review** (RULES 3.2, `record.schema.json`; commits 09a01a7 and 36ddb60).
      - A record has a score only on an `accepted` evaluation, never on a formal one, and always on an accepted `reference` evaluation. An accepted `satisfy` result has none (RULES 5.1).
      - A `rejected` result carries a `code` and a `reason`.
