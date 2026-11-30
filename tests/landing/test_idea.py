@@ -115,3 +115,8 @@ def test_section_00_lays_out_at_every_width(probe):
             assert f["lines"] == 1, (vp, f)                          # and never breaks inside
             assert f["box"][2] <= r["client"], (vp, f)
         assert r["widest"] <= r["client"] + 0.5 and r["scroll_w"] == r["client"], vp
+        for name in ("claims", "kinds"):                             # one item per row, in order, no overlap
+            boxes = r[name]
+            assert len(boxes) == {"claims": 5, "kinds": 3}[name], (vp, name)
+            for prev, cur in zip(boxes, boxes[1:]):
+                assert cur[1] >= prev[3] - 0.5 and abs(cur[0] - prev[0]) < 0.5, (vp, name, prev, cur)

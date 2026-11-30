@@ -349,7 +349,9 @@ JS_IDEA = r"""() => {
   });
   let widest = 0;
   for (const el of sec.querySelectorAll('*')) { const r = el.getBoundingClientRect(); if (r.width > 0) widest = Math.max(widest, r.right); }
-  return { index: order.indexOf('idea'), order, kicker: sec.querySelector('.kicker').textContent.replace(/\s+/g, ' ').trim(),
+  // The five claims and the three classes, as laid out: one item per row, none overlapping another.
+  const items = (sel) => Array.from(sec.querySelectorAll(sel)).map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; });
+  return { claims: items('[data-claim]'), kinds: items('[data-kind]'), index: order.indexOf('idea'), order, kicker: sec.querySelector('.kicker').textContent.replace(/\s+/g, ' ').trim(),
            flow, widest, client, scroll_w: document.documentElement.scrollWidth, text: sec.innerText };
 }"""
 
