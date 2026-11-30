@@ -135,6 +135,7 @@ AMENDED_BY = {
     "913869acf5fef2186ac559353b0188cbfa007080": ("D-040",),           # site-followup: known_gaps in problems-index
     "d45436354fd10413274ebb6bea567e713c33430d": ("D-043",),           # reviewed_by_person description follows D-043
     "91673ac345fa652e7d4fbbc6d2c8311ac37a1e91": ("D-024", "D-044"),   # sec-fixes runner re-pin (D-044 7)
+    "021ffbaaa84bd4e561ac4a5b53d8f8286eb8a854": ("D-049",),           # RULES 5.6: a reverify copies the earliest record (SR6-01)
 }
 
 
