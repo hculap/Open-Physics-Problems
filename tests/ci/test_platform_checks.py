@@ -2,9 +2,11 @@
 host-sandbox ones (D-035), every result in the log, and a smoke site build that calls no API (E2E-01)."""
 from __future__ import annotations
 
+import re
 import subprocess
 
 import pytest
+import yaml
 from ci_helpers import REPO, ci, git, o
 
 TS = "2026-11-30T00:00:00Z"
@@ -89,3 +91,34 @@ def test_the_platform_site_build_needs_no_api_and_builds_from_a_clean_clone(tmp_
     with pytest.raises(ci.CIError, match="GITHUB_REPOSITORY is not owner/name"):
         ci.platform_site_build(clone, "", TS)
 
+
+
+def _pins(path: str) -> set[str]:
+    return set(re.findall(r"playwright==([0-9][0-9.]*)", (REPO / path).read_text(encoding="utf-8")))
+
+
+def test_the_browser_setup_installs_the_playwright_the_tests_pin():
+    """E2E-01: the Chromium installed for platform-checks is the one the browser tests drive, resolved
+    no newer than the verifiers, with no uv configuration read from a checkout."""
+    for path in ("tests/site/table_probe.py", "tests/landing/landingcheck.py", "tools/dev/shoot.py"):
+        assert _pins(path) == {ci.PLAYWRIGHT_VERSION}, path
+    verifier = (REPO / "problems" / "thomson" / "verifier.py").read_text(encoding="utf-8")
+    assert f'exclude-newer = "{ci.BROWSER_EXCLUDE_NEWER}"' in verifier
+    assert ci.browser_setup_command() == [
+        "uv", "run", "--no-project", "--no-config", "--exclude-newer", ci.BROWSER_EXCLUDE_NEWER,
+        "--with", f"playwright=={ci.PLAYWRIGHT_VERSION}", "playwright", "install", "--with-deps", "chromium"]
+
+
+def test_the_browser_setup_really_installs_chromium():
+    """The same command without `--with-deps` (which installs system packages through sudo, a hosted
+    runner's business): Playwright resolves and Chromium is in place, a no-op when it already is."""
+    assert ci.browser_setup(with_deps=False) == 0
+
+
+def test_the_browser_is_installed_before_any_pr_code_runs():
+    doc = yaml.safe_load((REPO / ".github" / "workflows" / "check-pr.yml").read_text(encoding="utf-8"))
+    runs = [s.get("run", "").strip() for s in doc["jobs"]["platform-checks"]["steps"]]
+    assert "uv run base/tools/ci.py browser-setup" in runs
+    setup = runs.index("uv run base/tools/ci.py browser-setup")
+    assert [i for i, r in enumerate(runs) if r] == [setup, setup + 1]
+    assert runs[setup + 1] == "uv run base/tools/ci.py platform-checks --base base --head head"

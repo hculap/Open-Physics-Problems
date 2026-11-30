@@ -301,6 +301,8 @@ jobs:
         with:
           version: "0.13.4"
           enable-cache: false
+      - name: Install the browser the site and landing tests drive (main's ci.py, before any PR code)
+        run: uv run base/tools/ci.py browser-setup
       - name: Lint, unit tests and site build (the PR's code, no token)
         run: uv run base/tools/ci.py platform-checks --base base --head head
 

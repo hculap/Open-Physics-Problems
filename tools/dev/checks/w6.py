@@ -145,7 +145,8 @@ RESERVED_ENV_RE = re.compile(r"^(INPUT_|ACTIONS_|GITHUB_|RUNNER_|CI$)", re.I)
 # R13: the ci.py subcommands (tools/ci.py build_parser; tests/dev/test_w6_scan.py keeps them equal).
 CI_SUBCOMMANDS = {"gate", "judge", "verdict", "problem-checks", "formal-env-checks", "catalog-checks",
                   "decision-checks", "platform-checks", "plan-record", "plan-reference", "write-records",
-                  "audit-report", "first-seen", "pending-snapshot", "resolve-pins", "stage-site", "audit-plan"}
+                  "audit-report", "first-seen", "pending-snapshot", "resolve-pins", "stage-site", "audit-plan",
+                  "browser-setup"}
 CI_EXECUTING = {"judge", "platform-checks"}         # and problem-checks without --no-tests
 # R13 (b): every other script, pinned by the sha256 of its exact text to the `<file>:<job>` places it
 # may run in, and whether it runs submission code. A change to one of these scripts is a review item:
@@ -164,8 +165,10 @@ HASHED_SCRIPTS: dict[str, tuple[frozenset[str], bool]] = {
     # lean-judge.yml: judging the targets, and the W7 fixtures through run_lean (submission code)
     "c81e1c149abb03c7ff796f80911e30810f9637d69beccf8e97a29bae9bc330c8": (_LJ, True),
     "dfd42057d45c33a585f3f9076fe86eeb27cbdad8afd22e6df05a02e6e63fac0f": (_LJ, True),
-    # build-deploy.yml build: build_index and build_site from main at the pinned commit
-    "9f5dd599d91b34f6699a1944c17a6d48a840bba94fe0155da1daec80db440776": (frozenset({"build-deploy.yml:build"}), False),
+    # build-deploy.yml build: the site address check (the repository variable OPP_SITE_URL, through env),
+    # then build_index and build_site from main at the pinned commit with that address as --base-url
+    "62a2c5dcf2e1a371d67b9c3c1887e5cea473c0055057290d2c4a5694b5b53c55": (frozenset({"build-deploy.yml:build"}), False),
+    "cd797f4d97677d5d1a143154440d78e6d941d97f2924d1cff7b3f70775e3efb0": (frozenset({"build-deploy.yml:build"}), False),
     # build-deploy.yml deploy: the secret check, the site digest check (SEC-11), the Netlify deploy
     "0262077101c8c1c37cabda8c1a6284b3a0aa155f78ee8b9aae1c1659ab1ad3e4": (frozenset({"build-deploy.yml:deploy"}), False),
     "ac783762aa63925e17e598a9b24cd278fc645470375a072d28501b7da9a2f577": (frozenset({"build-deploy.yml:deploy"}), False),

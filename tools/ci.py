@@ -2127,6 +2127,32 @@ HOST_SANDBOX_TESTS = frozenset({
 HOST_SANDBOX_NOTE = "not run here; run by accept C2 and N5 on a host with Bubblewrap"
 
 
+# E2E-01: platform-checks runs the PR's whole suite, and the site and landing tests drive Playwright's
+# headless Chromium, which a hosted runner lacks (a missing browser fails those tests, never skips
+# them). `browser-setup` installs it in its own step, from main's ci.py, before any PR code runs: the
+# Playwright the tests pin, resolved no newer than the verifiers' date, with no uv configuration read
+# from any checkout, and the system libraries Chromium needs (`--with-deps`: apt through sudo on the
+# runner). The job holds no token and saves no cache; the browser lands in the runner's home.
+PLAYWRIGHT_VERSION = "1.64.1"
+BROWSER_EXCLUDE_NEWER = "2026-11-01T00:00:00Z"
+
+
+def browser_setup_command(with_deps: bool = True) -> list[str]:
+    return (["uv", "run", "--no-project", "--no-config", "--exclude-newer", BROWSER_EXCLUDE_NEWER,
+             "--with", f"playwright=={PLAYWRIGHT_VERSION}", "playwright", "install"]
+            + (["--with-deps"] if with_deps else []) + ["chromium"])
+
+
+def browser_setup(with_deps: bool = True) -> int:
+    return subprocess.run(browser_setup_command(with_deps), stdin=subprocess.DEVNULL, timeout=1200).returncode
+
+
+def cmd_browser_setup(a, env, api) -> int:
+    rc = browser_setup()
+    ok = [f"Playwright {PLAYWRIGHT_VERSION} Chromium and its system libraries installed"] if rc == 0 else []
+    return _report(env, "browser setup", ok, [] if rc == 0 else [f"playwright install: exit {rc}"])
+
+
 def empty_pending_snapshot(repo_name: str, fetched_at: str) -> dict:
     """pending.json with no PR, for a site build that must not call the API (platform-checks holds no
     token): the repository comes from GITHUB_REPOSITORY, validated."""
@@ -3132,6 +3158,7 @@ def build_parser() -> argparse.ArgumentParser:
     add("catalog-checks", cmd_catalog_checks, base, head)
     add("decision-checks", cmd_decision_checks, base, head)
     add("platform-checks", cmd_platform_checks, base, head, no_tests)
+    add("browser-setup", cmd_browser_setup)
     add("plan-record", cmd_plan_record, main, out)
     add("plan-reference", cmd_plan_reference, main, out)
     for name, fn in (("write-records", cmd_write_records), ("audit-report", cmd_audit_report)):
