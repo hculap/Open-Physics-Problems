@@ -51,5 +51,8 @@ Build the GitHub plumbing: the four production workflows and the trusted CI entr
 - Mark them W3, W4, W5, W6 and I4 where they apply.
 - No live PRs: the lead runs W1–W5 and W8 on the real repository in Phase 6.
 
+## Judge hand-off
+Follow PLAN 2.7 "Judge hand-off". `numeric-judge` is a job in each workflow. `lean-judge` calls `./.github/workflows/lean-judge.yml`, which the lean slice owns. Until that file exists on main, keep a `lean-judge` job that fails closed with "formal track browse-only". Self-test formal families (`problems/selftest-lean/`) are exempt from the track switch.
+
 ## Lean spike results
 If `docs/build/evidence/spike-lean/README.md` exists on main when you start, the `lean-judge` job copies its recipe. Otherwise leave a clearly marked job that fails closed with "formal track browse-only".
