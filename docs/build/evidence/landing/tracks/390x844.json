@@ -7,19 +7,19 @@
  "url": "/?bg=tracks",
  "console_errors": [],
  "third_party_requests": [],
- "page_weight_bytes": 117587,
+ "page_weight_bytes": 128838,
  "requests": [
   {
    "url": "/?bg=tracks",
    "status": 200,
    "type": "document",
-   "bytes": 17192
+   "bytes": 20578
   },
   {
    "url": "/assets/site.css",
    "status": 200,
    "type": "stylesheet",
-   "bytes": 14865
+   "bytes": 17368
   },
   {
    "url": "/assets/fonts/ibm-plex-sans-latin-400-normal.woff2",
@@ -43,21 +43,21 @@
    "url": "/assets/field.js",
    "status": 200,
    "type": "script",
-   "bytes": 31206
+   "bytes": 36568
   }
  ],
  "contrast": {
-  "texts": 245,
+  "texts": 282,
   "failures": [],
   "min_ratio": 5.65
  },
  "cls": 0,
  "field": {
   "variant": "tracks",
-  "seed": 3451780626,
+  "seed": 4110629655,
   "mode": "live",
-  "frames": 379,
-  "steps": 620,
+  "frames": 381,
+  "steps": 624,
   "particles": 27,
   "target": 27,
   "shed": 0,
@@ -76,5 +76,23 @@
   "docs/build/evidence/landing/tracks/390x844-rec-04.png",
   "docs/build/evidence/landing/tracks/390x844-rec-05.png"
  ],
- "recording_gap_ms": 450
+ "recording_gap_ms": 450,
+ "stills": [
+  {
+   "path": "docs/build/evidence/landing/tracks/390x844-dpr2-seed1-freeze900.png",
+   "dpr": 2,
+   "url": "/?bg=tracks&seed=1&freeze=900",
+   "mode": "freeze",
+   "variant": "tracks",
+   "errors": []
+  },
+  {
+   "path": "docs/build/evidence/landing/tracks/390x844-dpr1-seed1-freeze900.png",
+   "dpr": 1,
+   "url": "/?bg=tracks&seed=1&freeze=900",
+   "mode": "freeze",
+   "variant": "tracks",
+   "errors": []
+  }
+ ]
 }
