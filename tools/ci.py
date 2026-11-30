@@ -1091,7 +1091,6 @@ def _place(repo: Path, rel: str, data: bytes) -> Path:
 
 SUMMARY_KEY = re.compile(r"[a-z][a-z0-9_]{0,39}")
 DECIMAL_TEXT = re.compile(r"-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]{1,4})?")
-OUTCOMES = ("accepted", "rejected", "inconclusive", "error")
 MAX_DRAWN_POINTS = 2000
 MAX_SUMMARY_BYTES = 900_000         # GitHub keeps a step summary only up to 1 MiB
 GRID_W, GRID_H = 33, 17
@@ -1220,7 +1219,7 @@ def points_grid(dirs: list[tuple[float, float, float]]) -> str:
 
 
 def judge_details(n: int, t: dict, report: dict, points: list[list[str]] | None) -> list[str]:
-    outcome = report.get("outcome") if report.get("outcome") in OUTCOMES else "other"
+    outcome = report.get("outcome") if report.get("outcome") in o.OUTCOMES else "other"
     out = ["", f"### target {n}: {md(t['problem_id'])}", "",
            f"- outcome: {outcome}",
            f"- code: {md(safe_code(report['code'])) if report.get('code') is not None else 'none'}",
