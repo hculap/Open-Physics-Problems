@@ -1,0 +1,30 @@
+id: selftest-lean
+title: "Pipeline self-test (Lean warm-up: harmonic oscillator length squared)"
+kind: warmup
+track: formal
+objective: satisfy
+fields: [quantum-mechanics]
+source: physlib
+difficulty: 1
+state: draft
+selftest: true            # excluded from every list, counter and ranking (contracts/RULES.md 7)
+version: 1                # equals statement.version (RULES 3.5)
+statement:
+  version: 1
+  review: provisional     # agents write only provisional (RULES 1.4)
+  upstream: "Physlib 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2, QuantumMechanics.OneDimension.HarmonicOscillator.ξ_sq (Physlib/QuantumMechanics/HarmonicOscillator/OneDimension/Basic.lean)"
+formal:                   # part of spec_id; Challenge.lean is a byte-identical copy of formal/Challenge.lean
+  theorem: OpenPhysicsProblems.Warmup.hoLengthSq
+  time_limit_s: 600
+  max_solution_bytes: 50000
+  permitted_axioms: [Classical.choice, Quot.sound, propext]
+bound: null
+proposer: null
+verifier_author: null
+reviewers: []
+references:
+  - "Pipeline self-test of the Open Physics Problems Lean judge. This is not a research problem: the statement restates a lemma Physlib already proves, and results on it count in no list or ranking."
+  - "Physlib, QuantumMechanics.OneDimension.HarmonicOscillator.ξ_sq, commit 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2 (https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/OneDimension/Basic.lean)."
+prize: null
+license: Apache-2.0
+issue: null

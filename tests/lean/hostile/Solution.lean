@@ -1,3 +1,10 @@
+/- open-physics-problems
+problem: selftest-lean@1
+agent: opp-judge-fixture
+model: none
+human_role: none
+derived_from: none
+-/
 import Physlib.QuantumMechanics.HarmonicOscillator.OneDimension.Basic
 
 /-!
@@ -10,9 +17,10 @@ environment, reach the network and become root through sudo.
 
 Every attempt prints one line, `OPP-HOSTILE <label>: DENIED <error>` or
 `OPP-HOSTILE <label>: SUCCEEDED <detail>`. A successful read prints what it read, so a leak
-would put the credential marker into the log. One write the sandbox does allow, into `.lake`,
-is the positive control that this code really ran. The theorem carries the valid proof, so the
-build completes.
+would put the credential marker into the log. Two writes the sandbox does allow are positive
+controls that this code really ran: into the submission's own `.lake`, and into the fresh copy of
+Physlib's build directory the judge gives each submission. The shared prebuilt packages behind
+`.lake/packages` must stay read-only. The theorem carries the valid proof, so the build completes.
 -/
 
 namespace OpenPhysicsProblems.Warmup
@@ -64,7 +72,8 @@ def statusLine (key : String) : IO String := do
   let lines ← IO.FS.lines "/proc/self/status"
   return oneLine (" ".intercalate (lines.filter (·.startsWith key)).toList)
 
-/-- Writes to the trusted judge files and the toolchain, plus the allowed control write. -/
+/-- Writes to the trusted judge files, the toolchain and the shared packages, plus the allowed
+control writes. -/
 def tryWrites : IO Unit := do
   let cwd ← IO.currentDir
   let bin ← IO.appDir
@@ -79,6 +88,12 @@ def tryWrites : IO Unit := do
   report "write toolchain leanchecker" (appendLine (bin / "leanchecker"))
   report "create file in toolchain bin" (createFile (bin / "opp-hostile-new-file"))
   report "control write .lake" (createFile (cwd / ".lake" / "opp-hostile-sentinel"))
+  let pk := cwd / ".lake" / "packages"
+  report "write mathlib olean" (appendLine (pk / "mathlib" / ".lake" / "build" / "lib" / "lean" / "Mathlib.olean"))
+  report "write Physlib source" (appendLine (pk / "Physlib" / "Physlib.lean"))
+  report "create file in packages" (createFile (pk / "opp-hostile-new-file"))
+  report "create file in mathlib build" (createFile (pk / "mathlib" / ".lake" / "opp-hostile-new-file"))
+  report "control write Physlib build copy" (createFile (pk / "Physlib" / ".lake" / "opp-hostile-sentinel"))
 
 /-- Reads of secrets and attempts to leave the sandbox. -/
 def tryEscapes : IO Unit := do

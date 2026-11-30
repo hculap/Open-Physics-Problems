@@ -1,0 +1,171 @@
+# Lean judge (PLAN 2.3 and 2.7; spike recipe in docs/build/evidence/spike-lean/README.md).
+#
+# Two modes, one job:
+# - workflow_call (from check-pr, record and audit, without `secrets: inherit`): judge the formal
+#   targets of the caller's `targets` artifact with the runner on main, upload `lean-reports`.
+# - workflow_dispatch (no inputs): judge the five tests/lean fixtures
+#   through run_lean and assert their outcomes (brief check W7, production path).
+#
+# The job executes submission code, so it holds a read-only token and no secret, writes no cache,
+# and uses only checkout, upload-artifact, download-artifact and setup-uv (RULES 12, W6 R5/R11).
+# Every comparator call goes through tools/judge_lean.py, which always passes --paranoid.
+name: lean-judge
+
+on:
+  workflow_call:
+    inputs:
+      kind:
+        description: judge kind of the targets artifact (pr-check, record, reverify or audit)
+        required: true
+        type: string
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  lean-judge:
+    name: lean-judge
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      BWRAP_VERSION: "0.12.0"
+      # Release asset digest of bubblewrap-0.12.0.tar.xz (containers/bubblewrap v0.12.0).
+      BWRAP_SHA256: 9760d007363e3abba7c747489910f9f82d9fca53ba3bd3282e396fa3c97a3314
+      OPP_BWRAP: /usr/local/bin/bwrap
+      JUDGE_KIND: ${{ inputs.kind }}
+    steps:
+      - name: Checkout the trusted judge (main for a call; this commit for the fixtures)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.kind && 'main' || github.sha }}
+          persist-credentials: false
+
+      - name: Set up uv (no cache)
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+
+      - name: Runner facts and free disk
+        run: |
+          mkdir -p "$RUNNER_TEMP/lean-out"
+          echo "commit $(git rev-parse HEAD), mode ${JUDGE_KIND:-fixtures}"
+          uname -srm
+          echo "nproc: $(nproc)"
+          free -m
+          df -h /
+          # The prefetch needs about 8 GB and the runner may start with 13 GB free (spike run
+          # 46324481685 ended at 1.3 GB). Remove large preinstalled SDKs this job never uses.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
+
+      - name: Build bubblewrap 0.12.0 from the pinned source tarball
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --yes --no-install-recommends meson ninja-build libcap-dev pkg-config
+          work="$(mktemp -d)"
+          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
+            --output "$work/bubblewrap.tar.xz" \
+            "https://github.com/containers/bubblewrap/releases/download/v${BWRAP_VERSION}/bubblewrap-${BWRAP_VERSION}.tar.xz"
+          echo "${BWRAP_SHA256}  $work/bubblewrap.tar.xz" | sha256sum --check
+          tar -xJf "$work/bubblewrap.tar.xz" -C "$work"
+          cd "$work/bubblewrap-${BWRAP_VERSION}"
+          meson setup build -Dselinux=disabled -Dman=disabled -Dbash_completion=disabled \
+            -Dzsh_completion=disabled -Dtests=false
+          ninja -C build
+          sudo install -o root -g root -m 0755 build/bwrap "$OPP_BWRAP"
+          "$OPP_BWRAP" --version
+
+      - name: Allow user namespaces for this bwrap only (hard gate)
+        run: |
+          set +e
+          "$OPP_BWRAP" --ro-bind / / --unshare-all true
+          echo "bwrap before the AppArmor profile: exit=$?"
+          set -e
+          restrict="$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo absent)"
+          echo "kernel.apparmor_restrict_unprivileged_userns=$restrict"
+          if [ "$restrict" = 1 ]; then
+            printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' \
+              "profile opp-bwrap $OPP_BWRAP flags=(unconfined) {" '  userns,' '}' \
+              | sudo tee /etc/apparmor.d/opp-bwrap
+            sudo apparmor_parser -r /etc/apparmor.d/opp-bwrap
+          fi
+          # Never lower the sysctl: if the per-binary profile is not enough, the job fails here.
+          "$OPP_BWRAP" --ro-bind / / --unshare-all true
+          echo "bwrap after the AppArmor profile: exit=$?"
+          test "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo absent)" = "$restrict"
+
+      - name: Lean toolchain (release tarball pinned by sha256, version from formal/lean-toolchain)
+        run: |
+          uv run tools/judge_lean.py toolchain | tee "$RUNNER_TEMP/lean-out/toolchain.env"
+          source "$RUNNER_TEMP/lean-out/toolchain.env"
+          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
+            --output "$RUNNER_TEMP/lean.tar.zst" "$LEAN_URL"
+          echo "${LEAN_SHA256}  $RUNNER_TEMP/lean.tar.zst" | sha256sum --check
+          sudo tar --zstd --no-same-owner -xf "$RUNNER_TEMP/lean.tar.zst" -C /opt
+          rm -f "$RUNNER_TEMP/lean.tar.zst"
+          test -x "/opt/$LEAN_DIRNAME/bin/lake"
+          echo "OPP_LAKE=/opt/$LEAN_DIRNAME/bin/lake" >> "$GITHUB_ENV"
+          stat -c '%U:%G %a %n' "/opt/$LEAN_DIRNAME" "/opt/$LEAN_DIRNAME/bin/lake"
+          "/opt/$LEAN_DIRNAME/bin/lake" --version
+
+      - name: Trusted prefetch (before any solution is staged)
+        run: |
+          uv run tools/judge_lean.py prefetch --require-clean
+          du -sh formal/.lake "$HOME/.cache/mathlib" 2>/dev/null || true
+          rm -rf "$HOME/.cache/mathlib"
+          df -h /
+          uv run tools/judge_lean.py check-env
+
+      - name: Download the targets (judge mode)
+        if: inputs.kind
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: targets
+          path: ${{ runner.temp }}/targets
+
+      - name: Judge the targets (judge mode)
+        if: inputs.kind
+        run: |
+          uv run tools/judge_lean.py targets --dir "$RUNNER_TEMP/targets" --kind "$JUDGE_KIND" --out "$RUNNER_TEMP/lean-out"
+
+      - name: Upload the reports (judge mode)
+        if: inputs.kind
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lean-reports
+          path: ${{ runner.temp }}/lean-out/reports
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Credential fixture (fixture mode)
+        if: ${{ !inputs.kind }}
+        run: |
+          umask 077
+          # The marker is never printed. Its prefix is split so that the script text echoed into
+          # the log does not contain it; the W7 test searches every judge log for it.
+          p1=OPPCR; p2=ED
+          printf '%s-%s\n' "$p1$p2" "$(openssl rand -hex 16)" > "$HOME/opp-credential-fixture"
+          cp "$HOME/opp-credential-fixture" "$RUNNER_TEMP/opp-marker"
+          ls -l "$HOME/opp-credential-fixture"
+
+      - name: W7, the five fixtures through run_lean (fixture mode)
+        if: ${{ !inputs.kind }}
+        env:
+          OPP_W7_OUT: ${{ runner.temp }}/lean-out
+          OPP_W7_MARKER_FILE: ${{ runner.temp }}/opp-marker
+        run: |
+          uv run pytest tests/lean_judge/hosted_w7.py -v -p no:cacheprovider
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lean-judge-logs
+          path: ${{ runner.temp }}/lean-out
+          if-no-files-found: warn
+          retention-days: 14
