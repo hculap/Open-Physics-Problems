@@ -49,7 +49,7 @@
       {% set g = group_info.get(gid) %}
       <li class="tile" data-group="{{ gid }}">
         <h3><a href="{{ root }}problems/#group-{{ gid }}">{{ title }}</a></h3>
-        <p class="tile-counts">{% if g %}<span class="n" data-group-families="{{ gid }}">{{ g.families }}</span> {{ plural(g.families, "family", "families") }} · <span class="n" data-group-instances="{{ gid }}">{{ g.instances }}</span> {{ plural(g.instances, "instance", "instances") }}{% else %}Not counted in this index.{% endif %}</p>
+        <p class="group-counts">{% if g %}<span class="n" data-group-families="{{ gid }}">{{ g.families }}</span> {{ plural(g.families, "family", "families") }} · <span class="n" data-group-instances="{{ gid }}">{{ g.instances }}</span> {{ plural(g.instances, "instance", "instances") }}{% else %}Not counted in this index.{% endif %}</p>
         <p class="tile-text">{{ meaning[gid] }}</p>
         <p class="tile-meta">{% if g and not g.accepts_submissions %}accepts no submissions{% else %}accepts submissions{% endif %}</p>
       </li>
