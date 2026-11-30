@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import datetime as _dt
 import hashlib
 import importlib.util
@@ -81,6 +82,11 @@ MAX_REFERENCE_BYTES = 50 * 1024 * 1024
 MAX_TARGETS = 5000
 PR_COMMIT_LIMIT = 250                # the pulls/{n}/commits listing stops at 250 commits
 PATH_COMMIT_CAP = 10                 # SEC-03: commits read per path when ordering another author's PR
+# SR2-02: API calls one pending snapshot may make (GITHUB_TOKEN: 1,000 per hour per repository), and
+# calls per open PR: its file listing, the blob, the path's commits, then /contents and /actions/runs
+# for the head and each of those commits.
+SNAPSHOT_CALLS = 150
+PR_SNAPSHOT_CALLS = 2 * PATH_COMMIT_CAP + 5
 MAX_RECORD_FILES = 500               # RULES 2.1: record files read per (path, hash) by the gate
 BOT_NAME = "github-actions[bot]"
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
@@ -267,6 +273,7 @@ class GitHub:
         self.base = base.rstrip("/")
         self.timeout = timeout
         self.calls = 0
+        self.limit: int | None = None       # SR2-02: set only by call_budget
 
     @classmethod
     def from_env(cls, env) -> "GitHub":
@@ -322,8 +329,14 @@ class GitHub:
                 raise APIError(f"{method} {path}: network error ({type(exc).__name__})") from None
         raise APIError(f"{method} {path}: no response")
 
-    def request(self, method: str, path: str, params: dict | None = None, body: Any = None) -> Any:
+    def _spend(self, what: str) -> None:
+        """Count one API call; past `limit` (call_budget) the call is refused before it is sent."""
+        if self.limit is not None and self.calls >= self.limit:
+            raise APIError(f"{what}: the API call budget is spent")
         self.calls += 1
+
+    def request(self, method: str, path: str, params: dict | None = None, body: Any = None) -> Any:
+        self._spend(f"{method} {path}")
         status, payload = self._request(method, path, params, body)
         if status == 404:
             raise APIError(f"{method} {path}: HTTP 404", 404)
@@ -377,7 +390,7 @@ class GitHub:
         """Artifact archives: the API answers with one redirect to signed storage. It is followed only to
         GitHub's artifact storage (`artifact_location_ok`), without the token, and a second redirect is
         never followed (SEC-11)."""
-        self.calls += 1
+        self._spend("artifact download")
         headers = {"Accept": "application/vnd.github+json", "User-Agent": "opp-ci"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
@@ -3199,60 +3212,123 @@ STATUS = {"added": "A", "removed": "D", "modified": "M", "renamed": "R", "copied
           "unchanged": "M"}
 
 
+@contextlib.contextmanager
+def call_budget(api: GitHub, calls: int):
+    """SR2-02: inside the block `api` makes at most `calls` more calls, and never more than an
+    enclosing budget still allows; a call past it raises APIError before it is sent."""
+    outer = api.limit
+    end = api.calls + calls
+    api.limit = end if outer is None else min(outer, end)
+    try:
+        yield
+    finally:
+        api.limit = outer
+
+
+def _pr_files_head(api: GitHub, pr: int, width: int) -> list:
+    """SR2-02: the first `width` entries of a PR's file listing, in at most ceil(width / 100) calls. The
+    gate refuses a PR with more changed files (too-many-files), so the rest is never needed."""
+    out: list = []
+    for page in range(1, -(-width // 100) + 1):
+        data = api.get(f"/pulls/{pr}/files", {"per_page": 100, "page": page})
+        if not isinstance(data, list):
+            raise APIError(f"GET /pulls/{pr}/files: expected a list")
+        out.extend(data)
+        if len(data) < 100:
+            break
+    return out[:width]
+
+
+def _gate_could_accept(files: list, policy: dict) -> bool:
+    """SR2-02: the gate accepts a PR that touches a solutions/ folder only when its one changed file is
+    an added solution path (oppcore.classify, RULES 6: anything more is `mixed-solution` or `invalid`
+    on every revision that has it). Only such a PR can merge as it stands, so only its file is looked up."""
+    if len(files) != 1 or not isinstance(files[0], dict):
+        return False
+    path, status, prev = files[0].get("filename"), STATUS.get(files[0].get("status")), files[0].get("previous_filename")
+    if not isinstance(path, str) or status is None:
+        return False
+    r = o.classify([o.Change(status, path, old_path=prev if isinstance(prev, str) else None)], policy)
+    return r.ok and r.route in ("solution-numeric", "solution-formal")
+
+
+def _snapshot_pr(api: GitHub, prio: Priority, p: dict, n: int, author: str, head: str, created: str,
+                 policy: dict, errors: list[str]) -> dict | None:
+    """One open PR's pending.json entry, or None when it touches no solutions/ folder. A failed file
+    listing raises; a failed lookup leaves that file's earliest_run null and is appended to `errors`."""
+    width = policy["limits"]["max_changed_files"]
+    files = _pr_files_head(api, n, width)
+    sol_area = re.compile(policy["solutions_area"])
+    if not any(isinstance(f, dict) and isinstance(f.get("filename"), str) and sol_area.match(f["filename"])
+               for f in files):
+        return None
+    lookups = _gate_could_accept(files, policy)
+    entries = []
+    for f in files:
+        if not isinstance(f, dict):
+            continue
+        path = f.get("filename")
+        status = STATUS.get(f.get("status"))
+        if not isinstance(path, str) or status is None or len(path) > 200 or not _hygienic(path, policy):
+            continue
+        parsed = o.parse_solution_path(path, policy) if status == "A" else None
+        problem = problem_id_of(parsed) if parsed else None
+        sha256 = er = None
+        blob = f.get("sha")
+        if lookups and parsed and isinstance(blob, str) and SHA40.fullmatch(blob):
+            try:
+                b = api.get(f"/git/blobs/{blob}")
+                if isinstance(b, dict) and isinstance(b.get("content"), str) \
+                        and isinstance(b.get("size"), int) and b["size"] <= 5_000_000:
+                    sha256 = o.sha256_id(base64.b64decode(b["content"]))
+                    er = prio.earliest_run_bounded(path, blob, head)
+            except (CIError, ValueError) as exc:
+                er = None
+                errors.append(f"#{n} {path}: earliest run unknown ({str(exc)[:200]})")
+        entries.append({"path": path, "status": status, "sha256": sha256, "problem": problem, "earliest_run": er})
+    labels = [x.get("name") for x in p.get("labels") or [] if isinstance(x, dict)]
+    return {"number": n, "author": author, "head_sha": head, "created_at": created,
+            "draft": p.get("draft") is True, "judge_label": JUDGE_LABEL in labels,
+            "files": sorted(entries, key=lambda e: e["path"])}
+
+
 def pending_snapshot(api: GitHub, repo_name: str, policy: dict, fetched_at: str,
                      errors: list[str] | None = None) -> dict:
     """pending.json (contracts/schemas/pending.schema.json): open PRs that touch a solutions/ folder,
-    with each solution file's sha256 and RULES 5.6 earliest_run. SEC-03: every PR is read on its own
-    within a fixed API budget. A lookup that fails or runs over the budget leaves that file's
-    earliest_run null (unknown, never earlier) and a PR whose files cannot be read is left out; each
-    such case is appended to `errors` (the job summary) and the file never fails for one PR. Only the
-    open-PR listing itself failing fails the snapshot."""
+    with each solution file's problem (from its path), sha256 and RULES 5.6 earliest_run.
+
+    The API budget is fixed (SEC-03, SR2-02). The whole snapshot makes at most SNAPSHOT_CALLS calls and
+    each PR at most PR_SNAPSHOT_CALLS; PRs are read in number order. A PR's file listing reads at most
+    max_changed_files entries, and sha256 and earliest_run are looked up only for a PR whose one changed
+    file is an added solution path (`_gate_could_accept`): any other PR touching solutions/ fails the
+    gate on that revision, so it is listed with both null. A lookup that fails or runs over a budget
+    leaves earliest_run null, and a PR whose files cannot be read (or that the snapshot's budget no
+    longer reaches) is left out. A null or missing earliest_run never makes a held record provisional
+    (RULES 5.4.7 needs one earlier than the holder's first_seen), so the snapshot is only ever later,
+    never earlier. Each such case is appended to `errors` (the job summary); only the open-PR listing
+    failing fails the snapshot."""
     errors = errors if errors is not None else []
     prio = Priority(api)
-    sol_area = re.compile(policy["solutions_area"])
     prs = []
-    for p in sorted((x for x in api.paginate("/pulls", {"state": "open"}) if isinstance(x, dict)),
-                    key=lambda x: x.get("number") if isinstance(x.get("number"), int) else 0):
-        try:
-            n = v_int(p.get("number"), "pull request number")
-            author = v_login((p.get("user") or {}).get("login"), "PR author")
-            head = v_sha40((p.get("head") or {}).get("sha"), "head sha")
-            created = v_utc(p.get("created_at"), "created_at")
-        except CIError:
-            continue
-        try:
-            files = _pr_files(api, n)
-        except CIError as exc:
-            errors.append(f"#{n}: its files could not be read ({str(exc)[:200]}); left out of the snapshot")
-            continue
-        if not any(isinstance(f.get("filename"), str) and sol_area.match(f["filename"]) for f in files):
-            continue
-        entries = []
-        for f in files[:policy["limits"]["max_changed_files"]]:
-            path = f.get("filename")
-            status = STATUS.get(f.get("status"))
-            if not isinstance(path, str) or status is None or len(path) > 200 or not _hygienic(path, policy):
+    with call_budget(api, SNAPSHOT_CALLS):
+        listing = api.paginate("/pulls", {"state": "open"})
+        for p in sorted((x for x in listing if isinstance(x, dict)),
+                        key=lambda x: x.get("number") if isinstance(x.get("number"), int) else 0):
+            try:
+                n = v_int(p.get("number"), "pull request number")
+                author = v_login((p.get("user") or {}).get("login"), "PR author")
+                head = v_sha40((p.get("head") or {}).get("sha"), "head sha")
+                created = v_utc(p.get("created_at"), "created_at")
+            except CIError:
                 continue
-            parsed = o.parse_solution_path(path, policy) if status == "A" else None
-            sha256 = problem = er = None
-            if parsed:
-                blob = f.get("sha")
-                if isinstance(blob, str) and SHA40.fullmatch(blob):
-                    try:
-                        b = api.get(f"/git/blobs/{blob}")
-                        if isinstance(b, dict) and isinstance(b.get("content"), str) \
-                                and isinstance(b.get("size"), int) and b["size"] <= 5_000_000:
-                            sha256 = o.sha256_id(base64.b64decode(b["content"]))
-                            problem = problem_id_of(parsed)
-                            er = prio.earliest_run_bounded(path, blob, head)
-                    except (CIError, ValueError) as exc:
-                        er = None
-                        errors.append(f"#{n} {path}: earliest run unknown ({str(exc)[:200]})")
-            entries.append({"path": path, "status": status, "sha256": sha256, "problem": problem, "earliest_run": er})
-        labels = [x.get("name") for x in p.get("labels") or [] if isinstance(x, dict)]
-        prs.append({"number": n, "author": author, "head_sha": head, "created_at": created,
-                    "draft": p.get("draft") is True, "judge_label": JUDGE_LABEL in labels,
-                    "files": sorted(entries, key=lambda e: e["path"])})
+            try:
+                with call_budget(api, PR_SNAPSHOT_CALLS):
+                    entry = _snapshot_pr(api, prio, p, n, author, head, created, policy, errors)
+            except CIError as exc:
+                errors.append(f"#{n}: its files could not be read ({str(exc)[:200]}); left out of the snapshot")
+                continue
+            if entry is not None:
+                prs.append(entry)
     doc = {"contract": o.CONTRACT_PENDING, "repo": repo_name, "fetched_at": v_utc(fetched_at), "prs": prs}
     errs = o.validate(doc, "pending")
     if errs:
@@ -3266,7 +3342,8 @@ def cmd_pending_snapshot(a, env, api) -> int:
     doc = pending_snapshot(api, env.get("GITHUB_REPOSITORY", ""), policy, now_utc(), errors)
     data = write_json(Path(a.out), doc)
     summary(env, ["## pending snapshot", "", f"- {len(doc['prs'])} open solution PR(s)", f"- sha256:{o.sha256_hex(data)}",
-                  f"- {len(errors)} lookup(s) left unknown (shown with no earliest run, never as earlier)"]
+                  f"- {api.calls} of at most {SNAPSHOT_CALLS} API call(s)",
+                  f"- {len(errors)} PR(s) left out or lookup(s) left unknown (never shown as earlier)"]
             + [f"- {md(e)}" for e in errors[:200]])
     return 0
 
