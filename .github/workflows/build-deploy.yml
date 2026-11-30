@@ -8,6 +8,10 @@
 # NETLIFY_AUTH_TOKEN and NETLIFY_SITE_ID are secrets of the `production` environment. They reach only
 # the deploy job, through env:. Without them the deploy job fails with a clear message; the site
 # artifact is still built and uploaded.
+# When record.yml calls this workflow (`called: true`), only snapshot and build run here: a called
+# workflow's job gets no environment secrets unless the caller passes them, and no call passes any
+# (W6 R14). record.yml's own `deploy` job then deploys, with the same steps and the `site_digest`
+# output below (E2E-06). On schedule and dispatch, `inputs.called` is unset and deploy runs here.
 name: build-deploy
 
 on:
@@ -22,6 +26,14 @@ on:
         required: false
         default: ""
         type: string
+      called:
+        description: true from record.yml, whose own deploy job deploys the site this call builds
+        required: true
+        type: boolean
+    outputs:
+      site_digest:
+        description: the sha256 of the `site` artifact as the build job uploaded it (SEC-11)
+        value: ${{ jobs.build.outputs.site_digest }}
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
@@ -135,6 +147,7 @@ jobs:
 
   deploy:
     needs: build
+    if: ${{ !inputs.called }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: production
