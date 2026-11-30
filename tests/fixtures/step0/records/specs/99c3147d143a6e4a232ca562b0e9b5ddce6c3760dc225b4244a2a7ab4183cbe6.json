@@ -22,7 +22,7 @@
     "runner": "opp-judge-numeric/1",
     "time_limit_s": 60
   },
-  "main_sha": "2e7685cdc96c0fb4a3646e43c6f1a7e4b652adda",
+  "main_sha": "fdd80b420ecf1c13c85e633955d77a331df975e1",
   "params": {
     "n": 2
   },

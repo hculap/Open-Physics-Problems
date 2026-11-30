@@ -317,16 +317,17 @@ def make_main(dst: Path, version: str = "v1", src: Path = HERE) -> dict[str, str
 
 def run_files(src: Path = HERE) -> dict[str, list[str]]:
     """run_id -> the files its write job added to records: its record files
-    (`<spec hex>.<run_id>.json`) plus the manifests of specs it used first.
-    Every file of the records tree belongs to exactly one run."""
+    (`<spec hex>.<run_id>.<p12>.json`, RULES 3.2) plus the manifests of specs it used
+    first. Every file of the records tree belongs to exactly one run."""
     tree = tree_files(Path(src) / "records")
+    names = {p: p.rsplit("/", 1)[1].split(".") for p in tree if p.startswith("records/")}
     out: dict[str, list[str]] = {}
     seen: set[str] = set()
     for run in RUNS:
-        recs = sorted(p for p in tree if p.startswith("records/") and p.endswith(f".{run.run_id}.json"))
+        recs = sorted(p for p, parts in names.items() if len(parts) >= 3 and parts[1] == run.run_id)
         if not recs:
             raise FixtureError(f"no record files for run {run.run_id}")
-        specs = sorted({f"specs/{p.rsplit('/', 1)[1].split('.', 1)[0]}.json" for p in recs} - seen)
+        specs = sorted({f"specs/{names[p][0]}.json" for p in recs} - seen)
         missing = [p for p in specs if p not in tree]
         if missing:
             raise FixtureError(f"run {run.run_id} uses specs with no manifest: {missing}")

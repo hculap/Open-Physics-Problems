@@ -1,13 +1,14 @@
 {
   "contract": "opp-record/1",
   "problem": "selftest/n-0002",
+  "reference": null,
   "result": {
     "code": null,
     "outcome": "accepted",
     "reason": null,
     "score": {
-      "hi": "99.001",
-      "lo": "99.000"
+      "hi": "98.996",
+      "lo": "98.995"
     },
     "summary": null
   },
@@ -15,26 +16,26 @@
     "approved_by": [
       "opp-maintainer"
     ],
-    "merged_at": "2026-11-05T09:00:00Z",
+    "merged_at": "2026-11-06T09:00:00Z",
     "merged_by": "opp-maintainer"
   },
   "run": {
     "budget_s": null,
     "kind": "record",
-    "run_id": "gh-1004-1",
+    "run_id": "gh-1005-1",
     "seconds": 7,
-    "url": "https://github.com/opp-fixture/step0/actions/runs/1004/attempts/1"
+    "url": "https://github.com/opp-fixture/step0/actions/runs/1005/attempts/1"
   },
   "spec": {
     "env_id": "sha256:f8c594c45917e360ce6e9c1067491c398adb3207ff910e91af045a038a9b350d",
-    "main_sha": "144222e5841c901327006de2dc93bb62b9333f01",
+    "main_sha": "bc1e73d97691feb8af93e6050e765861c7e3de05",
     "spec_id": "sha256:99c3147d143a6e4a232ca562b0e9b5ddce6c3760dc225b4244a2a7ab4183cbe6"
   },
   "submission": {
-    "author": "late",
-    "first_seen": "2026-11-04T08:00:30Z",
+    "author": "early",
+    "first_seen": "2026-11-03T08:00:30Z",
     "first_seen_basis": "check-run",
-    "head_sha": "8407da698edbf1689dc9cf587d298ef0eedeef7a",
+    "head_sha": "288e7726a8dc98b7184f35a25abc6f417d43f0af",
     "meta": {
       "agent": "step0-fixture",
       "derived_from": null,
@@ -43,8 +44,8 @@
       "model": "none",
       "notes": null
     },
-    "path": "problems/selftest/solutions/n-0002/late/2026-11-02-77f313f.json",
-    "pr": 5,
-    "sha256": "sha256:77f313ff5797d472e4efd9eeff804e59354782cf5be6b72a40a119a4cd3046b7"
+    "path": "problems/selftest/solutions/n-0002/early/2026-11-03-ecb3152.json",
+    "pr": 7,
+    "sha256": "sha256:ecb315232cbf86334c3fb494801f82cce5dfe4912bd758eb77a967085bdf0b1f"
   }
 }

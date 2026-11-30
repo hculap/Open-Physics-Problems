@@ -117,9 +117,10 @@ This is not a physics problem, and its scores are fixture numbers.
 """
 
 BASELINE = """\
-# Step 0 fixture: no published value and no recomputed reference. The first in-effect
-# result seeds the frontier without setting a record (DECISIONS D-015).
+# Step 0 fixture: no published value, no reference configuration and no recomputed reference.
+# The first in-effect result seeds the frontier without setting a record (DECISIONS D-015).
 published: null
+reference_config: null
 recomputed: null
 discrepancy_note: null
 notes: "Self-test fixture: no reference."
@@ -272,8 +273,9 @@ def write_records(out: Path, specs: dict[str, dict[str, str]], commits: dict[str
                 "result": {"outcome": outcome, "code": code, "reason": reason,
                            "score": {"lo": score[0], "hi": score[1]} if score else None, "summary": None},
                 "review": {"approved_by": [MAINTAINER], "merged_by": MAINTAINER, "merged_at": s.merged_at},
+                "reference": None,
             }
-            rpath = o.record_path(s.problem, sub, spec, run.run_id)
+            rpath = o.record_path(s.problem, sub, spec, run.run_id, path)
             _must(o.validate(record, "record"), rpath)
             if record["result"]["score"]:
                 o.Enclosure.of(record["result"]["score"])
