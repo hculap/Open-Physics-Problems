@@ -52,9 +52,9 @@ CASES = {
     "platform": lambda repo: (repo / "tools" / "extra.py").write_text("x = 1\n"),
     "problem": lambda repo: (repo / "problems" / "selftest" / "statement.md").write_text("changed\n"),
     "formal-env": lambda repo: (repo / "formal" / "comparator.json").write_text("{}\n"),
-    "catalog": lambda repo: ((repo / "catalog").mkdir(), (repo / "catalog" / "x.yaml").write_text("id: x\n")),
-    "decision": lambda repo: ((repo / "decisions").mkdir(), (repo / "decisions" / "x.yaml").write_text("a: 1\n")),
-    "catalog+platform": lambda repo: ((repo / "catalog").mkdir(), (repo / "catalog" / "x.yaml").write_text("id: x\n"),
+    "catalog": lambda repo: ((repo / "catalog").mkdir(exist_ok=True), (repo / "catalog" / "x.yaml").write_text("id: x\n")),
+    "decision": lambda repo: ((repo / "decisions").mkdir(exist_ok=True), (repo / "decisions" / "x.yaml").write_text("a: 1\n")),
+    "catalog+platform": lambda repo: ((repo / "catalog").mkdir(exist_ok=True), (repo / "catalog" / "x.yaml").write_text("id: x\n"),
                                       (repo / "README.extra").write_text("x\n")),
 }
 

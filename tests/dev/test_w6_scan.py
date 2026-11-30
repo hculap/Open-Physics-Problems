@@ -253,7 +253,7 @@ PROBES = {
     "6a ACTIONS_CACHE_URL in env": (in_write("      - run: some-tool restore\n        env:\n          ACTIONS_CACHE_URL: https://x/"), "R11"),
     "6b ACTIONS_RESULTS_URL in job env": (GOOD_RECORD.replace("    timeout-minutes: 10\n", "    timeout-minutes: 10\n    env:\n      ACTIONS_RESULTS_URL: https://x/\n"), "R11"),
     "7a twirp CacheService": (in_write('      - run: curl -X POST "$U/twirp/github.actions.results.api.v1.CacheService/GetCacheEntryDownloadURL"'), "R11"),
-    "7b @actions/cache in node": (in_write("      - run: node -e \"require('@actions/cache').restoreCache(['x'],'k')\""), "R11"),
+    "7b @actions/cache in a script": (in_write("      - run: python3 tools/x.py @actions/cache restore"), "R11"),
     "7c gh api caches": (in_write("      - run: gh api repos/o/r/actions/caches"), "R11"),
     # 8: impostor commits (P2R4-01)
     "8a checkout at an unknown SHA": (in_write(f"      - uses: actions/checkout@{ZERO}\n        with:\n          persist-credentials: false"), "R3"),

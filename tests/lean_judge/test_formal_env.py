@@ -2,6 +2,8 @@
 comparator configuration and the challenge lint."""
 from __future__ import annotations
 
+import subprocess
+
 import json
 import re
 import shutil
@@ -52,8 +54,9 @@ def test_changing_an_environment_file_or_the_statement_changes_env_id_and_spec_i
 
 @pytest.mark.req("R-A-184", "R-E-185")
 def test_exactly_one_lean_environment_is_in_the_repository():
-    found = sorted(str(p.relative_to(REPO)) for p in REPO.rglob("lean-toolchain")
-                   if ".lake" not in p.parts and ".git" not in p.parts and ".venv" not in p.parts)
+    # tracked files only: agent worktrees under .claude/ and build output are not the repository
+    tracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z"], capture_output=True, check=True).stdout
+    found = sorted(f for f in tracked.decode().split("\0") if f.rsplit("/", 1)[-1] == "lean-toolchain")
     assert found == ["formal/lean-toolchain"]
     for fam in jl.formal_families(REPO):
         assert o.spec_manifest(REPO, f"{fam}/v{o.load_problem(REPO, fam)['statement']['version']}")[1] == \
