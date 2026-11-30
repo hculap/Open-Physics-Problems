@@ -475,7 +475,7 @@ def test_recomputed_lo_and_hi_are_decimal_text_with_lo_at_most_hi():
     with pytest.raises(o.ContractError, match="lo > hi"):
         o.Enclosure.of(backwards["recomputed"])
     ref = with_(with_(record(), "run/kind", "reference"), "run/run_id", "gh-1-1")
-    ref.update(submission=None, spec=dict(ref["spec"], spec_id=SHA),
+    ref.update(submission=None, review=None, spec=dict(ref["spec"], spec_id=SHA),
                reference={"config_sha256": SHA, "config_source": cfg["source"], "payload_sha256": SHA})
     ref["result"]["score"] = {"lo": "1.5", "hi": "1.6"}
     assert accepts(ref, "record")
@@ -654,11 +654,115 @@ def test_a_revocation_states_its_reason():
 @pytest.mark.req("R-C-71")
 def test_a_decision_names_its_reviewer():
     for kind in o.schema("decision")["properties"]["entries"]["items"]["properties"]["kind"]["enum"]:
-        extra = {"login": "someone"} if kind == "bug-credit" else {}
-        doc = decision(kind, **extra)
+        if kind in PERSON_KINDS:
+            doc = person_decision(kind)
+        else:
+            doc = decision(kind, **({"login": "someone"} if kind == "bug-credit" else {}))
         assert accepts(doc, "decision"), (kind, o.validate(doc, "decision"))
         assert errors_at(with_(doc, "entries/0/reviewer", DELETE), "decision", "entries/0"), kind
         assert errors_at(with_(doc, "entries/0/reviewer", ""), "decision", "entries/0/reviewer"), kind
+
+
+# PRD L520 lists six kinds. The others stay only with a PRD or DECISIONS basis (contracts-followup).
+DECISION_KIND_BASIS = {
+    "literature-confirmed": "PRD L520 (a confirmed literature check)",
+    "resolved": "PRD L520 (a resolved-problem decision); RULES 1.2",
+    "derivative": "PRD L520 (a derivative mark)",
+    "shared-credit": "PRD L520 (shared credit)",
+    "revocation": "PRD L520 (a revocation with its reason)",
+    "reinstatement": "PRD L520 (a reinstatement)",
+    "correction": "PRD L321 (review decisions: corrections and revocations live in decisions/)",
+    "bug-credit": "PRD L857 (the reporter gets an entry in the reported bugs column); D-011; RULES 9",
+    "published": "PRD L134 and L838 (a maintainer checked the sources and the wording); D-010; D-013 (c)",
+    "reviewed": "PRD L135 (a person who knows the field confirmed the status); D-013 (c)",
+    "statement-reviewed": "PRD L252, L840, L851 and L875 (the Lean reviewer's semantic review)",
+}
+PERSON_KINDS = {"published": "maintainer", "reviewed": "scientific", "statement-reviewed": "lean"}
+
+
+def person_decision(kind: str, **entry) -> dict:
+    """decisions/<family>/family.yaml with one entry of a person's publication or review decision.
+    `problem` names the family and `submission_sha256` is null (RULES 3.3)."""
+    e = {"kind": kind, "date": "2026-12-01", "reviewer": "hculap", "role": PERSON_KINDS[kind],
+         "reason": "I read the verifier, the statement and the sources"}
+    if kind == "statement-reviewed":
+        e["statement_version"] = 1
+    e.update(entry)
+    return {"problem": "selftest-lean" if kind == "statement-reviewed" else "selftest", "submission_sha256": None,
+            "entries": [e]}
+
+
+def catalog_decision(kind: str, **entry) -> dict:
+    e = {"kind": kind, "date": "2026-12-01", "reviewer": "hculap",
+         "role": "scientific" if kind == "resolved" else PERSON_KINDS[kind], "reason": "sources and status checked"}
+    e.update(entry)
+    return {"problem": "catalog/dark-matter", "submission_sha256": None, "entries": [e]}
+
+
+@pytest.mark.req("R-B-229")
+def test_decision_kinds_are_the_prd_six_plus_kinds_with_a_named_basis():
+    kinds = o.schema("decision")["properties"]["entries"]["items"]["properties"]["kind"]["enum"]
+    assert kinds[:6] == ["literature-confirmed", "resolved", "derivative", "shared-credit", "revocation",
+                         "reinstatement"], "the PRD's six kinds, in its order"
+    assert set(kinds) == set(DECISION_KIND_BASIS) and len(kinds) == len(set(kinds))
+    for kind, basis in DECISION_KIND_BASIS.items():
+        assert basis.startswith(("PRD", "D-")), kind
+    rules = (REPO / "contracts" / "RULES.md").read_text(encoding="utf-8")
+    for kind in kinds:
+        assert f"`{kind}`" in rules.split("### 3.3 Decision files", 1)[1].split("### 3.4", 1)[0], kind
+    for bad in ("deletion", "publish", "approve", "Revocation", None):
+        assert errors_at(with_(decision(), "entries/0/kind", bad), "decision", "entries/0/kind"), bad
+
+
+def test_a_person_s_publication_and_review_decisions_name_a_login_and_its_roster_role():
+    """Question 9 of the trace-coverage report (RULES 3.3): the record of a person's decision to
+    publish a family, an instance or a catalog entry, to mark one reviewed, to complete a Lean
+    statement's review, or to resolve a catalog entry. Whether the login holds the role on the base
+    commit's roster is checked by the gate and by tests/contracts/test_no_agent_reviewed.py."""
+    for kind in PERSON_KINDS:
+        doc = person_decision(kind)
+        assert accepts(doc, "decision"), (kind, o.validate(doc, "decision"))
+        for role in {"maintainer", "scientific", "lean"} - {PERSON_KINDS[kind]}:
+            assert errors_at(with_(doc, "entries/0/role", role), "decision", "entries/0/role"), (kind, role)
+        assert errors_at(with_(doc, "entries/0/role", DELETE), "decision", "entries/0"), kind
+        for bad in ("Some One", "@hculap", "-x"):
+            assert errors_at(with_(doc, "entries/0/reviewer", bad), "decision", "entries/0/reviewer"), (kind, bad)
+        assert errors_at(with_(doc, "entries/0/path", "problems/selftest/x"), "decision", "entries/0"), kind
+        # a person's decision is never filed under a submission, nor in instance.yaml
+        assert o.validate({"problem": "selftest/n-0002", "submission_sha256": SHA, "entries": doc["entries"]},
+                          "decision"), kind
+        assert o.validate({"problem": "selftest/n-0002", "submission_sha256": None, "entries": doc["entries"]},
+                          "decision"), kind
+    for kind in ("published", "reviewed"):
+        assert accepts(person_decision(kind, instance="n-0002"), "decision"), kind
+        assert accepts(person_decision(kind, instance=None), "decision"), kind
+        assert o.validate(person_decision(kind, instance="N 2"), "decision"), kind
+    assert o.validate(person_decision("statement-reviewed", instance="n-0002"), "decision")
+    assert o.validate(person_decision("statement-reviewed", statement_version=DELETE), "decision")
+    assert o.validate(person_decision("statement-reviewed", statement_version=0), "decision")
+    assert o.validate(person_decision("published", statement_version=1), "decision")
+    # family.yaml holds only these kinds, has no submission, and the family `catalog` does not exist
+    assert o.validate(dict(person_decision("published"), entries=decision("revocation")["entries"]), "decision")
+    assert o.validate(dict(person_decision("published"), submission_sha256=SHA), "decision")
+    assert o.validate(dict(person_decision("published"), problem="catalog"), "decision")
+    for key in ("problem", "submission_sha256"):
+        assert o.validate(with_(person_decision("published"), key, DELETE), "decision"), key
+    # the existing files keep their shape: a submission file and instance.yaml name an instance
+    assert o.validate(dict(decision("revocation"), problem="selftest"), "decision")
+    assert o.validate(dict(decision("revocation"), problem="catalog/dark-matter"), "decision")
+    assert accepts(dict(decision("correction", path=None), submission_sha256=None), "decision")
+    assert o.validate(dict(decision("revocation", role="maintainer")), "decision")
+    # a catalog entry: published or reviewed as above, resolved by a roster `scientific`
+    for kind in ("published", "reviewed", "resolved"):
+        assert accepts(catalog_decision(kind), "decision"), (kind, o.validate(catalog_decision(kind), "decision"))
+        assert o.validate(catalog_decision(kind, role=DELETE), "decision"), kind
+    assert o.validate(catalog_decision("resolved", role="maintainer"), "decision")
+    assert o.validate(catalog_decision("published", instance="x"), "decision")
+    assert o.validate(catalog_decision("statement-reviewed", role="lean", statement_version=1), "decision")
+    assert o.validate(dict(catalog_decision("published"), problem="catalog/Dark Matter"), "decision")
+    assert o.validate(dict(catalog_decision("published"), submission_sha256=SHA), "decision")
+    for kind in ("revocation", "literature-confirmed", "correction"):
+        assert o.validate(with_(catalog_decision("published"), "entries/0/kind", kind), "decision"), kind
 
 
 # ---------------------------------------------------------------------------

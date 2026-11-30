@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.opp.invalid/decision.schema.json",
-  "title": "decision file: decisions/<family>/<instance>/<submission hex>.yaml",
+  "title": "decision file (RULES 3.3): decisions/<family>/<instance>/<submission hex>.yaml, decisions/<family>/<instance>/instance.yaml, decisions/<family>/family.yaml or decisions/catalog/<entry>.yaml",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -12,7 +12,11 @@
   "properties": {
     "problem": {
       "type": "string",
-      "pattern": "^[a-z0-9-]+/[a-z0-9-]+(?![\\s\\S])"
+      "pattern": "^(?:[a-z0-9-]+/[a-z0-9-]+|[a-z0-9][a-z0-9-]{0,62})(?![\\s\\S])",
+      "not": {
+        "const": "catalog"
+      },
+      "description": "<family>/<instance> under decisions/<family>/<instance>/; <family> in decisions/<family>/family.yaml; catalog/<entry> in decisions/catalog/<entry>.yaml"
     },
     "submission_sha256": {
       "type": [
@@ -20,7 +24,7 @@
         "null"
       ],
       "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])",
-      "description": "null for instance.yaml decisions"
+      "description": "null for instance.yaml, family.yaml and catalog decisions"
     },
     "entries": {
       "type": "array",
@@ -44,7 +48,10 @@
               "revocation",
               "reinstatement",
               "correction",
-              "bug-credit"
+              "bug-credit",
+              "published",
+              "reviewed",
+              "statement-reviewed"
             ]
           },
           "date": {
@@ -52,8 +59,16 @@
             "format": "date"
           },
           "reviewer": {
-            "type": "string",
-            "minLength": 1
+            "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/login",
+            "description": "the GitHub login of the person who decides"
+          },
+          "role": {
+            "enum": [
+              "maintainer",
+              "scientific",
+              "lean"
+            ],
+            "description": "family.yaml and catalog decisions: the contracts/roster.yaml role the reviewer holds for this decision (RULES 3.3)"
           },
           "reason": {
             "type": "string",
@@ -104,6 +119,23 @@
               }
             ],
             "description": "scope the entry to one solution path of this file's instance (RULES 3.3); null applies it to every path with these bytes"
+          },
+          "instance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,62}(?![\\s\\S])"
+              }
+            ],
+            "description": "`published` or `reviewed` in family.yaml: the instance whose `state` it sets; null or absent for the family's own `state`"
+          },
+          "statement_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "`statement-reviewed`: the statement version the person reviewed"
           }
         },
         "allOf": [
@@ -125,6 +157,156 @@
                 }
               }
             }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "published",
+                    "reviewed",
+                    "statement-reviewed"
+                  ]
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "required": [
+                "role"
+              ],
+              "properties": {
+                "path": {
+                  "type": "null"
+                },
+                "spec_id": false,
+                "derived_from": false,
+                "shared_with": false,
+                "login": false
+              }
+            },
+            "description": "a person's publication or review decision names the roster role it is made in (RULES 3.3)"
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "published"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "properties": {
+                "role": {
+                  "const": "maintainer"
+                }
+              }
+            },
+            "description": "`published` is decided by a person with the roster role `maintainer` (RULES 3.3)"
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "reviewed"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "properties": {
+                "role": {
+                  "const": "scientific"
+                }
+              }
+            },
+            "description": "`reviewed` is decided by a person with the roster role `scientific` (RULES 3.3)"
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "statement-reviewed"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "properties": {
+                "role": {
+                  "const": "lean"
+                }
+              }
+            },
+            "description": "`statement-reviewed` is decided by a person with the roster role `lean` (RULES 3.3)"
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "statement-reviewed"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "required": [
+                "statement_version"
+              ]
+            }
+          },
+          {
+            "if": {
+              "not": {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "published",
+                      "reviewed"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              }
+            },
+            "then": {
+              "properties": {
+                "instance": false
+              }
+            },
+            "description": "only `published` and `reviewed` name an instance"
+          },
+          {
+            "if": {
+              "not": {
+                "properties": {
+                  "kind": {
+                    "const": "statement-reviewed"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              }
+            },
+            "then": {
+              "properties": {
+                "statement_version": false
+              }
+            }
           }
         ]
       }
@@ -136,10 +318,14 @@
         "properties": {
           "submission_sha256": {
             "type": "null"
+          },
+          "problem": {
+            "pattern": "^(?!catalog/)[a-z0-9-]+/[a-z0-9-]+(?![\\s\\S])"
           }
         },
         "required": [
-          "submission_sha256"
+          "submission_sha256",
+          "problem"
         ]
       },
       "then": {
@@ -156,13 +342,151 @@
                 },
                 "path": {
                   "type": "null"
-                }
+                },
+                "role": false
               }
             }
           }
         }
       },
       "description": "instance.yaml (no submission): only kinds that name no submission, never path-scoped (RULES 3.3)"
+    },
+    {
+      "if": {
+        "properties": {
+          "submission_sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "submission_sha256"
+        ]
+      },
+      "then": {
+        "properties": {
+          "problem": {
+            "pattern": "^(?!catalog/)[a-z0-9-]+/[a-z0-9-]+(?![\\s\\S])"
+          },
+          "entries": {
+            "items": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "literature-confirmed",
+                    "resolved",
+                    "derivative",
+                    "shared-credit",
+                    "revocation",
+                    "reinstatement",
+                    "correction",
+                    "bug-credit"
+                  ]
+                },
+                "role": false
+              }
+            }
+          }
+        }
+      },
+      "description": "a submission's file names an instance and holds no publication or review decision"
+    },
+    {
+      "if": {
+        "properties": {
+          "problem": {
+            "pattern": "^(?!catalog(?![\\s\\S]))[a-z0-9][a-z0-9-]{0,62}(?![\\s\\S])"
+          }
+        },
+        "required": [
+          "problem"
+        ]
+      },
+      "then": {
+        "properties": {
+          "submission_sha256": {
+            "type": "null"
+          },
+          "entries": {
+            "items": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "published",
+                    "reviewed",
+                    "statement-reviewed"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "decisions/<family>/family.yaml: a person's publication and review decisions on the family's problem.yaml (RULES 1.3, 3.3)"
+    },
+    {
+      "if": {
+        "properties": {
+          "problem": {
+            "pattern": "^catalog/[a-z0-9][a-z0-9-]{0,80}(?![\\s\\S])"
+          }
+        },
+        "required": [
+          "problem"
+        ]
+      },
+      "then": {
+        "properties": {
+          "submission_sha256": {
+            "type": "null"
+          },
+          "entries": {
+            "items": {
+              "required": [
+                "role"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "published",
+                    "reviewed",
+                    "resolved"
+                  ]
+                },
+                "path": {
+                  "type": "null"
+                },
+                "instance": false,
+                "spec_id": false,
+                "derived_from": false,
+                "shared_with": false,
+                "login": false
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "kind": {
+                        "const": "resolved"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "role": {
+                        "const": "scientific"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "description": "decisions/catalog/<entry>.yaml: published, reviewed, or resolved by a person with the roster role `scientific` (RULES 1.3, 1.4, 3.3)"
     }
   ]
 }

@@ -30,12 +30,14 @@ A verifier crash, a timeout of the process supervisor, malformed verifier output
 The site never shows a stronger claim than the field says. `literature` is never `confirmed` without a decision file. `resolved` is never set by automation.
 
 ### 1.3 Publication states (problems, families, catalog entries)
-`draft` → `published` → `reviewed`. Agents write only `draft`. Drafts appear only in the labeled draft queue and in no counter.
+`draft` → `published` → `reviewed`. Agents write only `draft`. Drafts appear only in the labeled draft queue and in no counter. A `state` of `published` or `reviewed` on a family, on an instance (`instances[].state`) or on a catalog entry stands only together with a person's decision for exactly that target and that state (3.3): `published` by a person with the roster role `maintainer` (PRD L134, L838), `reviewed` by one with the role `scientific` (PRD L135). The route of the PR that sets it still applies: a live numeric family also needs the `problem` route's `scientific` approval (PRD L839).
 
 ### 1.4 Scientific statuses (catalog entries and problems)
 `open`, `claimed-resolution`, `resolved`, `needs-refresh`. Every catalog entry carries `status`, `status_checked` (a date) and may carry `status_note`. A problem family may carry `scientific_status`; when it does, it carries `status_checked` too, and neither appears without the other (both schemas enforce it).
 
-Lean statement review: `provisional` → `reviewed`. Agents write only `provisional`.
+A catalog entry's `status: resolved` stands only together with a `resolved` decision on that entry by a person with the roster role `scientific` (3.3).
+
+Lean statement review: `provisional` → `reviewed`. Agents write only `provisional`. `statement.review: reviewed` stands only together with a `statement-reviewed` decision by a person with the roster role `lean` that names the current `statement.version` (PRD L252, L851, L875).
 
 ### 1.5 Outcome codes (stable)
 - `rejected`, numeric track: `schema`, `size`, `encoding`, `number-format`, `non-finite`, `wrong-count`, `zero-vector`, `duplicate-direction`, `problem-mismatch`, `constraint` (family-specific). Lean track: `gate` (cheap gate), `comparator` (comparator rejected), `header` (metadata header). A `rejected` result always has a non-empty `code` and `reason` (schemas enforce it).
@@ -120,6 +122,11 @@ Only the `record` and `audit` workflows' writing jobs add files. No file is ever
 
 ### 3.3 Decision files
 `decisions/<family>/<instance>/<submission hex>.yaml` — one per submission; `decisions/<family>/<instance>/instance.yaml` (its entries have `path: null`; the `decision` route rejects a path there) for a decision that names no submission (for example `resolved` reached by a set of results, or a `correction` of the instance). A later decision is a new entry appended to the file's `entries` list, merged by a reviewed PR; earlier entries are never edited. Kinds: `literature-confirmed`, `resolved`, `derivative`, `shared-credit`, `revocation`, `reinstatement`, `correction`, `bug-credit` (names the `login` credited in the "reported bugs" count). An entry with `path` set applies only to that solution path, which must be a solution path of the file's instance whose bytes on the base commit hash to the file's `submission_sha256` (the `decision` route checks it); an entry with `path: null` applies to every path with those bytes. For a result (path, sha256), the applicable entries are those with `path` null or equal to its path, and the latest applicable `revocation`/`reinstatement`, in list order, decides whether it is revoked; `bug-credit` requires `login`; a revocation stays in force across specification changes until a `reinstatement`. The `decision` route checks that the file's entries on the base commit are an exact prefix of the new list, that the file is not deleted or renamed, and that its path matches its content (`problem` and `submission_sha256`).
+
+A person's publication and review decisions (1.3, 1.4) live in two more files, with the same append-only entries and the same `reviewer` (a GitHub login) and `reason`:
+- `decisions/<family>/family.yaml` — `problem: <family>`, `submission_sha256: null`. Kinds: `published` and `reviewed` (with `instance: <instance id>` for that instance's `state`, or `instance` null or absent for the family's own `state`) and `statement-reviewed` (with `statement_version`, the version reviewed).
+- `decisions/catalog/<entry>.yaml` — `problem: catalog/<entry>`, `submission_sha256: null`. Kinds: `published`, `reviewed`, and `resolved` (the entry's `status: resolved`).
+Every entry in these two files carries `role`, the roster role it is made in: `maintainer` for `published`, `scientific` for `reviewed` and for a catalog `resolved`, `lean` for `statement-reviewed`. It is valid only while that login holds that role in `contracts/roster.yaml` (`people`), and, where `decision_roles` names the kind, only when the role is that one. None of these kinds appears in a submission's file or in `instance.yaml`, and these two files hold no other kind. The family id `catalog` is reserved for this folder (1.6).
 
 ### 3.4 Solution payloads
 Every number inside a numeric `payload` is decimal text (a JSON string). A family's `schema.json` must type every numeric leaf as a string with a decimal pattern; a bare JSON number in `payload` fails schema validation. `claimed_score` is the author's text and is never used as a score.
@@ -209,6 +216,8 @@ derived_from: none | <family>/<instance>/<submission sha256> | literature:<famil
 -/
 ```
 `agent` and `model` are printable ASCII without `-/`. The header's `<family>@<version>` must equal the family and version in the solution path. The header is the author's declaration and is labeled self-reported on the site. `literature:<family>/<instance>` names the published configuration of that instance's baseline (also allowed in a numeric solution's `meta.derived_from`).
+
+The gate checks only the format of `derived_from` (the solution schema's pattern and this header). The index resolves it, on `main` at index time (D-031): `<family>/<instance>/<sha256 hex>` resolves when a solution file of that instance on `main` has that sha256; `literature:<family>/<instance>` resolves when that instance exists and its baseline names a `reference_config`. An unresolved value never makes the result an improvement (D-031) and never fails the gate or the index; it stays the author's self-reported declaration.
 
 ## 9. Attribution of curation counts
 
