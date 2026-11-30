@@ -256,3 +256,8 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
   - `accept.py` `HUMAN_ALLOWED` lists both with that condition.
 - **Reason:** the hosting decision is Szymon's (asked 2026-11-30, unanswered). The checks must neither fake a deploy nor fail on a step only a person may take.
 - **PRD section:** Hosting; BUILD_BRIEF section 8 gate 6.
+
+## D-037 Gate 7: the landing background is `tracks`
+- **Decision:** Szymon chose `tracks` on 2026-11-30, in this session: "wybieram tracks". The design critic ranked it first (critic.yaml). `orbits` and `lensing` stay selectable with `?bg=`. The landing-polish slice sets `DEFAULT_VARIANT` to `tracks`.
+- **Reason:** human gate 7 (brief section 8).
+- **PRD section:** Site, landing.

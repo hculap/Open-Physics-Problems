@@ -84,7 +84,7 @@ PRD "Launch gates": a track accepts submissions once gates 1, 3, 5 and 6 hold, p
 - A custom domain and its DNS are a later step. Point a CNAME at the Netlify site, then update `OPP_SITE_URL`.
 
 ### Gate 7: the landing background
-See section 4.
+**Decided:** Szymon chose `tracks` on 2026-11-30 (D-037). Nothing left to do.
 
 ### Gate 8: second maintainer, reviewers, and the decision to publish
 - **Name the people:** a second maintainer, and at least one `scientific` and one `lean` reviewer. Add them to the roster file and to CODEOWNERS through a reviewed PR.
@@ -124,7 +124,7 @@ Every deviation has a DECISIONS entry. The ones marked **confirm** wait for Szym
 - **Catalog live test:** it can flake on third-party outages. It passes on rerun.
 - **Review times (R-E-167):** measured by `tools/dev/review_times.py`, not shown on the site.
 
-## 4. Landing variants (gate 7)
+## 4. Landing variants (gate 7, decided: tracks, D-037)
 
 The three variants are selectable with `?bg=orbits|tracks|lensing`. The design critic, a fresh read-only subagent, ranked them in `docs/build/evidence/landing/critic.yaml`:
 

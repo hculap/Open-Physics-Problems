@@ -408,7 +408,8 @@ def _site_url(ctx) -> str | None:
     url = os.environ.get("OPP_SITE_URL", "").strip()
     if not url:
         p = ctx.sh(["gh", "variable", "get", "OPP_SITE_URL"], timeout=60)
-        url = p.stdout.strip() if p.returncode == 0 else ""
+        out = p.stdout.decode() if isinstance(p.stdout, bytes) else (p.stdout or "")
+        url = out.strip() if p.returncode == 0 else ""
     if not re.fullmatch(r"https://[a-z0-9.-]+(/[A-Za-z0-9._~/-]*)?", url):
         return None
     return url if url.endswith("/") else url + "/"
@@ -456,7 +457,8 @@ def check_s5(ctx):
                        timeout=120, cwd=REPO)
             evidence.append(f"{rel} validates against {name}: {v.returncode == 0}")
             if v.returncode != 0:
-                return Outcome(FAIL, f"{rel} does not validate: {v.stdout.strip()[:300]}", evidence=evidence)
+                msg = v.stdout.decode(errors="replace") if isinstance(v.stdout, bytes) else str(v.stdout)
+                return Outcome(FAIL, f"{rel} does not validate: {msg.strip()[:300]}", evidence=evidence)
         lb = json.loads(got["leaderboard.json"])
         evidence.append(f"leaderboard.json main_sha {lb.get('main_sha')}, records_sha {lb.get('records_sha')}")
         page = got["p/selftest/n-0002/"].decode("utf-8", errors="replace")
