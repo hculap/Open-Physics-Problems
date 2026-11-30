@@ -281,7 +281,9 @@ class GitHub:
         url = self.url(path)
         if params:
             url += ("&" if "?" in url else "?") + urllib.parse.urlencode(sorted(params.items()))
-        data = json.dumps(body).encode() if body is not None else None
+        # A write without a body still sends `Content-Length: 0` (GitHub answers some bodiless PUTs,
+        # such as private-vulnerability-reporting, with 411 otherwise).
+        data = json.dumps(body).encode() if body is not None else (b"" if method in ("PUT", "POST", "PATCH") else None)
         headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
                    "User-Agent": "opp-ci"}
         if self.token:

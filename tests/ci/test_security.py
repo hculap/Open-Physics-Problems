@@ -388,6 +388,38 @@ class _Server:
         self.httpd.server_close()
 
 
+def test_a_write_without_a_body_sends_content_length_zero():
+    """tools/dev/lockdown.py enables private vulnerability reporting with a bodiless PUT (R-D-253)."""
+    seen = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_PUT(self):  # noqa: N802
+            seen.append((self.path, self.headers.get("Content-Length"), self.headers.get("Content-Type")))
+            self.send_response(204)
+            self.end_headers()
+
+        def do_GET(self):  # noqa: N802
+            seen.append((self.path, self.headers.get("Content-Length"), self.headers.get("Content-Type")))
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *a):
+            pass
+    httpd = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        gh = ci.GitHub("acme/opp", "t", base=f"http://127.0.0.1:{httpd.server_address[1]}")
+        assert gh.request("PUT", "/private-vulnerability-reporting") is None
+        assert gh.get("/pulls") == {}
+        assert seen == [("/repos/acme/opp/private-vulnerability-reporting", "0", "application/json"),
+                        ("/repos/acme/opp/pulls", None, None)]
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
 @pytest.mark.parametrize("code", [301, 302, 307, 308])
 def test_an_api_redirect_is_never_followed_with_the_token(code):
     target = _Server(200, body=b'{"leak": true}')
