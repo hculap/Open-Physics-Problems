@@ -1,0 +1,2496 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pyyaml==6.0.2", "jsonschema==4.23.0", "referencing==0.35.1"]
+# ///
+"""Trusted CI entry point for the four production workflows (docs/build/PLAN.md 2.5, 2.7).
+
+    uv run tools/ci.py <subcommand> [options]
+
+Subcommands (each one is a step in .github/workflows/*.yml):
+
+    gate               check-pr: classify the PR from its changed paths and run the route's cheap checks
+    judge              check-pr / record / audit: judge downloaded targets with the main-branch numeric runner
+    verdict            check-pr: the one required check, bound to the PR head SHA
+    problem-checks     check-pr: problem route (spec validation, version bump, family tests, re-verify list, approval)
+    formal-env-checks  check-pr: formal-env route (fails closed until the Lean judge is on main)
+    catalog-checks     check-pr: catalog route
+    decision-checks    check-pr: decision route (append-only, path binding, referenced submission and record, approvals)
+    platform-checks    check-pr: platform route (lint, W6 scan, unit tests, site build)
+    plan-record        record: the target set (RULES 4) as a `targets` artifact
+    plan-reference     record: the reference chain's plan (download reference_config.source, check its sha256)
+    write-records      record: validate judge output as data, write manifests and records on `records`
+    first-seen         record: print RULES 5.6 first_seen for one merged solution path (diagnostic)
+    pending-snapshot   build-deploy: pending.json from the API
+    resolve-pins       build-deploy: the main and records commit ids to build from
+    stage-site         build-deploy: publish pending.json next to leaderboard.json and check its hash
+    audit-plan         audit: every in-effect result, assigned to partitions
+    audit-report       audit: write `audit` evaluations and open issues from validated data
+
+Trust model. This file runs from a trusted checkout of `main` (the PR's base commit in check-pr).
+Every value that a contributor controls (solution bytes, paths, PR fields, API response text,
+judge reports) is read from files, git objects or the API, validated before use, and never placed
+in a shell line: subprocesses get argument lists. Workflow steps pass only GitHub-set values (SHAs,
+run ids) through `env:`. Free text from a judge report or the API never reaches an issue or a job
+summary; only validated ids, enums and codes do.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import datetime as _dt
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Iterable
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import oppcore as o  # noqa: E402
+
+REPO = Path(__file__).resolve().parent.parent
+CHECK_PR_PATH = ".github/workflows/check-pr.yml"
+LEAN_JUDGE_WORKFLOW = ".github/workflows/lean-judge.yml"
+JUDGE_LABEL = "judge"
+MAX_ATTEMPTS = 3                     # RULES 4: record failed results are retried at most 3 times
+MAX_API_BYTES = 50 * 1024 * 1024
+MAX_EVENT_BYTES = 25 * 1024 * 1024
+MAX_REPORT_BYTES = 1024 * 1024
+MAX_REFERENCE_BYTES = 50 * 1024 * 1024
+MAX_TARGETS = 5000
+PR_COMMIT_LIMIT = 250                # the pulls/{n}/commits listing stops at 250 commits
+BOT_NAME = "github-actions[bot]"
+BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
+
+SHA40 = re.compile(r"[0-9a-f]{40}")
+SHA256_ID = re.compile(r"sha256:[0-9a-f]{64}")
+UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}")
+RUN_ID = re.compile(r"gh-[0-9]{1,20}-[0-9]{1,6}")
+CODE = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+JUDGE_KINDS = ("pr-check", "record", "reverify", "audit", "reference")
+TRACK_RUNNER = {"numeric": o.RUNNER_NUMERIC, "formal": o.RUNNER_LEAN}
+
+# PLAN 2.5: the requirements `verdict` checks, per route.
+REQUIREMENTS = {
+    "solution-numeric": ("gate", "numeric-judge"),
+    "solution-formal": ("gate", "lean-judge"),
+    "problem": ("gate", "problem-checks"),
+    "formal-env": ("gate", "formal-env-checks"),
+    "catalog": ("gate", "catalog"),
+    "decision": ("gate", "decision"),
+    "platform": ("gate", "platform-checks"),
+}
+JUDGE_JOB = {"solution-numeric": ("numeric-judge", o.RUNNER_NUMERIC),
+             "solution-formal": ("lean-judge", o.RUNNER_LEAN)}
+
+# Lean cheap gate (PLAN 2.3, PRD "Keeping the Lean judge from eating that capacity", lean spike item 8).
+# Conservative: a token counts wherever it appears after the header, comments and strings included,
+# because a false rejection costs a resubmission and a false pass costs a sandboxed Lean run.
+LEAN_BANNED = ("sorry", "axiom", "native_decide", "unsafe", "implemented_by", "extern", "#eval", "run_cmd",
+               "run_elab", "run_meta", "elab", "macro", "syntax", "initialize", "builtin_initialize", "IO")
+_LEAN_TOKEN = re.compile(r"(?<![A-Za-z0-9_'])(" + "|".join(re.escape(t) for t in sorted(LEAN_BANNED, key=len, reverse=True))
+                         + r")(?![A-Za-z0-9'])")
+
+FAMILY_ROOT_FILES = {"problem.yaml", "statement.md", "verifier.py", "Challenge.lean", "schema.json", "README.md"}
+FAMILY_ROOT_DIRS = {"baselines", "tests", "starter", "solutions"}
+PROBLEM_ROLES = {"numeric": ("scientific",), "formal": ("scientific", "lean")}   # RULES 6, problem route
+
+
+class CIError(RuntimeError):
+    """A failure the step reports and exits non-zero on. The message is ours and safe to print."""
+
+
+class APIError(CIError):
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
+
+
+# ---------------------------------------------------------------------------
+# Validation of hostile values
+# ---------------------------------------------------------------------------
+
+def _no_dup(pairs):
+    out = {}
+    for k, v in pairs:
+        if k in out:
+            raise CIError("duplicate key in JSON")
+        out[k] = v
+    return out
+
+
+def _no_constant(name):
+    raise CIError(f"non-finite JSON value {name}")
+
+
+def load_api_json(data: bytes, limit: int = MAX_API_BYTES) -> Any:
+    """GitHub API and event JSON. It carries contributor text (PR bodies, commit messages) that
+    `oppcore.load_untrusted_json` would refuse over one control character, which would let any open
+    PR break every gate. So: size cap, strict UTF-8, no duplicate keys, no NaN, bounded depth; and
+    only the fields we read are validated, each with its own pattern."""
+    if len(data) > limit:
+        raise CIError(f"API response is {len(data)} bytes; the limit is {limit}")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise CIError("API response is not UTF-8") from None
+    try:
+        o._depth_ok(text, 64)
+        return json.loads(text, object_pairs_hook=_no_dup, parse_constant=_no_constant)
+    except o.ContractError as exc:
+        raise CIError(f"API response rejected: {exc}") from None
+    except (json.JSONDecodeError, RecursionError):
+        raise CIError("API response is not valid JSON") from None
+
+
+def v_sha40(x: Any, what: str = "commit id") -> str:
+    if not isinstance(x, str) or not SHA40.fullmatch(x):
+        raise CIError(f"{what} is not a 40-hex commit id")
+    return x
+
+
+def v_login(x: Any, what: str = "login") -> str:
+    if not isinstance(x, str) or not LOGIN.fullmatch(x):
+        raise CIError(f"{what} is not a GitHub login")
+    return x
+
+
+def v_utc(x: Any, what: str = "timestamp") -> str:
+    if not isinstance(x, str) or not UTC.fullmatch(x):
+        raise CIError(f"{what} is not a UTC timestamp")
+    return x
+
+
+def v_int(x: Any, what: str = "number", lo: int = 1) -> int:
+    if type(x) is not int or x < lo:
+        raise CIError(f"{what} is not an integer >= {lo}")
+    return x
+
+
+def safe_code(x: Any) -> str:
+    return x if isinstance(x, str) and CODE.fullmatch(x) else "other"
+
+
+def md(text: str) -> str:
+    """Escape for a Markdown table cell or line (our own text plus validated ids only)."""
+    return re.sub(r"([\\`*_{}\[\]<>()#+!|])", r"\\\1", str(text))
+
+
+def now_utc() -> str:
+    return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _hygienic(path: str, policy: dict) -> bool:
+    return isinstance(path, str) and o._hygienic(path, policy)
+
+
+# ---------------------------------------------------------------------------
+# GitHub API client (injected; tests use a subclass that serves fixture JSON)
+# ---------------------------------------------------------------------------
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D401
+        return None
+
+
+class GitHub:
+    def __init__(self, repo: str, token: str | None = None, base: str = "https://api.github.com",
+                 timeout: int = 30):
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repo or ""):
+            raise CIError("GITHUB_REPOSITORY is not owner/name")
+        self.repo = repo
+        self.token = token
+        self.base = base.rstrip("/")
+        self.timeout = timeout
+        self.calls = 0
+
+    @classmethod
+    def from_env(cls, env) -> "GitHub":
+        return cls(env.get("GITHUB_REPOSITORY", ""), env.get("GH_TOKEN") or env.get("GITHUB_TOKEN"),
+                   env.get("GITHUB_API_URL", "https://api.github.com"))
+
+    def url(self, path: str) -> str:
+        if path.startswith("https://"):
+            return path
+        return f"{self.base}/repos/{self.repo}{path}"
+
+    def _request(self, method: str, path: str, params: dict | None, body: Any) -> tuple[int, Any]:
+        url = self.url(path)
+        if params:
+            url += ("&" if "?" in url else "?") + urllib.parse.urlencode(sorted(params.items()))
+        data = json.dumps(body).encode() if body is not None else None
+        headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+                   "User-Agent": "opp-ci"}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        for attempt in range(3):
+            req = urllib.request.Request(url, data=data, method=method, headers=headers)
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                    raw = r.read(MAX_API_BYTES + 1)
+                    return r.status, (load_api_json(raw) if raw else None)
+            except urllib.error.HTTPError as exc:
+                raw = exc.read(MAX_API_BYTES + 1) if exc.fp else b""
+                if exc.code in (502, 503, 504) and attempt < 2:
+                    time.sleep(2 * (attempt + 1))
+                    continue
+                try:
+                    payload = load_api_json(raw) if raw else None
+                except CIError:
+                    payload = None
+                return exc.code, payload
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                if attempt < 2:
+                    time.sleep(2 * (attempt + 1))
+                    continue
+                raise APIError(f"{method} {path}: network error ({type(exc).__name__})") from None
+        raise APIError(f"{method} {path}: no response")
+
+    def request(self, method: str, path: str, params: dict | None = None, body: Any = None) -> Any:
+        self.calls += 1
+        status, payload = self._request(method, path, params, body)
+        if status == 404:
+            raise APIError(f"{method} {path}: HTTP 404", 404)
+        if not 200 <= status < 300:
+            msg = payload.get("message") if isinstance(payload, dict) else None
+            detail = f" ({msg[:120]})" if isinstance(msg, str) else ""
+            raise APIError(f"{method} {path}: HTTP {status}{detail}", status)
+        return payload
+
+    def get(self, path: str, params: dict | None = None) -> Any:
+        return self.request("GET", path, params)
+
+    def get_or_none(self, path: str, params: dict | None = None) -> Any:
+        try:
+            return self.get(path, params)
+        except APIError as exc:
+            if exc.status == 404:
+                return None
+            raise
+
+    def post(self, path: str, body: Any) -> Any:
+        return self.request("POST", path, None, body)
+
+    def paginate(self, path: str, params: dict | None = None, key: str | None = None, max_pages: int = 50) -> list:
+        out: list = []
+        total = None
+        for page in range(1, max_pages + 1):
+            p = dict(params or {})
+            p.update({"per_page": 100, "page": page})
+            data = self.get(path, p)
+            if key is not None:
+                if not isinstance(data, dict) or not isinstance(data.get(key), list):
+                    raise APIError(f"GET {path}: no `{key}` list in the response")
+                if isinstance(data.get("total_count"), int):
+                    total = data["total_count"]
+                items = data[key]
+            else:
+                if not isinstance(data, list):
+                    raise APIError(f"GET {path}: expected a list")
+                items = data
+            out.extend(items)
+            if len(items) < 100:
+                break
+        else:
+            raise APIError(f"GET {path}: more than {max_pages} pages; the listing would be truncated")
+        if total is not None and len(out) < total:
+            raise APIError(f"GET {path}: listing truncated ({len(out)} of {total})")
+        return out
+
+    def download(self, url: str, limit: int = 20 * 1024 * 1024) -> bytes:
+        """Artifact archives: the API answers with a redirect to signed storage; the token is
+        not forwarded there."""
+        self.calls += 1
+        headers = {"Accept": "application/vnd.github+json", "User-Agent": "opp-ci"}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        opener = urllib.request.build_opener(_NoRedirect)
+        try:
+            with opener.open(urllib.request.Request(self.url(url), headers=headers), timeout=self.timeout) as r:
+                return _read_capped(r, limit)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (301, 302, 303, 307, 308):
+                raise APIError(f"download: HTTP {exc.code}", exc.code) from None
+            location = exc.headers.get("Location", "")
+        if not location.startswith("https://"):
+            raise APIError("download: redirect is not https")
+        try:
+            with urllib.request.urlopen(urllib.request.Request(location, headers={"User-Agent": "opp-ci"}),
+                                        timeout=self.timeout) as r:
+                return _read_capped(r, limit)
+        except (urllib.error.URLError, OSError) as exc:
+            raise APIError(f"download: {type(exc).__name__}") from None
+
+
+def _read_capped(resp, limit: int) -> bytes:
+    data = resp.read(limit + 1)
+    if len(data) > limit:
+        raise APIError(f"download larger than {limit} bytes")
+    return data
+
+
+# ---------------------------------------------------------------------------
+# Event context (GitHub-set files and variables only)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Event:
+    name: str
+    repo: str
+    head_sha: str
+    run_id: str
+    run_url: str
+    action: str | None = None
+    pr: int | None = None
+    base_sha: str | None = None
+    label: str | None = None
+    actor: str | None = None
+    default_branch: str = "main"
+    ref: str = ""
+
+
+def load_event(env) -> Event:
+    name = env.get("GITHUB_EVENT_NAME", "")
+    if not re.fullmatch(r"[a-z_]{1,40}", name):
+        raise CIError("GITHUB_EVENT_NAME is missing")
+    repo = env.get("GITHUB_REPOSITORY", "")
+    rid, att = env.get("GITHUB_RUN_ID", ""), env.get("GITHUB_RUN_ATTEMPT", "1")
+    if not (rid.isdigit() and att.isdigit()):
+        raise CIError("GITHUB_RUN_ID / GITHUB_RUN_ATTEMPT are missing")
+    run_id = f"gh-{int(rid)}-{int(att)}"
+    server = env.get("GITHUB_SERVER_URL", "https://github.com")
+    run_url = f"{server}/{repo}/actions/runs/{int(rid)}/attempts/{int(att)}"
+    data: dict = {}
+    p = env.get("GITHUB_EVENT_PATH")
+    if p and Path(p).is_file():
+        raw = Path(p).read_bytes()
+        data = load_api_json(raw, MAX_EVENT_BYTES) or {}
+        if not isinstance(data, dict):
+            raise CIError("event payload is not an object")
+    actor = env.get("GITHUB_TRIGGERING_ACTOR") or env.get("GITHUB_ACTOR")
+    ev = Event(name=name, repo=repo, head_sha=v_sha40(env.get("GITHUB_SHA", ""), "GITHUB_SHA"), run_id=run_id,
+               run_url=run_url, action=data.get("action") if isinstance(data.get("action"), str) else None,
+               actor=v_login(actor, "actor") if actor else None, ref=env.get("GITHUB_REF", ""))
+    repo_obj = data.get("repository")
+    if isinstance(repo_obj, dict) and isinstance(repo_obj.get("default_branch"), str) \
+            and re.fullmatch(r"[A-Za-z0-9._/-]{1,100}", repo_obj["default_branch"]):
+        ev.default_branch = repo_obj["default_branch"]
+    pr = data.get("pull_request")
+    if name in ("pull_request", "pull_request_review"):
+        if not isinstance(pr, dict):
+            raise CIError("pull_request event without a pull_request object")
+        ev.pr = v_int(pr.get("number"), "pull request number")
+        ev.head_sha = v_sha40((pr.get("head") or {}).get("sha"), "head sha")
+        ev.base_sha = v_sha40((pr.get("base") or {}).get("sha"), "base sha")
+        label = data.get("label")
+        if isinstance(label, dict) and isinstance(label.get("name"), str):
+            ev.label = label["name"][:100]
+    return ev
+
+
+def is_judge_label(ev: Event) -> bool:
+    return ev.name == "pull_request" and ev.action == "labeled" and ev.label == JUDGE_LABEL
+
+
+# ---------------------------------------------------------------------------
+# Outputs and summaries
+# ---------------------------------------------------------------------------
+
+def set_output(env, key: str, value: str) -> None:
+    if "\n" in value or "\r" in value:
+        raise CIError("output values are single-line")
+    p = env.get("GITHUB_OUTPUT")
+    if p:
+        with open(p, "a", encoding="utf-8") as fh:
+            fh.write(f"{key}={value}\n")
+
+
+def summary(env, lines: Iterable[str]) -> None:
+    text = "\n".join(lines) + "\n"
+    p = env.get("GITHUB_STEP_SUMMARY")
+    if p:
+        with open(p, "a", encoding="utf-8") as fh:
+            fh.write(text)
+    sys.stdout.write(text)
+
+
+def write_json(path: Path, doc: Any) -> bytes:
+    data = (json.dumps(doc, sort_keys=True, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return data
+
+
+def to_plain(x: Any) -> Any:
+    """load_untrusted_json gives Decimal for non-integers; records store JSON numbers."""
+    from decimal import Decimal
+    if isinstance(x, Decimal):
+        return int(x) if x == x.to_integral_value() and "." not in str(x) and "e" not in str(x).lower() else float(x)
+    if isinstance(x, dict):
+        return {k: to_plain(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [to_plain(v) for v in x]
+    return x
+
+
+# ---------------------------------------------------------------------------
+# Git, on checkouts whose content is data
+# ---------------------------------------------------------------------------
+
+def _git_env(extra: dict | None = None) -> dict:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update({"GIT_TERMINAL_PROMPT": "0", "GIT_LITERAL_PATHSPECS": "1", "GIT_CONFIG_NOSYSTEM": "1",
+                "LC_ALL": "C"})
+    env.update(extra or {})
+    return env
+
+
+def git(repo: Path, *args: str, extra_env: dict | None = None, timeout: int = 300, check: bool = True) -> bytes:
+    p = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, timeout=timeout,
+                       env=_git_env(extra_env))
+    if check and p.returncode != 0:
+        raise CIError(f"git {args[0]} failed (exit {p.returncode}): {p.stderr.decode(errors='replace')[-300:]}")
+    return p.stdout
+
+
+def tree_entry(repo: Path, commit: str, path: str) -> tuple[str, str, str] | None:
+    """(mode, type, object id) of `path` in `commit`, or None."""
+    out = git(repo, "ls-tree", "-z", "--full-tree", commit, "--", path)
+    for rec in out.split(b"\0"):
+        if not rec:
+            continue
+        meta, _, name = rec.partition(b"\t")
+        if name.decode("utf-8", "surrogateescape") == path:
+            mode, typ, oid = meta.decode().split()
+            return mode, typ, oid
+    return None
+
+
+def read_blob(repo: Path, oid: str, limit: int) -> bytes:
+    size = int(git(repo, "cat-file", "-s", oid).strip())
+    if size > limit:
+        raise o.ContractError(f"the file is {size} bytes; the limit is {limit}")
+    return git(repo, "cat-file", "blob", oid)
+
+
+def list_tree(repo: Path, commit: str, prefix: str) -> list[tuple[str, str, str, str]]:
+    """Every entry (mode, type, oid, path) under `prefix` in `commit`, recursively."""
+    out = git(repo, "ls-tree", "-r", "-z", "--full-tree", commit, "--", prefix)
+    res = []
+    for rec in out.split(b"\0"):
+        if rec:
+            meta, _, name = rec.partition(b"\t")
+            mode, typ, oid = meta.decode().split()
+            res.append((mode, typ, oid, name.decode("utf-8", "surrogateescape")))
+    return res
+
+
+def export_tree(repo: Path, commit: str, prefixes: list[str], dest: Path, policy: dict) -> None:
+    """Write the regular files under `prefixes` at `commit` into dest. Symlinks and submodules are
+    refused, so no later read can follow a link the PR planted."""
+    for prefix in prefixes:
+        for mode, typ, oid, path in list_tree(repo, commit, prefix):
+            if mode in ("120000", "160000") or typ != "blob":
+                raise CIError("symbolic links and submodules are not allowed")
+            if not _hygienic(path, policy):
+                raise CIError(policy["messages"]["path-hygiene"])
+            target = dest / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(read_blob(repo, oid, 5_000_000))
+
+
+# ---------------------------------------------------------------------------
+# Base-commit contracts
+# ---------------------------------------------------------------------------
+
+def load_roster(base: Path) -> dict:
+    doc = o.load_yaml(Path(base) / "contracts" / "roster.yaml")
+    if not isinstance(doc, dict) or not isinstance(doc.get("people"), list):
+        raise CIError("contracts/roster.yaml has no people list")
+    return doc
+
+
+def roster_roles(roster: dict, login: str | None) -> set[str]:
+    if not login:
+        return set()
+    for p in roster["people"]:
+        if isinstance(p, dict) and str(p.get("login", "")).casefold() == login.casefold():
+            return {r for r in p.get("roles", []) if isinstance(r, str)}
+    return set()
+
+
+def family_open(prob: dict) -> bool:
+    """D-010: a family accepts solutions when a person published it, or it is a self-test family."""
+    return prob.get("selftest") is True or prob.get("state") in ("published", "reviewed")
+
+
+def problem_id_of(parsed: dict) -> str:
+    if parsed["track"] == "numeric":
+        return f"{parsed['family']}/{parsed['instance']}"
+    return f"{parsed['family']}/v{parsed['version']}"
+
+
+# ---------------------------------------------------------------------------
+# Priority (RULES 5.6): earliest qualifying check-pr run
+# ---------------------------------------------------------------------------
+
+class Priority:
+    """API lookups shared by the gate, write-records and pending-snapshot. Every API error raises;
+    nothing falls back."""
+
+    def __init__(self, api: GitHub):
+        self.api = api
+        self._commits: dict[int, list[str]] = {}
+        self._blob: dict[tuple[str, str], str | None] = {}
+        self._runs: dict[str, list[dict]] = {}
+
+    def pr_commits(self, pr: int) -> list[str]:
+        if pr not in self._commits:
+            items = self.api.paginate(f"/pulls/{pr}/commits")
+            if len(items) >= PR_COMMIT_LIMIT:
+                raise APIError(f"pull request #{pr} has {PR_COMMIT_LIMIT} or more commits; the listing may be truncated")
+            self._commits[pr] = [v_sha40(c.get("sha") if isinstance(c, dict) else None) for c in items]
+        return self._commits[pr]
+
+    def blob_at(self, commit: str, path: str) -> str | None:
+        key = (commit, path)
+        if key not in self._blob:
+            r = self.api.get_or_none(f"/contents/{urllib.parse.quote(path, safe='/')}", {"ref": commit})
+            if r is None or not isinstance(r, dict) or r.get("type") != "file":
+                self._blob[key] = None
+            else:
+                self._blob[key] = v_sha40(r.get("sha"), "blob sha")
+        return self._blob[key]
+
+    def check_runs(self, head_sha: str) -> list[dict]:
+        if head_sha not in self._runs:
+            runs = self.api.paginate("/actions/runs", {"head_sha": head_sha, "event": "pull_request"},
+                                     key="workflow_runs")
+            keep = []
+            for r in runs:
+                if not isinstance(r, dict):
+                    continue
+                path = r.get("path")
+                if isinstance(path, str) and (path == CHECK_PR_PATH or path.startswith(CHECK_PR_PATH + "@")) \
+                        and r.get("head_sha") == head_sha:
+                    keep.append({"id": v_int(r.get("id"), "run id"), "created_at": v_utc(r.get("created_at")),
+                                 "head_sha": head_sha})
+            self._runs[head_sha] = keep
+        return self._runs[head_sha]
+
+    def earliest_run(self, pr: int, path: str, blob_sha: str) -> str | None:
+        """created_at of the earliest check-pr run (any conclusion, including runs awaiting approval)
+        on a commit still in the PR whose tree has `path` with blob `blob_sha`."""
+        best = None
+        for c in self.pr_commits(pr):
+            if self.blob_at(c, path) != blob_sha:
+                continue
+            for run in self.check_runs(c):
+                if best is None or run["created_at"] < best:
+                    best = run["created_at"]
+        return best
+
+    def first_check_run(self, pr: int) -> str | None:
+        best = None
+        for c in self.pr_commits(pr):
+            for run in self.check_runs(c):
+                if best is None or run["created_at"] < best:
+                    best = run["created_at"]
+        return best
+
+
+def git_blob_sha(data: bytes) -> str:
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()  # noqa: S324 (git object id)
+
+
+def submission_origin(api: GitHub, prio: Priority, main: Path, main_sha: str, path: str, blob_sha: str,
+                      run_created_at: str) -> dict:
+    """The PR, head commit, review and first_seen of a merged solution path (RULES 5.6, D-008)."""
+    out = git(main, "log", "--format=%H", "--diff-filter=A", main_sha, "--", path).decode().split()
+    if not out:
+        raise CIError("the solution path has no adding commit on main")
+    add_commit = v_sha40(out[-1])
+    prs = api.get(f"/commits/{add_commit}/pulls")
+    if not isinstance(prs, list):
+        raise APIError("commit pulls listing is not a list")
+    merged = [p for p in prs if isinstance(p, dict) and p.get("merged_at")]
+    exact = [p for p in merged if p.get("merge_commit_sha") == add_commit]
+    pick = (exact or merged or [None])[0]
+    if pick is None:
+        return {"pr": None, "head_sha": None, "first_seen": v_utc(run_created_at), "first_seen_basis": "record-run",
+                "review": None, "pr_author": None}
+    n = v_int(pick.get("number"), "pull request number")
+    pull = api.get(f"/pulls/{n}")
+    if not isinstance(pull, dict):
+        raise APIError("pull request is not an object")
+    merged_at = v_utc(pull.get("merged_at"), "merged_at")
+    merged_by = pull.get("merged_by")
+    merged_by = v_login(merged_by.get("login")) if isinstance(merged_by, dict) and merged_by.get("login") else None
+    pr_author = v_login((pull.get("user") or {}).get("login"), "pull request author")
+    first = prio.earliest_run(n, path, blob_sha)
+    head = v_sha40((pull.get("head") or {}).get("sha"), "head sha")
+    if prio.blob_at(head, path) != blob_sha:
+        qualifying = [c for c in prio.pr_commits(n) if prio.blob_at(c, path) == blob_sha]
+        head = qualifying[-1] if qualifying else None
+    approved = approvals(api, n)
+    return {"pr": n, "head_sha": head, "first_seen": first or merged_at,
+            "first_seen_basis": "check-run" if first else "merged_at",
+            "review": {"approved_by": sorted(approved), "merged_by": merged_by, "merged_at": merged_at},
+            "pr_author": pr_author}
+
+
+def approvals(api: GitHub, pr: int, commit: str | None = None) -> dict[str, str]:
+    """login -> commit id of that login's standing approval (latest non-comment review is APPROVED).
+    With `commit`, only approvals on that commit count."""
+    latest: dict[str, dict] = {}
+    for r in api.paginate(f"/pulls/{pr}/reviews"):
+        if not isinstance(r, dict) or r.get("state") == "COMMENTED":
+            continue
+        user = (r.get("user") or {}).get("login")
+        if not isinstance(user, str) or not LOGIN.fullmatch(user):
+            continue
+        latest[user] = r            # the listing is in chronological order
+    out = {}
+    for user, r in latest.items():
+        cid = r.get("commit_id")
+        if r.get("state") == "APPROVED" and isinstance(cid, str) and SHA40.fullmatch(cid):
+            if commit is None or cid == commit:
+                out[user] = cid
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Gate (RULES 3.1, 6; D-010, D-016, D-017)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class GateResult:
+    route: str
+    routes: list[str]
+    ok: bool
+    message: str | None = None
+    checks: list[str] = field(default_factory=list)
+    head_sha: str | None = None
+    base_sha: str | None = None
+    pr: int | None = None
+    problem_id: str | None = None
+    path: str | None = None
+    sha256: str | None = None
+    track: str | None = None
+
+    @property
+    def judge(self) -> str:
+        if not self.ok:
+            return "none"
+        return {"solution-numeric": "numeric", "solution-formal": "lean"}.get(self.route, "none")
+
+    def doc(self) -> dict:
+        return {"contract": "opp-gate/1", "route": self.route, "routes": self.routes, "ok": self.ok,
+                "message": self.message, "checks": self.checks, "head_sha": self.head_sha,
+                "base_sha": self.base_sha, "pr": self.pr, "problem_id": self.problem_id, "path": self.path,
+                "sha256": self.sha256, "track": self.track, "judge": self.judge}
+
+
+class GateFail(Exception):
+    pass
+
+
+def lean_cheap_gate(text: str, family: str, version: str, policy: dict) -> None:
+    """Header (RULES 8) and banned tokens. Raises ContractError with the reason."""
+    try:
+        header = o.parse_lean_header(text)
+    except o.ContractError as exc:
+        raise o.ContractError(str(exc)) from None
+    if header["family"] != family or header["version"] != str(version):
+        raise o.ContractError(policy["messages"]["header-mismatch"])
+    body = text[o.LEAN_HEADER.match(text).end():]
+    m = _LEAN_TOKEN.search(body)
+    if m:
+        raise o.ContractError(f"the file uses `{m.group(1)}`, which the Lean cheap gate does not allow")
+
+
+def filename_date_ok(date_text: str, first_run: str) -> bool:
+    try:
+        d = _dt.date.fromisoformat(date_text)
+    except ValueError:
+        return False
+    limit = _dt.date.fromisoformat(first_run[:10]) + _dt.timedelta(days=1)
+    return d <= limit
+
+
+def run_gate(base: Path, head: Path, ev: Event, api: GitHub | None, now: str | None = None) -> tuple[GateResult, bytes | None]:
+    """Classify the PR and run its route's cheap checks. Returns (result, solution bytes)."""
+    policy = o.load_path_policy(base)
+    roster = load_roster(base)
+    head_sha = ev.head_sha
+    base_sha = ev.base_sha
+    if base_sha is None:      # manual run: compare with the default branch
+        base_sha = v_sha40(git(head, "rev-parse", f"refs/remotes/origin/{ev.default_branch}").decode().strip())
+    changes = o.git_changes(head, base_sha, head_sha)
+    r = o.classify(changes, policy)
+    res = GateResult(r.route, list(r.routes), r.ok, r.message, head_sha=head_sha, base_sha=base_sha, pr=ev.pr)
+    res.checks.append(f"{len(changes)} changed path(s); route {r.route}")
+    data: bytes | None = None
+    prio = Priority(api) if api is not None else None
+    author = None
+    try:
+        if not r.ok:
+            raise GateFail(r.message)
+        if ev.pr is not None:
+            if api is None:
+                raise GateFail("the gate needs the GitHub API for a pull request")
+            pull = api.get(f"/pulls/{ev.pr}")
+            author = v_login((pull.get("user") or {}).get("login") if isinstance(pull, dict) else None, "PR author")
+        else:
+            author = ev.actor
+        if r.solution is not None:
+            data = _solution_checks(base, head, head_sha, changes[0], r.solution, author, ev, policy, res, prio, now)
+        if ev.pr is not None:
+            _limit_checks(api, ev.pr, author, roster, policy, r.route, res)
+            if r.solution is not None and data is not None:
+                _open_pr_duplicates(api, prio, ev.pr, res, data, policy)
+    except GateFail as exc:
+        res.ok = False
+        res.message = str(exc)
+    except (o.ContractError, CIError) as exc:
+        res.ok = False
+        res.message = str(exc)
+    return res, data
+
+
+def _solution_checks(base: Path, head: Path, head_sha: str, change: o.Change, parsed: dict, author: str | None,
+                     ev: Event, policy: dict, res: GateResult, prio: Priority | None, now: str | None) -> bytes:
+    msgs = policy["messages"]
+    path = change.path
+    track = parsed["track"]
+    family = parsed["family"]
+    res.path, res.track = path, track
+    fam_dir = o.problem_dir(base, family)
+    if not (fam_dir / "problem.yaml").is_file():
+        raise GateFail(f"problem family `{family}` does not exist on main (a catalog entry or an unknown "
+                       "family has no judge and accepts no solution)")
+    prob = o.load_problem(base, family)
+    if prob["track"] != track:
+        raise GateFail(f"`{family}` is a {prob['track']} family; this file is a {track} solution")
+    if track == "numeric":
+        insts = {i.id: i for i in o.instances(base, family)}
+        inst = insts.get(parsed["instance"])
+        if inst is None:
+            raise GateFail(f"instance `{family}/{parsed['instance']}` does not exist on main")
+        if not (fam_dir / prob["verifier"]["entry"]).is_file() or not (fam_dir / "schema.json").is_file():
+            raise GateFail(f"`{family}` has no verifier on main, so it accepts no solution")
+        max_bytes = prob["verifier"]["max_solution_bytes"]
+        inst_state = inst.state
+    else:
+        if str(prob["statement"]["version"]) != parsed["version"]:
+            raise GateFail(f"`{family}` is at statement version {prob['statement']['version']}; "
+                           f"solutions go under solutions/v{prob['statement']['version']}/")
+        if not (fam_dir / "Challenge.lean").is_file():
+            raise GateFail(f"`{family}` has no Challenge.lean on main, so it accepts no solution")
+        max_bytes = prob["formal"]["max_solution_bytes"]
+        inst_state = "published"
+    pid = problem_id_of(parsed)
+    res.problem_id = pid
+    res.checks.append(f"problem {pid} exists on main ({track})")
+    if not family_open(prob) or inst_state == "draft":
+        raise GateFail(msgs["not-open"])
+    if policy["tracks"].get(track) != "open" and prob.get("selftest") is not True:
+        raise GateFail(msgs["track-closed"])
+    res.checks.append("family and instance open; track switch " + str(policy["tracks"].get(track))
+                      + (" (self-test family exempt)" if prob.get("selftest") is True else ""))
+    if author is None or parsed["login"] != author:
+        raise GateFail("the login in the solution path must equal the PR author's GitHub login exactly")
+    res.checks.append("path login equals the PR author")
+    entry = tree_entry(head, head_sha, path)
+    if entry is None or entry[1] != "blob" or entry[0] not in ("100644", "100755"):
+        raise GateFail(msgs["symlink"])
+    try:
+        data = read_blob(head, entry[2], max_bytes)
+    except o.ContractError as exc:
+        raise GateFail(f"size: {exc}") from None
+    res.sha256 = o.sha256_id(data)
+    res.checks.append(f"size {len(data)} bytes (limit {max_bytes})")
+    if track == "numeric":
+        try:
+            doc = o.load_untrusted_json(data, max_bytes)
+        except o.ContractError as exc:
+            raise GateFail(f"the solution file is not acceptable JSON: {exc}") from None
+        errs = o.validate(doc, "solution")
+        if errs:
+            raise GateFail("the solution file does not match the solution contract at: "
+                           + ", ".join(sorted({e.split(':', 1)[0] for e in errs})[:5]))
+        if doc["problem"] != pid:
+            raise GateFail(f"the file's `problem` field does not name {pid}")
+        fam_schema = json.loads((fam_dir / "schema.json").read_text(encoding="utf-8"))
+        errs = o.validate_with(doc["payload"], fam_schema)
+        if errs:
+            raise GateFail(f"the payload does not match problems/{family}/schema.json at: "
+                           + ", ".join(sorted({e.split(':', 1)[0] for e in errs})[:5]))
+        if not o.solution_name_ok(path, data):
+            raise GateFail("the file name must end in the first 7 hex characters of the file's SHA-256")
+        first = None
+        if prio is not None and ev.pr is not None:
+            first = prio.first_check_run(ev.pr)
+        first = first or now or now_utc()
+        if not filename_date_ok(parsed["date"], first):
+            raise GateFail("the date in the file name must be a valid date no later than the PR's first check run plus one day")
+        res.checks.append("solution contract, family schema, name hash and date")
+    else:
+        try:
+            text = data.decode("utf-8")
+            o._check_strings(text)
+        except (UnicodeDecodeError, o.ContractError):
+            raise GateFail("the Lean file must be UTF-8 without control or bidirectional-override characters") from None
+        try:
+            lean_cheap_gate(text, family, parsed["version"], policy)
+        except o.ContractError as exc:
+            raise GateFail(str(exc)) from None
+        res.checks.append("Lean header and cheap gate (banned tokens)")
+    if track == "numeric":
+        same = o.same_content_paths(base, pid, data)
+    else:
+        same = [p for p in _formal_solutions(base, family, parsed["version"]) if o.sha256_hex((base / p).read_bytes()) == o.sha256_hex(data)]
+    if same:
+        raise GateFail(msgs["duplicate-content"])
+    res.checks.append("no identical file under this instance on main")
+    return data
+
+
+def _formal_solutions(base: Path, family: str, version: str) -> list[str]:
+    folder = o.problem_dir(base, family) / "solutions" / f"v{version}"
+    if not folder.is_dir():
+        return []
+    return [str(f.relative_to(base)) for f in sorted(folder.iterdir()) if f.is_file() and not f.is_symlink()]
+
+
+def _pr_files(api: GitHub, pr: int) -> list[dict]:
+    return [f for f in api.paginate(f"/pulls/{pr}/files") if isinstance(f, dict)]
+
+
+def _limit_checks(api: GitHub, pr: int, author: str, roster: dict, policy: dict, route: str, res: GateResult) -> None:
+    """D-016: at most 3 open PRs per author not on the roster, at most one formal solution."""
+    if roster_roles(roster, author):
+        res.checks.append("PR limits: author is on the roster (exempt)")
+        return
+    mine = []
+    for p in api.paginate("/pulls", {"state": "open"}):
+        if not isinstance(p, dict) or p.get("number") == pr:
+            continue
+        login = (p.get("user") or {}).get("login")
+        if isinstance(login, str) and login == author:
+            mine.append(v_int(p.get("number"), "pull request number"))
+    if len(mine) >= 3:
+        raise GateFail(policy["messages"]["pr-limit"])
+    if route == "solution-formal":
+        pat = re.compile(policy["solution_patterns"]["formal"])
+        for n in mine:
+            if any(isinstance(f.get("filename"), str) and pat.fullmatch(f["filename"]) for f in _pr_files(api, n)):
+                raise GateFail(policy["messages"]["pr-limit"])
+    res.checks.append(f"PR limits: {len(mine)} other open PR(s) by the author")
+
+
+def _open_pr_duplicates(api: GitHub, prio: Priority, pr: int, res: GateResult, data: bytes, policy: dict) -> None:
+    """RULES 2.1: a file whose bytes equal a file in another open solution PR that came first."""
+    blob = git_blob_sha(data)
+    sol_area = re.compile(policy["solutions_area"])
+    mine_er = None
+    for p in api.paginate("/pulls", {"state": "open"}):
+        if not isinstance(p, dict) or p.get("number") == pr:
+            continue
+        n = v_int(p.get("number"), "pull request number")
+        for f in _pr_files(api, n):
+            name = f.get("filename")
+            if f.get("status") != "added" or f.get("sha") != blob or not isinstance(name, str) \
+                    or not sol_area.match(name):
+                continue
+            parsed = o.parse_solution_path(name, policy)
+            if not parsed or problem_id_of(parsed) != res.problem_id:
+                continue
+            content = api.get(f"/git/blobs/{blob}")
+            raw = base64.b64decode(content.get("content", "")) if isinstance(content, dict) else b""
+            if o.sha256_id(raw) != res.sha256:
+                continue
+            theirs = prio.earliest_run(n, name, blob)
+            if mine_er is None:
+                mine_er = prio.earliest_run(pr, res.path, blob) or now_utc()
+            if theirs is not None and (theirs, n) < (mine_er, pr):
+                raise GateFail(policy["messages"]["duplicate-content"])
+    res.checks.append("no earlier open PR with identical bytes")
+
+
+def write_targets(out: Path, head_sha: str | None, kind: str, targets: list[dict], files: dict[str, bytes],
+                  policy: dict) -> dict:
+    doc = {"head_sha": head_sha, "kind": kind, "targets": targets}
+    validate_targets(doc, policy)
+    for t in targets:
+        if o.sha256_id(files[t["path"]]) != t["sha256"]:
+            raise CIError("internal: target bytes do not match their hash")
+        dest = out / "files" / t["path"]
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(files[t["path"]])
+    write_json(out / "targets.json", doc)
+    return doc
+
+
+def validate_targets(doc: Any, policy: dict) -> dict:
+    """PLAN 2.7 hand-off. Optional per-target `kind` (record | reverify) refines the record kind."""
+    if not isinstance(doc, dict) or set(doc) != {"head_sha", "kind", "targets"}:
+        raise CIError("targets.json must have exactly head_sha, kind and targets")
+    if doc["head_sha"] is not None:
+        v_sha40(doc["head_sha"], "targets head_sha")
+    if doc["kind"] not in JUDGE_KINDS:
+        raise CIError("targets.json kind is not a judge kind")
+    if doc["kind"] == "pr-check" and doc["head_sha"] is None:
+        raise CIError("pr-check targets need head_sha")
+    ts = doc["targets"]
+    if not isinstance(ts, list) or len(ts) > MAX_TARGETS:
+        raise CIError("targets.json targets must be a list of at most 5000")
+    seen = set()
+    for t in ts:
+        if not isinstance(t, dict) or not {"problem_id", "path", "sha256", "track"} <= set(t) \
+                or not set(t) <= {"problem_id", "path", "sha256", "track", "kind"}:
+            raise CIError("a target must have problem_id, path, sha256, track (and optionally kind)")
+        if t["track"] not in TRACK_RUNNER:
+            raise CIError("target track must be numeric or formal")
+        if not isinstance(t["sha256"], str) or not SHA256_ID.fullmatch(t["sha256"]):
+            raise CIError("target sha256 is not a sha256 id")
+        if not isinstance(t["problem_id"], str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}", t["problem_id"]):
+            raise CIError("target problem_id is not <family>/<instance>")
+        if "kind" in t and (doc["kind"] not in ("record", "reverify") or t["kind"] not in ("record", "reverify")):
+            raise CIError("a per-target kind is only record or reverify, in a record run")
+        _target_path_ok(t, doc["kind"], policy)
+        if t["path"] in seen:
+            raise CIError("a path appears twice in targets.json")
+        seen.add(t["path"])
+    return doc
+
+
+def reference_target_path(problem_id: str) -> str:
+    fam, inst = problem_id.split("/")
+    return f"reference/{fam}/{inst}.json"
+
+
+def _target_path_ok(t: dict, kind: str, policy: dict) -> None:
+    path = t["path"]
+    if kind == "reference":
+        if path != reference_target_path(t["problem_id"]):
+            raise CIError("a reference target path must be reference/<family>/<instance>.json")
+        return
+    if not _hygienic(path, policy):
+        raise CIError(policy["messages"]["path-hygiene"])
+    parsed = o.parse_solution_path(path, policy)
+    if not parsed or parsed["track"] != t["track"] or problem_id_of(parsed) != t["problem_id"]:
+        raise CIError("a target path is not a solution path of its problem and track")
+
+
+def cmd_gate(a, env, api) -> int:
+    ev = load_event(env)
+    base, head, out = Path(a.base), Path(a.head), Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    started = time.monotonic()
+    res, data = run_gate(base, head, ev, api)
+    if res.ok and res.judge != "none":
+        policy = o.load_path_policy(base)
+        write_targets(out / "targets", res.head_sha, "pr-check",
+                      [{"problem_id": res.problem_id, "path": res.path, "sha256": res.sha256, "track": res.track}],
+                      {res.path: data}, policy)
+    write_json(out / "gate.json", res.doc())
+    set_output(env, "route", res.route)
+    set_output(env, "routes", json.dumps(res.routes))
+    set_output(env, "judge", res.judge)
+    set_output(env, "ok", "true" if res.ok else "false")
+    lines = ["## gate", "", f"- route: `{md(res.route)}` ({', '.join(md(x) for x in res.routes) or 'none'})",
+             f"- head: `{res.head_sha}`", f"- result: {'pass' if res.ok else 'FAIL'}"]
+    if res.message:
+        lines.append(f"- reason: {md(res.message)}")
+    lines += [f"- {md(c)}" for c in res.checks]
+    lines.append(f"- took {time.monotonic() - started:.1f} s")
+    summary(env, lines)
+    return 0 if res.ok else 1
+
+
+# ---------------------------------------------------------------------------
+# Judge (PLAN 2.7): judge downloaded targets with the main-branch runner
+# ---------------------------------------------------------------------------
+
+def partition_of(path: str, partitions: int) -> int:
+    """Audit partition key (R-C-37): the first 8 hex of sha256(path), modulo the partition count."""
+    return int(o.sha256_hex(path.encode("utf-8"))[:8], 16) % partitions
+
+
+def load_targets(tdir: Path, policy: dict, check_files: bool = True) -> dict:
+    doc = o.load_untrusted_json((tdir / "targets.json").read_bytes(), 10_000_000)
+    validate_targets(doc, policy)
+    if check_files:
+        for t in doc["targets"]:
+            f = tdir / "files" / t["path"]
+            if f.is_symlink() or not f.is_file():
+                raise CIError(f"target file missing from the targets artifact (target {t['problem_id']})")
+            if o.file_sha256_id(f) != t["sha256"]:
+                raise CIError(f"target file hash does not match targets.json (target {t['problem_id']})")
+    return doc
+
+
+def _place(repo: Path, rel: str, data: bytes) -> Path:
+    """Put the target bytes at repo/rel (the judge's display path is repo-relative). Existing parents
+    must be real directories; an existing file must already hold these bytes."""
+    dest = repo / rel
+    cur = repo
+    for part in Path(rel).parts[:-1]:
+        cur = cur / part
+        if cur.is_symlink() or (cur.exists() and not cur.is_dir()):
+            raise CIError("a target path crosses a symbolic link or a file")
+    if dest.is_symlink():
+        raise CIError("a target path is a symbolic link")
+    if dest.exists():
+        if dest.read_bytes() != data:
+            raise CIError("the checkout holds different bytes at a target path")
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(data)
+    return dest
+
+
+def cmd_judge(a, env, api) -> int:
+    repo, tdir, out = Path(a.repo), Path(a.targets), Path(a.out)
+    policy = o.load_path_policy(repo)
+    doc = load_targets(tdir, policy)
+    out.mkdir(parents=True, exist_ok=True)
+    if a.track != "numeric":
+        raise CIError("this entry point judges the numeric track; the formal track uses lean-judge.yml")
+    import judge_numeric  # the main-branch runner, from the same trusted checkout
+
+    failures = 0
+    judged = 0
+    lines = ["## judge", ""]
+    for n, t in enumerate(doc["targets"]):
+        if t["track"] != a.track:
+            continue
+        if a.partitions > 1 and partition_of(t["path"], a.partitions) != a.partition:
+            continue
+        data = (tdir / "files" / t["path"]).read_bytes()
+        dest = _place(repo, t["path"], data)
+        kind = t.get("kind", doc["kind"])
+        head = doc["head_sha"] if kind == "pr-check" else None
+        try:
+            report = judge_numeric.run_numeric(repo, t["problem_id"], dest, kind, head_sha=head)
+            if kind == "reference":
+                # RULES 3.2: in a reference judge output, path is reference_config.source
+                rc = (o.load_baseline(repo, t["problem_id"]) or {}).get("reference_config") or {}
+                report["path"] = rc.get("source")
+                if o.validate(report, "judge-output"):
+                    raise o.ContractError("the reference judge output does not validate")
+        except (o.ContractError, ValueError) as exc:
+            failures += 1
+            lines.append(f"- target {n} ({md(t['problem_id'])}): the runner refused it: {md(str(exc)[:200])}")
+            continue
+        write_json(out / f"{n}.json", report)
+        judged += 1
+        lines.append(f"- target {n} ({md(t['problem_id'])}): {report['outcome']}"
+                     + (f" ({md(safe_code(report.get('code')))})" if report.get("code") else ""))
+    lines.append(f"- judged {judged}, refused {failures}")
+    summary(env, lines)
+    return 1 if failures else 0
+
+
+# ---------------------------------------------------------------------------
+# Verdict (RULES 6)
+# ---------------------------------------------------------------------------
+
+def verdict_decision(routes: list[str], jobs: dict[str, str], head_sha: str, gate_file_sha256: str | None,
+                     judge_reports: dict | None = None) -> tuple[bool, str]:
+    """True only if every requirement of the route(s) succeeded and, for a solution route, the judge
+    report names this head SHA, the gate's file hash and outcome `accepted`. Fails closed on anything
+    missing, skipped, cancelled, neutral or unknown."""
+    if not isinstance(routes, list) or not routes:
+        return False, "the gate produced no route"
+    unknown = [r for r in routes if r not in REQUIREMENTS]
+    if unknown:
+        return False, f"unknown route(s): {', '.join(map(str, unknown))[:200]}"
+    solution = [r for r in routes if r in JUDGE_JOB]
+    if solution and len(routes) != 1:
+        return False, "a solution route cannot be combined with another route"
+    need: list[str] = []
+    for r in routes:
+        for j in REQUIREMENTS[r]:
+            if j not in need:
+                need.append(j)
+    jobs = jobs if isinstance(jobs, dict) else {}
+    for j in need:
+        res = jobs.get(j)
+        if res != "success":
+            return False, f"required job `{j}` is {res if isinstance(res, str) else 'missing'}"
+    if solution:
+        job, runner = JUDGE_JOB[solution[0]]
+        if not isinstance(head_sha, str) or not SHA40.fullmatch(head_sha):
+            return False, "no head SHA to bind the verdict to"
+        if not isinstance(gate_file_sha256, str) or not SHA256_ID.fullmatch(gate_file_sha256):
+            return False, "the gate did not record the solution file hash"
+        rep = (judge_reports or {}).get(job)
+        if not isinstance(rep, dict):
+            return False, f"no judge report from `{job}`"
+        errs = o.validate(rep, "judge-output")
+        if errs:
+            return False, f"the `{job}` report does not validate against judge-output.schema.json"
+        if rep.get("kind") != "pr-check" or rep.get("runner") != runner:
+            return False, f"the `{job}` report is not a {runner} pr-check"
+        if rep.get("head_sha") != head_sha:
+            return False, f"the `{job}` report judged another revision"
+        if rep.get("submission_sha256") != gate_file_sha256:
+            return False, f"the `{job}` report judged a different file"
+        if rep.get("outcome") != "accepted":
+            return False, f"the judge outcome is {rep.get('outcome')}" + \
+                (f" ({safe_code(rep.get('code'))})" if rep.get("code") else "")
+    return True, f"route {'+'.join(routes)}: every requirement passed on {head_sha}"
+
+
+def _read_reports(d: Path | None) -> list[dict]:
+    out = []
+    if d and d.is_dir():
+        for f in sorted(d.rglob("*.json")):
+            if f.is_file() and not f.is_symlink():
+                try:
+                    out.append(o.load_untrusted_json(f.read_bytes(), MAX_REPORT_BYTES))
+                except o.ContractError:
+                    out.append({"invalid": True})
+    return out
+
+
+def earlier_lean_report(api: GitHub, head_sha: str, file_sha256: str, current_run: int | None) -> dict | None:
+    """RULES 6: on a non-judge label or a review event, a lean-judge success from an earlier check-pr
+    run on the same head SHA counts, if its judge report names that SHA and the gate's file hash."""
+    prio = Priority(api)
+    for run in sorted(prio.check_runs(head_sha), key=lambda r: r["created_at"], reverse=True):
+        if run["id"] == current_run:
+            continue
+        jobs = api.paginate(f"/actions/runs/{run['id']}/jobs", key="jobs")
+        ok = any(isinstance(j, dict) and isinstance(j.get("name"), str)
+                 and (j["name"] == "lean-judge" or j["name"].startswith("lean-judge / "))
+                 and j.get("conclusion") == "success" for j in jobs)
+        if not ok:
+            continue
+        for art in api.paginate(f"/actions/runs/{run['id']}/artifacts", key="artifacts"):
+            if not isinstance(art, dict) or art.get("name") != "lean-reports" or art.get("expired"):
+                continue
+            url = art.get("archive_download_url")
+            if not isinstance(url, str) or not url.startswith(api.base + "/"):
+                continue
+            for rep in _zip_reports(api.download(url)):
+                if not o.validate(rep, "judge-output") and rep.get("head_sha") == head_sha \
+                        and rep.get("submission_sha256") == file_sha256 and rep.get("outcome") == "accepted" \
+                        and rep.get("runner") == o.RUNNER_LEAN and rep.get("kind") == "pr-check":
+                    return rep
+    return None
+
+
+def _zip_reports(blob: bytes) -> list[dict]:
+    out = []
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(blob))
+    except zipfile.BadZipFile:
+        return out
+    for info in zf.infolist()[:100]:
+        if info.is_dir() or not info.filename.endswith(".json") or info.file_size > MAX_REPORT_BYTES:
+            continue
+        try:
+            out.append(o.load_untrusted_json(zf.read(info), MAX_REPORT_BYTES))
+        except (o.ContractError, zipfile.BadZipFile, KeyError):
+            continue
+    return out
+
+
+def cmd_verdict(a, env, api) -> int:
+    ev = load_event(env)
+    head_sha = ev.head_sha
+    try:
+        needs = json.loads(env.get("OPP_NEEDS", "") or "null")
+    except json.JSONDecodeError:
+        needs = None
+    jobs = {k: v.get("result") for k, v in needs.items() if isinstance(v, dict)} if isinstance(needs, dict) else {}
+    gate = None
+    gf = Path(a.gate) / "gate.json"
+    if gf.is_file():
+        try:
+            gate = o.load_untrusted_json(gf.read_bytes(), 1_000_000)
+        except o.ContractError:
+            gate = None
+    routes = gate.get("routes") if isinstance(gate, dict) else None
+    file_sha = gate.get("sha256") if isinstance(gate, dict) else None
+    reports: dict = {}
+    ok_extra, why = True, ""
+    if not isinstance(gate, dict):
+        ok_extra, why = False, "no gate result"
+    elif gate.get("head_sha") != head_sha:
+        ok_extra, why = False, "the gate ran on another revision"
+    for job, sub in (("numeric-judge", "numeric-reports"), ("lean-judge", "lean-reports")):
+        reps = _read_reports(Path(a.reports) / sub)
+        if len(reps) == 1:
+            reports[job] = reps[0]
+        elif len(reps) > 1:
+            ok_extra, why = False, f"`{job}` produced {len(reps)} reports for one solution"
+        if reports.get(job) is not None and isinstance(gate, dict):
+            if reports[job].get("problem") != gate.get("problem_id") or reports[job].get("path") != gate.get("path"):
+                ok_extra, why = False, f"the `{job}` report is for another problem or path"
+    if isinstance(routes, list) and routes == ["solution-formal"] and jobs.get("lean-judge") == "skipped" \
+            and ev.pr is not None and not is_judge_label(ev) \
+            and (ev.name == "pull_request_review" or (ev.name == "pull_request" and ev.action == "labeled")):
+        if api is None:
+            raise CIError("the verdict needs the GitHub API to look up an earlier Lean judge run")
+        rep = earlier_lean_report(api, head_sha, file_sha, int(env.get("GITHUB_RUN_ID", "0") or 0))
+        if rep is not None:
+            jobs["lean-judge"] = "success"
+            reports["lean-judge"] = rep
+    ok, msg = verdict_decision(routes if isinstance(routes, list) else [], jobs, head_sha, file_sha, reports)
+    if ok and not ok_extra:
+        ok, msg = False, why
+    need = []
+    for r in routes if isinstance(routes, list) else []:
+        need += [j for j in REQUIREMENTS.get(r, ()) if j not in need]
+    lines = ["## verdict", "", f"- head: `{head_sha}`",
+             f"- route: `{md('+'.join(routes) if isinstance(routes, list) and routes else 'none')}`", "",
+             "| required check | result |", "| --- | --- |"]
+    lines += [f"| {md(j)} | {md(str(jobs.get(j, 'missing')))} |" for j in need] or ["| (none) | |"]
+    if isinstance(gate, dict) and gate.get("message"):
+        lines.append(f"\n- gate: {md(gate['message'])}")
+    lines.append(f"\n**{'PASS' if ok else 'FAIL'}**: {md(msg)}")
+    summary(env, lines)
+    return 0 if ok else 1
+
+
+# ---------------------------------------------------------------------------
+# Route checks (check-pr jobs other than the judges)
+# ---------------------------------------------------------------------------
+
+def _changes_for(a, env) -> tuple[Event, dict, list[o.Change]]:
+    ev = load_event(env)
+    base, head = Path(a.base), Path(a.head)
+    policy = o.load_path_policy(base)
+    base_sha = ev.base_sha or v_sha40(git(head, "rev-parse", f"refs/remotes/origin/{ev.default_branch}").decode().strip())
+    ev.base_sha = base_sha
+    return ev, policy, o.git_changes(head, base_sha, ev.head_sha)
+
+
+def _report(env, title: str, ok_lines: list[str], errors: list[str]) -> int:
+    lines = [f"## {title}", ""] + [f"- {md(x)}" for x in ok_lines] + [f"- FAIL: {md(x)}" for x in errors]
+    lines.append(f"\n**{'PASS' if not errors else 'FAIL'}**")
+    summary(env, lines)
+    return 0 if not errors else 1
+
+
+def _role_approval(api: GitHub | None, ev: Event, roster: dict, role: str, errors: list[str], what: str) -> None:
+    if ev.pr is None:
+        errors.append(f"{what}: a manual run has no reviews; the PR's own run checks the {role} approval")
+        return
+    if api is None:
+        errors.append("the approval check needs the GitHub API")
+        return
+    approved = approvals(api, ev.pr, ev.head_sha)
+    if not any(role in roster_roles(roster, u) for u in approved):
+        errors.append(f"{what} needs an approving review on this head commit from a roster reviewer with role `{role}`")
+
+
+def problem_route_check(base: Path, head: Path, ev: Event, changes: list[o.Change], policy: dict,
+                        api: GitHub | None, run_tests: bool = True) -> tuple[list[str], list[str], dict]:
+    roster = load_roster(base)
+    oks: list[str] = []
+    errors: list[str] = []
+    reverify: dict = {"results": [], "stale_references": []}
+    families = sorted({c.path.split("/")[1] for c in changes if c.path.startswith("problems/") and c.path.count("/") >= 2})
+    with tempfile.TemporaryDirectory() as td:
+        tree = Path(td) / "head"
+        tree.mkdir()
+        if list_tree(head, ev.head_sha, "formal"):
+            export_tree(head, ev.head_sha, ["formal"], tree, policy)
+        for fam in families:
+            if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", fam):
+                errors.append("a family folder name is not a family id")
+                continue
+            entries = list_tree(head, ev.head_sha, f"problems/{fam}")
+            on_base = (o.problem_dir(base, fam) / "problem.yaml").is_file()
+            if not entries:
+                errors.append(f"`{fam}`: a PR may not delete a family")
+                continue
+            bad = [p for _, _, _, p in entries
+                   if (p.count("/") == 2 and p.split("/")[2] not in FAMILY_ROOT_FILES)
+                   or (p.count("/") > 2 and p.split("/")[2] not in FAMILY_ROOT_DIRS)]
+            if bad:
+                errors.append(f"`{fam}`: the family root may hold only problem.yaml, statement.md, verifier.py or "
+                              "Challenge.lean, schema.json, README.md and baselines/, tests/, starter/, solutions/")
+                continue
+            try:
+                export_tree(head, ev.head_sha, [f"problems/{fam}"], tree, policy)
+                new = o.load_problem(tree, fam)
+                insts = o.instances(tree, fam)
+                for i in insts:
+                    o.spec_manifest(tree, i.problem_id)
+                    o.load_baseline(tree, i.problem_id)
+            except (o.ContractError, CIError, OSError, KeyError) as exc:
+                errors.append(f"`{fam}`: specification does not validate: {str(exc)[:200]}")
+                continue
+            oks.append(f"`{fam}`: specification validates ({len(insts)} instance(s))")
+            if on_base:
+                old = o.load_problem(base, fam)
+                old_insts = {i.id: i for i in o.instances(base, fam)}
+                new_insts = {i.id: i for i in insts}
+                if old["track"] != new["track"]:
+                    errors.append(f"`{fam}`: a family may not change track")
+                    continue
+                if old["track"] == "numeric":
+                    gone = sorted(set(old_insts) - set(new_insts))
+                    if gone:
+                        errors.append(f"`{fam}`: a PR may not remove an instance ({', '.join(gone)})")
+                    pairs = [(old_insts[i].problem_id, new_insts[i].problem_id) for i in sorted(new_insts) if i in old_insts]
+                else:
+                    pairs = [(next(iter(old_insts.values())).problem_id, insts[0].problem_id)]
+                changed = []
+                for old_id, new_id in pairs:
+                    m_old, _ = o.spec_manifest(base, old_id)
+                    m_new, _ = o.spec_manifest(tree, new_id)
+                    if any(m_old[k] != m_new[k] for k in ("inputs", "judge", "params", "env_id")):
+                        changed.append((old_id, o.sha256_id(o.canonical_json(m_old))))
+                if changed and new["version"] <= old["version"]:
+                    errors.append(f"`{fam}`: a hashed input (schema.json, verifier.py or Challenge.lean, the judge "
+                                  f"block or instance params) changed, so `version` must increase (is {new['version']})")
+                for old_id, old_spec in changed:
+                    _reverify_entries(base, old_id, old_spec, reverify)
+                oks.append(f"`{fam}`: {len(changed)} instance(s) get a new spec_id" if changed
+                           else f"`{fam}`: no hashed input changed")
+            if run_tests:
+                tests = [p for _, _, _, p in entries if p.startswith(f"problems/{fam}/tests/") and p.endswith(".py")]
+                if new["track"] == "numeric" and not tests:
+                    errors.append(f"`{fam}`: a numeric family needs tests/ (valid, invalid, duplicate, close-but-distinct, near-threshold)")
+                elif tests:
+                    rc = _run_family_tests(head, fam)
+                    (oks if rc == 0 else errors).append(f"`{fam}`: family tests exit {rc}")
+            for role in PROBLEM_ROLES[new["track"]]:
+                _role_approval(api, ev, roster, role, errors, f"`{fam}`")
+    return oks, errors, reverify
+
+
+def _reverify_entries(base: Path, problem_id: str, old_spec: str, reverify: dict) -> None:
+    inst = o.get_instance(base, problem_id)
+    folder = o.problem_dir(base, inst.family) / "solutions" / inst.id      # n-XXXX, or v<n> for formal
+    if folder.is_dir():
+        for f in sorted(folder.rglob("*")):
+            if f.is_file() and not f.is_symlink():
+                reverify["results"].append({"problem": problem_id, "path": f.relative_to(base).as_posix(),
+                                            "sha256": o.file_sha256_id(f), "old_spec_id": old_spec})
+    try:
+        bl = o.load_baseline(base, problem_id)
+    except o.ContractError:
+        bl = None
+    if bl and bl.get("recomputed") and bl["recomputed"].get("spec_id") == old_spec:
+        reverify["stale_references"].append({"problem": problem_id, "spec_id": old_spec})
+
+
+def _run_family_tests(head: Path, family: str) -> int:
+    """The PR's own family tests, in the PR's environment (a read-only job with no secrets)."""
+    cmd = ["uv", "run", "--frozen", "pytest", "-q", "-p", "no:cacheprovider", f"problems/{family}/tests"]
+    try:
+        p = subprocess.run(cmd, cwd=head, timeout=1500)
+    except subprocess.TimeoutExpired:
+        return 124
+    return p.returncode
+
+
+def cmd_problem_checks(a, env, api) -> int:
+    ev, policy, changes = _changes_for(a, env)
+    oks, errors, reverify = problem_route_check(Path(a.base), Path(a.head), ev, changes, policy, api,
+                                                run_tests=not a.no_tests)
+    write_json(Path(a.out) / "reverify.json", reverify)
+    lines = [f"re-verification list: {len(reverify['results'])} result(s), "
+             f"{len(reverify['stale_references'])} reference(s) that become stale"]
+    lines += [f"re-verify {r['problem']} {r['path']}" for r in reverify["results"][:100]]
+    return _report(env, "problem checks", oks + lines, errors)
+
+
+def formal_reverify(base: Path) -> dict:
+    out = {"results": [], "stale_references": []}
+    for fam in o.list_families(base):
+        prob = o.load_problem(base, fam)
+        if prob["track"] != "formal":
+            continue
+        pid = o.instances(base, fam)[0].problem_id
+        _reverify_entries(base, pid, o.spec_id(base, pid), out)
+    return out
+
+
+def cmd_formal_env_checks(a, env, api) -> int:
+    ev, policy, changes = _changes_for(a, env)
+    base = Path(a.base)
+    roster = load_roster(base)
+    errors: list[str] = []
+    reverify = formal_reverify(base)
+    write_json(Path(a.out) / "reverify.json", reverify)
+    oks = [f"re-verification list: every formal result ({len(reverify['results'])}), because env_id changes"]
+    if not (base / LEAN_JUDGE_WORKFLOW).is_file():
+        errors.append("formal track browse-only: the Lean judge (.github/workflows/lean-judge.yml) is not on main, "
+                      "so the environment build and the judge fixtures cannot be checked")
+    else:
+        errors.append("the environment build and the judge fixtures run in lean-judge.yml; wire its formal-env call "
+                      "into check-pr before this route can pass")
+    _role_approval(api, ev, roster, "lean", errors, "a formal/ change")
+    return _report(env, "formal-env checks", oks, errors)
+
+
+def catalog_route_check(head: Path, ev: Event, changes: list[o.Change], policy: dict) -> tuple[list[str], list[str]]:
+    oks, errors = [], []
+    changed = {c.path for c in changes if c.path.startswith("catalog/") and c.status != "D"}
+    docs: dict[str, Any] = {}
+    ids: dict[str, list[str]] = {}
+    for mode, typ, oid, path in list_tree(head, ev.head_sha, "catalog"):
+        if not re.fullmatch(r"catalog/[a-z0-9][a-z0-9-]{0,80}\.yaml", path):
+            if path in changed:
+                errors.append("a catalog file must be catalog/<id>.yaml")
+            continue
+        if mode in ("120000", "160000"):
+            if path in changed:
+                errors.append(policy["messages"]["symlink"])
+            continue
+        try:
+            doc = o.load_yaml_text(read_blob(head, oid, 1_000_000).decode("utf-8"), path)
+        except (o.ContractError, UnicodeDecodeError) as exc:
+            if path in changed:
+                errors.append(f"{path}: {str(exc)[:200]}")
+            continue
+        docs[path] = doc
+        if isinstance(doc, dict) and isinstance(doc.get("id"), str):
+            ids.setdefault(doc["id"], []).append(path)
+    for path in sorted(changed):
+        if path not in docs:
+            continue
+        doc = docs[path]
+        errs = o.validate(doc, "catalog")
+        if errs:
+            errors.append(f"{path}: catalog schema: " + ", ".join(sorted({e.split(':', 1)[0] for e in errs})[:5]))
+            continue
+        bad = False
+        if doc["id"] != path[len("catalog/"):-len(".yaml")]:
+            errors.append(f"{path}: id must equal the file name")
+            bad = True
+        if len(ids.get(doc["id"], [])) > 1:
+            errors.append(f"{path}: id `{doc['id']}` is not unique in catalog/")
+            bad = True
+        for src in doc["sources"]:
+            u = urllib.parse.urlsplit(src)
+            if u.scheme != "https" or not u.hostname or "@" in u.netloc or not src.isascii() \
+                    or not re.fullmatch(r"[A-Za-z0-9.-]+", u.hostname) or "." not in u.hostname:
+                errors.append(f"{path}: a source is not a well-formed https URL")
+                bad = True
+                break
+        if not bad:
+            oks.append(f"{path}: valid, unique id, https sources")
+    for c in changes:
+        if c.path.startswith("catalog/") and c.status == "D":
+            oks.append(f"{c.path}: removed")
+    return oks, errors
+
+
+def cmd_catalog_checks(a, env, api) -> int:
+    ev, policy, changes = _changes_for(a, env)
+    oks, errors = catalog_route_check(Path(a.head), ev, changes, policy)
+    return _report(env, "catalog checks", oks, errors)
+
+
+DECISION_PATH = re.compile(r"decisions/(?P<family>[a-z0-9][a-z0-9-]{0,62})/(?P<instance>[a-z0-9][a-z0-9-]{0,62})/"
+                           r"(?P<name>[0-9a-f]{64}|instance)\.yaml")
+
+
+def decision_route_check(base: Path, head: Path, ev: Event, changes: list[o.Change], policy: dict,
+                         api: GitHub | None, records_ref: str = "refs/remotes/origin/records") -> tuple[list[str], list[str]]:
+    roster = load_roster(base)
+    oks, errors = [], []
+    reviewers: dict[str, set[str]] = {}
+    for c in changes:
+        if not c.path.startswith("decisions/"):
+            continue
+        if c.status != "A" and c.status != "M":
+            errors.append(f"{c.path}: a decision file is never deleted, renamed or retyped")
+            continue
+        m = DECISION_PATH.fullmatch(c.path)
+        if not m:
+            errors.append(f"{c.path}: decision files live at decisions/<family>/<instance>/<submission hex>.yaml or instance.yaml")
+            continue
+        entry = tree_entry(head, ev.head_sha, c.path)
+        if entry is None or entry[0] not in ("100644", "100755"):
+            errors.append(f"{c.path}: {policy['messages']['symlink']}")
+            continue
+        try:
+            doc = o.load_yaml_text(read_blob(head, entry[2], 1_000_000).decode("utf-8"), c.path)
+        except (o.ContractError, UnicodeDecodeError) as exc:
+            errors.append(f"{c.path}: {str(exc)[:200]}")
+            continue
+        errs = o.validate(doc, "decision")
+        if errs:
+            errors.append(f"{c.path}: decision schema: " + ", ".join(sorted({e.split(':', 1)[0] for e in errs})[:5]))
+            continue
+        pid = f"{m['family']}/{m['instance']}"
+        want_sub = None if m["name"] == "instance" else "sha256:" + m["name"]
+        if doc["problem"] != pid or doc["submission_sha256"] != want_sub:
+            errors.append(f"{c.path}: the file's problem and submission_sha256 must match its path")
+            continue
+        old_entries: list = []
+        base_file = base / c.path
+        if base_file.is_file():
+            try:
+                old_entries = o.load_yaml(base_file)["entries"]
+            except (o.ContractError, KeyError, TypeError):
+                errors.append(f"{c.path}: the version on main does not parse")
+                continue
+        if doc["entries"][:len(old_entries)] != old_entries:
+            errors.append(f"{c.path}: entries are append-only; the entries on main must be an exact prefix")
+            continue
+        new_entries = doc["entries"][len(old_entries):]
+        try:
+            o.get_instance(base, pid)
+        except o.ContractError:
+            errors.append(f"{c.path}: {pid} does not exist on main")
+            continue
+        if want_sub is not None:
+            paths = _paths_with_hash(base, pid, want_sub)
+            if not paths:
+                errors.append(f"{c.path}: no solution file on main has that sha256")
+                continue
+            for e in new_entries:
+                if e.get("path") is not None and e["path"] not in paths:
+                    errors.append(f"{c.path}: an entry names a path that does not hold that submission")
+            rec_dir = f"records/{m['family']}/{m['instance']}/{m['name']}"
+            has_ref = git(head, "rev-parse", "--verify", "--quiet", records_ref, check=False).strip()
+            if not has_ref or not git(head, "ls-tree", "--name-only", records_ref, "--", rec_dir + "/", check=False).strip():
+                errors.append(f"{c.path}: no record for that submission exists on `records`")
+                continue
+        for e in new_entries:
+            role = (roster.get("decision_roles") or {}).get(e["kind"])
+            if role is None or role not in roster_roles(roster, e["reviewer"]):
+                errors.append(f"{c.path}: reviewer of a `{e['kind']}` entry must be on the roster with role `{role}`")
+                continue
+            reviewers.setdefault(e["reviewer"], set()).add(e["kind"])
+        oks.append(f"{c.path}: valid, append-only ({len(new_entries)} new entr{'y' if len(new_entries) == 1 else 'ies'})")
+    if reviewers:
+        if ev.pr is None or api is None:
+            errors.append("named reviewers' approvals can only be checked on a pull request")
+        else:
+            approved = {u.casefold() for u in approvals(api, ev.pr, ev.head_sha)}
+            for r in sorted(reviewers):
+                if r.casefold() not in approved:
+                    errors.append(f"reviewer `{r}` named in a new entry has not approved this head commit")
+                else:
+                    oks.append(f"reviewer `{r}` approved this head commit")
+    return oks, errors
+
+
+def _paths_with_hash(base: Path, problem_id: str, sha: str) -> list[str]:
+    inst = o.get_instance(base, problem_id)
+    folder = o.problem_dir(base, inst.family) / "solutions" / inst.id
+    out = []
+    if folder.is_dir():
+        for f in sorted(folder.rglob("*")):
+            if f.is_file() and not f.is_symlink() and o.file_sha256_id(f) == sha:
+                out.append(f.relative_to(base).as_posix())
+    return out
+
+
+def cmd_decision_checks(a, env, api) -> int:
+    ev, policy, changes = _changes_for(a, env)
+    oks, errors = decision_route_check(Path(a.base), Path(a.head), ev, changes, policy, api)
+    return _report(env, "decision checks", oks, errors)
+
+
+def cmd_platform_checks(a, env, api) -> int:
+    """Lint (byte-compile, W6 scan of the PR's workflows with main's scanner), the PR's unit tests,
+    and a site build. Runs the PR's code in a read-only job that holds no secret."""
+    base, head = Path(a.base), Path(a.head)
+    oks, errors = [], []
+    dirs = [d for d in ("tools", "tests") if (head / d).is_dir()]
+    with tempfile.TemporaryDirectory() as td:
+        p = subprocess.run([sys.executable, "-m", "compileall", "-q", *dirs], cwd=head, capture_output=True,
+                           timeout=600, env={**os.environ, "PYTHONPYCACHEPREFIX": td})
+    (oks if p.returncode == 0 else errors).append(f"byte-compile {', '.join(dirs) or 'nothing'}: exit {p.returncode}")
+    scanner = base / "tools" / "dev" / "checks" / "w6.py"
+    if (head / ".github" / "workflows").is_dir():
+        p = subprocess.run(["uv", "run", str(scanner), str(head / ".github" / "workflows")], capture_output=True,
+                           timeout=600)
+        (oks if p.returncode == 0 else errors).append(f"W6 scan of the PR's workflows (main's scanner): exit {p.returncode}")
+        sys.stdout.write(p.stdout.decode(errors="replace")[-4000:])
+    if a.no_tests:
+        return _report(env, "platform checks", oks, errors)
+    p = subprocess.run(["uv", "run", "--frozen", "pytest", "-q", "-p", "no:cacheprovider"], cwd=head, timeout=2400)
+    (oks if p.returncode == 0 else errors).append(f"unit tests: exit {p.returncode}")
+    if not (head / "tools" / "build_index.py").is_file() or not (head / "tools" / "build_site.py").is_file():
+        errors.append("site build: tools/build_index.py and tools/build_site.py must exist")
+    else:
+        with tempfile.TemporaryDirectory() as td:
+            idx, site, rec = Path(td) / "index", Path(td) / "site", Path(td) / "records"
+            rec.mkdir()
+            git(rec, "init", "-q")      # an empty records history: this build is a smoke test, never published
+            git(rec, "-c", f"user.name={BOT_NAME}", "-c", f"user.email={BOT_EMAIL}", "commit", "-q",
+                "--allow-empty", "-m", "empty records for the platform site build")
+            p1 = subprocess.run(["uv", "run", "tools/build_index.py", "--main", ".", "--records", str(rec),
+                                 "--out", str(idx)], cwd=head, timeout=900)
+            p2 = subprocess.run(["uv", "run", "tools/build_site.py", "--main", ".", "--index", str(idx), "--out",
+                                 str(site)], cwd=head, timeout=900) if p1.returncode == 0 else p1
+            (oks if p2.returncode == 0 else errors).append(f"site build: exit {p2.returncode}")
+    return _report(env, "platform checks", oks, errors)
+
+
+# ---------------------------------------------------------------------------
+# Records branch (RULES 3.2, 4)
+# ---------------------------------------------------------------------------
+
+def _auth_env(env) -> dict:
+    token = env.get("GH_TOKEN") or env.get("GITHUB_TOKEN")
+    if not token:
+        return {}
+    basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    return {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+            "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}"}
+
+
+def records_remote(env) -> str:
+    remote = env.get("OPP_RECORDS_REMOTE")
+    if remote:
+        return remote
+    server = env.get("GITHUB_SERVER_URL", "https://github.com")
+    return f"{server}/{env.get('GITHUB_REPOSITORY', '')}.git"
+
+
+def fetch_records(remote: str, dest: Path, auth: dict, branch: str = "records") -> str | None:
+    """A fresh shallow copy of the records branch in dest (git repo). Returns its head, or None if the
+    branch does not exist yet."""
+    if dest.exists():
+        shutil.rmtree(dest)
+    dest.mkdir(parents=True)
+    git(dest, "init", "-q")
+    git(dest, "config", "user.name", BOT_NAME)
+    git(dest, "config", "user.email", BOT_EMAIL)
+    git(dest, "config", "commit.gpgsign", "false")
+    out = git(dest, "ls-remote", remote, f"refs/heads/{branch}", extra_env=auth).decode().split()
+    if not out:
+        git(dest, "checkout", "-q", "--orphan", branch)
+        return None
+    head = v_sha40(out[0])
+    git(dest, "fetch", "-q", "--depth=1", remote, f"refs/heads/{branch}", extra_env=auth)
+    git(dest, "checkout", "-q", "-B", branch, "FETCH_HEAD")
+    if git(dest, "rev-parse", "HEAD").decode().strip() != head:
+        raise CIError("the fetched records head moved during the fetch; retry")
+    return head
+
+
+def load_records(records_dir: Path | None) -> list[tuple[str, dict]]:
+    """Every record file that parses and validates, with its repo-relative path. A file whose path does
+    not match its content (R-B-85) is ignored here; the index reports it."""
+    out = []
+    if not records_dir or not (records_dir / "records").is_dir():
+        return out
+    for f in sorted((records_dir / "records").rglob("*.json")):
+        if f.is_symlink() or not f.is_file():
+            continue
+        rel = f.relative_to(records_dir).as_posix()
+        try:
+            doc = o.load_untrusted_json(f.read_bytes(), 2_000_000)
+        except o.ContractError:
+            continue
+        if o.validate(doc, "record"):
+            continue
+        try:
+            if doc["run"]["kind"] == "reference":
+                want = o.reference_record_path(doc["problem"], doc["spec"]["spec_id"], doc["run"]["run_id"])
+            else:
+                want = o.record_path(doc["problem"], doc["submission"]["sha256"], doc["spec"]["spec_id"],
+                                     doc["run"]["run_id"], doc["submission"]["path"])
+        except o.ContractError:
+            continue
+        if want == rel:
+            out.append((rel, doc))
+    return out
+
+
+def records_for(records: list[tuple[str, dict]], problem_id: str, sha: str, path: str) -> list[dict]:
+    return [d for _, d in records if d["run"]["kind"] != "reference" and d["problem"] == problem_id
+            and d["submission"]["sha256"] == sha and d["submission"]["path"] == path]
+
+
+@dataclass
+class MainSolution:
+    path: str
+    problem_id: str
+    track: str
+    sha256: str
+    blob: str
+    login: str
+
+
+def main_solutions(main: Path, policy: dict, open_only: bool = True) -> tuple[list[MainSolution], list[str]]:
+    """Solution files on the main checkout that belong to a current, open instance. Returns the list
+    and notes about skipped files."""
+    notes: list[str] = []
+    out = []
+    raw = git(main, "ls-files", "-z", "-s", "--", "problems")
+    sol_area = re.compile(policy["solutions_area"])
+    probs: dict[str, dict | None] = {}
+    for rec in raw.split(b"\0"):
+        if not rec:
+            continue
+        meta, _, name = rec.partition(b"\t")
+        mode, blob, _stage = meta.decode().split()
+        path = name.decode("utf-8", "surrogateescape")
+        if not sol_area.match(path):
+            continue
+        parsed = o.parse_solution_path(path, policy)
+        if not parsed or mode not in ("100644", "100755") or not _hygienic(path, policy):
+            notes.append(f"not a solution file: {path[:120]}")
+            continue
+        fam = parsed["family"]
+        if fam not in probs:
+            try:
+                probs[fam] = o.load_problem(main, fam)
+            except (o.ContractError, OSError):
+                probs[fam] = None
+        prob = probs[fam]
+        if prob is None or prob["track"] != parsed["track"]:
+            notes.append(f"no matching family for {path[:120]}")
+            continue
+        pid = problem_id_of(parsed)
+        try:
+            inst = o.get_instance(main, pid)
+        except o.ContractError:
+            notes.append(f"{path[:120]}: not a current instance (historical or removed)")
+            continue
+        if open_only and (not family_open(prob) or inst.state == "draft"):
+            notes.append(f"{path[:120]}: family or instance not open; no record is made")
+            continue
+        data = (main / path).read_bytes()
+        out.append(MainSolution(path, pid, parsed["track"], o.sha256_id(data), blob, parsed["login"]))
+    return out, notes
+
+
+def record_target_set(main: Path, records: list[tuple[str, dict]], policy: dict) -> tuple[list[dict], list[dict]]:
+    """RULES 4 / PLAN 2.7: every solution path on main without a decisive record/reverify evaluation
+    under its current spec_id, with fewer than 3 failed attempts. Returns (targets, exhausted)."""
+    sols, _ = main_solutions(main, policy)
+    targets, exhausted = [], []
+    specs: dict[str, str] = {}
+    for s in sols:
+        if s.problem_id not in specs:
+            specs[s.problem_id] = o.spec_id(main, s.problem_id)
+        spec = specs[s.problem_id]
+        recs = records_for(records, s.problem_id, s.sha256, s.path)
+        cur = [r for r in recs if r["spec"]["spec_id"] == spec and r["run"]["kind"] in ("record", "reverify")]
+        if any(r["result"]["outcome"] in ("accepted", "rejected") for r in cur):
+            continue
+        failed = sum(1 for r in cur if r["result"]["outcome"] in ("error", "inconclusive"))
+        if failed >= MAX_ATTEMPTS:
+            exhausted.append({"problem_id": s.problem_id, "path": s.path, "sha256": s.sha256, "spec_id": spec})
+            continue
+        earlier = any(r["spec"]["spec_id"] != spec and r["run"]["kind"] in ("record", "reverify") for r in recs)
+        targets.append({"problem_id": s.problem_id, "path": s.path, "sha256": s.sha256, "track": s.track,
+                        "kind": "reverify" if earlier else "record"})
+    return targets, exhausted
+
+
+def cmd_plan_record(a, env, api) -> int:
+    main, out = Path(a.main), Path(a.out)
+    policy = o.load_path_policy(main)
+    main_sha = v_sha40(git(main, "rev-parse", "HEAD").decode().strip())
+    with tempfile.TemporaryDirectory() as td:
+        rec_dir = Path(td) / "records"
+        records_sha = fetch_records(records_remote(env), rec_dir, _auth_env(env))
+        records = load_records(rec_dir)
+        targets, exhausted = record_target_set(main, records, policy)
+    files = {t["path"]: (main / t["path"]).read_bytes() for t in targets}
+    doc = write_targets(out / "targets", None, "record", targets, files, policy)
+    write_json(out / "plan" / "targets.json", doc)
+    tracks = {t["track"] for t in targets}
+    set_output(env, "main_sha", main_sha)
+    set_output(env, "records_sha", records_sha or "")
+    set_output(env, "numeric", "true" if "numeric" in tracks else "false")
+    set_output(env, "lean", "true" if "formal" in tracks else "false")
+    set_output(env, "count", str(len(targets)))
+    lines = ["## plan", "", f"- main `{main_sha}`, records `{records_sha or 'none yet'}`",
+             f"- {len(targets)} target(s): " + ", ".join(f"{md(t['problem_id'])} ({t['kind']})" for t in targets[:50]),
+             f"- {len(exhausted)} result(s) with {MAX_ATTEMPTS} failed attempts, left for a maintainer"]
+    summary(env, lines)
+    return 0
+
+
+def maintainer_dispatch_ok(base: Path, env) -> bool:
+    roster = load_roster(base)
+    actors = {env.get("GITHUB_ACTOR"), env.get("GITHUB_TRIGGERING_ACTOR")} - {None, ""}
+    return bool(actors) and all("maintainer" in roster_roles(roster, x) for x in actors)
+
+
+def _https_fetch(url: str, limit: int) -> bytes:
+    if not url.startswith("https://"):
+        raise CIError("reference_config.source must be https")
+
+    class _HttpsOnly(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            if not newurl.startswith("https://"):
+                raise CIError("the reference source redirected away from https")
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    opener = urllib.request.build_opener(_HttpsOnly)
+    try:
+        with opener.open(urllib.request.Request(url, headers={"User-Agent": "opp-ci"}), timeout=60) as r:
+            data = r.read(limit + 1)
+    except (urllib.error.URLError, OSError) as exc:
+        raise CIError(f"downloading the reference configuration failed ({type(exc).__name__})") from None
+    if len(data) > limit:
+        raise CIError("the reference configuration is larger than the limit")
+    return data
+
+
+PROBLEM_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}")
+REFERENCE_CONVERTER = "tools/reference_convert.py"
+
+
+def load_converter(main: Path):
+    """tools/reference_convert.py `convert(family, fmt, data: bytes) -> dict` (RULES 3.2, D-022), from
+    the same trusted checkout. Missing: the reference chain fails closed."""
+    if not (main / REFERENCE_CONVERTER).is_file():
+        raise CIError(f"{REFERENCE_CONVERTER} is not on main yet, so no reference configuration can be "
+                      "converted and nothing is judged (fails closed)")
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("reference_convert", main / REFERENCE_CONVERTER)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    if not callable(getattr(mod, "convert", None)):
+        raise CIError(f"{REFERENCE_CONVERTER} has no convert(family, fmt, data)")
+    return mod.convert
+
+
+def plan_reference(main: Path, reference: str, out: Path, fetch: Callable[[str, int], bytes] = _https_fetch,
+                   convert: Callable[[str, str, bytes], dict] | None = None) -> dict:
+    """The reference chain's plan (RULES 3.2): validate `reference` (a problem id, full match), download
+    reference_config.source, check its sha256, convert it to a solution document, and hand the payload
+    to the judge as a `reference` target whose sha256 is payload_sha256."""
+    if not isinstance(reference, str) or not PROBLEM_ID.fullmatch(reference):
+        raise CIError("the `reference` input must be <family>/<instance>")
+    policy = o.load_path_policy(main)
+    inst = o.get_instance(main, reference)
+    if inst.problem["track"] != "numeric":
+        raise CIError("reference configurations exist only on the numeric track")
+    bl = o.load_baseline(main, reference)
+    rc = (bl or {}).get("reference_config")
+    if not rc:
+        raise CIError(f"{reference} has no reference_config in its baseline")
+    convert = convert or load_converter(main)
+    data = fetch(rc["source"], MAX_REFERENCE_BYTES)
+    if o.sha256_id(data) != rc["sha256"]:
+        raise CIError("the downloaded reference configuration does not match reference_config.sha256")
+    try:
+        doc = convert(inst.family, rc["format"], data)
+    except Exception as exc:  # noqa: BLE001 (the converter parses external data; any failure stops the chain)
+        raise CIError(f"the converter refused the configuration ({type(exc).__name__})") from None
+    if not isinstance(doc, dict) or o.validate(doc, "solution") or doc.get("problem") != reference:
+        raise CIError("the converter did not return a solution document for this instance")
+    payload = o.canonical_json(doc)
+    target = {"problem_id": reference, "path": reference_target_path(reference), "sha256": o.sha256_id(payload),
+              "track": "numeric"}
+    return write_targets(out, None, "reference", [target], {target["path"]: payload}, policy)
+
+
+def cmd_plan_reference(a, env, api) -> int:
+    main = Path(a.main)
+    if not maintainer_dispatch_ok(main, env):
+        raise CIError("only a maintainer on contracts/roster.yaml may dispatch a reference run")
+    out = Path(a.out)
+    doc = plan_reference(main, env.get("OPP_REFERENCE", ""), out / "targets")
+    write_json(out / "plan" / "targets.json", doc)
+    set_output(env, "main_sha", v_sha40(git(main, "rev-parse", "HEAD").decode().strip()))
+    summary(env, ["## reference plan", "",
+                  f"- {md(doc['targets'][0]['problem_id'])}: configuration downloaded, sha256 matches, converted",
+                  f"- payload {doc['targets'][0]['sha256']}"])
+    return 0
+
+
+class Rejected(Exception):
+    """A judge report that fails validation as data."""
+
+
+def check_report(rep: Any, target: dict, top_kind: str, main: Path, main_sha: str, head_sha: str | None) -> dict:
+    """Validate one judge report against the target the trusted plan named (R-C-18, R-C-19, R-E-149)."""
+    if not isinstance(rep, dict):
+        raise Rejected("not an object")
+    errs = o.validate(rep, "judge-output")
+    if errs:
+        raise Rejected("does not validate against judge-output.schema.json")
+    expected_kind = target.get("kind", top_kind)
+    if rep["kind"] not in (expected_kind, top_kind):
+        raise Rejected("kind differs from the plan")
+    if rep["runner"] != TRACK_RUNNER[target["track"]]:
+        raise Rejected("runner does not match the track")
+    if rep["problem"] != target["problem_id"] or rep["path"] != _report_path(main, top_kind, target):
+        raise Rejected("problem or path differs from the plan")
+    if rep["submission_sha256"] != target["sha256"]:
+        raise Rejected("submission hash differs from the plan")
+    manifest, env_pre = o.spec_manifest(main, target["problem_id"])
+    if rep["spec_id"] != o.sha256_id(o.canonical_json(manifest)):
+        raise Rejected("spec_id differs from the current specification on main")
+    if rep["env_id"] != o.env_id(env_pre):
+        raise Rejected("env_id differs from the specification")
+    if rep["main_sha"] != main_sha:
+        raise Rejected("main_sha is not the commit the plan used")
+    if top_kind == "pr-check" and rep.get("head_sha") != head_sha:
+        raise Rejected("head_sha differs")
+    if rep.get("score") is not None:
+        try:
+            o.Enclosure.of(rep["score"])
+        except o.ContractError:
+            raise Rejected("score is not an enclosure") from None
+    return rep
+
+
+def _report_path(main: Path, kind: str, target: dict) -> str | None:
+    """The `path` a judge report must carry: the solution path, or for a reference run the
+    configuration's source URL (RULES 3.2)."""
+    if kind != "reference":
+        return target["path"]
+    return ((o.load_baseline(main, target["problem_id"]) or {}).get("reference_config") or {}).get("source")
+
+
+def _result_block(rep: dict) -> dict:
+    return {"outcome": rep["outcome"], "code": rep.get("code"), "reason": rep.get("reason"),
+            "score": rep.get("score"), "summary": to_plain(rep.get("summary"))}
+
+
+def _run_block(rep: dict, run_id: str, run_url: str, kind: str) -> dict:
+    return {"run_id": run_id, "kind": kind, "url": run_url, "seconds": to_plain(rep["seconds"]),
+            "budget_s": rep.get("budget_s")}
+
+
+def solution_meta(data: bytes, track: str, max_bytes: int) -> dict | None:
+    """The author's self-reported meta block (numeric) or Lean header, copied as data."""
+    try:
+        if track == "numeric":
+            doc = o.load_untrusted_json(data, max_bytes)
+            return to_plain(doc.get("meta")) if isinstance(doc, dict) and isinstance(doc.get("meta"), dict) else None
+        h = o.parse_lean_header(data.decode("utf-8"))
+        return {k: h[k] for k in ("agent", "model", "human_role", "derived_from")}
+    except (o.ContractError, UnicodeDecodeError):
+        return None
+
+
+@dataclass
+class Writes:
+    files: dict[str, bytes] = field(default_factory=dict)            # new record paths
+    manifests: dict[str, dict] = field(default_factory=dict)         # specs/<hex>.json -> stored manifest
+    issues: list[tuple[str, list[str]]] = field(default_factory=list)
+    rejected: list[str] = field(default_factory=list)
+
+
+def manifest_conflict(existing: Any, ours: dict) -> bool:
+    """RULES 3.2: compare the hashed fields and env, never main_sha."""
+    if not isinstance(existing, dict):
+        return True
+    keys = set(ours) - {"main_sha"}
+    if any(existing.get(k) != ours[k] for k in keys) or set(existing) - set(ours):
+        return True
+    try:
+        return o.manifest_spec_id(existing) != ours["spec_id"]
+    except (o.ContractError, KeyError, TypeError):
+        return True
+
+
+def push_records(rec: Path, remote: str, auth: dict, writes: Writes, message: str, attempts: int = 5) -> str | None:
+    """Commit `writes` on top of the remote records head and push without force; on a rejected push
+    fetch the new head and re-apply (only unique new paths are added, so this is a safe rebase)."""
+    if not writes.files:
+        return None
+    for attempt in range(attempts):
+        if attempt:
+            fetch_records(remote, rec, auth)     # a fresh copy of the new remote head, then re-apply
+        for mpath, man in writes.manifests.items():
+            f = rec / mpath
+            if f.exists():
+                if manifest_conflict(o.load_untrusted_json(f.read_bytes(), 2_000_000), man):
+                    raise CIError(f"{mpath} exists with different hashed fields; refusing to rewrite it")
+            else:
+                write_json(f, man)
+        for rpath, data in writes.files.items():
+            f = rec / rpath
+            if f.exists():
+                raise CIError(f"{rpath} already exists; records are append-only")
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(data)
+        git(rec, "add", "--", *sorted(set(writes.files) | set(writes.manifests)))
+        git(rec, "commit", "-q", "-m", message)
+        p = subprocess.run(["git", "-C", str(rec), "push", "-q", remote, "HEAD:refs/heads/records"],
+                           capture_output=True, timeout=300, env=_git_env(auth))
+        if p.returncode == 0:
+            return v_sha40(git(rec, "rev-parse", "HEAD").decode().strip())
+        err = p.stderr.decode(errors="replace")
+        if not re.search(r"rejected|fetch first|non-fast-forward|stale info|failed to update ref|cannot lock ref", err):
+            raise CIError(f"push to records failed: {err[-300:]}")
+        time.sleep(min(2 ** attempt, 10))
+    raise CIError(f"push to records was rejected {attempts} times")
+
+
+def _current_head(rec: Path) -> str | None:
+    out = git(rec, "rev-parse", "--verify", "--quiet", "HEAD", check=False).strip()
+    return out.decode() if out else None
+
+
+def open_issue(api: GitHub | None, title: str, body: list[str], dry: list | None = None) -> None:
+    """One open issue per title; a repeat adds a comment. Title and body carry only validated ids,
+    enums and codes."""
+    text = "\n".join(body) + "\n"
+    if dry is not None:
+        dry.append((title, text))
+    if api is None:
+        return
+    for issue in api.paginate("/issues", {"state": "open"}):
+        if isinstance(issue, dict) and issue.get("title") == title and "pull_request" not in issue:
+            api.post(f"/issues/{v_int(issue.get('number'))}/comments", {"body": text})
+            return
+    api.post("/issues", {"title": title, "body": text})
+
+
+def _issue_lines(pid: str, path: str | None, sha: str | None, spec: str, outcome: str, code: Any, run_url: str,
+                 rpath: str | None) -> list[str]:
+    lines = [f"- problem: `{pid}`"]
+    if path:
+        lines.append(f"- solution path: `{path}`")
+    if sha:
+        lines.append(f"- submission: `{sha}`")
+    lines += [f"- spec_id: `{spec}`", f"- outcome: `{outcome}`" + (f" (code `{safe_code(code)}`)" if code else ""),
+              f"- run: {run_url}"]
+    if rpath:
+        lines.append(f"- record file: `{rpath}` on the `records` branch")
+    lines.append("\nOpened by the trusted writing job from validated data only. Only a decision file revokes a result.")
+    return lines
+
+
+def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[Any], records: list[tuple[str, dict]],
+                 run_id: str, run_url: str, run_created_at: str, api: GitHub | None) -> Writes:
+    """Everything one record/audit/reference run adds, validated, before anything is pushed. An API
+    error raises (first_seen never falls back)."""
+    if not RUN_ID.fullmatch(run_id):
+        raise CIError("records are written only by GitHub runs (run_id gh-<run>-<attempt>)")
+    if tdoc["kind"] == "pr-check":
+        raise CIError("a pr-check is advice and is never stored as an evaluation")
+    w = Writes()
+    by_key = {(_report_path(main, tdoc["kind"], t), t["sha256"]): t for t in tdoc["targets"]}
+    done = set()
+    prio = Priority(api) if api is not None else None
+    existing = {p for p, _ in records}
+    for n, rep in enumerate(reports):
+        key = (rep.get("path"), rep.get("submission_sha256")) if isinstance(rep, dict) else None
+        t = by_key.get(key) if key else None
+        if t is None:
+            w.rejected.append(f"report {n}: names no planned target")
+            continue
+        if key in done:
+            w.rejected.append(f"report {n}: a second report for one target")
+            continue
+        try:
+            check_report(rep, t, tdoc["kind"], main, main_sha, tdoc["head_sha"])
+        except Rejected as exc:
+            w.rejected.append(f"report {n} ({t['problem_id']}): {exc}")
+            continue
+        done.add(key)
+        stored = o.stored_manifest(main, t["problem_id"], main_sha)
+        spec = stored["spec_id"]
+        w.manifests[o.manifest_path(spec)] = stored
+        kind = t.get("kind", tdoc["kind"])
+        if tdoc["kind"] == "reference":
+            bl = o.load_baseline(main, t["problem_id"]) or {}
+            rc = bl.get("reference_config") or {}
+            doc = {"contract": "opp-record/1", "problem": t["problem_id"], "submission": None,
+                   "spec": {"spec_id": spec, "env_id": stored["env_id"], "main_sha": main_sha},
+                   "run": _run_block(rep, run_id, run_url, "reference"), "result": _result_block(rep),
+                   "review": None,
+                   "reference": {"config_sha256": rc.get("sha256"), "config_source": rc.get("source"),
+                                 "payload_sha256": t["sha256"]}}
+            rpath = o.reference_record_path(t["problem_id"], spec, run_id)
+        else:
+            data = (main / t["path"]).read_bytes()
+            if o.sha256_id(data) != t["sha256"]:
+                w.rejected.append(f"report {n} ({t['problem_id']}): the file on main does not hash to the target")
+                continue
+            prob = o.get_instance(main, t["problem_id"]).problem
+            max_bytes = (prob.get("verifier") or prob.get("formal"))["max_solution_bytes"]
+            login = o.parse_solution_path(t["path"], o.load_path_policy(main))["login"]
+            if kind == "audit":
+                prior = [r for r in records_for(records, t["problem_id"], t["sha256"], t["path"])
+                         if r["run"]["kind"] in ("record", "reverify")]
+                if not prior:
+                    w.rejected.append(f"report {n} ({t['problem_id']}): an audit target without a record")
+                    continue
+                prior.sort(key=lambda r: o.run_order(r["run"]["run_id"]))
+                sub = dict(prior[0]["submission"])
+                review = prior[0]["review"]
+            else:
+                if api is None:
+                    raise CIError("first_seen needs the GitHub API")
+                info = submission_origin(api, prio, main, main_sha, t["path"], git_blob_sha(data), run_created_at)
+                sub = {"sha256": t["sha256"], "path": t["path"], "author": login, "pr": info["pr"],
+                       "head_sha": info["head_sha"], "first_seen": info["first_seen"],
+                       "first_seen_basis": info["first_seen_basis"], "meta": solution_meta(data, t["track"], max_bytes)}
+                review = info["review"]
+            doc = {"contract": "opp-record/1", "problem": t["problem_id"], "submission": sub,
+                   "spec": {"spec_id": spec, "env_id": stored["env_id"], "main_sha": main_sha},
+                   "run": _run_block(rep, run_id, run_url, kind), "result": _result_block(rep),
+                   "review": review, "reference": None}
+            rpath = o.record_path(t["problem_id"], t["sha256"], spec, run_id, t["path"])
+        errs = o.validate(doc, "record")
+        if errs:
+            w.rejected.append(f"report {n} ({t['problem_id']}): the record would not validate ({errs[0][:120]})")
+            continue
+        if doc["result"].get("score") is not None:
+            o.Enclosure.of(doc["result"]["score"])
+        if rpath in existing or rpath in w.files:
+            raise CIError(f"{rpath} already exists; records are append-only")
+        w.files[rpath] = (json.dumps(doc, sort_keys=True, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+        _issues_for(w, doc, rpath, records, run_url)
+    return w
+
+
+def _issues_for(w: Writes, doc: dict, rpath: str, records: list[tuple[str, dict]], run_url: str) -> None:
+    kind, res = doc["run"]["kind"], doc["result"]
+    spec = doc["spec"]["spec_id"]
+    pid = doc["problem"]
+    if kind == "reference":
+        if res["outcome"] != "accepted":
+            w.issues.append((f"reference: {res['outcome']} on {pid}",
+                             _issue_lines(pid, None, None, spec, res["outcome"], res.get("code"), run_url, rpath)))
+        return
+    sub = doc["submission"]
+    allr = records_for(records, pid, sub["sha256"], sub["path"]) + [doc]
+    rec = o.reconcile(allr, spec)
+    short = o.bare_hex(sub["sha256"])[:12]
+    if rec["audit_flag"] == "contradicted":
+        w.issues.append((f"contradiction: evaluations of {pid} {short} disagree",
+                         _issue_lines(pid, sub["path"], sub["sha256"], spec, res["outcome"], res.get("code"), run_url, rpath)))
+    if kind in ("record", "reverify"):
+        if res["outcome"] == "rejected":
+            w.issues.append((f"record: the record run rejected {pid} {short}",
+                             _issue_lines(pid, sub["path"], sub["sha256"], spec, res["outcome"], res.get("code"), run_url, rpath)))
+        elif res["outcome"] in ("error", "inconclusive") and rec["state"] == "record-failed" \
+                and rec["failed_attempts"] >= MAX_ATTEMPTS:
+            w.issues.append((f"record failed: {pid} {short} after {MAX_ATTEMPTS} attempts",
+                             _issue_lines(pid, sub["path"], sub["sha256"], spec, res["outcome"], res.get("code"), run_url, rpath)))
+
+
+def _gather_reports(d: Path) -> list[Any]:
+    out = []
+    if d.is_dir():
+        for f in sorted(d.rglob("*.json")):
+            if f.is_file() and not f.is_symlink():
+                try:
+                    out.append(o.load_untrusted_json(f.read_bytes(), MAX_REPORT_BYTES))
+                except o.ContractError:
+                    out.append(None)
+    return out
+
+
+def run_created_at(api: GitHub, env) -> str:
+    rid = env.get("GITHUB_RUN_ID", "")
+    run = api.get(f"/actions/runs/{int(rid)}")
+    return v_utc(run.get("created_at") if isinstance(run, dict) else None, "run created_at")
+
+
+def write_run(a, env, api, expect_kinds: tuple[str, ...], title: str) -> int:
+    main = Path(a.main)
+    if env.get("GITHUB_REF") != "refs/heads/main":
+        raise CIError("records are written only from runs on refs/heads/main")
+    policy = o.load_path_policy(main)
+    main_sha = v_sha40(env.get("OPP_MAIN_SHA", ""), "OPP_MAIN_SHA")
+    if git(main, "rev-parse", "HEAD").decode().strip() != main_sha:
+        raise CIError("the main checkout is not the commit the plan used")
+    tdoc = load_targets(Path(a.plan), policy, check_files=False)
+    if tdoc["kind"] not in expect_kinds:
+        raise CIError(f"this writer takes {', '.join(expect_kinds)} targets, not {tdoc['kind']}")
+    reports = _gather_reports(Path(a.reports))
+    ev = load_event(env)
+    created = run_created_at(api, env) if api is not None and reports else now_utc()
+    rec = Path(a.work) / "records"
+    remote, auth = records_remote(env), _auth_env(env)
+    fetch_records(remote, rec, auth)
+    records = load_records(rec)
+    writes = build_writes(main, main_sha, tdoc, [r if r is not None else {} for r in reports], records,
+                          ev.run_id, ev.run_url, created, api)
+    planned = {(t["path"], t["sha256"]) for t in tdoc["targets"]}
+    missing = len(planned) - (len(writes.files))
+    new_sha = push_records(rec, remote, auth, writes,
+                           f"records: add {len(writes.files)} evaluation(s) from {ev.run_id}")
+    head = new_sha or _current_head(rec) or ""
+    for t, body in writes.issues:
+        open_issue(api, t, body)
+    set_output(env, "records_sha", head)
+    lines = [f"## {title}", "", f"- main `{main_sha}`", f"- records `{head or 'none yet'}`",
+             f"- wrote {len(writes.files)} record(s) and {len(writes.manifests)} manifest(s) (new or confirmed)",
+             f"- {missing} planned target(s) without a valid report (retried on the next run)",
+             f"- {len(writes.issues)} issue(s) opened or updated"]
+    lines += [f"- REJECTED {md(x)}" for x in writes.rejected]
+    summary(env, lines)
+    return 1 if writes.rejected else 0
+
+
+def cmd_write_records(a, env, api) -> int:
+    return write_run(a, env, api, ("record", "reverify", "reference"), "write")
+
+
+def cmd_first_seen(a, env, api) -> int:
+    main = Path(a.main)
+    path = a.path
+    policy = o.load_path_policy(main)
+    if not o.parse_solution_path(path, policy):
+        raise CIError("not a solution path")
+    data = (main / path).read_bytes()
+    main_sha = git(main, "rev-parse", "HEAD").decode().strip()
+    info = submission_origin(api, Priority(api), main, main_sha, path, git_blob_sha(data), now_utc())
+    print(json.dumps({k: v for k, v in info.items()}, indent=2, sort_keys=True))
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# build-deploy: pins, pending.json, staging
+# ---------------------------------------------------------------------------
+
+STATUS = {"added": "A", "removed": "D", "modified": "M", "renamed": "R", "copied": "A", "changed": "T",
+          "unchanged": "M"}
+
+
+def pending_snapshot(api: GitHub, repo_name: str, policy: dict, fetched_at: str) -> dict:
+    """pending.json (contracts/schemas/pending.schema.json): open PRs that touch a solutions/ folder,
+    with each solution file's sha256 and RULES 5.6 earliest_run."""
+    prio = Priority(api)
+    sol_area = re.compile(policy["solutions_area"])
+    prs = []
+    for p in sorted((x for x in api.paginate("/pulls", {"state": "open"}) if isinstance(x, dict)),
+                    key=lambda x: x.get("number") if isinstance(x.get("number"), int) else 0):
+        try:
+            n = v_int(p.get("number"), "pull request number")
+            author = v_login((p.get("user") or {}).get("login"), "PR author")
+            head = v_sha40((p.get("head") or {}).get("sha"), "head sha")
+            created = v_utc(p.get("created_at"), "created_at")
+        except CIError:
+            continue
+        files = _pr_files(api, n)
+        if not any(isinstance(f.get("filename"), str) and sol_area.match(f["filename"]) for f in files):
+            continue
+        entries = []
+        for f in files[:policy["limits"]["max_changed_files"]]:
+            path = f.get("filename")
+            status = STATUS.get(f.get("status"))
+            if not isinstance(path, str) or status is None or len(path) > 200 or not _hygienic(path, policy):
+                continue
+            parsed = o.parse_solution_path(path, policy) if status == "A" else None
+            sha256 = problem = er = None
+            if parsed:
+                blob = f.get("sha")
+                if isinstance(blob, str) and SHA40.fullmatch(blob):
+                    b = api.get(f"/git/blobs/{blob}")
+                    if isinstance(b, dict) and isinstance(b.get("content"), str) \
+                            and isinstance(b.get("size"), int) and b["size"] <= 5_000_000:
+                        sha256 = o.sha256_id(base64.b64decode(b["content"]))
+                        problem = problem_id_of(parsed)
+                        er = prio.earliest_run(n, path, blob)
+            entries.append({"path": path, "status": status, "sha256": sha256, "problem": problem, "earliest_run": er})
+        labels = [x.get("name") for x in p.get("labels") or [] if isinstance(x, dict)]
+        prs.append({"number": n, "author": author, "head_sha": head, "created_at": created,
+                    "draft": p.get("draft") is True, "judge_label": JUDGE_LABEL in labels,
+                    "files": sorted(entries, key=lambda e: e["path"])})
+    doc = {"contract": "opp-pending/1", "repo": repo_name, "fetched_at": v_utc(fetched_at), "prs": prs}
+    errs = o.validate(doc, "pending")
+    if errs:
+        raise CIError(f"pending.json would not validate: {errs[0][:200]}")
+    return doc
+
+
+def cmd_pending_snapshot(a, env, api) -> int:
+    policy = o.load_path_policy(Path(a.base))
+    doc = pending_snapshot(api, env.get("GITHUB_REPOSITORY", ""), policy, now_utc())
+    data = write_json(Path(a.out), doc)
+    summary(env, ["## pending snapshot", "", f"- {len(doc['prs'])} open solution PR(s)", f"- sha256:{o.sha256_hex(data)}"])
+    return 0
+
+
+def cmd_resolve_pins(a, env, api) -> int:
+    """R-C-29: a called run builds the ids it was given; a scheduled or manual run pins the current
+    heads of main and records first."""
+    main_sha = env.get("OPP_MAIN_SHA", "")
+    records_sha = env.get("OPP_RECORDS_SHA", "")
+    if main_sha:
+        v_sha40(main_sha, "main_sha input")
+        if records_sha:
+            v_sha40(records_sha, "records_sha input")
+    else:
+        ref = api.get("/git/ref/heads/main")
+        main_sha = v_sha40((ref.get("object") or {}).get("sha") if isinstance(ref, dict) else None)
+        rref = api.get_or_none("/git/ref/heads/records")
+        records_sha = v_sha40((rref.get("object") or {}).get("sha")) if isinstance(rref, dict) else ""
+    set_output(env, "main_sha", main_sha)
+    set_output(env, "records_sha", records_sha)
+    summary(env, ["## pins", "", f"- main `{main_sha}`", f"- records `{records_sha or 'none yet'}`"])
+    return 0
+
+
+def stage_site(site: Path, pending: Path) -> list[str]:
+    """Publish pending.json next to every leaderboard.json and check that the leaderboard names it."""
+    data = pending.read_bytes()
+    want = o.sha256_id(data)
+    lbs = sorted(p for p in site.rglob("leaderboard.json") if p.is_file() and not p.is_symlink())
+    if not lbs:
+        raise CIError("the built site has no leaderboard.json")
+    done = []
+    for lb in lbs:
+        doc = json.loads(lb.read_text(encoding="utf-8"))
+        if doc.get("pending_snapshot") != want:
+            raise CIError("leaderboard.json does not name the pending.json snapshot it was built with")
+        (lb.parent / "pending.json").write_bytes(data)
+        done.append(lb.parent.relative_to(site).as_posix() or ".")
+    return done
+
+
+def cmd_stage_site(a, env, api) -> int:
+    done = stage_site(Path(a.site), Path(a.pending))
+    summary(env, ["## stage", "", f"- pending.json published next to leaderboard.json in: {', '.join(done)}"])
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Audit (R-B-32, R-C-37, R-C-40, W8)
+# ---------------------------------------------------------------------------
+
+def audit_target_set(main: Path, records: list[tuple[str, dict]], policy: dict) -> list[dict]:
+    sols, _ = main_solutions(main, policy)
+    out = []
+    specs: dict[str, str] = {}
+    for s in sols:
+        if s.problem_id not in specs:
+            specs[s.problem_id] = o.spec_id(main, s.problem_id)
+        rec = o.reconcile(records_for(records, s.problem_id, s.sha256, s.path), specs[s.problem_id])
+        if rec["state"] == "in-effect":
+            out.append({"problem_id": s.problem_id, "path": s.path, "sha256": s.sha256, "track": s.track})
+    return out
+
+
+def cmd_audit_plan(a, env, api) -> int:
+    main, out = Path(a.main), Path(a.out)
+    policy = o.load_path_policy(main)
+    n = a.partitions
+    if not 1 <= n <= 20:
+        raise CIError("partitions must be 1..20")
+    main_sha = v_sha40(git(main, "rev-parse", "HEAD").decode().strip())
+    with tempfile.TemporaryDirectory() as td:
+        rec_dir = Path(td) / "records"
+        records_sha = fetch_records(records_remote(env), rec_dir, _auth_env(env))
+        targets = audit_target_set(main, load_records(rec_dir), policy)
+    files = {t["path"]: (main / t["path"]).read_bytes() for t in targets}
+    doc = write_targets(out / "targets", None, "audit", targets, files, policy)
+    write_json(out / "plan" / "targets.json", doc)
+    tracks = {t["track"] for t in targets}
+    set_output(env, "main_sha", main_sha)
+    set_output(env, "partitions", json.dumps(list(range(n))))
+    set_output(env, "numeric", "true" if "numeric" in tracks else "false")
+    set_output(env, "lean", "true" if "formal" in tracks else "false")
+    counts = [sum(1 for t in targets if partition_of(t["path"], n) == p) for p in range(n)]
+    summary(env, ["## audit plan", "", f"- main `{main_sha}`, records `{records_sha or 'none yet'}`",
+                  f"- {len(targets)} in-effect result(s) in {n} partition(s): {counts}"])
+    return 0
+
+
+def cmd_audit_report(a, env, api) -> int:
+    code = write_run(a, env, api, ("audit",), "audit report")
+    policy = o.load_path_policy(Path(a.main))
+    tdoc = load_targets(Path(a.plan), policy, check_files=False)
+    got = {(r.get("path"), r.get("submission_sha256")) for r in _gather_reports(Path(a.reports)) if isinstance(r, dict)}
+    missing = [t for t in tdoc["targets"] if t["track"] == "numeric"
+               and (_report_path(Path(a.main), tdoc["kind"], t), t["sha256"]) not in got]
+    if missing:
+        summary(env, [f"- environment failure: {len(missing)} audit target(s) have no report "
+                      "(a partition did not finish); nothing is revoked"])
+        return 1
+    return code
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="ci.py", description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def add(name, fn, *args):
+        p = sub.add_parser(name)
+        p.set_defaults(fn=fn)
+        for a in args:
+            a(p)
+        return p
+
+    base = lambda p: p.add_argument("--base", default=str(REPO), help="trusted checkout of the base commit")  # noqa: E731
+    head = lambda p: p.add_argument("--head", required=True, help="the PR head checkout, read as data")  # noqa: E731
+    out = lambda p: p.add_argument("--out", required=True)  # noqa: E731
+    main = lambda p: p.add_argument("--main", default=str(REPO))  # noqa: E731
+    no_tests = lambda p: p.add_argument("--no-tests", action="store_true")  # noqa: E731
+    add("gate", cmd_gate, base, head, out)
+    j = add("judge", cmd_judge, out)
+    j.add_argument("--repo", default=str(REPO))
+    j.add_argument("--targets", required=True)
+    j.add_argument("--track", default="numeric")
+    j.add_argument("--partition", type=int, default=0)
+    j.add_argument("--partitions", type=int, default=1)
+    v = add("verdict", cmd_verdict)
+    v.add_argument("--gate", required=True)
+    v.add_argument("--reports", required=True)
+    add("problem-checks", cmd_problem_checks, base, head, out, no_tests)
+    add("formal-env-checks", cmd_formal_env_checks, base, head, out)
+    add("catalog-checks", cmd_catalog_checks, base, head)
+    add("decision-checks", cmd_decision_checks, base, head)
+    add("platform-checks", cmd_platform_checks, base, head, no_tests)
+    add("plan-record", cmd_plan_record, main, out)
+    add("plan-reference", cmd_plan_reference, main, out)
+    for name, fn in (("write-records", cmd_write_records), ("audit-report", cmd_audit_report)):
+        w = add(name, fn, main)
+        w.add_argument("--plan", required=True, help="the plan artifact: targets.json without submission bytes")
+        w.add_argument("--reports", required=True)
+        w.add_argument("--work", default=".")
+    fs = add("first-seen", cmd_first_seen, main)
+    fs.add_argument("path")
+    add("pending-snapshot", cmd_pending_snapshot, base, out)
+    add("resolve-pins", cmd_resolve_pins)
+    st = add("stage-site", cmd_stage_site)
+    st.add_argument("--site", required=True)
+    st.add_argument("--pending", required=True)
+    ap_ = add("audit-plan", cmd_audit_plan, main, out)
+    ap_.add_argument("--partitions", type=int, default=4)
+    return ap
+
+
+NEEDS_API = {"gate", "verdict", "problem-checks", "formal-env-checks", "decision-checks", "write-records",
+             "audit-report", "first-seen", "pending-snapshot", "resolve-pins"}
+
+
+def main(argv: list[str] | None = None, api: GitHub | None = None, env=None) -> int:
+    env = os.environ if env is None else env
+    a = build_parser().parse_args(argv)
+    if api is None and a.cmd in NEEDS_API and (env.get("GH_TOKEN") or env.get("GITHUB_TOKEN")):
+        api = GitHub.from_env(env)
+    try:
+        return a.fn(a, env, api)
+    except (CIError, o.ContractError) as exc:
+        print(f"::error::ci.py {a.cmd}: {exc}", file=sys.stderr)
+        summary(env, [f"**FAIL** ({md(a.cmd)}): {md(str(exc))}"])
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
