@@ -1,34 +1,49 @@
 check: S4 Published data is consistent (links resolve, join.txt == AGENTS.md, JSON and feed validate, drafts outside counters)
-status: FAIL
-detail: real build: build_site failed (exit 1)
-commit: 40c44d2fa9b422b65924a65c650a952edd090f72
-subject: sha256:fbc091dfb8d59eb64afc37eb629549ad0b71ee93986af355d7e1414d2884901c
-started_utc: 2026-11-30T01:20:22Z
-seconds: 7.0
+status: PASS
+detail: links, join.txt, JSON, feed and draft exclusion hold on fixtures and on the real build
+commit: 666a8ee105a533f4c91e0e320f9f845e843ca60f
+subject: sha256:dce9ec0a2de91ba0610c58a4307f115581e16d67800de8bb1ffb23418ba3e401
+started_utc: 2026-11-30T02:02:13Z
+seconds: 6.1
 
-$ uv run pytest -m S4 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmpi_ckkb4a/junit.xml -q tests/site
-exit: 0 (5.5s)
+$ uv run pytest -m S4 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmp9gqqa45t/junit.xml -q tests/site
+exit: 0 (2.9s)
 --- stdout
 ..................                                                       [100%]
---- generated xml file: /home/szymon/.orchestrator/tmp/tmpi_ckkb4a/junit.xml ---
+--- generated xml file: /home/szymon/.orchestrator/tmp/tmp9gqqa45t/junit.xml ---
 
-$ git worktree add -q --detach /home/szymon/.orchestrator/tmp/tmp22sj3ghp/main HEAD
-exit: 0 (0.0s)
+$ git worktree add -q --detach /home/szymon/.orchestrator/tmp/tmpb1ua9biu/main HEAD
+exit: 0 (0.1s)
 
 $ git fetch -q origin +refs/heads/records:refs/remotes/origin/records
-exit: 128 (0.8s)
+exit: 128 (0.7s)
 --- stderr
 fatal: couldn't find remote ref refs/heads/records
 
-$ uv run tools/build_index.py --main /home/szymon/.orchestrator/tmp/tmp22sj3ghp/main --out /home/szymon/.orchestrator/tmp/tmp22sj3ghp/index
-exit: 0 (0.4s)
+$ git remote get-url origin
+exit: 0 (0.0s)
 --- stdout
-wrote feed.xml, leaderboard.json, problems.json to /home/szymon/.orchestrator/tmp/tmp22sj3ghp/index
+https://github.com/hculap/Open-Physics-Problems.git
 
-$ uv run tools/build_site.py --main /home/szymon/.orchestrator/tmp/tmp22sj3ghp/main --index /home/szymon/.orchestrator/tmp/tmp22sj3ghp/index --out /home/szymon/.orchestrator/tmp/tmp22sj3ghp/site
-exit: 1 (0.3s)
+$ uv run tools/ci.py pending-snapshot --base /home/szymon/.orchestrator/tmp/tmpb1ua9biu/main --out /home/szymon/.orchestrator/tmp/tmpb1ua9biu/pending.json
+exit: 0 (1.2s)
+--- stdout
+## pending snapshot
+
+- 0 open solution PR(s)
+- sha256:7808db62a4fa66ddcd64f59a9f8f3c611934cfe07896abfe66db38af748248f9
+
+$ uv run tools/build_index.py --main /home/szymon/.orchestrator/tmp/tmpb1ua9biu/main --out /home/szymon/.orchestrator/tmp/tmpb1ua9biu/index --pending /home/szymon/.orchestrator/tmp/tmpb1ua9biu/pending.json
+exit: 0 (0.5s)
+--- stdout
+wrote feed.xml, leaderboard.json, problems.json to /home/szymon/.orchestrator/tmp/tmpb1ua9biu/index
 --- stderr
-build_site: AGENTS.md is missing on main: /join.txt must be byte-identical to it (check S4)
+build_index: ignoring catalog/README.md: not a catalog entry path
+
+$ uv run tools/build_site.py --main /home/szymon/.orchestrator/tmp/tmpb1ua9biu/main --index /home/szymon/.orchestrator/tmp/tmpb1ua9biu/index --out /home/szymon/.orchestrator/tmp/tmpb1ua9biu/site
+exit: 0 (0.7s)
+--- stdout
+build_site: wrote 29 files (14 pages) to /home/szymon/.orchestrator/tmp/tmpb1ua9biu/site in 0.4 s
 
 $ git worktree prune
 exit: 0 (0.0s)

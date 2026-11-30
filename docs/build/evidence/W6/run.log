@@ -1,0 +1,26 @@
+check: W6 Workflows are safe by construction (static scan)
+status: PASS
+detail: 5 workflows scanned, 0 violations; scanner rules self-tested
+commit: 666a8ee105a533f4c91e0e320f9f845e843ca60f
+subject: sha256:dce9ec0a2de91ba0610c58a4307f115581e16d67800de8bb1ffb23418ba3e401
+started_utc: 2026-11-30T02:01:32Z
+seconds: 7.1
+
+$ uv run tools/dev/checks/w6.py .github/workflows
+exit: 0 (0.4s)
+--- stdout
+scanned tools/ci.py (cross-run reads)
+scanned workflows/audit.yml
+scanned workflows/build-deploy.yml
+scanned workflows/check-pr.yml
+scanned workflows/lean-judge.yml
+scanned workflows/record.yml
+.github/workflows: 5 workflow(s), 0 violation(s)
+
+$ uv run pytest -m W6 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmpcq6glmhi/junit.xml -q tests/dev/test_w6_scan.py
+exit: 0 (6.7s)
+--- stdout
+........................................................................ [ 88%]
+.........                                                                [100%]
+--- generated xml file: /home/szymon/.orchestrator/tmp/tmpcq6glmhi/junit.xml ---
+

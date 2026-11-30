@@ -1,9 +1,9 @@
 # S4: Published data is consistent (links resolve, join.txt == AGENTS.md, JSON and feed validate, drafts outside counters)
 
-- status: **FAIL**
-- detail: real build: build_site failed (exit 1)
+- status: **PASS**
+- detail: links, join.txt, JSON, feed and draft exclusion hold on fixtures and on the real build
 - where: local
-- subject: `sha256:fbc091dfb8d59eb64afc37eb629549ad0b71ee93986af355d7e1414d2884901c`
+- subject: `sha256:dce9ec0a2de91ba0610c58a4307f115581e16d67800de8bb1ffb23418ba3e401`
 - raw log with commit and timestamp: [run.log](run.log)
 
 ## Commands
@@ -11,8 +11,10 @@
 - `uv run pytest -m S4 -p no:cacheprovider --junitxml=<tmp> -q tests/site` → exit 0
 - `git worktree add -q --detach <tmp> HEAD` → exit 0
 - `git fetch -q origin +refs/heads/records:refs/remotes/origin/records` → exit 128
-- `uv run tools/build_index.py --main <tmp> --out <tmp>` → exit 0
-- `uv run tools/build_site.py --main <tmp> --index <tmp> --out <tmp>` → exit 1
+- `git remote get-url origin` → exit 0
+- `uv run tools/ci.py pending-snapshot --base <tmp> --out <tmp>` → exit 0
+- `uv run tools/build_index.py --main <tmp> --out <tmp> --pending <tmp>` → exit 0
+- `uv run tools/build_site.py --main <tmp> --index <tmp> --out <tmp>` → exit 0
 - `git worktree prune` → exit 0
 
 ## GitHub runs
@@ -40,5 +42,7 @@
     unit: PASS tests.site.test_s4_site::test_served_json_validates_and_is_the_index_copy[pending.json-pending]
     unit: PASS tests.site.test_s4_site::test_served_json_validates_and_is_the_index_copy[problems.json-problems-index]
     real build: records branch present: False
-    real build: build_site exit 1; wall time under 300 s: True
-    real build: stderr: build_site: AGENTS.md is missing on main: /join.txt must be byte-identical to it (check S4)
+    real build: pending-snapshot exit 0
+    real build: build_site exit 0; wall time under 300 s: True
+    real build: pages built: 14
+    real /join.txt equals AGENTS.md: True
