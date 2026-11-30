@@ -58,7 +58,7 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
 - **PRD section:** Leaderboard.
 
 ## D-012 Pinned action versions
-- **Decision:** workflows pin `actions/checkout` v7.0.1 `3d3c42e5aac5ba805825da76410c181273ba90b1`, `actions/upload-artifact` v7.0.2 `cf430e030ddbb5b0abf93d22962f4752f3646cd9`, `actions/download-artifact` v8.0.2 `9000827ccba6bdab643e8b6fd33ac0654aef8333`, `astral-sh/setup-uv` v10.4.0 `1db35dd8eee11c5894872e0b383ae6c406cf738d`, `actions/cache` v6.1.0 `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` (resolved from each repository's latest release tag through the API on 2026-11-29). `setup-uv` runs with `enable-cache: false` in every PR-triggered job, so no PR run writes a cache.
+- **Decision:** workflows pin `actions/checkout` v7.0.1 `3d3c42e5aac5ba805825da76410c181273ba90b1`, `actions/upload-artifact` v7.0.2 `cf430e030ddbb5b0abf93d22962f4752f3646cd9`, `actions/download-artifact` v8.0.2 `9000827ccba6bdab643e8b6fd33ac0654aef8333`, `astral-sh/setup-uv` v10.4.0 `1db35dd8eee11c5894872e0b383ae6c406cf738d`, `actions/cache` v6.1.0 `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` (resolved from each repository's latest release tag through the API on 2026-11-29). `setup-uv` runs with `enable-cache: false` in every job. `actions/cache` is pinned for the record only: D-023 forbids caches in every workflow.
 - **Reason:** brief W6 requires SHA pinning; the PRD requires caches written only by trusted workflows on `main`.
 - **PRD section:** Keeping the Lean judge from eating that capacity; brief section 6 W6.
 
@@ -115,3 +115,31 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
   - (b) A recomputed reference counts only if a `reference` record on `records` backs it. A trusted job writes that record after downloading the configuration from `reference_config.source` and checking its hash. Without the record the reference is `unverified` and sets no record.
 - **Reason:** re-review P2R-08 (PRD wording) and P2R-02 (a spec id in a baseline file is a label nobody checks).
 - **PRD section:** Verification model (Authoritative and diagnostic runs); Baseline; Comparison policy for records.
+
+## D-022 Record paths carry a path discriminator, and reference records have their own folder
+- **Decision:**
+  - A submission record is stored at `records/<family>/<instance>/<submission hex>/<spec hex>.<run_id>.<p12>.json`, where `<p12>` is the first 12 hex of the sha256 of the solution path.
+  - A reference record is stored at `records/<family>/<instance>/reference/<spec hex>.<run_id>.json`.
+  - The converter that turns a reference configuration into a payload (`tools/reference_convert.py`) is a runner file of `opp-judge-numeric/1`.
+- **Reason:** two paths with the same bytes judged in one run must not collide (re-review P2R-05). A reference run has no submission (D-021). This departs from PRD L362 and from rows R-B-84 and R-C-23, which are updated.
+- **PRD section:** Repository layout (records); Baseline.
+
+## D-023 No cache in any workflow
+- **Decision:** no job in any workflow saves or restores an Actions cache, and no step uses a local action. This supersedes the cache allowance in D-012 and extends D-020 from jobs that run submission code to every job.
+- **Reason:** re-review P2R2-01/02. Code that escapes the Lean sandbox in a `main`-scope job could write a cache entry, which a job holding write permission or the Netlify secret would then restore. A scan cannot see inside local actions.
+- **PRD section:** Keeping the Lean judge from eating that capacity; Risks.
+
+## D-024 Runner fingerprint confirmations without a runner-id bump
+- **Decision:** commits 221b1f1, 8f91504 and the D-022/D-023 commit changed runner files and moved the fingerprints, with the runner ids still `/1`. The lead confirms that no recorded outcome can change:
+  - No records exist yet.
+  - The numeric runner already enforced a score on accepted and a code and reason on rejected (`judge_numeric._check_verifier_result`).
+  - Both current verifiers return only codes RULES 1.5 lists, so the new code allowlist changes no outcome.
+  - The oppcore changes touch only index-side functions (`replay`, `reference_state`, `reconcile`, `literature_claim`) and a YAML decoding error message.
+  - The Lean header change (`/-` banned) has no Lean runner and no Lean records yet.
+- **Reason:** RULES 11 requires this confirmation when a fingerprint moves without a bump (re-review P2R2-10).
+- **PRD section:** Verification model (spec identity).
+
+## D-025 Custom subagent types are callable
+- **Decision:** the roster types in `.claude/agents/` (analyst, implementer, reviewer, security-reviewer, red-team, verifier, design-critic) became callable on 2026-11-30 and are used directly from then on. This supersedes the D-003 fallback.
+- **Reason:** the session loaded the agent definitions.
+- **PRD section:** none (process).

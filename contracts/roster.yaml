@@ -1,7 +1,8 @@
 # Reviewer roster read by `verdict` from the base commit (RULES 6, DECISIONS D-016).
 # Naming the second maintainer and the reviewers is human gate 8: an agent never adds a person here.
-# Roles: maintainer (code owner, platform), verifier (reads numeric verifiers), lean (reads Lean
-# statements), scientific (literature-confirmed, resolved, derivative, shared-credit decisions).
+# Roles: maintainer (code owner, platform), scientific (approves every problems/ change, and the
+# literature-confirmed, resolved, derivative and shared-credit decisions), lean (also approves formal
+# families and formal/ environment changes). RULES 6.
 version: 1
 people:
   - login: hculap

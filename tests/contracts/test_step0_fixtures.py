@@ -84,9 +84,11 @@ def test_f3_platform_record_without_literature_claim():
         "discrepancy_note": None,
     }
     cand = o.Result("alice", "sha256:" + "a" * 64, "2026-12-14T09:12:44Z", 1, E(Fraction("100.005"), Fraction("100.005")))
-    steps, holder = o.replay("minimize", [cand], o.Enclosure.of(baseline["recomputed"]), Fraction(0))
+    steps, holder = o.replay("minimize", [cand], o.Enclosure.of(baseline["recomputed"]), Fraction(0),
+                             reference_state="current")
     assert holder is cand and steps[-1].sets_record
-    assert o.literature_claim("minimize", cand.score, baseline, Fraction(0), confirmed=False) == "none"
+    assert o.literature_claim("minimize", cand.score, baseline, Fraction(0), confirmed=False,
+                              reference_current=True) == "none"
 
 
 # F4, F5, F6, F8 and F10 build the index over real git repositories that

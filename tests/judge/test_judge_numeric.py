@@ -307,11 +307,11 @@ def test_the_verifier_really_runs_on_the_pinned_python_and_pins(tmp_path):
     header = text.split("# ///\n", 2)
     probe = (header[0] + "# ///\n" + header[1].split('"""', 1)[0] +
              "import importlib.metadata, json, sys\n"
-             "print(json.dumps({'outcome': 'inconclusive', 'code': 'probe', 'reason': sys.version.split()[0] + ' '"
+             "print(json.dumps({'outcome': 'inconclusive', 'code': 'precision', 'reason': sys.version.split()[0] + ' '"
              " + importlib.metadata.version('python-flint')}))\n")
     repo = h.make_family_repo(tmp_path / "repo", {"n-0002": 2}, verifier_text=probe)
     out = judge("selftest/n-0002", h.SELFTEST / "starter" / "n-0002.json", repo=repo)
-    assert (out["outcome"], out["code"], out["reason"]) == ("inconclusive", "probe", "3.12.15 0.7.1"), out
+    assert (out["outcome"], out["code"], out["reason"]) == ("inconclusive", "precision", "3.12.15 0.7.1"), out
 
 
 @pytest.mark.req("R-B-107")
@@ -456,12 +456,12 @@ def test_verifier_runs_alone_so_a_sibling_module_cannot_be_imported(tmp_path):
 def test_the_verifier_sees_an_empty_directory_holding_only_itself(tmp_path):
     body = ("import json, os, sys\n"
             "here = os.path.dirname(os.path.abspath(sys.argv[0]))\n"
-            "print(json.dumps({'outcome': 'inconclusive', 'code': 'listing', 'reason': "
+            "print(json.dumps({'outcome': 'inconclusive', 'code': 'precision', 'reason': "
             "' '.join(sorted(os.listdir(here))) + ' | ' + ' '.join(sorted(os.listdir('.')))}))\n")
     repo = h.make_family_repo(tmp_path / "repo", {"n-0002": 2}, verifier_text=HEADER + body)
     (repo / "problems" / "selftest" / "family_helper.py").write_text("x = 1\n", encoding="utf-8")
     out = judge("selftest/n-0002", STARTER_2, repo=repo)
-    assert (out["outcome"], out["code"], out["reason"]) == ("inconclusive", "listing", "verifier.py | verifier.py")
+    assert (out["outcome"], out["code"], out["reason"]) == ("inconclusive", "precision", "verifier.py | verifier.py")
 
 
 def _script_envs() -> set[str]:
@@ -512,3 +512,13 @@ def test_exclude_newer_really_freezes_resolution(tmp_path):
     assert "could not prepare the verifier environment" in out["reason"]
     assert _script_envs() <= before, "a failed sync left its uv script environment behind"
     assert out["env_id"] != judge("selftest/n-0002", STARTER_2)["env_id"]
+
+
+def test_a_code_rules_1_5_does_not_list_becomes_a_verifier_error():
+    import judge_numeric as jn
+    with pytest.raises(jn._Finished) as exc:
+        jn._check_verifier_result({"outcome": "rejected", "code": "made-up", "reason": "x"})
+    assert (exc.value.outcome, exc.value.code) == ("error", "verifier")
+    with pytest.raises(jn._Finished):
+        jn._check_verifier_result({"outcome": "inconclusive", "code": "schema", "reason": "x"})
+    assert jn._check_verifier_result({"outcome": "error", "code": "params", "reason": "x"})["code"] == "params"

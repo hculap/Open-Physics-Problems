@@ -120,29 +120,48 @@ def test_literature_claim_states():
     pub = {"value": "100.000", "decimals": 3, "uncertainty": {"basis": "assumed-rounding", "half_width": "0.0005"}}
     base = {"published": pub, "recomputed": {"lo": "100.010", "hi": "100.010"}, "discrepancy_note": None}
     s = lambda v: E(F(v), F(v))  # noqa: E731
-    assert o.literature_claim("minimize", s("100.005"), base, F(0), False) == "none"
-    assert o.literature_claim("minimize", s("99.9"), base, F(0), False) == "blocked-discrepancy"
+    assert o.literature_claim("minimize", s("100.005"), base, F(0), False, reference_current=True) == "none"
+    assert o.literature_claim("minimize", s("99.9"), base, F(0), False, reference_current=True) == "blocked-discrepancy"
     base2 = dict(base, discrepancy_note="rounded coordinates")
-    assert o.literature_claim("minimize", s("99.9"), base2, F(0), False) == "eligible-pending-review"
-    assert o.literature_claim("minimize", s("99.9"), base2, F(0), True) == "confirmed"
+    assert o.literature_claim("minimize", s("99.9"), base2, F(0), False, reference_current=True) == "eligible-pending-review"
+    assert o.literature_claim("minimize", s("99.9"), base2, F(0), True, reference_current=True) == "confirmed"
     overlap = {"published": pub, "recomputed": {"lo": "99.9999", "hi": "100.0001"}, "discrepancy_note": None}
-    assert o.literature_claim("minimize", s("99.9"), overlap, F(0), False) == "eligible-pending-review"
+    assert o.literature_claim("minimize", s("99.9"), overlap, F(0), False, reference_current=True) == "eligible-pending-review"
     # a decision never overrides an unexplained discrepancy (PRD: pending until the baseline records it)
-    assert o.literature_claim("minimize", s("99.9"), base, F(0), True) == "blocked-discrepancy"
+    assert o.literature_claim("minimize", s("99.9"), base, F(0), True, reference_current=True) == "blocked-discrepancy"
     # a confirmed result that a corrected baseline now beats shows below-literature
-    assert o.literature_claim("minimize", s("100.005"), base2, F(0), True) == "below-literature"
+    assert o.literature_claim("minimize", s("100.005"), base2, F(0), True, reference_current=True) == "below-literature"
 
 
 @pytest.mark.req("R-E-142")
 def test_reference_state_requires_current_spec():
     spec = "sha256:" + "c" * 64
-    base = {"recomputed": {"lo": "1", "hi": "2", "spec_id": spec}}
-    assert o.reference_state(base, spec) == (E(F(1), F(2)), "current")
-    assert o.reference_state(base, "sha256:" + "d" * 64) == (None, "stale")
-    assert o.reference_state({"recomputed": None}, spec) == (None, "none")
+    cfg = {"source": "https://example.org/x", "sha256": "sha256:" + "f" * 64, "format": "xyz",
+           "redistributed": False, "path": None}
+    base = {"reference_config": cfg, "recomputed": {"lo": "1", "hi": "2", "spec_id": spec, "run_id": "gh-9-1",
+                                                    "config_sha256": cfg["sha256"]}}
+    ref = _rec("reference", "accepted", "gh-9-1", "1", "2", spec=spec)
+    ref["submission"] = None
+    ref["reference"] = {"config_sha256": cfg["sha256"], "config_source": cfg["source"], "payload_sha256": "sha256:" + "9" * 64}
+    assert o.reference_state(base, spec, [ref]) == (E(F(1), F(2)), "current")
+    assert o.reference_state(base, "sha256:" + "d" * 64, [ref]) == (None, "stale")
+    assert o.reference_state({"reference_config": None, "recomputed": None}, spec, []) == (None, "none")
+    # a configuration named but not yet recomputed never seeds records (re-review P2R2-03)
+    assert o.reference_state({"reference_config": cfg, "recomputed": None}, spec, []) == (None, "unverified")
+    # the recomputed hash and the record's source must match the reference configuration
+    assert o.reference_state(dict(base, recomputed=dict(base["recomputed"], config_sha256="sha256:" + "e" * 64)),
+                             spec, [ref])[1] == "unverified"
+    other = dict(ref, reference=dict(ref["reference"], config_source="https://example.org/y"))
+    assert o.reference_state(base, spec, [other]) == (None, "unverified")
+    with pytest.raises(o.ContractError):
+        o.reference_state(base, spec, None)
+    with pytest.raises(o.ContractError):
+        o.reference_state({"reference_config": None, "recomputed": base["recomputed"]}, spec, [])
 
 
 SPEC_C = "sha256:" + "c" * 64
+CFG_X = {"source": "https://example.org/x", "sha256": "sha256:" + "f" * 64, "format": "xyz",
+         "redistributed": False, "path": None}
 
 
 def _rec(kind, outcome, run, lo=None, hi=None, spec=SPEC_C):
@@ -182,6 +201,11 @@ def test_reconcile_on_real_record_files():
     r = o.reconcile([rej, acc], SPEC_C)
     assert r["state"] == "in-effect" and r["deciding"] is acc and r["audit_flag"] == "contradicted"
     assert o.reconcile([rej], SPEC_C)["state"] == "rejected"
+    # an audit error before the deciding run does not flag; a reference record is not an evaluation
+    early_err = _rec("audit", "error", "gh-9-1")
+    assert o.reconcile([early_err, first], SPEC_C)["audit_flag"] is None
+    refrec = dict(_rec("reference", "accepted", "gh-11-1", "5", "5"), submission=None)
+    assert o.reconcile([first, refrec], SPEC_C)["audit_flag"] is None
     old = _rec("record", "accepted", "gh-1-1", "1", "1", spec="sha256:" + "e" * 64)
     assert o.reconcile([old], SPEC_C)["state"] == "none"
 
@@ -189,17 +213,20 @@ def test_reconcile_on_real_record_files():
 def test_replay_without_reference_needs_state_none():
     a = o.Result("a", "sha256:" + "1" * 64, "2026-12-01T00:00:00Z", 1, E(F(99), F(99)))
     with pytest.raises(o.ContractError):
+        o.replay("minimize", [a], None, F(0), reference_state="current")
+    with pytest.raises(TypeError):
         o.replay("minimize", [a], None, F(0))
     steps, holder = o.replay("minimize", [a], None, F(0), reference_state="none")
     assert holder is None and steps[-1].result is a
 
 
 def test_reference_backing_compares_values_not_digits():
-    base = {"recomputed": {"lo": "1.0", "hi": "2.00", "spec_id": SPEC_C, "run_id": "gh-9-1",
-                           "config_sha256": "sha256:" + "f" * 64}}
+    base = {"reference_config": CFG_X, "recomputed": {"lo": "1.0", "hi": "2.00", "spec_id": SPEC_C, "run_id": "gh-9-1",
+                                                      "config_sha256": "sha256:" + "f" * 64}}
     ref = _rec("reference", "accepted", "gh-9-1", "1", "2")
     ref["submission"] = None
-    ref["reference"] = {"config_sha256": "sha256:" + "f" * 64, "config_source": "https://example.org/x"}
+    ref["reference"] = {"config_sha256": "sha256:" + "f" * 64, "config_source": "https://example.org/x",
+                        "payload_sha256": "sha256:" + "9" * 64}
     assert o.reference_state(base, SPEC_C, [ref])[1] == "current"
 
 
@@ -215,10 +242,12 @@ def test_replay_sets_no_record_while_reference_is_stale():
 
 
 def test_reference_state_needs_a_backing_record():
-    base = {"recomputed": {"lo": "1", "hi": "2", "spec_id": SPEC_C, "run_id": "gh-9-1", "config_sha256": "sha256:" + "f" * 64}}
+    base = {"reference_config": CFG_X,
+            "recomputed": {"lo": "1", "hi": "2", "spec_id": SPEC_C, "run_id": "gh-9-1", "config_sha256": "sha256:" + "f" * 64}}
     ref = _rec("reference", "accepted", "gh-9-1", "1", "2")
     ref["submission"] = None
-    ref["reference"] = {"config_sha256": "sha256:" + "f" * 64, "config_source": "https://example.org/x"}
+    ref["reference"] = {"config_sha256": "sha256:" + "f" * 64, "config_source": "https://example.org/x",
+                        "payload_sha256": "sha256:" + "9" * 64}
     assert not o.validate(ref, "record")
     assert o.reference_state(base, SPEC_C, [ref]) == (E(F(1), F(2)), "current")
     assert o.reference_state(base, SPEC_C, []) == (None, "unverified")
@@ -298,7 +327,7 @@ def test_replay_tie_break_pr_then_hash():
     a = o.Result("a", "sha256:" + "b" * 64, "2026-12-01T00:00:00Z", 9, E(F(98), F(98)))
     b = o.Result("b", "sha256:" + "a" * 64, "2026-12-01T00:00:00Z", 4, E(F(98), F(98)))
     c = o.Result("c", "sha256:" + "0" * 64, "2026-12-01T00:00:00Z", 4, E(F(98), F(98)))
-    steps, holder = o.replay("minimize", [a, b, c], ref, F(0))
+    steps, holder = o.replay("minimize", [a, b, c], ref, F(0), reference_state="current")
     assert holder is c            # same time, same PR -> smaller hash wins
     assert [s.sets_record for s in steps] == [False, True, False, False]
 
@@ -396,3 +425,23 @@ def test_negative_zero_truncation_and_header_comment_opener():
            "human_role: none\nderived_from: none\n-/\n")
     with pytest.raises(o.ContractError):
         o.parse_lean_header(hdr)
+
+
+def test_schema_rules_from_rereview_2():
+    base = o.load_baseline(REPO, "selftest/n-0002") if hasattr(o, "load_baseline") else None
+    assert base is not None
+    rec = {"lo": "1", "hi": "2", "spec_id": SPEC_C, "run_id": "gh-1-1", "config_sha256": "sha256:" + "f" * 64}
+    assert o.validate(dict(base, recomputed=rec, reference_config=None), "baseline"), "recomputed needs reference_config"
+    assert not o.validate(dict(base, recomputed=rec, reference_config=CFG_X), "baseline")
+    assert o.validate(dict(base, reference_config=dict(CFG_X, path="../../x")), "baseline")
+    assert o.validate(dict(base, reference_config=dict(CFG_X, redistributed=True)), "baseline"), "redistributed needs a path"
+    entry = {"kind": "revocation", "date": "2026-12-01", "reviewer": "hculap", "reason": "a reason long enough for the schema", "path": "../../etc/passwd"}
+    doc = {"problem": "selftest/n-0002", "submission_sha256": "sha256:" + "a" * 64, "entries": [entry]}
+    assert o.validate(doc, "decision")
+    entry["path"] = "problems/selftest/solutions/n-0002/alice/2026-12-01-aaaaaaa.json"
+    assert not o.validate(doc, "decision"), o.validate(doc, "decision")
+    doc["entries"] = [{"kind": "bug-credit", "date": "2026-12-01", "reviewer": "hculap", "reason": "a reason long enough for the schema"}]
+    assert o.validate(doc, "decision"), "bug-credit needs login"
+    r = _rec("record", "rejected", "gh-2-1")
+    r["result"]["code"] = None
+    assert o.validate(r, "record")

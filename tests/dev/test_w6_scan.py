@@ -164,3 +164,25 @@ def test_executing_job_action_allowlist():
     lean = GOOD.replace("      - run: uv run tools/judge_numeric.py selftest/n-0002 sol.json",
                         "      - uses: leanprover/lean-action@" + SHA + "\n      - run: lake comparator --paranoid")
     assert "R11" in rules(lean)
+
+
+@pytest.mark.W6
+def test_caches_and_local_actions_are_banned_in_every_job():
+    write_cache = GOOD_RECORD.replace("      - run: uv run tools/ci.py write-records",
+                                      "      - uses: actions/cache/restore@" + SHA + "\n      - run: uv run tools/ci.py write-records")
+    assert write_cache != GOOD_RECORD
+    assert "R11" in rules(write_cache)
+    local = GOOD.replace("      - run: uv run tools/ci.py verdict", "      - uses: ./.github/actions/restore-lake\n      - run: uv run tools/ci.py verdict")
+    assert "R11" in rules(local)
+    uv_default = GOOD_RECORD.replace("      - run: uv run tools/judge_numeric.py x y",
+                                     "      - uses: astral-sh/setup-uv@" + UV + "\n      - run: uv run tools/judge_numeric.py x y")
+    assert "R11" in rules(uv_default)
+
+
+@pytest.mark.W6
+def test_targets_download_marks_a_job_as_executing_and_cross_run_download_is_banned():
+    plan_like = GOOD_RECORD.replace("  judge:", "  reference:").replace(
+        "      - run: uv run tools/judge_numeric.py x y",
+        "      - uses: actions/download-artifact@" + SHA + "\n        with:\n          name: targets\n          run-id: 1\n"
+        "          github-token: x\n      - run: uv run tools/ci.py reference-judge")
+    assert "R11" in rules(plan_like)
