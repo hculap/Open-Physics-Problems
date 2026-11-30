@@ -4,6 +4,8 @@
 name: check-pr
 
 on:
+  push:
+    branches: [slice/workflows]   # TEMPORARY smoke-test trigger, removed in the next commit
   pull_request:
     types: [opened, synchronize, reopened, labeled]
   pull_request_review:
