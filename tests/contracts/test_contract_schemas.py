@@ -815,14 +815,19 @@ def test_published_requires_published_by_and_a_draft_has_none(name, doc):
     assert accepts(published(doc, agent_check="docs/build/evidence/content-check/formal/qho-1.yaml"), name)
 
 
-def test_a_family_s_published_by_covers_its_published_instances():
+def test_published_by_sits_on_the_family_and_covers_its_instances():
     fam = numeric_problem()
     assert all("state" not in i or i["state"] == "draft" for i in fam["instances"])
     one = with_(fam, "instances/0/state", "published")
-    assert o.validate(one, "problem"), "an instance is published only under its family's published_by"
-    assert accepts(published(one), "problem")
-    assert o.validate(dict(one, published_by=PUBLISHED_BY), "problem"), "a draft family carries no published_by"
+    assert accepts(published(one), "problem"), "the family's one record covers its published instance"
     assert accepts(with_(published(fam), "instances/0/state", "draft"), "problem")
+    assert o.validate(with_(published(one), "instances/0/published_by", PUBLISHED_BY), "problem"), (
+        "an instance carries no record of its own")
+    assert o.validate(dict(one, published_by=PUBLISHED_BY), "problem"), "a draft family carries no published_by"
+    # A published instance under a draft family validates: the schema has only the two rules of D-040
+    # (required when the family is published, forbidden on a draft). In the repository's own files the
+    # guard refuses it, because no published_by stands behind it (tests/contracts/test_no_agent_reviewed.py).
+    assert accepts(one, "problem")
 
 
 @pytest.mark.parametrize("name, doc", [("problem", numeric_problem()), ("problem", formal_problem()),
