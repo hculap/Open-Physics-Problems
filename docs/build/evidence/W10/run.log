@@ -1,0 +1,154 @@
+check: W10 The repository is locked down (auto-merge off, squash only, verdict required, code-owner review, stale dismissed)
+status: PASS
+detail: auto-merge off, squash only, verdict required, code-owner review required, stale approvals dismissed
+commit: 25b57051a54bcd0e0306882b5eba442319832eb6
+subject: sha256:7218c7f148d7fcf2d0b48bab9f9c7da792c4407ad8c1130db03bc8ad7dede0b6
+started_utc: 2026-11-30T23:48:08Z
+seconds: 5.2
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.5s)
+--- stdout
+{"id":1477104192,"node_id":"R_kgDOWArSQA","name":"Open-Physics-Problems","full_name":"hculap/Open-Physics-Problems","private":false,"owner":{"login":"hculap","id":2321124,"node_id":"MDQ6VXNlcjIzMjExMjQ=","avatar_url":"https://avatars.githubusercontent.com/u/2321124?v=4","gravatar_id":"","url":"https://api.github.com/users/hculap","html_url":"https://github.com/hculap","followers_url":"https://api.github.com/users/hculap/followers","following_url":"https://api.github.com/users/hculap/following{/other_user}","gists_url":"https://api.github.com/users/hculap/gists{/gist_id}","starred_url":"https://api.github.com/users/hculap/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/hculap/subscriptions","organizations_url":"https://api.github.com/users/hculap/orgs","repos_url":"https://api.github.com/users/hculap/repos","events_url":"https://api.github.com/users/hculap/events{/privacy}","received_events_url":"https://api.github.com/users/hculap/received_events","type":"User","user_view_type":"public","site_admin":false},"html_url":"https://github.com/hculap/Open-Physics-Problems","description":"Open physics problems for the community to solve with AI agents, verified by scripts or the Lean kernel","fork":false,"url":"https://api.github.com/repos/hculap/Open-Physics-Problems","forks_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/forks","keys_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/keys{/key_id}","collaborators_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/collaborators{/collaborator}","teams_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/teams","hooks_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/hooks","issue_events_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues/events{/number}","events_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/events","assignees_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/assignees{/user}","branches_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/branches{/branch}","tags_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/tags","blobs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/blobs{/sha}","git_tags_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/tags{/sha}","git_refs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/refs{/sha}","trees_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/trees{/sha}","statuses_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/statuses/{sha}","languages_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/languages","stargazers_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/stargazers","contributors_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/contributors","subscribers_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/subscribers","subscription_url"
+[... trimmed ...]
+ems/issues/comments{/number}","contents_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/contents/{+path}","compare_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/compare/{base}...{head}","merges_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/merges","archive_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/{archive_format}{/ref}","downloads_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/downloads","issues_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues{/number}","pulls_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/pulls{/number}","milestones_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/milestones{/number}","notifications_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/notifications{?since,all,participating}","labels_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/labels{/name}","releases_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/releases{/id}","deployments_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/deployments","created_at":"2026-11-29T22:07:59Z","updated_at":"2026-11-30T23:47:47Z","pushed_at":"2026-11-30T23:46:10Z","git_url":"git://github.com/hculap/Open-Physics-Problems.git","ssh_url":"git@github.com:hculap/Open-Physics-Problems.git","clone_url":"https://github.com/hculap/Open-Physics-Problems.git","svn_url":"https://github.com/hculap/Open-Physics-Problems","homepage":null,"size":34116,"stargazers_count":0,"watchers_count":0,"language":"Python","has_issues":true,"has_projects":true,"has_downloads":false,"has_wiki":true,"has_pages":false,"has_discussions":false,"forks_count":0,"mirror_url":null,"archived":false,"disabled":false,"open_issues_count":0,"license":{"key":"apache-2.0","name":"Apache License 2.0","spdx_id":"Apache-2.0","url":"https://api.github.com/licenses/apache-2.0","node_id":"MDc6TGljZW5zZTI="},"allow_forking":true,"is_template":false,"web_commit_signoff_required":false,"has_pull_requests":true,"pull_request_creation_policy":"all","topics":[],"visibility":"public","forks":0,"open_issues":0,"watchers":0,"default_branch":"main","permissions":{"admin":true,"maintain":true,"push":true,"triage":true,"pull":true},"temp_clone_token":"","allow_squash_merge":true,"allow_merge_commit":false,"allow_rebase_merge":false,"allow_auto_merge":false,"delete_branch_on_merge":false,"allow_update_branch":false,"use_squash_pr_title_as_default":false,"squash_merge_commit_message":"COMMIT_MESSAGES","squash_merge_commit_title":"COMMIT_OR_PR_TITLE","merge_commit_message":"PR_TITLE","merge_commit_title":"MERGE_MESSAGE","security_and_analysis":{"secret_scanning":{"status":"disabled"},"secret_scanning_push_protection":{"status":"disabled"},"dependabot_security_updates":{"status":"disabled"},"secret_scanning_non_provider_patterns":{"status":"disabled"},"secret_scanning_validity_checks":{"status":"disabled"}},"network_count":0,"subscribers_count":0}
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/branches/main/protection -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.4s)
+--- stdout
+{"url":"https://api.github.com/repos/hculap/Open-Physics-Problems/branches/main/protection","required_status_checks":{"url":"https://api.github.com/repos/hculap/Open-Physics-Problems/branches/main/protection/required_status_checks","strict":true,"contexts":["verdict"],"contexts_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/branches/main/protection/required_status_checks/contexts","checks":[{"context":"verdict","app_id":15368}]},"required_pull_request_reviews":{"url":"https://api.github.com/repos/hculap/Open-Physics-Problems/branches/main/protection/required_pull_request_reviews","dismiss_stale_reviews":true,"require_code_owner_reviews":true,"require_last_push_approval":true,"required_approving_review_count":1},"required_signatures":{"url":"https://api.github.com/repos/hculap/Open-Physics-Problems/branches/main/protection/required_signatures","enabled":false},"enforce_admins":{"url":"https://api.github.com/repos/hculap/Open-Physics-Problems/branches/main/protection/enforce_admins","enabled":false},"required_linear_history":{"enabled":true},"allow_force_pushes":{"enabled":false},"allow_deletions":{"enabled":false},"block_creations":{"enabled":false},"required_conversation_resolution":{"enabled":false},"lock_branch":{"enabled":false},"allow_fork_syncing":{"enabled":false}}
+
+$ uv run tools/dev/lockdown.py --repo hculap/Open-Physics-Problems --profile single-maintainer
+exit: 1 (4.2s)
+--- stdout
+repository hculap/Open-Physics-Problems (dry run)
+PROFILE single-maintainer
+PLAN PATCH /repos/hculap/Open-Physics-Problems {"allow_auto_merge": false, "allow_merge_commit": false, "allow_rebase_merge": false, "allow_squash_merge": true}
+PLAN PUT /repos/hculap/Open-Physics-Problems/branches/main/protection {"allow_deletions": false, "allow_force_pushes": false, "enforce_admins": false, "required_linear_history": true, "required_pull_request_reviews": {"dismiss_stale_reviews": true, "require_code_owner_reviews": true, "require_last_push_approval": true, "required_approving_review_count": 1}, "required_status_checks": {"checks": [{"app_id": 15368, "context": "verdict"}], "strict": true}, "restrictions": null}
+PLAN PUT /repos/hculap/Open-Physics-Problems/branches/records/protection {"allow_deletions": false, "allow_force_pushes": false, "enforce_admins": true, "required_pull_request_reviews": null, "required_status_checks": null, "restrictions": null}
+PLAN PUT /repos/hculap/Open-Physics-Problems/actions/permissions/workflow {"can_approve_pull_request_reviews": false, "default_workflow_permissions": "read"}
+PLAN PUT /repos/hculap/Open-Physics-Problems/actions/permissions/fork-pr-contributor-approval {"approval_policy": "first_time_contributors"}
+SKIP PUT /repos/hculap/Open-Physics-Problems/environments/production {"deployment_branch_policy": {"custom_branch_policies": true, "protected_branches": false}} (already in place; never written again)
+SKIP POST /repos/hculap/Open-Physics-Problems/environments/production/deployment-branch-policies {"name": "main", "type": "branch"} (already in place; never written again)
+PLAN PUT /repos/hculap/Open-Physics-Problems/private-vulnerability-reporting null
+READ-BACK {
+  "actions_caches": 0,
+  "contributor_approval": {
+    "approval_policy": "first_time_contributors"
+  },
+  "deployment_branch_policies": {
+    "branch_policies": [
+      {
+        "id": 68826546,
+        "name": "main",
+        "node_id": "MDE2OkdhdGVCcmFuY2hQb2xpY3k2ODgyNjU0Ng==",
+        "type": "branch"
+      }
+    ],
+    "total_count": 1
+  },
+  "environment": {
+    "can_admins_bypass": true,
+    "created_at": "2026-11-30T01:49:58Z",
+    "deployment_branch_policy": {
+      "custom_branch_policies": true,
+      "protected_branches": false
+    },
+    "html_url": "https://github.com/hculap/Open-Physics-Problems/deployments/activity_log?environments_filter=production",
+    "id": 28966157656,
+    "name": "production",
+    "node_id": "EN_kwDOWArSQM8AAAAGvoR9WA",
+    "protection_rules": [
+      {
+        "id": 74535129,
+        "node_id": "GA_kwDOWArSQM4EcVDZ",
+        "type": "branch_policy"
+      }
+    ],
+    "updated_at": "2026-11-30T01:49:58Z",
+    "url": "https://api.github.com/repos/hculap/Open-Physics-Problems/environments/production"
+  },
+  "main": {
+    "allow_deletions": {
+      "enabled": false
+    },
+    "allow_force_pushes": {
+      "enabled": false
+    },
+    "allow_fork_syncing": {
+      "enabled": false
+    },
+    "block_creations": {
+     
+[... trimmed ...]
+nts",
+      "repos_url": "https://api.github.com/users/hculap/repos",
+      "site_admin": false,
+      "starred_url": "https://api.github.com/users/hculap/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/hculap/subscriptions",
+      "type": "User",
+      "url": "https://api.github.com/users/hculap",
+      "user_view_type": "public"
+    },
+    "permissions": {
+      "admin": true,
+      "maintain": true,
+      "pull": true,
+      "push": true,
+      "triage": true
+    },
+    "private": false,
+    "pull_request_creation_policy": "all",
+    "pulls_url": "https://api.github.com/repos/hculap/Open-Physics-Problems/pulls{/number}",
+    "pushed_at": "2026-11-30T23:46:10Z",
+    "releases_url": "https://api.github.com/repos/hculap/Open-Physics-Problems/releases{/id}",
+    "security_and_analysis": {
+      "dependabot_security_updates": {
+        "status": "disabled"
+      },
+      "secret_scanning": {
+        "status": "disabled"
+      },
+      "secret_scanning_non_provider_patterns": {
+        "status": "disabled"
+      },
+      "secret_scanning_push_protection": {
+        "status": "disabled"
+      },
+      "secret_scanning_validity_checks": {
+        "status": "disabled"
+      }
+    },
+    "size": 34116,
+    "squash_merge_commit_message": "COMMIT_MESSAGES",
+    "squash_merge_commit_title": "COMMIT_OR_PR_TITLE",
+    "ssh_url": "git@github.com:hculap/Open-Physics-Problems.git",
+    "stargazers_count": 0,
+    "stargazers_url": "https://api.github.com/repos/hculap/Open-Physics-Problems/stargazers",
+    "statuses_url": "https://api.github.com/repos/hculap/Open-Physics-Problems/statuses/{sha}",
+    "subscribers_count": 0,
+    "subscribers_url": "https://api.github.com/repos/hculap/Open-Physics-Problems/subscribers",
+    "subscription_url": "https://api.github.com/repos/hculap/Open-Physics-Problems/subscription",
+    "svn_url": "https://github.com/hculap/Open-Physics-Problems",
+    "tags_url": "https://api.github.com/repos/hculap/Open-Physics-Problems/tags",
+    "teams_url": "https://api.github.com/repos/hculap/Open-Physics-Problems/teams",
+    "temp_clone_token": "",
+    "topics": [],
+    "trees_url": "https://api.github.com/repos/hculap/Open-Physics-Problems/git/trees{/sha}",
+    "updated_at": "2026-11-30T23:47:47Z",
+    "url": "https://api.github.com/repos/hculap/Open-Physics-Problems",
+    "use_squash_pr_title_as_default": false,
+    "visibility": "public",
+    "watchers": 0,
+    "watchers_count": 0,
+    "web_commit_signoff_required": false
+  },
+  "workflow_permissions": {
+    "can_approve_pull_request_reviews": false,
+    "default_workflow_permissions": "read"
+  }
+}
+NOTE single-maintainer: administrators can merge into main without the required review; W10 accepts this only with a DECISIONS entry naming `--profile single-maintainer`
+GAP HUMAN-2: the repository is owned by a user, not an organization, so CODEOWNERS cannot name a team (R-E-196) and pushes to `records` cannot be restricted to the automation (R-E-202)
+1 gap(s)
+

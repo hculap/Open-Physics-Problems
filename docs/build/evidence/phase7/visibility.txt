@@ -1,0 +1,9 @@
+# Going public (D-041), in this order, 2026-11-30 UTC
+23:47:24Z  secret scan of every ref (secret-scan.txt): main 25b57051a54b, records a7ef00219a45, 108 refs, gitleaks: no leaks;
+           both refs equal `git ls-remote origin` right after the scan, and nothing was pushed before the flip.
+           (The commit that stores this file and the scan output comes after the scan, so it cannot be in it;
+           it adds only these evidence files.)
+23:47:43Z  gh repo edit hculap/Open-Physics-Problems --visibility public --accept-visibility-change-consequences
+           read-back: {"isPrivate":false,"url":"https://github.com/hculap/Open-Physics-Problems","visibility":"PUBLIC"}
+then       GH_TOKEN="$(gh auth token)" uv run tools/dev/lockdown.py --apply --profile single-maintainer (lockdown-apply.txt;
+           exit 1 only for the GAP HUMAN-2 line a user-owned repository keeps), then accept --only W10: PASS (evidence/W10/)
