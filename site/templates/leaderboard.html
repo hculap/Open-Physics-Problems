@@ -5,6 +5,7 @@
 <nav class="views" aria-label="Views">
   <ul>
     {% for view in views if not view.secondary %}<li><a href="#{{ view.id }}">{{ view.title }}</a></li>{% endfor %}
+    <li><a href="#origins">Original discoveries and improvements</a></li>
     <li><a href="#recent">Recent results</a></li>
   </ul>
   <p class="note">Also: {% for view in views if view.secondary %}<a href="#{{ view.id }}">{{ view.title }}</a>{% endfor %}.</p>
@@ -56,6 +57,23 @@
   {% endif %}
 </section>
 {% endfor %}
+
+<section class="view" id="origins" data-view="origins">
+  <h2>Original discoveries and improvements</h2>
+  <p class="note">Results in effect, counted per person: an original discovery names no merged result it builds on; a later improvement names one in <code>derived_from</code>. A copy of an earlier file counts as neither. Warm-ups are not counted.</p>
+  {% if origins %}
+  <div class="table-wrap">
+  <table class="list" data-sortable>
+    <thead><tr><th scope="col">Login</th><th scope="col">Original discoveries</th><th scope="col">Later improvements</th></tr></thead>
+    <tbody>
+    {% for p in origins %}<tr data-login="{{ p.login }}"><td>{{ p.login }}</td><td class="num" data-originals>{{ p.originals }}</td><td class="num" data-improvements>{{ p.improvements }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">No results yet.</p>
+  {% endif %}
+</section>
 
 <section class="view" id="recent" data-view="recent">
   <h2>Recent results</h2>

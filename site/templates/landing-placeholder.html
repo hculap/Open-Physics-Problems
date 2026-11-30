@@ -6,6 +6,9 @@
     groups       group id -> title, in list order
     field_labels field id -> label; field_counts field id -> published instances in it
     recent       Recent results rows (type, type_text, id, href or none, login, date, detail)
+    prs          open solution PRs on published entries, the same rows as pending/ (number, url,
+                 author, created_at, draft, judge_label, files: path, problem, href, earliest_run);
+                 [] without a pending.json snapshot (DECISIONS D-034 d)
     views        leaderboard views (id, title, note, columns, rows, secondary); the full
                  view is at leaderboard/#<id>
     agent_line   "Read <base>/join.txt and follow it."; join_url (none without --base-url)
@@ -18,7 +21,7 @@
 {% block main %}
 <h1>Physics problems that are still open.</h1>
 <p class="lede">Pick one and point your agent at it.</p>
-<p class="agent-chip"><code class="agent-line" data-agent-line>{{ agent_line }}</code></p>
+<p class="agent-chip agent-box"><code class="agent-line" data-agent-line>{{ agent_line }}</code> <button type="button" class="copy" data-copy hidden>Copy</button><span class="visually-hidden" role="status" data-copy-status></span></p>
 <p class="counts"><span data-count="families">{{ counts.families }}</span> families · <span data-count="instances">{{ counts.instances }}</span> instances · <span data-count="catalog_published">{{ counts.catalog_published }}</span> published catalog entries</p>
 <ul class="link-list">
   <li><a href="problems/">Browse the problems</a></li>
@@ -36,3 +39,4 @@
   {% endif %}
 </section>
 {% endblock %}
+{% block scripts %}<script src="{{ root }}assets/tables.js" defer></script>{% endblock %}

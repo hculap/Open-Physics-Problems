@@ -327,6 +327,10 @@ class Scenario:
         return Out(raw)
 
 
+CREDIT_KEYS = ("records_held", "records_set", "formalized", "open_resolved", "problems", "verifiers", "statements",
+               "bugs", "catalog")
+
+
 class Out:
     """Parsed index output with lookups by problem, submission and login."""
 
@@ -344,6 +348,15 @@ class Out:
 
     def person(self, login: str) -> dict | None:
         return next((p for p in self.lb["people"] if p["login"] == login), None)
+
+    def credit(self, login: str) -> dict:
+        """The person's non-zero counts other than the D-031 origin split (`originals` and
+        `improvements` count every in-effect result, credited or not): {} when nothing is credited."""
+        p = self.person(login) or {}
+        return {k: p[k] for k in CREDIT_KEYS if p.get(k)}
+
+    def credited(self) -> list[str]:
+        return [p["login"] for p in self.lb["people"] if self.credit(p["login"])]
 
     def events(self, kind: str) -> list[dict]:
         return [e for e in self.lb["events"] if e["type"] == kind]

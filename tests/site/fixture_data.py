@@ -12,7 +12,10 @@ come from tests/fixtures/step0 (their scores are Step 0 fixture numbers, README 
     scale(main_dir, index_dir, families, per_family) adds synthetic families (S1 timing only).
 
 The index is built by hand from oppcore primitives (spec_id, policy_id, published_interval),
-never by tools/build_index.py. `uv run tests/site/fixture_data.py` rewrites tests/site/data/.
+never by tools/build_index.py; only feed.xml is written by build_index's own Atom writer from
+the hand-built events, because Atom is the one frozen feed format (CONF-12). The chained build
+from real records is tests/site/test_chain.py. `uv run tests/site/fixture_data.py` rewrites
+tests/site/data/.
 """
 from __future__ import annotations
 
@@ -29,6 +32,7 @@ for p in (REPO / "tools", STEP0):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
+import build_index  # noqa: E402  (only its Atom writer, for the one frozen feed format)
 import oppcore as o  # noqa: E402
 import repos  # noqa: E402  (tests/fixtures/step0/repos.py)
 
@@ -42,12 +46,11 @@ AGENTS_MD = ("# Agent protocol (site test fixture)\r\n\r\n"
              "Synthetic AGENTS.md for the site tests – the real file is written by the docs slice.  \n"
              "Trailing spaces, a CRLF line and a non-ASCII dash check that join.txt is copied byte for byte.\n")
 
-PATH_POLICY = """# Site test fixture: only `tracks` is read by build_site.py.
-version: 1
-tracks:
-  numeric: open
-  formal: browse-only
-"""
+# A snapshot of contracts/path-policy.yaml with its track switches fixed (build_site reads only
+# `tracks`; build_index needs the whole policy for the chained build in test_chain.py). It is a
+# file of its own, not read from contracts/ at import, so an edit to the live policy never moves
+# the fixture main_sha and leaves tests/site/data/ stale.
+PATH_POLICY = (HERE / "path-policy.yaml").read_text(encoding="utf-8")
 
 VERIFIER = """# /// script
 # requires-python = ">=3.12"
@@ -525,10 +528,17 @@ def problems_doc(main: Path, main_sha: str, records_sha: str, lb_instances: list
 
 def leaderboard_doc(main_sha: str, records_sha: str, lb_instances: list[dict], pending: bytes) -> dict:
     zero = {"records_held": 0, "records_set": 0, "formalized": 0, "open_resolved": 0, "problems": 0,
-            "verifiers": 0, "statements": 0, "bugs": 0, "catalog": 0}
-    people = [{"login": "alice", **zero, "records_held": 1, "records_set": 1},
-              {"login": "kim", **zero, "records_held": 1, "records_set": 1},
-              {"login": "nina", **zero, "open_resolved": 1},
+            "verifiers": 0, "statements": 0, "bugs": 0, "catalog": 0, "originals": 0, "improvements": 0}
+    # D-031 over the in-effect results of ranked instances: alice names the literature (original),
+    # bob names alice's merged result (improvement), hank is a copy (neither, D-033), judy is a
+    # warm-up and the self-test results are not counted
+    people = [{"login": "alice", **zero, "records_held": 1, "records_set": 1, "originals": 1},
+              {"login": "kim", **zero, "records_held": 1, "records_set": 1, "originals": 1},
+              {"login": "nina", **zero, "open_resolved": 1, "originals": 1},
+              {"login": "bob", **zero, "improvements": 1},
+              {"login": "ivan", **zero, "originals": 1},
+              {"login": "lena", **zero, "originals": 1},
+              {"login": "mike", **zero, "originals": 1},
               {"login": "fixture-proposer", **zero, "problems": 3},
               {"login": "fixture-verifier", **zero, "verifiers": 2},
               {"login": "fixture-curator", **zero, "catalog": 2},
@@ -572,17 +582,11 @@ def pending_doc() -> bytes:
     return o.canonical_json(doc)
 
 
-FEED = """<?xml version="1.0" encoding="utf-8"?>
-<rss version="2.0">
-<channel>
-<title>Open Physics Problems: recent results (site test fixture)</title>
-<link>https://example.invalid/site-fixture/</link>
-<description>Synthetic feed for the site tests.</description>
-<item><title>Record: fixture-alpha/a-0001 by alice</title><link>https://example.invalid/site-fixture/p/fixture-alpha/a-0001/</link><guid isPermaLink="false">record-fixture-alpha-a-0001-alice</guid></item>
-<item><title>Resolved: fixture-delta/d-0001 by nina</title><link>https://example.invalid/site-fixture/p/fixture-delta/d-0001/</link><guid isPermaLink="false">resolved-fixture-delta-d-0001-nina</guid></item>
-</channel>
-</rss>
-"""
+def feed(lb: dict) -> bytes:
+    """feed.xml as build_index writes it (Atom 1.0, links relative to the site root), from the
+    leaderboard's events without the self-test ones, as build_index leaves them out."""
+    events = [e for e in lb["events"] if e["id"].split("/")[0] != "selftest"]
+    return build_index._feed(lb["generated"], lb["main_sha"], lb["records_sha"], events)
 
 
 def _dump(doc: dict) -> bytes:
@@ -592,9 +596,9 @@ def _dump(doc: dict) -> bytes:
 def make_index(main: Path, main_sha: str, records_sha: str) -> dict[str, bytes]:
     lb_instances = _alpha(main) + _others(main) + _selftest(main)
     pending = pending_doc()
+    lb = leaderboard_doc(main_sha, records_sha, lb_instances, pending)
     return {"problems.json": _dump(problems_doc(main, main_sha, records_sha, lb_instances)),
-            "leaderboard.json": _dump(leaderboard_doc(main_sha, records_sha, lb_instances, pending)),
-            "feed.xml": FEED.encode("utf-8"), "pending.json": pending}
+            "leaderboard.json": _dump(lb), "feed.xml": feed(lb), "pending.json": pending}
 
 
 def write_index(files: dict[str, bytes], dst: Path) -> Path:

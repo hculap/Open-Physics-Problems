@@ -91,11 +91,11 @@ def test_open_object_resolved_needs_a_domain_reviewers_decision(sc):
     sc.record(first, None, run="gh-11-1", first_seen="2026-11-01T00:00:00Z", pr=1)
     out = sc.build()
     assert out.holder(pid) == "ann"                            # first correct construction (RULES 5.7)
-    assert out.result(first)["claims"]["resolved"] is False and out.person("ann") is None
+    assert out.result(first)["claims"]["resolved"] is False and out.credit("ann") == {}
     sc.decision(pid, None, "resolved", reason="The construction settles the open claim (index test).")
     out = sc.build()
     assert out.result(first)["claims"]["resolved"] is True and out.result(second)["claims"]["resolved"] is False
-    assert out.person("ann")["open_resolved"] == 1 and out.person("ben") is None
+    assert out.person("ann")["open_resolved"] == 1 and out.credit("ben") == {}
     assert out.result(first)["claims"]["platform_record"] is False
 
 
@@ -112,12 +112,12 @@ def test_formal_first_proof_wins_and_credit_starts_only_once_the_statement_is_re
         claims = out.result(sol)["claims"]
         assert claims["valid"] is True and claims["formalized"] == "valid-provisional-statement"
         assert claims["resolved"] is False and claims["platform_record"] is False
-    assert out.lb["people"] == [] and out.events("formalized") == []          # no credit while provisional
+    assert out.credited() == [] and out.events("formalized") == []          # no credit while provisional
     sc.set_family("lean", statement={"version": 1, "review": "reviewed"})
     out = sc.build()
     assert out.result(early)["claims"]["formalized"] == "formalized" and out.result(early)["holds_record"]
     assert not out.result(late)["holds_record"]
-    assert out.person("early")["formalized"] == 1 and out.person("late") is None
+    assert out.person("early")["formalized"] == 1 and out.credit("late") == {}
     assert [e["login"] for e in out.events("formalized")] == ["early"]
     assert [(a["agent"], a["formalized"]) for a in out.lb["agents"]] == [("index-agent", 1)]
 

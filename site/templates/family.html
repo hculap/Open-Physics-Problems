@@ -11,6 +11,7 @@
   <li>Field: {{ meta.fields|join(", ") }}</li>
   <li>Source: {{ meta.source }}</li>
   <li>Difficulty: {{ meta.difficulty }}</li>
+  {% if meta.bound %}<li data-bound="{{ meta.bound.kind }}">{{ meta.bound.label }}: <span class="num">{{ meta.bound.value }}</span>, from {% if meta.bound.url %}<a href="{{ meta.bound.url }}" rel="nofollow">{{ meta.bound.source }}</a>{% else %}{{ meta.bound.source }}{% endif %}</li>{% endif %}
   {% if meta.status %}<li>Scientific status: {{ meta.status }}{% if meta.status_checked %} (checked {{ meta.status_checked }}){% endif %}</li>{% endif %}
   {% if meta.statement_review %}<li>Lean statement review: {{ meta.statement_review }}</li>{% endif %}
   <li>License: {{ meta.license }}</li>

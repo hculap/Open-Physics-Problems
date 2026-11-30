@@ -72,6 +72,15 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Check the site address
+        env:
+          OPP_SITE_URL: ${{ vars.OPP_SITE_URL }}
+        run: |
+          if [ -z "${OPP_SITE_URL:-}" ]; then
+            echo "::error::build: the repository variable OPP_SITE_URL is not set. It holds the deployed https address, host and optional path, that every agent line and the feed use (DECISIONS D-032). Nothing was built or deployed; set the variable and re-run this workflow."
+            exit 1
+          fi
+          echo "Site address set."
       - name: Check out main at the pinned commit (full history; the index refuses a shallow main)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,10 +107,11 @@ jobs:
         env:
           MAIN_SHA: ${{ needs.snapshot.outputs.main_sha }}
           RECORDS_SHA: ${{ needs.snapshot.outputs.records_sha }}
+          OPP_SITE_URL: ${{ vars.OPP_SITE_URL }}
         run: |
           set -euo pipefail
           test "$(git -C main rev-parse HEAD)" = "$MAIN_SHA"
-          args=(--main main --out index --pending snapshot/pending.json)
+          args=(--main main --out index --pending snapshot/pending.json --base-url "$OPP_SITE_URL")
           if [ -n "$RECORDS_SHA" ]; then
             test "$(git -C records rev-parse HEAD)" = "$RECORDS_SHA"
             args+=(--records records)
@@ -109,7 +119,7 @@ jobs:
           uv run main/tools/build_index.py "${args[@]}"
           # build_site reads the snapshot from the index directory and publishes it byte for byte
           cp snapshot/pending.json index/pending.json
-          uv run main/tools/build_site.py --main main --index index --out site
+          uv run main/tools/build_site.py --main main --index index --out site --base-url "$OPP_SITE_URL"
           uv run main/tools/ci.py stage-site --site site --pending snapshot/pending.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

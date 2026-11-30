@@ -168,6 +168,12 @@ def test_decision_scoping_the_latest_applicable_revocation_or_reinstatement_deci
     sc.decision(PID, a.sha, "revocation", reason="The original after all (index test).", path=a.path)
     out = sc.build()
     assert (out.result(a)["status"], out.result(copy)["status"]) == ("revoked", "in-effect")
+    # D-033 (RT-03): the copy stays in effect but never sets or holds the record once the original is
+    # revoked by path, and its author is credited with nothing
+    rc = out.result(copy)
+    assert rc["duplicate_of"] == a.path and not rc["sets_record"] and not rc["holds_record"]
+    assert rc["claims"]["platform_record"] is False and out.inst(PID)["record"] is None
+    assert out.person("cat") is None and not [h for h in out.inst(PID)["history"] if h["kind"] == "record"]
     revs = [(h["kind"], h["login"]) for h in out.inst(PID)["history"] if h["kind"] in ("revoked", "reinstated")]
     assert revs == [("revoked", "ann"), ("revoked", "cat"), ("reinstated", "ann"), ("revoked", "cat"),
                     ("reinstated", "ann"), ("reinstated", "cat"), ("revoked", "ann")]
