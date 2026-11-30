@@ -33,7 +33,9 @@ NAMES = {
                   "Życzkowski), which the catalog and the PRD cite",
     "Hernández": "J. Hernández-Rojas, a co-author of the Cambridge Cluster Database that problems/thomson cites",
     "Mieldzioć": "Rajchel-Mieldzioć, a co-author of arXiv 2104.05122 in catalog/euler-36-entangled-officers.yaml",
-    "Schmüdgen": "author of Unbounded Self-Adjoint Operators on Hilbert Space, cited by Physlib and quoted in "
+    "Pavičić": "M. Pavičić, first author of the 2005 Kochen-Specker paper (with Merlet, McKay and Megill) the "
+               "catalog source re-check cites",
+    "Schmüdgen":"author of Unbounded Self-Adjoint Operators on Hilbert Space, cited by Physlib and quoted in "
                  "formal/SHORTLIST.yaml and the QHO statements",
 }
 SYMBOLS = {
