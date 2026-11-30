@@ -15,7 +15,7 @@ Only the owner edits a path. The lead owns integration and anything not listed.
 | lean-spike | C | `.github/workflows/spike-lean.yml`, `formal/` (draft), `tests/lean/` fixtures | contracts | 3 |
 | cli | A | `tools/opp.py`, `tests/cli/` | contracts, numeric-judge | 4 |
 | workflows | A | `.github/workflows/check-pr.yml`, `record.yml`, `build-deploy.yml`, `audit.yml`, `tools/ci.py`, `tests/ci/`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/`, `CODEOWNERS`, `tools/dev/lockdown.py` | contracts, numeric-judge, plumbing-spike | 4 |
-| thomson | B | `problems/thomson/` except verifier/schema/tests (problem.yaml, statement.md, baselines/, starter/), `tools/dev/baselines.py` | numeric-judge | 4 |
+| thomson | B | `problems/thomson/` except verifier/schema/tests (problem.yaml, statement.md, baselines/, starter/), `tools/dev/baselines.py`, `tools/reference_convert.py` | numeric-judge | 4 |
 | index | B | `tools/build_index.py`, `tests/index/` | contracts, step0 fixtures | 4 |
 | step0-fixtures | lead (delegated) | `tests/fixtures/step0/` | contracts | 3 |
 | site | B | `tools/build_site.py`, `site/templates/` (except `landing.html`), `site/assets/site.css`, `site/assets/tables.js`, `site/assets/fonts/`, `tests/site/`, bundles | index | 4 |
