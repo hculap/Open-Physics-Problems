@@ -1,0 +1,18 @@
+id: glass-transition
+title: "What is the nature of the glass transition?"
+kind: unverifiable
+fields: [condensed-soft-matter, statistical-physics]
+source_kind: published-list
+state: draft
+status: open
+summary: >-
+  Wikipedia's list of unsolved problems asks what the nature is of the transition between a fluid
+  or a regular solid and a glassy phase, and which physical processes give glasses and the glass
+  transition their general properties.
+sources:
+  - "https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics"
+verifiable_slice: >-
+  None identified yet. A precise model question with an exactly checkable answer would have to be
+  proposed first.
+status_checked: 2026-11-30
+added_by: agent

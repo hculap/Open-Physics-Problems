@@ -1,0 +1,20 @@
+id: baryon-asymmetry
+title: "Why is there more matter than antimatter?"
+kind: unverifiable
+fields: [cosmology, particles-fields]
+source_kind: published-list
+state: draft
+status: open
+summary: >-
+  Theoretical models suggest that the early universe should have produced equal amounts of matter
+  and antimatter, yet no significant amount of primordial antimatter is observed. Wikipedia's list
+  of unsolved problems gives the mechanism behind this imbalance as unexplained. Baez asks why
+  there is more matter than antimatter, at least around here, and why the
+  laws of physics are not symmetric between matter and antimatter.
+sources:
+  - "https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics"
+  - "https://math.ucr.edu/home/baez/open_questions.html"
+verifiable_slice: >-
+  None. No exactly checkable sub-question has been identified for this entry.
+status_checked: 2026-11-30
+added_by: agent

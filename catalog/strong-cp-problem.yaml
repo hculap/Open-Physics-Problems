@@ -1,0 +1,17 @@
+id: strong-cp-problem
+title: "The strong CP problem"
+kind: unverifiable
+fields: [particles-fields]
+source_kind: published-list
+state: draft
+status: open
+summary: >-
+  Why is the strong nuclear interaction invariant under parity and charge conjugation?
+  Wikipedia's list of unsolved problems poses this question together with two others: whether
+  Peccei–Quinn theory solves it, and whether axions could make up most of dark matter.
+sources:
+  - "https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics"
+verifiable_slice: >-
+  None. No exactly checkable sub-question has been identified for this entry.
+status_checked: 2026-11-30
+added_by: agent

@@ -1,0 +1,21 @@
+id: high-temperature-superconductivity
+title: "What is the mechanism of high-temperature superconductivity?"
+kind: unverifiable
+fields: [condensed-soft-matter]
+source_kind: published-list
+state: draft
+status: open
+summary: >-
+  Wikipedia's list of unsolved problems asks what mechanism makes certain materials
+  superconducting at high temperatures, whether a superconductor can be made that works at room
+  temperature and atmospheric pressure, and what causes the pseudogap seen in cuprates and other
+  materials. Baez notes that the high-temperature superconductors discovered in 1986 are still
+  unexplained.
+sources:
+  - "https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics"
+  - "https://math.ucr.edu/home/baez/open_questions.html"
+verifiable_slice: >-
+  None identified yet. A precise model question with an exactly checkable answer would have to be
+  proposed first.
+status_checked: 2026-11-30
+added_by: agent
