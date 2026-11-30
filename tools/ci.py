@@ -3368,17 +3368,19 @@ def _pr_files_head(api: GitHub, pr: int, width: int) -> list:
     return out[:width]
 
 
-def _gate_could_accept(files: list, policy: dict) -> bool:
+def _gate_could_accept(files: list, policy: dict, author: str) -> bool:
     """SR2-02: the gate accepts a PR that touches a solutions/ folder only when its one changed file is
     an added solution path (oppcore.classify, RULES 6: anything more is `mixed-solution` or `invalid`
-    on every revision that has it). Only such a PR can merge as it stands, so only its file is looked up."""
+    on every revision that has it), and (SR3-02) only when that path's login is the PR's author. Only
+    such a PR can merge as it stands, so only its file is looked up."""
     if len(files) != 1 or not isinstance(files[0], dict):
         return False
     path, status, prev = files[0].get("filename"), STATUS.get(files[0].get("status")), files[0].get("previous_filename")
     if not isinstance(path, str) or status is None:
         return False
     r = o.classify([o.Change(status, path, old_path=prev if isinstance(prev, str) else None)], policy)
-    return r.ok and r.route in ("solution-numeric", "solution-formal")
+    return r.ok and r.route in ("solution-numeric", "solution-formal") and r.solution is not None \
+        and r.solution.get("login") == author
 
 
 def _snapshot_pr(api: GitHub, prio: Priority, p: dict, n: int, author: str, head: str, created: str,
@@ -3391,7 +3393,7 @@ def _snapshot_pr(api: GitHub, prio: Priority, p: dict, n: int, author: str, head
     if not any(isinstance(f, dict) and isinstance(f.get("filename"), str) and sol_area.match(f["filename"])
                for f in files):
         return None
-    lookups = _gate_could_accept(files, policy)
+    lookups = _gate_could_accept(files, policy, author)
     entries = []
     for f in files:
         if not isinstance(f, dict):
@@ -3427,10 +3429,12 @@ def pending_snapshot(api: GitHub, repo_name: str, policy: dict, fetched_at: str,
     with each solution file's problem (from its path), sha256 and RULES 5.6 earliest_run.
 
     The API budget is fixed (SEC-03, SR2-02). The whole snapshot makes at most SNAPSHOT_CALLS calls and
-    each PR at most PR_SNAPSHOT_CALLS; PRs are read in number order. A PR's file listing reads at most
-    max_changed_files entries, and sha256 and earliest_run are looked up only for a PR whose one changed
-    file is an added solution path (`_gate_could_accept`): any other PR touching solutions/ fails the
-    gate on that revision, so it is listed with both null. A lookup that fails or runs over a budget
+    each PR at most PR_SNAPSHOT_CALLS; PRs are read one per author per round (each author's lowest number
+    first, authors in the order of their lowest PR), so a few authors' many PRs cannot use up the budget
+    before another author's PR is read (SR3-02), and listed in number order. A PR's file listing reads at
+    most max_changed_files entries, and sha256 and earliest_run are looked up only for a PR whose one
+    changed file is an added solution path naming its author (`_gate_could_accept`): any other PR
+    touching solutions/ fails the gate, so it is listed with both null. A lookup that fails or runs over a budget
     leaves earliest_run null, and a PR whose files cannot be read (or that the snapshot's budget no
     longer reaches) is left out. A null or missing earliest_run never makes a held record provisional
     (RULES 5.4.7 needs one earlier than the holder's first_seen), so the snapshot is only ever later,
@@ -3441,6 +3445,7 @@ def pending_snapshot(api: GitHub, repo_name: str, policy: dict, fetched_at: str,
     prs = []
     with call_budget(api, SNAPSHOT_CALLS):
         listing = api.paginate("/pulls", {"state": "open"})
+        by_author: dict[str, list[tuple]] = {}
         for p in sorted((x for x in listing if isinstance(x, dict)),
                         key=lambda x: x.get("number") if isinstance(x.get("number"), int) else 0):
             try:
@@ -3450,6 +3455,10 @@ def pending_snapshot(api: GitHub, repo_name: str, policy: dict, fetched_at: str,
                 created = v_utc(p.get("created_at"), "created_at")
             except CIError:
                 continue
+            by_author.setdefault(author, []).append((n, author, head, created, p))
+        rounds = max((len(v) for v in by_author.values()), default=0)
+        order = [q[k] for k in range(rounds) for q in by_author.values() if k < len(q)]   # SR3-02
+        for n, author, head, created, p in order:
             try:
                 with call_budget(api, PR_SNAPSHOT_CALLS):
                     entry = _snapshot_pr(api, prio, p, n, author, head, created, policy, errors)
@@ -3458,6 +3467,7 @@ def pending_snapshot(api: GitHub, repo_name: str, policy: dict, fetched_at: str,
                 continue
             if entry is not None:
                 prs.append(entry)
+    prs.sort(key=lambda e: e["number"])
     doc = {"contract": o.CONTRACT_PENDING, "repo": repo_name, "fetched_at": v_utc(fetched_at), "prs": prs}
     errs = o.validate(doc, "pending")
     if errs:
