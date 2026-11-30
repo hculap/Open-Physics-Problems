@@ -9,6 +9,7 @@ Read this first if you are Szymon. Your decisions so far:
 - **Publishing:** the project content is published without a person's read, after a fresh agent source check and with a visible "Not reviewed by a person" label (D-040).
 - **Launch setup:** launch today on `hculap/Open-Physics-Problems`, without the outside-account test, under the single-maintainer lock-down (D-041).
 - **Landing section 00:** explains the idea (D-042).
+- **Availability risks:** accepted (D-052). An outsider who floods PRs, runs or reviews can stop or slow the platform; it fails closed and never accepts a wrong result. The recoveries are in section 3's notes.
 
 **Waived, not passed.** A gate you waived is listed as *waived* below. It was never passed. Nothing is `reviewed` or `resolved`, and every Lean statement is `provisional`.
 
@@ -160,6 +161,7 @@ Every deviation has a DECISIONS entry. The ones marked **confirm** wait for Szym
 | D-049 | The gate's read limits fail closed (call budget, 20-commit cap, 40 open PRs scanned); routes check the publication record from the base | Security re-review SR3 |
 | D-050 | W5 checks the deployed ids on the fetch made right after its deploy, and live only that the site is at or after them | Every push to main redeploys the site (E2E-09) |
 | D-051 | Before its statement is reviewed, a formal instance has no credit holder; a proof shows as valid only | PRD L252, R-A-188 (CONF4-02) |
+| D-052 | Availability-only security findings (an outsider can stop or slow the platform; it fails closed) are accepted risks, documented with their recovery (SR6-03, SR6-04, E2E-12); integrity findings are still fixed | Szymon's instruction, 2026-11-30 |
 | e928b2d (under D-040) | The recomputed Thomson reference values went to `main` directly, without the problem route's scientific approval | Project content, D-040 |
 
 **Open contacts (not gates).**
