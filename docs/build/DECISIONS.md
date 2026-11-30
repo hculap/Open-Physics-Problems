@@ -479,3 +479,9 @@ Amendment to D-047 (2026-11-30, conformance finding CONF3-01): its third bullet 
 - **Reason:** PRD L252: credit "starts when the statement is reviewed"; R-A-188: a provisional statement's result is "shown as valid only". The page said "Credit held by" before review (conformance re-review 4). This sharpens the D-047 amendment, whose "the holder counts only once reviewed" now reads: there is no holder until then.
 - **PRD section:** Formal track (credit and review); R-A-188.
 
+
+## D-052 Szymon accepts the availability risks of outside floods (2026-11-30)
+- **Decision (Szymon, 2026-11-30, in this conversation: "akceptuj ryzyka dostepnosci", "I accept the availability risks").** A security finding whose only effect is that an outsider can stop or slow the platform is an accepted risk: it fails closed, no wrong result is accepted, no credit goes to the wrong holder, and no stale verdict authorizes a changed file. Examples: floods of PRs, runs or reviews that make gates refuse, verdicts fail, or record writes stop. Such a finding is recorded in REVIEW.md as "accepted (D-052)", with its remedy in HANDOVER.md, and is not fixed before launch. The security re-review rounds stop after sec-fixes-8. One integrity-only check of that slice runs alongside the final e2e re-record.
+- **Not covered:** a finding that lets a wrong result in, moves credit (including one that lets an incumbent keep credit by freezing an instance, as SR7-01 could), lets a stale verdict authorize a change, or gives PR code write permission or secrets. Those are still fixed before launch.
+- **Reason:** six rounds of security re-review (SR2 to SR7) each found a new variant of the same availability class. Each fix in `tools/ci.py` invalidates the e2e evidence, at about two hours a round. Szymon wants production today.
+- **PRD section:** Security and abuse; launch gates. This decision weakens no acceptance check.
