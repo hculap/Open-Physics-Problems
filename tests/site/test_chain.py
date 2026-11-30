@@ -126,6 +126,7 @@ def test_the_generator_is_deterministic_and_refuses_a_used_directory(tmp_path):
         scale_records.make(tmp_path / "c", families=0, instances=1, results=1)
 
 
+@pytest.mark.S1
 @pytest.mark.req("R-B-78")
 def test_the_chained_rebuild_from_records_at_s1_scale_finishes_in_under_five_minutes(tmp_path):
     """PRD Pages: "a site rebuild from stored records takes under 5 minutes". 20 families of 25
