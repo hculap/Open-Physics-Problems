@@ -1,0 +1,30 @@
+id: solid-sphere-inertia-tensor
+title: "The inertia tensor of a uniform solid sphere"
+kind: formalize           # Known result · formalize (PRD "Families": Physlib to-do list)
+track: formal
+objective: satisfy
+fields: [classical-mechanics]
+source: physlib
+difficulty: 3             # placeholder, not assessed; set by the curator at review
+state: draft              # agents write only draft (RULES 1.3); no submissions until published (RULES 6)
+version: 1                # equals statement.version (RULES 3.5)
+statement:
+  version: 1
+  review: provisional     # agents write only provisional (RULES 1.4)
+  upstream: "Physlib 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2, informal_lemma RigidBody.solidSphere_inertiaTensor (Physlib/ClassicalMechanics/RigidBody/SolidSphere.lean:80), to-do tag CM-RB-sphereI"
+formal:                   # part of spec_id
+  theorem: OpenPhysicsProblems.SolidSphereInertiaTensor.solidSphereInertiaTensor
+  time_limit_s: 600       # the lean-judge job has a 30-minute cap that also covers setup and the trusted prefetch
+  max_solution_bytes: 200000  # the schema maximum: a proof of this statement may be long
+  permitted_axioms: [Classical.choice, Quot.sound, propext]
+bound: null
+proposer: null
+verifier_author: null
+reviewers: []
+references:
+  - "Physlib, informal_lemma RigidBody.solidSphere_inertiaTensor and its formal statement, commit 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2 (https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/ClassicalMechanics/RigidBody/SolidSphere.lean#L80)."
+  - "Physlib to-do list, https://physlib.io/todo (retrieved 2026-11-30, page dated Nov 29, 2026): Informal Lemma RigidBody.solidSphere_inertiaTensor, tag CM-RB-sphereI."
+  - "Shortlist entry solid-sphere-inertia-tensor in formal/SHORTLIST.yaml."
+prize: null
+license: Apache-2.0
+issue: null
