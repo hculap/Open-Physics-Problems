@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import time
 from pathlib import Path
 
 import oppcore as o
@@ -117,3 +118,20 @@ def test_the_generator_is_deterministic_and_refuses_a_used_directory(tmp_path):
         scale_records.make(tmp_path / "a", families=1, instances=1, results=1)
     with pytest.raises(scale_records.ScaleError, match="--families 1..999"):
         scale_records.make(tmp_path / "c", families=0, instances=1, results=1)
+
+
+@pytest.mark.req("R-B-78")
+def test_the_chained_rebuild_from_records_at_s1_scale_finishes_in_under_five_minutes(tmp_path):
+    """PRD Pages: "a site rebuild from stored records takes under 5 minutes". 20 families of 25
+    instances with 5 results each (2500 records), through build_index and build_site, timed from
+    the records to the written site; the generator's own time is not counted."""
+    scale_records.make(tmp_path / "pair", families=20, instances=25, results=5)
+    pair = tmp_path / "pair"
+    t0 = time.monotonic()
+    index, site = chain(pair / "main", pair / "records", tmp_path / "build",
+                        pending=(pair / "pending.json").read_bytes())
+    seconds = time.monotonic() - t0
+    pages = sum(1 for p in site.files if p.endswith(".html"))
+    print(f"\nS1 chained rebuild: 2500 records, {pages} pages, {seconds:.1f} s (limit 300 s)")
+    assert len(json.loads(index["leaderboard.json"])["instances"]) == 500 and pages > 500
+    assert seconds < 300
