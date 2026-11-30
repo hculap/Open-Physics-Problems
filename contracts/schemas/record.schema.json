@@ -384,52 +384,6 @@
               "outcome"
             ]
           },
-          "submission": {
-            "type": "object",
-            "properties": {
-              "path": {
-                "pattern": "\\.json(?![\\s\\S])"
-              }
-            },
-            "required": [
-              "path"
-            ]
-          }
-        },
-        "required": [
-          "result",
-          "submission"
-        ]
-      },
-      "then": {
-        "properties": {
-          "result": {
-            "required": [
-              "score"
-            ],
-            "properties": {
-              "score": {
-                "type": "object"
-              }
-            }
-          }
-        }
-      },
-      "description": "an accepted numeric evaluation (a .json solution) carries its enclosure (RULES 3.2, 5.1)"
-    },
-    {
-      "if": {
-        "properties": {
-          "result": {
-            "properties": {
-              "outcome": {
-                "const": "accepted"
-              }
-            },
-            "required": [
-              "outcome"
-            ]
-          },
           "run": {
             "properties": {
               "kind": {

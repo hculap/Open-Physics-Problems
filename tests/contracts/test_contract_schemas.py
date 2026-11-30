@@ -577,12 +577,16 @@ def _reference_record() -> dict:
 
 @pytest.mark.req("R-B-224")
 def test_an_accepted_numeric_record_carries_its_enclosure_and_no_other_outcome_carries_a_score():
+    """The record does not name its objective, so the schema cannot require a score on an accepted
+    numeric record: a `satisfy` problem's accepted record has none (RULES 5.1). The judge-output
+    contract requires it from the numeric runner on a minimize or maximize problem."""
     numeric = record()
     assert numeric["submission"]["path"].endswith(".json") and numeric["result"]["outcome"] == "accepted"
     assert accepts(numeric, "record")
-    # accepted, numeric: the enclosure {lo, hi} in decimal text is required
-    for bad in (None, DELETE, {"lo": 0.5, "hi": "0.5"}, {"lo": "0.5"}, "0.5", {"lo": "1/2", "hi": "1/2"}):
+    # accepted, numeric: the score is the enclosure {lo, hi} in decimal text, or null (satisfy)
+    for bad in ({"lo": 0.5, "hi": "0.5"}, {"lo": "0.5"}, "0.5", {"lo": "1/2", "hi": "1/2"}):
         assert errors_at(with_(numeric, "result/score", bad), "record", "result"), bad
+    assert accepts(with_(numeric, "result/score", None), "record")
     # lo <= hi is checked where RULES 3.2 says: the writing job and the index parse it with Enclosure.of
     with pytest.raises(o.ContractError, match="lo > hi"):
         o.Enclosure.of({"lo": "0.6", "hi": "0.5"})
