@@ -10,7 +10,7 @@ name: record
 
 on:
   push:
-    branches: [main, slice/workflows]   # TEMPORARY smoke-test branch, removed in the next commit
+    branches: [main]
   workflow_dispatch:
     inputs:
       reference:

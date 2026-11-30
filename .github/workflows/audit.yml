@@ -5,8 +5,6 @@
 name: audit
 
 on:
-  push:
-    branches: [slice/workflows]   # TEMPORARY smoke-test trigger, removed in the next commit
   schedule:
     - cron: "41 3 * * 1"
   workflow_dispatch:
