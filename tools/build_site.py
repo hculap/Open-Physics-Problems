@@ -1013,24 +1013,29 @@ class Site:
         return chain
 
     @staticmethod
-    def origin(r: dict) -> tuple[str, str]:
-        """(data-origin, label), as build_index counts them (DECISIONS D-031 as amended by D-039 a):
-        any declared derivation (a merged result, `literature:`, a hash no file carries) is an
-        improvement, and only a result with no `derived_from` is an original. A copy is neither (D-033)."""
+    def origin(r: dict, ordered: bool) -> tuple[str, str]:
+        """(data-origin, label), as build_index counts them (DECISIONS D-031 as amended by D-039 a
+        and D-047): any declared derivation (a merged result, `literature:`, a hash no file carries)
+        is an improvement, and only a result with no `derived_from` is an original. A copy is neither
+        (D-033). On a minimize or maximize instance (`ordered`) an in-effect result that set no
+        record, such as a baseline reproduction, is neither either (D-047)."""
         if r["duplicate_of"] is not None:
             return "copy", "Copy of an earlier file"
+        if ordered and r["in_effect"] and not r["sets_record"]:
+            return "unranked", "Set no record, so it counts as neither an original discovery nor an improvement"
         if r["derived_from"]:
             return "improvement", "Later improvement"
         return "original", "Original discovery"
 
     def origin_counts(self) -> list[dict]:
-        """People with in-effect originals or improvements (leaderboard.json, D-031), counts side by side."""
+        """People with originals or improvements (leaderboard.json, D-031 as amended by D-039 a and
+        D-047), counts side by side."""
         rows = [p for p in self.index.leaderboard["people"] if p["originals"] or p["improvements"]]
         rows.sort(key=lambda p: (-p["originals"], -p["improvements"], p["login"]))
         return [{"login": p["login"], "originals": p["originals"], "improvements": p["improvements"]} for p in rows]
 
-    def result_view(self, pid: str, r: dict, inst_lb: dict) -> dict:
-        origin_kind, origin_text = self.origin(r)
+    def result_view(self, pid: str, r: dict, inst_lb: dict, ordered: bool) -> dict:
+        origin_kind, origin_text = self.origin(r, ordered)
         return {
             "anchor": anchor_for(r),
             "login": r["login"],
@@ -1128,7 +1133,8 @@ class Site:
         if base_file or (inst_lb and inst_lb["baseline"]):
             view["baseline"] = self.baseline_view(base_file, inst_lb["baseline"] if inst_lb else None)
         if inst_lb:
-            view["results"] = [self.result_view(pid, r, inst_lb) for r in inst_lb["results"]]
+            ordered = fam.prob["track"] == "numeric" and fam.prob["objective"] in ("minimize", "maximize")
+            view["results"] = [self.result_view(pid, r, inst_lb, ordered) for r in inst_lb["results"]]
             rec = inst_lb["record"]
             if rec:
                 view["record"] = {"login": rec["login"], "score": score_text(rec["score"]),
@@ -1372,7 +1378,11 @@ class Site:
                 fam = self.main.families[item["family"]]
                 out.append({"id": pid, "href": f"p/{pid}/", "title": item["title"],
                             "axioms": (fam.prob.get("formal") or {}).get("permitted_axioms", []),
-                            "review": (fam.prob.get("statement") or {}).get("review")})
+                            "review": (fam.prob.get("statement") or {}).get("review"),
+                            "unread": unread_label(item["state"], fam.prob),     # as on /problems/ (D-040 c)
+                            "report_url": https_url(item["report_url"])})
+                if not out[-1]["report_url"]:
+                    raise BuildError(f"{pid}: report_url is not an https URL")
         return out
 
 
@@ -1540,7 +1550,12 @@ def render_site(site: Site) -> dict[str, bytes]:
             rec = (lb or {}).get("record") or (item or {}).get("record")
             inst_rows.append({"id": i.problem_id, "inst": i.id, "href": f"{i.id}/", "kind": i.kind,
                               "params": i.params, "record": {"login": rec["login"], "score": score_text(rec["score"]),
-                                                             "provisional": rec["provisional"]} if rec else None})
+                                                             "provisional": rec["provisional"]} if rec else None,
+                              # the label as on /problems/ rows (D-040 c); a self-test row has no item
+                              "unread": unread_label(item["state"], fam.prob) if item else False,
+                              "report_url": https_url(item["report_url"]) if item else None})
+            if item and not inst_rows[-1]["report_url"]:
+                raise BuildError(f"{i.problem_id}: report_url is not an https URL")
         meta = site.family_meta(fam)
         source_links = site.source_links(fam)
         if not fam.selftest and not source_links:

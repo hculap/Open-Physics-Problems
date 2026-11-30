@@ -103,10 +103,13 @@ def test_a_scaled_pair_chains_through_both_builders(tmp_path):
     insts = [i for i in lb["instances"] if i["family"].startswith("scale-")]
     assert len(insts) == 12 and all(i.get("selftest") for i in insts)
     for inst in insts:
-        # every later result improves on the one before it: the last one holds the record
+        # every later result improves on the one before it: the last one holds the record. With no
+        # baseline the first result seeds the frontier without setting a record (RULES 5.4.2,
+        # D-015), so on this minimize instance it counts as neither (D-047)
         assert inst["record"]["login"] == "scale-user-3"
+        assert [r["sets_record"] for r in inst["results"]] == [False, True, True]
         shown = _results_on_page(site, inst["id"])
-        assert sorted(shown) == [("scale-user-1", "in-effect", "original"),
+        assert sorted(shown) == [("scale-user-1", "in-effect", "unranked"),
                                  ("scale-user-2", "in-effect", "improvement"),
                                  ("scale-user-3", "in-effect", "improvement")], inst["id"]
     # self-test style: built, never listed, counted or ranked

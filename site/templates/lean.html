@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import unread_label %}
 {% block main %}
 <h1>Lean track</h1>
 {% if tracks.formal == "browse-only" %}
@@ -110,7 +111,7 @@
   <table class="list" data-sortable>
     <thead><tr><th scope="col">Problem</th><th scope="col">Statement review</th><th scope="col">Permitted axioms</th></tr></thead>
     <tbody>
-    {% for p in formal %}<tr><td><a href="{{ root }}{{ p.href }}">{{ p.title }}</a> <code class="id">{{ p.id }}</code></td><td>{{ p.review }}</td><td>{% for a in p.axioms %}<code>{{ a }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>{% endfor %}
+    {% for p in formal %}<tr><td><a href="{{ root }}{{ p.href }}">{{ p.title }}</a> <code class="id">{{ p.id }}</code>{% if p.unread %}{{ unread_label(p.report_url, "span") }}{% endif %}</td><td>{{ p.review }}</td><td>{% for a in p.axioms %}<code>{{ a }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>{% endfor %}
     </tbody>
   </table>
   </div>

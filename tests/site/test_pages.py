@@ -287,14 +287,17 @@ def test_meta_is_labeled_the_authors_own_declaration(built):
 
 @pytest.mark.req("R-C-118", "R-C-147", "R-D-265")
 def test_original_discovery_and_improvement_are_shown_with_the_derived_chain(built):
-    """D-031 as amended by D-039 (a): every declared derivation is an improvement, a merged result
-    (bob) or the literature baseline (alice); a result naming nothing (frank) is an original
-    discovery; a copy (hank) is neither (D-033)."""
+    """D-031 as amended by D-039 (a) and D-047: every declared derivation is an improvement, here
+    the literature baseline (alice, who set the record); a result naming nothing (frank) is an
+    original discovery; a copy (hank) is neither (D-033). On this minimize instance an in-effect
+    result that set no record (bob, who names alice's merged result) is neither too (D-047), and
+    its derivation chain is still shown."""
     doc = built.doc(A1)
     alice, bob, frank, hank = (_result(doc, n) for n in ("alice", "bob", "frank", "hank"))
     assert 'data-origin="improvement"' in alice and "Later improvement" in Doc(alice).text
     assert "the literature baseline of fixture-alpha/a-0001" in alice
-    assert 'data-origin="improvement"' in bob and "Later improvement" in Doc(bob).text
+    assert 'data-origin="unranked"' in bob and "Later improvement" not in Doc(bob).text
+    assert "Set no record, so it counts as neither an original discovery nor an improvement" in Doc(bob).text
     chain = re.search(r'<p class="origin"[^>]*>(.*?)</p>', bob, re.S).group(1)
     assert chain.count("<a ") == 2 and " ← " in chain
     assert re.search(r"alice&#39;s result [0-9a-f]{12} on fixture-alpha/a-0001", chain)
@@ -305,7 +308,8 @@ def test_original_discovery_and_improvement_are_shown_with_the_derived_chain(bui
 
 def _origin_labels(built) -> dict[str, dict[str, int]]:
     """Per login, the origin labels of in-effect results on ranked (record, formalize, object, ...)
-    published instance pages: the results the index counts (D-031)."""
+    published instance pages: the results the index counts (D-031). A copy (D-033) and, on a
+    minimize or maximize instance, a result that set no record (D-047) are labelled as neither."""
     out: dict[str, dict[str, int]] = {}
     for pid, inst in {i["id"]: i for i in LB["instances"]}.items():
         if inst.get("selftest") or inst["kind"] == "warmup" or pid not in {p["id"] for p in INDEX["problems"]}:
@@ -315,7 +319,8 @@ def _origin_labels(built) -> dict[str, dict[str, int]]:
                 r'<article class="result" id="[^"]+" data-status="([a-z-]+)">\s*<h3><strong>([^<]+)</strong>(.*?)</article>',
                 raw, re.S):
             kind = re.search(r'data-origin="([a-z]+)"', body).group(1)
-            if status == "in-effect" and kind != "copy":
+            assert kind in ("original", "improvement", "copy", "unranked"), (pid, login, kind)
+            if status == "in-effect" and kind in ("original", "improvement"):
                 row = out.setdefault(login, {"originals": 0, "improvements": 0})
                 row["originals" if kind == "original" else "improvements"] += 1
     return out
@@ -330,8 +335,12 @@ def test_the_leaderboard_shows_originals_and_improvements_side_by_side(built):
     shown = {login: {"originals": int(a), "improvements": int(b)} for login, a, b in rows}
     index = {p["login"]: {"originals": p["originals"], "improvements": p["improvements"]}
              for p in LB["people"] if p["originals"] or p["improvements"]}
-    assert shown == index and shown["bob"] == {"originals": 0, "improvements": 1}
+    assert shown == index and shown["alice"] == {"originals": 0, "improvements": 1}
     assert "hank" not in shown and "judy" not in shown          # a copy and a warm-up count for neither
+    assert "bob" not in shown and "ivan" not in shown           # in effect on record instances, set no record (D-047)
+    note = Doc(section).text
+    assert "On a minimize or maximize problem only a result that set a record counts" in note
+    assert "a baseline reproduction, or any other result that set no record, counts as neither" in note
     assert [r[0] for r in rows] == sorted(shown, key=lambda k: (-shown[k]["originals"], -shown[k]["improvements"], k))
     assert '<a href="#origins">' in doc.raw
     # every result page agrees with the counts: the labels sum to the index numbers

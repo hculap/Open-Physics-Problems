@@ -764,22 +764,28 @@ def declares_derivation(r: Res) -> bool:
     """DECISIONS D-039 (a), amending D-031: a result is an improvement when it declares that it builds
     on something, whatever it names: a merged result, `literature:<family>/<instance>`, or a hash
     that no file on main carries (that breaks the open-PR rule, but the derivation was declared).
-    It is an original only when `derived_from` is none, after any `derivative` decision."""
+    It is an original only when `derived_from` is none, after any `derivative` decision. This splits
+    the results that count; which results count at all is `_origins`'s rule (D-047)."""
     return bool(r.derived_from)
 
 
 def _origins(insts: list[Inst]) -> dict[str, dict[str, int]]:
-    """Original discovery and later improvement per login (DECISIONS D-031 as amended by D-039 (a)),
-    after every instance has been derived (a `derivative` decision may have replaced derived_from).
-    Counted: in-effect results on ranked instances (no warm-up, no self-test without the switch). A
-    byte copy of an earlier file (RULES 2.1, `duplicate_of`) is neither: it discovered nothing and
-    improved nothing (D-033)."""
+    """Original discovery and later improvement per login (DECISIONS D-031 as amended by D-039 (a)
+    and D-047), after every instance has been derived (a `derivative` decision may have replaced
+    derived_from). Counted: in-effect results on ranked instances (no warm-up, no self-test without
+    the switch). On a minimize or maximize instance only a result that set a record in the
+    priority-order replay counts (D-047, from `sets_record`): a baseline reproduction, or any other
+    accepted result that set no record, counts in no ranking, whatever its derived_from says. On a
+    satisfy instance every in-effect result counts. A byte copy of an earlier file (RULES 2.1,
+    `duplicate_of`) is neither: it discovered nothing and improved nothing (D-033)."""
     out: dict[str, dict[str, int]] = {}
     for it in insts:
         if not it.ranked:
             continue
         for r in it.results:
             if not r.in_effect or r.duplicate_of is not None:
+                continue
+            if it.ordered and not r.sets_record:
                 continue
             row = out.setdefault(r.login, {"originals": 0, "improvements": 0})
             row["improvements" if declares_derivation(r) else "originals"] += 1

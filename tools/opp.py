@@ -404,6 +404,22 @@ def index_record(index: dict | None, pid: str):
     return None if entry is None else entry.get("record")
 
 
+# The site's label for a published item no person reviewed (DECISIONS D-040 c), as text.
+UNREAD_LABEL = ("Not reviewed by a person. Published by the maintainer without expert review (D-040); "
+                "checked by agents against its sources. Report an error: ")
+
+
+def review_lines(index: dict | None, pid: str) -> list[str]:
+    """The label and the known gaps problems.json carries for `pid` (D-040 c), one terminal-safe line
+    each: [] without an index, for an entry it does not hold, or one not marked `reviewed_by_person:
+    false`. A gap is hostile text: its line breaks and tabs are folded into spaces."""
+    entry = (index or {}).get(pid)
+    if not entry or entry.get("reviewed_by_person") is not False:
+        return []
+    return [safe(UNREAD_LABEL + str(entry.get("report_url") or ""))] + \
+        [safe("known gap: " + " ".join(str(g).split())) for g in entry.get("known_gaps") or []]
+
+
 def family_paths(repo: Path, inst: o.Instance) -> dict:
     prob = inst.problem
     base = Path("problems") / inst.family
@@ -509,6 +525,8 @@ def cmd_list(a) -> int:
             print(safe(f"  {r['id']}  {r['track']} \u00b7 {r['kind']} \u00b7 {', '.join(r['fields'])}  "
                        f"baseline: {base}  record: {record_text(index, r['id'])}{tail}"))
             print(safe(f"      {r['title']}"))
+            for line in review_lines(index, r["id"]):
+                print(f"      {line}")
     hidden = "" if a.drafts else " Drafts are hidden; pass --drafts to see them."
     print(f"\n{len(rows)} problem instance(s).{hidden}")
     return 0
@@ -555,6 +573,8 @@ def cmd_show(a) -> int:
             else:
                 print("recomputed reference: none")
         print(safe(f"current record: {record_text(index, info['id'])}"))
+        for line in review_lines(index, info["id"]):
+            print(line)
         print("files:")
         for k, v in info["files"].items():
             print(safe(f"  {k}: {v}"))
