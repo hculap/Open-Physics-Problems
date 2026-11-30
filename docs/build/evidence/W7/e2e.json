@@ -1,0 +1,65 @@
+{
+  "base_sha": "b23587bb0baec61378d26f1cffe673e8c6c89b72",
+  "claims": {
+    "collected_at_head": 11,
+    "counts": {
+      "passed": 11
+    },
+    "head_sha": "b23587bb0baec61378d26f1cffe673e8c6c89b72",
+    "job": {
+      "conclusion": "success",
+      "id": 141605188603
+    },
+    "progress": "...........",
+    "run": 46345017126,
+    "summary": "======================== 11 passed in 234.76s (0:03:54) ========================",
+    "test_file": "tests/lean_judge/hosted_w7.py",
+    "tests": [],
+    "token_permissions": {
+      "Contents": "read",
+      "Metadata": "read"
+    }
+  },
+  "contract": "opp-e2e/1",
+  "fingerprint_scope": [
+    ".github/workflows/*",
+    "tools/*.py",
+    "contracts/**",
+    "problems/selftest*/** except problems/selftest*/solutions/**"
+  ],
+  "finished_utc": "2026-11-30T03:16:12Z",
+  "jobs": [
+    {
+      "conclusion": "success",
+      "head_sha": "b23587bb0baec61378d26f1cffe673e8c6c89b72",
+      "id": 141605188603,
+      "name": "lean-judge",
+      "run_id": 46345017126,
+      "run_role": "dispatch-fixtures",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46345017126/job/141605188603"
+    }
+  ],
+  "login": "hculap",
+  "main_sha": "b23587bb0baec61378d26f1cffe673e8c6c89b72",
+  "notes": [],
+  "prs": [],
+  "repo": "hculap/Open-Physics-Problems",
+  "result": "pass",
+  "runs": [
+    {
+      "attempt": 1,
+      "conclusion": "success",
+      "created_at": "2026-11-30T03:07:06Z",
+      "event": "workflow_dispatch",
+      "head_sha": "b23587bb0baec61378d26f1cffe673e8c6c89b72",
+      "id": 46345017126,
+      "role": "dispatch-fixtures",
+      "status": "completed",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46345017126",
+      "workflow": ".github/workflows/lean-judge.yml"
+    }
+  ],
+  "scenario": "w7",
+  "started_utc": "2026-11-30T03:07:04Z",
+  "trusted_sha256": "sha256:9259dc9bbc224eaf0956fc879c23159b8b98739f746fa67e94a918d5ebf776da"
+}

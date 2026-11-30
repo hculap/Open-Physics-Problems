@@ -51,7 +51,7 @@
 | R-D-47 | Pages L722 | The footer names or links the licenses. | content | unit:landing-footer | landing | no |
 | R-D-48 | Pages L722 | The footer states that the site is not affiliated with the problem sources. | content | unit:landing-footer | landing | no |
 | R-D-49 | Pages L726 | A problem page renders the statement from the family's `statement.md`. | content | unit:problem-page-content | site | no |
-| R-D-50 | Pages L726, L731 | Formulas in the statement are rendered by KaTeX in the browser. The strict reading, with brief §7, serves KaTeX from the site rather than a third-party host and never loads it on the landing. | design | unit:katex-render | site | no |
+| R-D-50 | Pages L726, L731 | Formulas in the statement are rendered by KaTeX in the browser. The strict reading, with brief §7, serves KaTeX from the site rather than a third-party host and never loads it on the landing. | design | DECISIONS D-029 (math is emitted as escaped TeX with no KaTeX bundle; a handover deviation) | site | no |
 | R-D-51 | Pages L726 | A problem page shows its group. | content | unit:problem-page-content | site | no |
 | R-D-52 | Pages L726 | A problem page shows its field. | content | unit:problem-page-content | site | no |
 | R-D-53 | Pages L726 | A problem page shows its track. | content | unit:problem-page-content | site | no |
@@ -198,11 +198,11 @@
 | R-D-194 | Launch set L797 | The formal track accepts submissions only "once the production judge is validated". Until W7 passes it is browse-only, and the runner reports FALLBACK. | behaviour | W7 | lean | no |
 | R-D-195 | Launch set L797 | The formal track has 3 to 5 challenges plus a warm-up. | content | unit:launch-inventory | lean | no |
 | R-D-196 | Launch set L797 | A person reads each of those 3 to 5 challenge statements and moves it to `reviewed`. | content | HUMAN-3 | lean | yes |
-| R-D-197 | Launch set L798 | The catalog has 20 to 30 entries in state `published`. | content | unit:launch-inventory | catalog | no |
+| R-D-197 | Launch set L798 | The catalog has 20 to 30 entries in state `published`. | content | HUMAN-4 (moving catalog entries from draft to published is a person's) | catalog | no |
 | R-D-198 | Launch set L798, L827 | A maintainer moves each of those entries from `draft` to `published` after checking its sources and scientific status. | content | HUMAN-4 | catalog | yes |
 | R-D-199 | Launch set L799 | The launch site has browse, problem pages, agent instructions, a submission guide and recent accepted results. The submission guide has no URL in the PRD, and it must exist and be linked. | content | unit:site-route-map | docs | no |
 | R-D-200 | Launch set L800 | Maintainers and reviewers are named at launch. | content | HUMAN-8 | docs | yes |
-| R-D-201 | Launch set L800 | Timings from the pilot reviews are recorded before launch. | content | unit:review-timings-recorded | docs | yes |
+| R-D-201 | Launch set L800 | Timings from the pilot reviews are recorded before launch. | content | HUMAN-8 (the named reviewers run the pilot reviews before the decision to publish) | docs | yes |
 | R-D-202 | Families L808 | The Thomson payload is N non-zero vectors, read as directions. | contract | N2 | numeric-judge | no |
 | R-D-203 | Families L808 | The Thomson verifier computes a certified pair sum with enclosures. | behaviour | N1 | numeric-judge | no |
 | R-D-204 | Families L808 | The Thomson verifier projects the vectors onto the sphere itself. | behaviour | N1 | numeric-judge | no |
@@ -219,7 +219,7 @@
 | R-D-215 | Families L815 | Mutually unbiased bases in dimension 6 is a catalog entry with status `claimed-resolution`. Its verifiable slice names two separate challenges: a certified residual for four approximate bases, and an exact construction. | content | unit:catalog-entries | catalog | no |
 | R-D-216 | Families L816 | "Quantum codes with better parameters" is a catalog entry in state `draft`. | content | unit:catalog-entries | catalog | no |
 | R-D-217 | Families L818 | Each launch instance has a written assessment of baseline quality, the compute a participant needs, verification cost, scientific interest and chance of progress. | content | unit:instance-assessment | numeric-judge | no |
-| R-D-218 | Families L823 | Where EinsteinArena holds a better result for the same instance under the same comparison policy, the problem page links it. They hold Thomson n=282, where their printed 37147.29442 is above the CCD value. | content | unit:einsteinarena-links | site | no |
+| R-D-218 | Families L823 | Where EinsteinArena holds a better result for the same instance under the same comparison policy, the problem page links it. They hold Thomson n=282, where their printed 37147.29442 is above the CCD value. | content | DECISIONS D-029 (not built: no contract field carries external results; a handover deviation) | site | no |
 | R-D-219 | Families L824 | No formal challenge is a Physlib refactor or a definition hole; challenges are theorems only. | content | unit:formal-challenge-kinds | lean | no |
 | R-D-220 | Families L827 | Every draft catalog entry from the research sweep links its source. The sweep covers Wikipedia's list, Baez's Open Questions, arXiv 1710.02105, the five quantum information problems, and the Physlib items that are not yet challenges. | content | unit:catalog-sources | catalog | no |
 | R-D-221 | Curation L831 | Every published live problem passes a human review. | content | HUMAN-3 | numeric-judge | yes |
@@ -229,7 +229,7 @@
 | R-D-225 | Admitting L837 | A draft catalog entry appears only in the draft queue. | behaviour | unit:draft-visibility | site | no |
 | R-D-226 | Admitting L838 | A published catalog entry has checked sources, a summary, a scientific status and a status-checked date. | contract | unit:catalog-schema | catalog | no |
 | R-D-227 | Admitting L838 | A published catalog entry has been approved by one maintainer. | content | HUMAN-4 | catalog | yes |
-| R-D-228 | Admitting L840 | A Lean statement compiles in the pinned environment. | behaviour | unit:challenge-compiles | lean | no |
+| R-D-228 | Admitting L840 | A Lean statement compiles in the pinned environment. | behaviour | W7 | lean | no |
 | R-D-229 | Admitting L840 | A Lean statement becomes `provisional` only after one reader has read it. | content | HUMAN-3 | lean | yes |
 | R-D-230 | Admitting L840, L851 | A Lean statement becomes `reviewed` only after a semantic review confirms that it matches the cited result. | content | HUMAN-3 | lean | yes |
 | R-D-231 | Admitting L844 | Condition 1: a live numeric problem is an open or record problem and links its source. | content | unit:problem-yaml | numeric-judge | no |

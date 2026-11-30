@@ -236,3 +236,23 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
   - (e) R-F-09 (links and actions in `--accent`) applies on every page; the inner pages follow in site-followup.
 - **Reason:** contract questions 1 to 6 in the landing slice report.
 - **PRD section:** Site, landing; BUILD_BRIEF section 7.
+
+## D-035 What the platform-checks job runs, and what the e2e checks accept
+- **Decision:**
+  - (a) The `platform-checks` job runs the PR's tests with `-m "not host_sandbox" -rA`. The two tests that need a host Bubblewrap carry that marker: the sandboxed C2 verify, and the N5 purity sandbox. The job prints the deselected node ids and lists them in its step summary. Accept still runs them in C2 and N5 on a host with Bubblewrap, where a skip is a FAIL. A PR-time job without a sandbox is not the place to prove the sandbox; the Lean judge job proves it on the hosted runner (W7).
+  - (b) `platform-checks` builds the site from an empty pending snapshot with the run's repository, because the job holds no token.
+  - (c) W3 checks that each PR takes its own route and that a mixed PR fails with the split message. Lines that fail because no person exists to give an approval (no `scientific` or `lean` reviewer; GitHub forbids self-approval) are expected and listed in `W3/e2e.json`. So is the self-test family's byte-copy test failing on the scenario's own verifier edit. Gate 8 supplies the reviewers.
+  - (d) The e2e fingerprint excludes `problems/selftest*/solutions/**`, so canary merges do not make every record stale. Everything else under the trusted paths counts.
+  - (e) Two self-test version bumps (PRs #4 and #22) were merged with `verdict` red on the missing scientific approval only. That happened before lock-down, and the PRs held self-test content only. After Phase 7 such a merge is impossible without a reviewer (gate 8).
+- **Reason:** e2e findings E2E-01 and E2E-05, and the W3 allowlist question.
+- **PRD section:** Workflows; Launch gates 3 and 8.
+
+## D-036 Hosting is gate 6: S5, and the deploy step of W5, may be HUMAN only while the hosting account is not connected
+- **Decision:**
+  - Brief section 8 gate 6 is "the domain, DNS and the custom domain on Pages; enabling Pages if you cannot". D-001 replaces Pages with Netlify, on Szymon's instruction. Connecting the hosting account means creating a site under Szymon's Netlify account and storing its token as a repository secret. That is outward-facing, and the lead may not lift Szymon's local Netlify login into the repository without his say-so (constraint recorded in STATE).
+  - So S5 returns HUMAN (gate 6) exactly when `OPP_SITE_URL` is unset, with the steps.
+  - W5 returns HUMAN (gate 6) exactly when every claim before the deploy holds and the deploy job's only error is the "production environment has no secret(s)" message. Any other failure is FAIL.
+  - Once Szymon connects the hosting account (option A or B in STATE), both run in full and must PASS.
+  - `accept.py` `HUMAN_ALLOWED` lists both with that condition.
+- **Reason:** the hosting decision is Szymon's (asked 2026-11-30, unanswered). The checks must neither fake a deploy nor fail on a step only a person may take.
+- **PRD section:** Hosting; BUILD_BRIEF section 8 gate 6.

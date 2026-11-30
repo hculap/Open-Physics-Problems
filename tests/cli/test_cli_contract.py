@@ -90,7 +90,10 @@ def test_every_command_accepts_a_formal_problem_id(tmp_path):
     base = git(clone, "rev-parse", "HEAD").strip()
     env = base_env(tmp_path)
     r = opp(clone, "list", "--track", "formal", "--drafts", "--json", env=env)
-    assert [p["id"] for p in json.loads(r.stdout)["problems"]] == ["cli-formal-draft/v1"]
+    # the real repository carries draft formal families too (formal shortlist), so look at the fixtures only
+    ids = [p["id"] for p in json.loads(r.stdout)["problems"]]
+    assert [i for i in ids if i.startswith("cli-formal")] == ["cli-formal-draft/v1"], ids
+    assert all(p["track"] == "formal" for p in json.loads(r.stdout)["problems"])
     for pid in ("cli-formal/v1", "cli-formal@1", "cli-formal"):
         r = opp(clone, "show", pid, "--json", env=env)
         assert r.returncode == 0, r.stderr

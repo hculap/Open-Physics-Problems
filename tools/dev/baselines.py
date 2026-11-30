@@ -368,7 +368,9 @@ def recompute(repo: Path = REPO, families: list[str] | None = None, problem_ids:
         rep = {"problem": pid, "ok": False}
         reports.append(rep)
         if ref is None:
-            rep["message"] = "no reference_config"
+            # nothing to judge: the baseline names no configuration (a published value only, or none)
+            rep["skipped"] = True
+            rep["message"] = "no reference_config (skipped)"
             continue
         rep["config_sha256"] = ref["sha256"]
         try:
@@ -397,6 +399,16 @@ def recompute(repo: Path = REPO, families: list[str] | None = None, problem_ids:
         rep["ok"] = True
         rep["message"] = "accepted"
     return reports
+
+
+def recompute_summary(reports: list[dict]) -> tuple[str, int]:
+    """The summary line and exit code of --recompute. A baseline without a reference_config is
+    skipped, not failed; the exit code is 1 when any judged configuration failed or nothing matched."""
+    skipped = sum(bool(r.get("skipped")) for r in reports)
+    accepted = sum(bool(r["ok"]) for r in reports)
+    failed = len(reports) - accepted - skipped
+    line = f"RECOMPUTE (diagnostic, local; writes nothing): {accepted} accepted, {failed} failed, {skipped} skipped"
+    return line, 1 if failed or not reports else 0
 
 
 # ---------------------------------------------------------------------------
@@ -505,9 +517,9 @@ def main(argv: list[str] | None = None, fetch: Fetch = http_get) -> int:
             reports = recompute(REPO, a.family, a.instance, fetch)
             for r in reports:
                 print(json.dumps(r, sort_keys=True))
-            bad = sum(not r["ok"] for r in reports)
-            print(f"RECOMPUTE (diagnostic, local; writes nothing): {len(reports) - bad} accepted, {bad} failed")
-            return 1 if bad or not reports else 0
+            line, code = recompute_summary(reports)
+            print(line)
+            return code
         for pid in a.create:
             inst = o.get_instance(REPO, pid)
             if not inst.baseline:

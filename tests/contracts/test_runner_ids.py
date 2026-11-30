@@ -12,7 +12,6 @@ sys.path.insert(0, str(REPO / "tools"))
 import oppcore as o  # noqa: E402
 
 
-@pytest.mark.req("R-E-32")
 @pytest.mark.parametrize("runner", sorted(o.RUNNER_FILES))
 def test_runner_fingerprint_is_current(runner):
     pinned = json.loads((REPO / "contracts" / "runners.json").read_text())["runners"][runner]

@@ -28,9 +28,12 @@ routes:
   - id: problem
     pattern: '^problems/'
   - id: formal-env
-    pattern: '^formal/'
+    # formal/README.md and formal/SHORTLIST.yaml are documents, not environment inputs: they fall
+    # through to platform, as catalog/README.md does (D-030)
+    pattern: '^formal/(?!README\.md$|SHORTLIST\.yaml$)'
   - id: catalog
-    pattern: '^catalog/'
+    # catalog/README.md describes the catalog and is not an entry: it falls through to platform (D-030)
+    pattern: '^catalog/(?!README\.md$)'
   - id: decision
     pattern: '^decisions/'
   - id: platform
