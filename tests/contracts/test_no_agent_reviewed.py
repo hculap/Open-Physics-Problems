@@ -730,18 +730,19 @@ def test_only_a_non_d040_entry_that_names_the_item_s_path_lifts_the_fail(tmp_pat
         f"{rel}: $.state is 'published' {AGAINST_CHECK}{_fails_unless(CONTENT_CHECKS + 'catalog.yaml', KOCHEN)}"]
 
 
-@pytest.mark.parametrize("names, lifted", [
-    ("problems/fam", True), ("`problems/fam/problem.yaml`", True), ("problems/fam2", False),
-    ("problems/family", False), ("catalog/entry.yaml", False),
+@pytest.mark.parametrize("decision, names, lifted", [
+    ("D-041", "problems/fam", True), ("D-041", "`problems/fam/problem.yaml`", True),
+    ("D-041", "problems/fam2", False), ("D-041", "problems/family", False), ("D-041", "catalog/entry.yaml", False),
+    ("D-040", "problems/fam", False),          # D-040 is the agents' publication, never Szymon's word for one item
 ])
-def test_a_family_s_path_is_matched_whole(tmp_path, names, lifted):
+def test_a_family_s_path_is_matched_whole(tmp_path, decision, names, lifted):
     _publication_repo(tmp_path)
     other = CONTENT_CHECKS + "other.yaml"
     _plant(tmp_path, other, json.dumps([{"item": "problems/fam", "verdict": "fail", "gaps": []}]))
-    _plant(tmp_path, "docs/build/DECISIONS.md", "# Decisions\n\n## D-040 A maintainer publishes\n- text\n\n"
+    _plant(tmp_path, "docs/build/DECISIONS.md", f"# Decisions\n\n## D-040 A maintainer publishes\n- It is {names}.\n\n"
                                                 f"## D-041 Szymon publishes one family\n- It is {names}.\n")
     rel = "problems/fam/problem.yaml"
-    _published(tmp_path, rel, {"id": "fam", "state": "published", "published_by": dict(PUBLISHED_BY, decision="D-041")})
+    _published(tmp_path, rel, {"id": "fam", "state": "published", "published_by": dict(PUBLISHED_BY, decision=decision)})
     assert violations(tmp_path, [rel]) == ([] if lifted else
                                            [f"{rel}: $.state is 'published' {AGAINST_CHECK}"
                                             f"{_fails_unless(other, 'problems/fam')}"])
