@@ -105,12 +105,12 @@
           "originals": {
             "type": "integer",
             "minimum": 0,
-            "description": "DECISIONS D-031: in-effect results whose derived_from names no merged result (original discovery)"
+            "description": "DECISIONS D-031, D-039(a), D-047: in-effect results with derived_from none (original discovery); on a minimize or maximize instance only a result that set a record counts"
           },
           "improvements": {
             "type": "integer",
             "minimum": 0,
-            "description": "DECISIONS D-031: in-effect results whose derived_from names a merged result (later improvement)"
+            "description": "DECISIONS D-031, D-039(a), D-047: in-effect results that declare a derivation (later improvement); on a minimize or maximize instance only a result that set a record counts"
           }
         }
       }
