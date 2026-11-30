@@ -150,10 +150,10 @@ EVENT_TYPES = {
     "new-problem": "New problem", "revoked": "Revoked", "audit": "Audit", "pending-review": "Claim pending review",
 }
 REFERENCE_STATE_TEXT = {
-    "current": "backed by a reference record under the current specification",
-    "stale": "reference pending re-verification: it was computed under an earlier specification",
-    "unverified": "reference pending re-verification: no reference record on the records branch backs it",
-    "none": "no recomputed reference",
+    "current": "Reference backed by a reference record under the current specification",
+    "stale": "Reference pending re-verification: it was computed under an earlier specification",
+    "unverified": "Reference pending re-verification: no reference record on the records branch backs it",
+    "none": "No recomputed reference",
 }
 BASIS_TEXT = {
     "stated": "from the uncertainty the source states",
@@ -530,18 +530,20 @@ class Main:
 
 
 def _git_head(main_dir: Path) -> str | None:
-    """HEAD of --main when it is the top of a git work tree, else None (plain fixture trees)."""
-    try:
-        top = subprocess.run(["git", "-C", str(main_dir), "rev-parse", "--show-toplevel"],
-                             capture_output=True, text=True, timeout=60, check=False)
-        if top.returncode != 0 or Path(top.stdout.strip()).resolve() != main_dir.resolve():
-            return None
-        head = subprocess.run(["git", "-C", str(main_dir), "rev-parse", "HEAD"],
-                              capture_output=True, text=True, timeout=60, check=False)
-    except (OSError, subprocess.TimeoutExpired):
+    """HEAD of --main when it is a git checkout (it has .git), else None (plain fixture trees).
+    A checkout whose HEAD cannot be read fails the build: the HEAD check is never skipped silently."""
+    if not (main_dir / ".git").exists():
         return None
+    argv = ["git", "-c", "core.fsmonitor=false", "-C", str(main_dir), "rev-parse", "HEAD"]
+    try:
+        head = subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise BuildError(f"--main {main_dir} is a git checkout, but its HEAD cannot be read ({exc})") from None
     sha = head.stdout.strip()
-    return sha if head.returncode == 0 and HEX40.fullmatch(sha) else None
+    if head.returncode != 0 or not HEX40.fullmatch(sha):
+        raise BuildError(f"--main {main_dir} is a git checkout, but its HEAD cannot be read "
+                         f"({head.stderr.strip()[:200] or 'no commit id'})")
+    return sha
 
 
 def load_main(main_dir: Path) -> Main:
@@ -655,6 +657,7 @@ class Site:
         self.catalog_items = {c["id"]: c for c in index.problems["catalog"]}
         self.env_ids: dict[str, str] = {}
         self.specs: dict[str, str] = {}
+        self._baselines: dict[str, dict | None] = {}
         self._check_against_main()
         self.published_families = sorted({p["family"] for p in self.problems.values()})
         self.selftest_families = sorted(f for f, fam in main.families.items() if fam.selftest)
@@ -750,10 +753,13 @@ class Site:
         return urls
 
     def baseline(self, pid: str) -> dict | None:
-        try:
-            return o.load_baseline(self.main.root, pid)
-        except o.ContractError as exc:
-            raise BuildError(str(exc)) from None
+        """The instance's baseline file on main (oppcore.load_baseline), read once per build."""
+        if pid not in self._baselines:
+            try:
+                self._baselines[pid] = o.load_baseline(self.main.root, pid)
+            except o.ContractError as exc:
+                raise BuildError(str(exc)) from None
+        return self._baselines[pid]
 
     def statement(self, fam: Family) -> Markup:
         return render_markdown(self.md, fam.statement, fam.id, self.blob)
@@ -1007,7 +1013,7 @@ class Site:
 
     def baseline_view(self, base: dict | None, lb_base: dict | None) -> dict:
         view: dict[str, Any] = {"published": None, "recomputed": None, "kind": "none",
-                                "reference_state": None, "discrepancy_note": None}
+                                "reference_state": None, "reference_state_id": None, "discrepancy_note": None}
         if base and base.get("published"):
             pub = base["published"]
             view["published"] = {
@@ -1185,17 +1191,21 @@ class Site:
     def pending_rows(self) -> list[dict]:
         if self.index.pending is None:
             return []
-        selftest = set(self.selftest_families)
+        published = set(self.published_families)
         rows = []
         for pr in sorted(self.index.pending["prs"], key=lambda p: p["number"]):
             files = []
             for f in pr["files"]:
+                # Only files on published entries: a PR on a draft or on the self-test stays off
+                # the list (drafts only in the draft queue, the self-test never linked).
                 prob = f["problem"]
-                if prob and prob.split("/")[0] in selftest:
-                    continue
-                if not prob and re.match(r"problems/([^/]+)/", f["path"] or "") and \
-                        re.match(r"problems/([^/]+)/", f["path"]).group(1) in selftest:
-                    continue
+                if prob:
+                    if prob not in self.problems:
+                        continue
+                else:
+                    m = re.match(r"problems/([a-z0-9][a-z0-9-]{0,62})/", f["path"] or "")
+                    if not m or m.group(1) not in published:
+                        continue
                 files.append({**f, "href": self.has_page(prob) if prob else None})
             if files:
                 rows.append({**pr, "files": files, "url": f"https://github.com/{self.repo}/pull/{pr['number']}"})
@@ -1216,18 +1226,14 @@ class Site:
 # Bundles (PRD "Downloads": /bundles/<family>.zip)
 # ---------------------------------------------------------------------------
 
-def _excluded_hashes(main_dir: Path, fam: Family) -> tuple[set[str], set[str]]:
+def _excluded_hashes(site: Site, fam: Family) -> tuple[set[str], set[str]]:
     """Reference configurations that may not be redistributed (baseline reference_config
     with redistributed: false): excluded by path and by content hash."""
     paths, hashes = set(), set()
     for inst in fam.instances:
         if not inst.baseline:
             continue
-        try:
-            base = o.load_baseline(main_dir, inst.problem_id)
-        except o.ContractError as exc:
-            raise BuildError(str(exc)) from None
-        cfg = (base or {}).get("reference_config")
+        cfg = (site.baseline(inst.problem_id) or {}).get("reference_config")
         if cfg and cfg.get("redistributed") is not True:
             hashes.add(cfg["sha256"])
             if cfg.get("path"):
@@ -1235,7 +1241,8 @@ def _excluded_hashes(main_dir: Path, fam: Family) -> tuple[set[str], set[str]]:
     return paths, hashes
 
 
-def _bundle_files(main_dir: Path, fam: Family) -> list[tuple[str, bytes]]:
+def _bundle_files(site: Site, fam: Family) -> list[tuple[str, bytes]]:
+    main_dir = site.main.root
     root = main_dir / "problems" / fam.id
     names = ["statement.md", "problem.yaml"]
     names += ["verifier.py", "schema.json"] if fam.prob["track"] == "numeric" else ["Challenge.lean"]
@@ -1251,7 +1258,7 @@ def _bundle_files(main_dir: Path, fam: Family) -> list[tuple[str, bytes]]:
             if not re.fullmatch(r"[A-Za-z0-9._/-]{1,200}", rel) or any(s.startswith(".") for s in rel.split("/")):
                 continue
             files.append((rel, read_regular(p, main_dir, MAX_BUNDLE_FILE_BYTES)))
-    bad_paths, bad_hashes = _excluded_hashes(main_dir, fam)
+    bad_paths, bad_hashes = _excluded_hashes(site, fam)
     kept = []
     for rel, data in files:
         if f"problems/{fam.id}/{rel}" in bad_paths or rel in bad_paths or o.sha256_id(data) in bad_hashes:
@@ -1261,7 +1268,7 @@ def _bundle_files(main_dir: Path, fam: Family) -> list[tuple[str, bytes]]:
 
 
 def build_bundle(site: Site, fam: Family) -> bytes:
-    files = _bundle_files(site.main.root, fam)
+    files = _bundle_files(site, fam)
     records = {
         "about": "Current records of this family's instances, copied from leaderboard.json of the same build.",
         "main_sha": site.main_sha, "records_sha": site.records_sha, "generated": site.generated,
@@ -1271,9 +1278,10 @@ def build_bundle(site: Site, fam: Family) -> bytes:
                       for i in fam.instances if i.problem_id in site.lb or i.problem_id in site.problems],
     }
     files.append(("records.json", json.dumps(records, sort_keys=True, indent=2, ensure_ascii=False).encode() + b"\n"))
-    entries = sorted(files) + [("starter/", None)] if not any(r.startswith("starter/") for r, _ in files) \
-        else sorted(files)
-    entries = sorted(entries, key=lambda e: e[0])
+    entries: list[tuple[str, bytes | None]] = list(files)
+    if not any(r.startswith("starter/") for r, _ in files):
+        entries.append(("starter/", None))  # every bundle has a starter/ folder (PRD Downloads), even if empty
+    entries.sort(key=lambda e: e[0])
     buf = io.BytesIO()
     total = 0
     with zipfile.ZipFile(buf, "w") as zf:

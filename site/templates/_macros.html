@@ -39,7 +39,7 @@ data-group="{{ r.group }}" data-field="{{ r.fields|join(' ') }}" data-source="{{
       {% if c.prov %}
       <span class="prov">
       {% if c.field == "valid" %}checked by judge run {% if c.prov.run_url %}<a href="{{ c.prov.run_url }}">{{ c.prov.run }}</a>{% else %}<code>{{ c.prov.run }}</code>{% endif %} under spec {% if c.prov.manifest %}<a href="{{ c.prov.manifest }}"><code title="{{ c.prov.spec_id }}">{{ c.prov.spec_id|short }}</code></a>{% else %}<code title="{{ c.prov.spec_id }}">{{ c.prov.spec_id|short }}</code>{% endif %}{% if c.prov.env_id %}, environment <code title="{{ c.prov.env_id }}">{{ c.prov.env_id|short }}</code>{% endif %}
-      {% elif c.field == "platform_record" %}set by the index replay under policy <code title="{{ c.prov.policy_id }}">{{ c.prov.policy_id|short }}</code>
+      {% elif c.field == "platform_record" %}set by the index replay{% if c.prov.policy_id %} under policy <code title="{{ c.prov.policy_id }}">{{ c.prov.policy_id|short }}</code>{% endif %}
       {% elif c.field == "formalized" %}statement review: {{ c.prov.review }}
       {% else %}decision <a href="{{ c.prov.url }}"><code>{{ c.prov.path }}</code></a> by reviewer {{ c.prov.reviewer }}, {{ c.prov.date }}
       {% endif %}

@@ -58,10 +58,10 @@
   {% endif %}
   {% if v.baseline.recomputed %}
   <h3>Recomputed enclosure</h3>
-  <p><span class="num">{{ v.baseline.recomputed }}</span>: our judge's certified enclosure for the reference configuration.</p>
+  <p><span class="num">{{ v.baseline.recomputed }}</span>: {% if v.baseline.reference_state_id == "current" %}our judge's certified enclosure for the reference configuration, under the current specification.{% else %}the enclosure the baseline file records. It is pending re-verification and backs no record or literature claim until then.{% endif %}</p>
   {% endif %}
   {% if v.baseline.reference_state %}
-  <p data-reference-state>Reference: {{ v.baseline.reference_state }}.{% if v.baseline.reference_state_id in ("stale", "unverified") %} Until it is re-verified, no result sets a record here and no literature claim is made.{% endif %}</p>
+  <p data-reference-state>{{ v.baseline.reference_state }}.{% if v.baseline.reference_state_id in ("stale", "unverified") %} Until it is re-verified, no result sets a record here and no literature claim is made.{% endif %}</p>
   {% endif %}
   {% if v.baseline.discrepancy_note %}<p>Discrepancy note: {{ v.baseline.discrepancy_note }}</p>{% endif %}
   {% else %}
