@@ -1,0 +1,1417 @@
+# Formal-track shortlist: candidates from the Physlib to-do list for formal challenges
+# (PRD "Families": "Each candidate goes on a shortlist with its declaration, imports, missing work,
+# upstream revision and reviewer"). Written by an agent (slice formal-shortlist); nothing here is
+# reviewed. Every entry is `status: candidate` (or `excluded`, with a reason) and `reviewer: null`.
+# Files, lines and quotes are taken verbatim from Physlib at the pinned revision; links name that
+# revision. `uv run tests/formal/check_upstream.py` re-checks them against Physlib (a checkout or
+# raw.githubusercontent.com), and tests/formal checks the shape offline.
+# kind: proof = the statement exists upstream or needs only declarations that exist at the pin;
+#       formalize = a definition, a hypothesis or the statement itself is still missing.
+version: 1
+environment:
+  physlib_revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2  # equals formal/lake-manifest.json and formal/lakefile.toml
+  lean_toolchain: leanprover/lean4:v4.36.0  # equals formal/lean-toolchain
+sources:
+  physlib:
+    repo: leanprover-community/physlib
+    revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+    retrieved: "2026-11-30"
+    method: "shallow clone of https://github.com/leanprover-community/physlib.git at the revision"
+  todo_page:
+    url: https://physlib.io/todo
+    retrieved: "2026-11-30"
+    page_says: "Last updated: Nov 29, 2026, 9:36 PM UTC"
+    items: 211
+    note: >-
+      The page lists 211 items (TODO items, informal lemmas and definitions, semiformal results) and
+      links every one to the master branch, not to the pin; its line numbers and module paths
+      therefore differ from the pinned files. Entries below take file, line and text from the pin and
+      use the page only to record the item's tag and whether master still lists it.
+  physlib_master:
+    revision: ef0190f1b59a6504b8e4f7815a24fecbcce7f90c
+    retrieved: "2026-11-30"
+    used_for: "the upstream status of the two multiplication-operator spectrum TODOs"
+  formal_conjectures:
+    repo: google-deepmind/formal-conjectures
+    revision: d0fda0934a9d758a213534fe0c14936c4386f777
+    retrieved: "2026-11-30"
+    finding: >-
+      Its lakefile.toml requires mathlib (rev v4.33.1) and no Physlib. FormalConjectures/OpenQuantumProblems
+      holds 13.lean (mutually unbiased bases), 23.lean (SIC-POVMs) and 35.lean (absolutely maximally
+      entangled pure states). A case-insensitive search of its .lean files for lorentz, fidelity, CPTP,
+      quantumCapacity, HarmonicOscillator, harmonic oscillator, essentially self-adjoint,
+      IsEssentiallySelfAdjoint, number operator, numberOperator, inertia, solidSphere, rigid body,
+      RigidBody and Physlib matched only a citation of G. G. Lorentz (ErdosProblems/31.lean, 221.lean)
+      and the English word fidelity (Books/BugeaudDistributionModuloOne/Problem10_32.lean). No family
+      below duplicates a formal-conjectures entry (PRD "No overlap with formal-conjectures").
+candidates:
+  - id: qho-ground-state-nondegenerate
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/QuantumMechanics/HarmonicOscillator/Eigenstates.lean
+      line: 59
+      text: |-
+        TODO "Prove that the ground-state of the QHO is non-degenerate."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Eigenstates.lean#L59
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.QuantumMechanics.HarmonicOscillator.Eigenstates"
+      tag: "7252895458640094125"
+      master_line: 59
+    imports:
+      - Physlib.QuantumMechanics.HarmonicOscillator.Eigenstates
+    existing:
+      - name: "QuantumMechanics.HarmonicOscillator.eigenEnergy"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Eigenstates.lean#L82
+      - name: "QuantumMechanics.HarmonicOscillator.eigenEnergy_strictMono"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Eigenstates.lean#L86
+      - name: "QuantumMechanics.HarmonicOscillator.eigenstate"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Eigenstates.lean#L256
+      - name: "QuantumMechanics.HarmonicOscillator.eigenstates_orthonormal"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Eigenstates.lean#L262
+      - name: "QuantumMechanics.HarmonicOscillator.eigenstate_mem_hamiltonian_domain"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Eigenstates.lean#L388
+      - name: "QuantumMechanics.HarmonicOscillator.hamiltonian_eigenstate"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Eigenstates.lean#L393
+      - name: "QuantumMechanics.HarmonicOscillator.hamiltonian"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Basic.lean#L331
+    missing_work: >-
+      A formal statement. The TODO names no operator and no form for the eigenspace: a statement
+      must choose between `Q.hamiltonian` (domain: the sum of `kineticOperator` and
+      `potentialOperator`) and a self-adjoint extension, which at the pin exists only as the
+      informal lemma `hamiltonian_essentially_self_adjoint` (Basic.lean:336) and the informal
+      definition `toQuantumSystem` (Basic.lean:346).
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+  - id: qho-point-spectrum
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/QuantumMechanics/HarmonicOscillator/Eigenstates.lean
+      line: 57
+      text: |-
+        TODO "Prove that the (point) spectrum of the self-adjoint Hamiltonian is `Set.range Q.eigenEnergy`."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Eigenstates.lean#L57
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.QuantumMechanics.HarmonicOscillator.Eigenstates"
+      tag: "6374694757681634297"
+      master_line: 57
+    imports:
+      - Physlib.QuantumMechanics.HarmonicOscillator.Eigenstates
+    existing:
+      - name: "QuantumMechanics.HarmonicOscillator.eigenEnergy"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Eigenstates.lean#L82
+      - name: "QuantumMechanics.HarmonicOscillator.hamiltonian_eigenstate"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Eigenstates.lean#L393
+      - name: "LinearPMap.pointSpectrum"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/SpectralTheory/Basic.lean#L729
+      - name: "LinearPMap.spectrum"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/SpectralTheory/Basic.lean#L703
+    missing_work: >-
+      The self-adjoint Hamiltonian the TODO names. At the pin `Q.hamiltonian` is not shown to be
+      self-adjoint or essentially self-adjoint: that is the informal lemma
+      `hamiltonian_essentially_self_adjoint` (Basic.lean:336), a separate shortlist entry and
+      family.
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+  - id: qho-number-operators-essentially-self-adjoint
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/QuantumMechanics/HarmonicOscillator/NumberOperator.lean
+      line: 298
+      text: |-
+        TODO "Prove that the number operators are essentially self-adjoint."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/NumberOperator.lean#L298
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.QuantumMechanics.HarmonicOscillator.NumberOperator"
+      tag: "983262237074545568"
+      master_line: 298
+    imports:
+      - Physlib.QuantumMechanics.HarmonicOscillator.NumberOperator
+    existing:
+      - name: "QuantumMechanics.HarmonicOscillator.numberOperator"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/NumberOperator.lean#L275
+      - name: "QuantumMechanics.HarmonicOscillator.numberOperator_isSymmetric"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/NumberOperator.lean#L291
+      - name: "QuantumMechanics.HarmonicOscillator.numberCLM"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/NumberOperator.lean#L82
+      - name: "LinearPMap.IsEssentiallySelfAdjoint"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Unbounded.lean#L137
+      - name: "LinearPMap.IsSymmetric.isEssentiallySelfAdjoint_iff"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Unbounded.lean#L780
+      - name: "LinearPMap.IsSymmetric.isEssentiallySelfAdjoint_of_defectNumber_eq_zero"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/SpectralTheory/Symmetric.lean#L231
+    missing_work: >-
+      A proof. The statement needs only `numberOperator` and `LinearPMap.IsEssentiallySelfAdjoint`,
+      quantified over every `d`, `Q` and `i : Fin d`.
+    kind: proof
+    status: candidate
+    reviewer: null
+    family: "qho-number-operators-essentially-self-adjoint"
+  - id: momentum-operator-self-adjoint
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/QuantumMechanics/Operators/Momentum.lean
+      line: 50
+      text: |-
+        TODO "Prove that the momentum operator is self-adjoint (relies on 15310236534648318597)."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Momentum.lean#L50
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.QuantumMechanics.Operators.SpaceD.Momentum"
+      tag: "14779910572428933361"
+      master_line: 50
+    imports:
+      - Physlib.QuantumMechanics.Operators.Momentum
+    existing:
+      - name: "QuantumMechanics.momentumOperator"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Momentum.lean#L98
+      - name: "QuantumMechanics.momentumOperator_isSymmetric"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Momentum.lean#L117
+      - name: "QuantumMechanics.momentumSqOperator"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Momentum.lean#L161
+    missing_work: >-
+      The TODO says it relies on 15310236534648318597, the to-do tag (physlib.io/todo) of the TODO
+      two lines above, Momentum.lean:48, "Extend the domain of the momentum operator to the Sobolev
+      space `H¹`." That extension does not exist at the pin.
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+  - id: multiplication-spectrum-essential-range
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/QuantumMechanics/Operators/Multiplication.lean
+      line: 621
+      text: |-
+        TODO "Prove that the spectrum of the multiplication operator `𝓜 μ f`
+          is the 'μ-essential range' of `f`."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Multiplication.lean#L621
+    todo_page:
+      listed: false
+    imports:
+      - Physlib.QuantumMechanics.Operators.Multiplication
+    existing:
+      - name: "QuantumMechanics.SpaceDHilbertSpace.mulOperator"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Multiplication.lean#L85
+      - name: "QuantumMechanics.SpaceDHilbertSpace.mulOperator_isSelfAdjoint_ofReal"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Multiplication.lean#L376
+      - name: "LinearPMap.spectrum"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/SpectralTheory/Basic.lean#L703
+    missing_work: >-
+      A formal statement: the TODO names no hypotheses on `μ` and `f`, and no definition of the
+      'μ-essential range' exists in Physlib at the pin.
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+    notes: >-
+      Proved upstream after the pin: Physlib master at ef0190f1b59a6504b8e4f7815a24fecbcce7f90c has
+      the lemma `mulOperator_spectrum_eq_support_map`, doc string "For a σ-finite measure `μ` and a
+      `μ`-a.e. strongly measurable `f`, the spectrum of `𝓜 μ f` is the essential range of `f`, the
+      support of the pushforward measure `μ.map f`."
+      (https://github.com/leanprover-community/physlib/blob/ef0190f1b59a6504b8e4f7815a24fecbcce7f90c/Physlib/QuantumMechanics/Operators/SpectralTheory/Multiplication.lean#L99),
+      and the TODO is not on physlib.io/todo. Not made a family: a published upstream proof makes it
+      a port, not a challenge.
+  - id: multiplication-spectrum-continuous
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/QuantumMechanics/Operators/Multiplication.lean
+      line: 624
+      text: |-
+        TODO "Prove that the spectrum of the multiplication operator `𝓜 μ f`
+          is the closure of `f.range` for continuous `f`."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Multiplication.lean#L624
+    todo_page:
+      listed: false
+    imports:
+      - Physlib.QuantumMechanics.Operators.Multiplication
+    existing:
+      - name: "QuantumMechanics.SpaceDHilbertSpace.mulOperator"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Multiplication.lean#L85
+      - name: "QuantumMechanics.SpaceDHilbertSpace.mulOperator_isSelfAdjoint_ofReal"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Multiplication.lean#L376
+      - name: "LinearPMap.spectrum"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/SpectralTheory/Basic.lean#L703
+    missing_work: >-
+      A formal statement: the TODO names no hypotheses on `μ`.
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+    notes: >-
+      Proved upstream after the pin: Physlib master at ef0190f1b59a6504b8e4f7815a24fecbcce7f90c has
+      the lemma `mulOperator_spectrum_eq_closure_range`, doc string "For a continuous `f` and a
+      σ-finite measure `μ` which is positive on non-empty open sets, the spectrum of `𝓜 μ f` is the
+      closure of the range of `f`."
+      (https://github.com/leanprover-community/physlib/blob/ef0190f1b59a6504b8e4f7815a24fecbcce7f90c/Physlib/QuantumMechanics/Operators/SpectralTheory/Multiplication.lean#L143),
+      and the TODO is not on physlib.io/todo. Not made a family, for the same reason.
+  - id: dirichlet-submodule-dense
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/QuantumMechanics/HilbertSpaces/SpaceD/DirichletSubmodule.lean
+      line: 85
+      text: |-
+        TODO "Prove that `DirichletSubmoduleOn Ω μ` is dense in `SpaceDHilbertSpaceOn Ω μ`
+          (perhaps with some assumptions on Ω and μ)."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HilbertSpaces/SpaceD/DirichletSubmodule.lean#L85
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.QuantumMechanics.HilbertSpaces.SpaceD.DirichletSubmodule"
+      tag: "17813366286054972121"
+      master_line: 85
+    imports:
+      - Physlib.QuantumMechanics.HilbertSpaces.SpaceD.DirichletSubmodule
+    existing:
+      - name: "QuantumMechanics.SpaceDHilbertSpaceOn.DirichletSubmoduleOn"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HilbertSpaces/SpaceD/DirichletSubmodule.lean#L61
+      - name: "QuantumMechanics.SpaceDHilbertSpaceOn.DirichletSchwartzMap"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HilbertSpaces/SpaceD/DirichletSubmodule.lean#L53
+      - name: "QuantumMechanics.SpaceDHilbertSpaceOn.DirichletSubmoduleOn.le_schwartzSubmoduleOn"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HilbertSpaces/SpaceD/DirichletSubmodule.lean#L76
+      - name: "QuantumMechanics.SpaceDHilbertSpaceOn"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HilbertSpaces/SpaceD/Basic.lean#L283
+    missing_work: >-
+      A formal statement: the TODO itself hedges "(perhaps with some assumptions on Ω and μ)", so
+      the hypotheses are not given.
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+  - id: closed-symmetric-without-self-adjoint-extension
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/QuantumMechanics/Operators/Examples.lean
+      line: 19
+      text: |-
+        TODO "Give an example of a closed, symmetric operator with _no_ self-adjoint extension.
+          The canonical example is the derivative operator `T = -i d/dx` on the half-space [0,∞)
+          with domain `D(T) = {ψ ∈ L²([0,∞), ℂ) | ψ(0) = 0}` (or a d-dimensional generalization)."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Examples.lean#L19
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.QuantumMechanics.Operators.Examples"
+      tag: "9046695553278543952"
+      master_line: 19
+    imports:
+      - Physlib.QuantumMechanics.Operators.Examples
+    existing:
+      - name: "LinearPMap.IsSymmetric"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Unbounded.lean#L132
+      - name: "LinearPMap.IsEssentiallySelfAdjoint"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Unbounded.lean#L137
+    missing_work: >-
+      The example operator and its statement. Examples.lean holds only its module doc and three TODO
+      commands at the pin, no declaration; the half-line Hilbert space and the domain `{ψ ∈
+      L²([0,∞), ℂ) | ψ(0) = 0}` the TODO describes would have to be defined.
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+  - id: qho-eigenstates-orthonormal
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/QuantumMechanics/HarmonicOscillator/Eigenstates.lean
+      line: 55
+      text: |-
+        TODO "Prove that the QHO eigenstates in the Cartesian basis (Hermite polynomials) are orthonormal."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Eigenstates.lean#L55
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.QuantumMechanics.HarmonicOscillator.Eigenstates"
+      tag: "16837937500634648179"
+      master_line: 55
+    imports:
+      - Physlib.QuantumMechanics.HarmonicOscillator.Eigenstates
+    existing:
+      - name: "QuantumMechanics.HarmonicOscillator.eigenstates_orthonormal"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Eigenstates.lean#L262
+    missing_work: >-
+      None: the TODO is stale at the pin.
+    kind: proof
+    status: excluded
+    reason: >-
+      Stale. `eigenstates_orthonormal` (Eigenstates.lean:262), doc string "The energy eigenstates
+      are orthonormal.", states `⟪(Q.eigenstate n : Q.HS), Q.eigenstate n'⟫_ℂ = δ[n,n']` and is
+      proved in the same file at the pin.
+    reviewer: null
+    family: null
+  - id: lorentz-restricted-connected
+    declaration:
+      item: semiformal_result
+      name: "LorentzGroup.restricted_isConnected"
+      file: Physlib/Relativity/LorentzGroup/Restricted/Basic.lean
+      line: 62
+      text: |-
+        /-- The restricted Lorentz group is connected. -/
+        semiformal_result "FXNL5" restricted_isConnected {d : ℕ} :
+          IsConnected (restricted d : Set (LorentzGroup d))
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/LorentzGroup/Restricted/Basic.lean#L62
+    todo_page:
+      listed: true
+      entry: "Semiformal Result restricted_isConnected"
+      tag: "FXNL5"
+      master_line: 61
+    imports:
+      - Physlib.Relativity.LorentzGroup.Restricted.Basic
+    existing:
+      - name: "LorentzGroup.restricted"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/LorentzGroup/Restricted/Basic.lean#L26
+      - name: "LorentzGroup.restricted_eq_identity_component_of_isConnected"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/LorentzGroup/Restricted/Basic.lean#L68
+      - name: "LorentzGroup.toBoostRotation"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/LorentzGroup/Restricted/FromBoostRotation.lean#L72
+      - name: "LorentzGroup.exists_boost_mul_rotation"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/LorentzGroup/Restricted/FromBoostRotation.lean#L110
+      - name: "LorentzGroup.Rotations"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/LorentzGroup/Rotations.lean#L23
+      - name: "Lorentz.Velocity.isPathConnected"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/Tensors/RealTensor/Velocity/Basic.lean#L251
+      - name: "LorentzGroup.isProper_on_connected_component"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/LorentzGroup/Proper.lean#L205
+      - name: "LorentzGroup.isOrthochronous_on_connected_component"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/LorentzGroup/Orthochronous/Basic.lean#L241
+    missing_work: >-
+      A proof. The semiformal result already carries the Lean statement, which compiles at the pin
+      and is the hypothesis `h1` of `restricted_eq_identity_component_of_isConnected`.
+    kind: proof
+    status: candidate
+    reviewer: null
+    family: "lorentz-restricted-connected"
+  - id: solid-sphere-inertia-tensor
+    declaration:
+      item: informal_lemma
+      name: "RigidBody.solidSphere_inertiaTensor"
+      file: Physlib/ClassicalMechanics/RigidBody/SolidSphere.lean
+      line: 80
+      text: |-
+        /-- The moment of inertia tensor of a solid sphere through its center of mass is
+          `2/5 m R^2 * I`.
+
+          Formal statement: (m R : ℝ≥0) (hr : R ≠ 0) :
+              (solidSphere 3 m R).inertiaTensor = (2/5 * m.1 * R.1^2) • (1 : Matrix _ _ _)
+          -/
+        informal_lemma solidSphere_inertiaTensor where
+          deps := [``solidSphere, ``RigidBody.inertiaTensor]
+          tag := "CM-RB-sphereI"
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/ClassicalMechanics/RigidBody/SolidSphere.lean#L80
+    todo_page:
+      listed: true
+      entry: "Informal Lemma RigidBody.solidSphere_inertiaTensor"
+      tag: "CM-RB-sphereI"
+      master_line: 74
+    imports:
+      - Physlib.ClassicalMechanics.RigidBody.SolidSphere
+    existing:
+      - name: "RigidBody.solidSphere"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/ClassicalMechanics/RigidBody/SolidSphere.lean#L28
+      - name: "RigidBody.solidSphere_mass"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/ClassicalMechanics/RigidBody/SolidSphere.lean#L45
+      - name: "RigidBody.solidSphere_centerOfMass"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/ClassicalMechanics/RigidBody/SolidSphere.lean#L60
+      - name: "RigidBody.inertiaTensor"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/ClassicalMechanics/RigidBody/Basic.lean#L62
+      - name: "RigidBody.inertiaTensor_symmetric"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/ClassicalMechanics/RigidBody/Basic.lean#L67
+    missing_work: >-
+      A proof. The doc string gives the formal statement, which elaborates at the pin with
+      `RigidBody.solidSphere` qualified.
+    kind: proof
+    status: candidate
+    reviewer: null
+    family: "solid-sphere-inertia-tensor"
+  - id: qho-hamiltonian-essentially-self-adjoint
+    declaration:
+      item: informal_lemma
+      name: "QuantumMechanics.HarmonicOscillator.hamiltonian_essentially_self_adjoint"
+      file: Physlib/QuantumMechanics/HarmonicOscillator/Basic.lean
+      line: 336
+      text: |-
+        /-- The Hamiltonian for the harmonic oscillator is essentially self-adjoint. -/
+        informal_lemma hamiltonian_essentially_self_adjoint where
+          deps := [``HarmonicOscillator.hamiltonian]
+          tag := "QM-HO-hamESA"
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Basic.lean#L336
+    todo_page:
+      listed: true
+      entry: "Informal Lemma QuantumMechanics.HarmonicOscillator.hamiltonian_essentially_self_adjoint"
+      tag: "QM-HO-hamESA"
+      master_line: 335
+    imports:
+      - Physlib.QuantumMechanics.HarmonicOscillator.Basic
+    existing:
+      - name: "QuantumMechanics.HarmonicOscillator.hamiltonian"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Basic.lean#L331
+      - name: "QuantumMechanics.HarmonicOscillator.kineticOperator"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Basic.lean#L264
+      - name: "QuantumMechanics.HarmonicOscillator.potentialOperator"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Basic.lean#L305
+      - name: "QuantumMechanics.HarmonicOscillator.potentialOperator_isSelfAdjoint"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Basic.lean#L319
+      - name: "QuantumMechanics.HarmonicOscillator.schwartzSubmodule_le_hamiltonian_domain"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/NumberOperator.lean#L220
+      - name: "QuantumMechanics.HarmonicOscillator.hamiltonian_apply_schwartz"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/NumberOperator.lean#L228
+      - name: "QuantumMechanics.HarmonicOscillator.hamiltonian_eigenstate"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Eigenstates.lean#L393
+      - name: "LinearPMap.IsEssentiallySelfAdjoint"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Unbounded.lean#L137
+      - name: "LinearPMap.IsSymmetric.isEssentiallySelfAdjoint_iff"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Unbounded.lean#L780
+      - name: "LinearPMap.IsSymmetric.isEssentiallySelfAdjoint_of_defectNumber_eq_zero"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/SpectralTheory/Symmetric.lean#L231
+    missing_work: >-
+      A proof. The informal lemma has no formal statement; the statement needs only its dependency
+      `HarmonicOscillator.hamiltonian` and `LinearPMap.IsEssentiallySelfAdjoint`, for every `d` and
+      `Q`.
+    kind: proof
+    status: candidate
+    reviewer: null
+    family: "qho-hamiltonian-essentially-self-adjoint"
+  - id: fidelity-channel-nondecreasing
+    declaration:
+      item: informal_lemma
+      name: "MState.fidelity_channel_nondecreasing"
+      file: QuantumInfo/States/Mixed/Fidelity.lean
+      line: 131
+      text: |-
+        /-- The fidelity cannot decrease under the application of a channel.
+
+          Formal statement: [DecidableEq d₂] (Λ : CPTPMap d d₂) : fidelity (Λ ρ) (Λ σ) ≥ fidelity ρ σ
+          -/
+        informal_lemma fidelity_channel_nondecreasing where
+          deps := [``fidelity, ``CPTPMap]
+          tag := "QI-fid-mono"
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/States/Mixed/Fidelity.lean#L131
+    todo_page:
+      listed: true
+      entry: "Informal Lemma MState.fidelity_channel_nondecreasing"
+      tag: "QI-fid-mono"
+      master_line: 127
+    imports:
+      - QuantumInfo.States.Mixed.Fidelity
+    existing:
+      - name: "MState.fidelity"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/States/Mixed/Fidelity.lean#L25
+      - name: "MState.fidelity_le_one"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/States/Mixed/Fidelity.lean#L32
+      - name: "MState.fidelity_self_eq_one"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/States/Mixed/Fidelity.lean#L55
+      - name: "MState.fidelity_symm"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/States/Mixed/Fidelity.lean#L116
+      - name: "CPTPMap"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Channels/Bundled.lean#L75
+    missing_work: >-
+      A proof. The doc string gives the formal statement; with the file's `variable` binders inlined
+      and names qualified it elaborates at the pin (QuantumInfo.States.Mixed.Fidelity).
+    kind: proof
+    status: candidate
+    reviewer: null
+    family: null
+    notes: >-
+      Held back from the first families because of the Lean judge's time budget: the trusted
+      prefetch compiles every formal family from source inside the 30-minute lean-judge job, and
+      QuantumInfo.States.Mixed.Fidelity alone compiled 45 QuantumInfo modules (793 module-seconds,
+      390 s wall on 8 cores) in this slice's local build.
+  - id: capacity-rate-input-dimension
+    declaration:
+      item: informal_lemma
+      name: "CPTPMap.not_achievesRate_gt_log_dim_in"
+      file: QuantumInfo/Capacity/Capacity.lean
+      line: 214
+      text: |-
+        /-- A channel cannot achieve a rate greater than log2(D), where D is the input dimension.
+
+          Formal statement: (Λ : CPTPMap d₁ d₂) {R : ℝ}
+              (hR : Real.logb 2 (Fintype.card d₁) < R) : ¬Λ.AchievesRate R
+          -/
+        informal_lemma not_achievesRate_gt_log_dim_in where
+          deps := [``AchievesRate, ``Emulates, ``εApproximates]
+          tag := "QI-cap-rateIn"
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L214
+    todo_page:
+      listed: true
+      entry: "Informal Lemma CPTPMap.not_achievesRate_gt_log_dim_in"
+      tag: "QI-cap-rateIn"
+      master_line: 209
+    imports:
+      - QuantumInfo.Capacity.Capacity
+    existing:
+      - name: "CPTPMap.AchievesRate"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L123
+      - name: "CPTPMap.Emulates"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L109
+      - name: "CPTPMap.εApproximates"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L116
+      - name: "CPTPMap.achievesRate_0"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L188
+      - name: "CPTPMap.id_achievesRate_log_dim"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L195
+    missing_work: >-
+      A proof. The doc string gives the formal statement; with the file's `variable` binders inlined
+      it elaborates at the pin (QuantumInfo.Capacity.Capacity) without other changes.
+    kind: proof
+    status: candidate
+    reviewer: null
+    family: null
+    notes: >-
+      Held back from the first families because of the Lean judge's time budget: the trusted
+      prefetch compiles every formal family from source inside the 30-minute lean-judge job, and
+      QuantumInfo.States.Mixed.Fidelity alone compiled 45 QuantumInfo modules (793 module-seconds,
+      390 s wall on 8 cores) in this slice's local build.
+  - id: capacity-rate-output-dimension
+    declaration:
+      item: informal_lemma
+      name: "CPTPMap.not_achievesRate_gt_log_dim_out"
+      file: QuantumInfo/Capacity/Capacity.lean
+      line: 227
+      text: |-
+        /-- A channel cannot achieve a rate greater than log2(D), where D is the output dimension.
+
+          Formal statement: (Λ : CPTPMap d₁ d₂) {R : ℝ}
+              (hR : Real.logb 2 (Fintype.card d₂) < R) : ¬Λ.AchievesRate R
+          -/
+        informal_lemma not_achievesRate_gt_log_dim_out where
+          deps := [``not_achievesRate_gt_log_dim_in, ``emulates_trans, ``piProd_id]
+          tag := "QI-cap-rateOut"
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L227
+    todo_page:
+      listed: true
+      entry: "Informal Lemma CPTPMap.not_achievesRate_gt_log_dim_out"
+      tag: "QI-cap-rateOut"
+      master_line: 222
+    imports:
+      - QuantumInfo.Capacity.Capacity
+    existing:
+      - name: "CPTPMap.AchievesRate"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L123
+      - name: "CPTPMap.emulates_trans"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L152
+    missing_work: >-
+      A proof. The doc string gives the formal statement; its listed dependencies include
+      `not_achievesRate_gt_log_dim_in`, itself an informal lemma at the pin.
+    kind: proof
+    status: candidate
+    reviewer: null
+    family: null
+    notes: >-
+      Held back from the first families because of the Lean judge's time budget: the trusted
+      prefetch compiles every formal family from source inside the 30-minute lean-judge job, and
+      QuantumInfo.States.Mixed.Fidelity alone compiled 45 QuantumInfo modules (793 module-seconds,
+      390 s wall on 8 cores) in this slice's local build.
+  - id: capacity-rates-bounded-above
+    declaration:
+      item: informal_lemma
+      name: "CPTPMap.bddAbove_achievesRate"
+      file: QuantumInfo/Capacity/Capacity.lean
+      line: 235
+      text: |-
+        /-- The achievable rates are a bounded set.
+
+          Formal statement: (Λ : CPTPMap d₁ d₂) : BddAbove {R | Λ.AchievesRate R}
+          -/
+        informal_lemma bddAbove_achievesRate where
+          deps := [``not_achievesRate_gt_log_dim_in]
+          tag := "QI-cap-bdd"
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L235
+    todo_page:
+      listed: true
+      entry: "Informal Lemma CPTPMap.bddAbove_achievesRate"
+      tag: "QI-cap-bdd"
+      master_line: 231
+    imports:
+      - QuantumInfo.Capacity.Capacity
+    existing:
+      - name: "CPTPMap.AchievesRate"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L123
+      - name: "CPTPMap.quantumCapacity"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L133
+    missing_work: >-
+      A proof. The doc string gives the formal statement; its listed dependency
+      `not_achievesRate_gt_log_dim_in` is itself an informal lemma at the pin.
+    kind: proof
+    status: candidate
+    reviewer: null
+    family: null
+    notes: >-
+      Held back from the first families because of the Lean judge's time budget: the trusted
+      prefetch compiles every formal family from source inside the 30-minute lean-judge job, and
+      QuantumInfo.States.Mixed.Fidelity alone compiled 45 QuantumInfo modules (793 module-seconds,
+      390 s wall on 8 cores) in this slice's local build.
+  - id: capacity-input-dimension-bound
+    declaration:
+      item: informal_lemma
+      name: "CPTPMap.quantumCapacity_ge_log_dim_in"
+      file: QuantumInfo/Capacity/Capacity.lean
+      line: 261
+      text: |-
+        /-- Quantum channel capacity is at most log2(D), where D is the input dimension.
+
+          Formal statement: (Λ : CPTPMap d₁ d₂) :
+              Λ.quantumCapacity ≤ Real.logb 2 (Fintype.card d₁)
+          -/
+        informal_lemma quantumCapacity_ge_log_dim_in where
+          deps := [``quantumCapacity, ``not_achievesRate_gt_log_dim_in]
+          tag := "QI-cap-logIn"
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L261
+    todo_page:
+      listed: true
+      entry: "Informal Lemma CPTPMap.quantumCapacity_ge_log_dim_in"
+      tag: "QI-cap-logIn"
+      master_line: 256
+    imports:
+      - QuantumInfo.Capacity.Capacity
+    existing:
+      - name: "CPTPMap.quantumCapacity"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L133
+      - name: "CPTPMap.zero_le_quantumCapacity"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L250
+    missing_work: >-
+      A proof. The doc string gives the formal statement (`Λ.quantumCapacity ≤ Real.logb 2
+      (Fintype.card d₁)`; the name says `ge`); its listed dependency
+      `not_achievesRate_gt_log_dim_in` is itself an informal lemma at the pin.
+    kind: proof
+    status: candidate
+    reviewer: null
+    family: null
+    notes: >-
+      Held back from the first families because of the Lean judge's time budget: the trusted
+      prefetch compiles every formal family from source inside the 30-minute lean-judge job, and
+      QuantumInfo.States.Mixed.Fidelity alone compiled 45 QuantumInfo modules (793 module-seconds,
+      390 s wall on 8 cores) in this slice's local build.
+  - id: capacity-lsd-coherent-information
+    declaration:
+      item: informal_lemma
+      name: "CPTPMap.coherentInfo_le_quantumCapacity"
+      file: QuantumInfo/Capacity/Capacity.lean
+      line: 274
+      text: |-
+        /-- The LSD (Lloyd-Shor-Devetak) theorem: the quantum capacity is at least as large the
+        single-copy coherent information. The "coherent information" is used in literature to refer to
+        both a function of state and a channel (`coherentInfo`), or a function of just a channel. In
+        the latter case, the state is implicitly maximized over. Here we use the former definition and
+        state that the lower bound is true for all states.
+
+        Formal statement: (Λ : CPTPMap d₁ d₂) (ρ : MState d₁) :
+            coherentInfo ρ Λ ≤ Λ.quantumCapacity
+        -/
+        informal_lemma coherentInfo_le_quantumCapacity where
+          deps := [``quantumCapacity, ``coherentInfo]
+          tag := "QI-cap-LSD"
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L274
+    todo_page:
+      listed: true
+      entry: "Informal Lemma CPTPMap.coherentInfo_le_quantumCapacity"
+      tag: "QI-cap-LSD"
+      master_line: 265
+    imports:
+      - QuantumInfo.Capacity.Capacity
+    existing:
+      - name: "CPTPMap.quantumCapacity"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L133
+      - name: "coherentInfo"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Entropy/VonNeumann.lean#L85
+    missing_work: >-
+      A proof. The doc string gives the formal statement and names it the LSD (Lloyd-Shor-Devetak)
+      theorem.
+    kind: proof
+    status: candidate
+    reviewer: null
+    family: null
+    notes: >-
+      Held back from the first families because of the Lean judge's time budget: the trusted
+      prefetch compiles every formal family from source inside the 30-minute lean-judge job, and
+      QuantumInfo.States.Mixed.Fidelity alone compiled 45 QuantumInfo modules (793 module-seconds,
+      390 s wall on 8 cores) in this slice's local build.
+  - id: capacity-regularized-coherent-information
+    declaration:
+      item: informal_lemma
+      name: "CPTPMap.quantumCapacity_eq_piProd_coherentInfo"
+      file: QuantumInfo/Capacity/Capacity.lean
+      line: 283
+      text: |-
+        /-- The quantum capacity is the limit of the coherent information of n-copy uses of the channel.
+
+          Formal statement: (Λ : CPTPMap d₁ d₂) : Λ.quantumCapacity =
+              sSup { r : ℝ | ∃ n ρ, r = coherentInfo ρ (CPTPMap.piProd (fun (_ : Fin n) ↦ Λ))}
+          -/
+        informal_lemma quantumCapacity_eq_piProd_coherentInfo where
+          deps := [``quantumCapacity, ``coherentInfo, ``CPTPMap.piProd]
+          tag := "QI-cap-nCopy"
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L283
+    todo_page:
+      listed: true
+      entry: "Informal Lemma CPTPMap.quantumCapacity_eq_piProd_coherentInfo"
+      tag: "QI-cap-nCopy"
+      master_line: 278
+    imports:
+      - QuantumInfo.Capacity.Capacity
+    existing:
+      - name: "CPTPMap.quantumCapacity"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Capacity/Capacity.lean#L133
+      - name: "coherentInfo"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Entropy/VonNeumann.lean#L85
+      - name: "CPTPMap.piProd"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/QuantumInfo/Channels/CPTP.lean#L380
+    missing_work: >-
+      A proof, after review of the statement: the prose says "the limit of the coherent information
+      of n-copy uses", while the formal statement in the doc string is an `sSup` over `n` and `ρ` of
+      `coherentInfo ρ (CPTPMap.piProd (fun (_ : Fin n) ↦ Λ))` with no division by `n`. A Lean
+      reviewer should compare the two before it is transcribed.
+    kind: proof
+    status: candidate
+    reviewer: null
+    family: null
+    notes: >-
+      Held back from the first families because of the Lean judge's time budget: the trusted
+      prefetch compiles every formal family from source inside the 30-minute lean-judge job, and
+      QuantumInfo.States.Mixed.Fidelity alone compiled 45 QuantumInfo modules (793 module-seconds,
+      390 s wall on 8 cores) in this slice's local build.
+  - id: free-particle-hamiltonian-essentially-self-adjoint
+    declaration:
+      item: informal_lemma
+      name: "QuantumMechanics.FreeParticle.hamiltonian_essentially_self_adjoint"
+      file: Physlib/QuantumMechanics/FreeParticle/Basic.lean
+      line: 79
+      text: |-
+        /-- The Hamiltonian for the free particle is essentially self-adjoint.
+          This follows immediately from the ess. self-adjointness of the momentum-square operator. -/
+        informal_lemma hamiltonian_essentially_self_adjoint where
+          deps := [``FreeParticle]
+          tag := "QM-FP-hamESA"
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/FreeParticle/Basic.lean#L79
+    todo_page:
+      listed: true
+      entry: "Informal Lemma QuantumMechanics.FreeParticle.hamiltonian_essentially_self_adjoint"
+      tag: "QM-FP-hamESA"
+      master_line: 77
+    imports:
+      - Physlib.QuantumMechanics.FreeParticle.Basic
+    existing:
+      - name: "QuantumMechanics.FreeParticle.hamiltonian"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/FreeParticle/Basic.lean#L75
+      - name: "QuantumMechanics.momentumSqOperator"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Momentum.lean#L161
+      - name: "LinearPMap.IsEssentiallySelfAdjoint"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Unbounded.lean#L137
+    missing_work: >-
+      A proof. The doc string says it "follows immediately from the ess. self-adjointness of the
+      momentum-square operator"; no such lemma for `momentumSqOperator` exists at the pin.
+    kind: proof
+    status: candidate
+    reviewer: null
+    family: null
+  - id: infinite-square-well-hamiltonian-essentially-self-adjoint
+    declaration:
+      item: informal_lemma
+      name: "QuantumMechanics.InfiniteSquareWell.hamiltonian_essentially_self_adjoint"
+      file: Physlib/QuantumMechanics/InfiniteSquareWell/Basic.lean
+      line: 103
+      text: |-
+        /-- The Hamiltonian for the infinite square well is essentially self-adjoint. -/
+        informal_lemma hamiltonian_essentially_self_adjoint where
+          deps := [``InfiniteSquareWell]
+          tag := "QM-ISW-hamESA"
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/InfiniteSquareWell/Basic.lean#L103
+    todo_page:
+      listed: true
+      entry: "Informal Lemma QuantumMechanics.InfiniteSquareWell.hamiltonian_essentially_self_adjoint"
+      tag: "QM-ISW-hamESA"
+      master_line: 102
+    imports:
+      - Physlib.QuantumMechanics.InfiniteSquareWell.Basic
+    existing:
+      - name: "QuantumMechanics.InfiniteSquareWell.measure"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/InfiniteSquareWell/Basic.lean#L86
+      - name: "LinearPMap.IsEssentiallySelfAdjoint"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Unbounded.lean#L137
+    missing_work: >-
+      The Hamiltonian itself: at the pin it is the informal definition `hamiltonian` (line 98),
+      whose doc string says it "requires first generalizing `momentumSqOperator` to `Space d`
+      measures other than `volume`".
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+  - id: rectangular-barrier-hamiltonian-essentially-self-adjoint
+    declaration:
+      item: informal_lemma
+      name: "QuantumMechanics.RectangularBarrier.hamiltonian_essentially_self_adjoint"
+      file: Physlib/QuantumMechanics/RectangularBarrier/Basic.lean
+      line: 144
+      text: |-
+        /-- The Hamiltonian for the rectangular barrier is essentially self-adjoint. -/
+        informal_lemma hamiltonian_essentially_self_adjoint where
+          deps := [``RectangularBarrier.hamiltonian]
+          tag := "QM-RB-hamESA"
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/RectangularBarrier/Basic.lean#L144
+    todo_page:
+      listed: true
+      entry: "Informal Lemma QuantumMechanics.RectangularBarrier.hamiltonian_essentially_self_adjoint"
+      tag: "QM-RB-hamESA"
+      master_line: 143
+    imports:
+      - Physlib.QuantumMechanics.RectangularBarrier.Basic
+    existing:
+      - name: "QuantumMechanics.RectangularBarrier.kineticOperator"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/RectangularBarrier/Basic.lean#L113
+      - name: "QuantumMechanics.RectangularBarrier.potentialOperator"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/RectangularBarrier/Basic.lean#L120
+      - name: "QuantumMechanics.RectangularBarrier.potentialOperator_isSelfAdjoint"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/RectangularBarrier/Basic.lean#L123
+      - name: "LinearPMap.IsEssentiallySelfAdjoint"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Unbounded.lean#L137
+    missing_work: >-
+      The Hamiltonian itself: at the pin it is the informal definition `hamiltonian` (line 139).
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+  - id: hydrogen-essentially-self-adjoint-from-dimension-three
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/QuantumMechanics/Hydrogen/Basic.lean
+      line: 36
+      text: |-
+        TODO "Prove that the Hydrogen Hamiltonian is essentially self-adjoint for `d ≥ 3`."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Hydrogen/Basic.lean#L36
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.QuantumMechanics.Hydrogen.Basic"
+      tag: "10750807448153348303"
+      master_line: 36
+    imports:
+      - Physlib.QuantumMechanics.Hydrogen.Basic
+    existing:
+      - name: "QuantumMechanics.HydrogenAtom"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Hydrogen/Basic.lean#L56
+      - name: "QuantumMechanics.SpaceDQuantumSystem.hamiltonianOperator"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/SpaceDQuantumSystem.lean#L145
+      - name: "QuantumMechanics.HydrogenAtom.hamiltonianOperator_hasDenseDomain"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Hydrogen/Basic.lean#L116
+      - name: "QuantumMechanics.HydrogenAtom.hamiltonianRegCLM"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Hydrogen/Basic.lean#L87
+      - name: "LinearPMap.IsEssentiallySelfAdjoint"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Unbounded.lean#L137
+    missing_work: >-
+      A formal statement: the TODO does not say which operator is "the Hydrogen Hamiltonian"; the
+      file has the unregularized `hamiltonianOperator` (inherited from `SpaceDQuantumSystem`) and
+      the regularized `hamiltonianRegCLM`.
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+  - id: hydrogen-not-essentially-self-adjoint-below-dimension-three
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/QuantumMechanics/Hydrogen/Basic.lean
+      line: 34
+      text: |-
+        TODO "Prove that the Hydrogen Hamiltonian is _not_ essentially self-adjoint for `d < 3`."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Hydrogen/Basic.lean#L34
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.QuantumMechanics.Hydrogen.Basic"
+      tag: "695658339444703918"
+      master_line: 34
+    imports:
+      - Physlib.QuantumMechanics.Hydrogen.Basic
+    existing:
+      - name: "QuantumMechanics.HydrogenAtom"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Hydrogen/Basic.lean#L56
+      - name: "QuantumMechanics.SpaceDQuantumSystem.hamiltonianOperator"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/SpaceDQuantumSystem.lean#L145
+      - name: "LinearPMap.IsEssentiallySelfAdjoint"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Unbounded.lean#L137
+    missing_work: >-
+      A formal statement, with the same choice of operator as the entry for `d ≥ 3`.
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+  - id: hydrogen-point-spectrum
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/QuantumMechanics/Hydrogen/Basic.lean
+      line: 38
+      text: |-
+        TODO "Prove that (the closure of) the Hydrogen Hamiltonian has eigenvalues (point spectrum)
+          {-½mk²ℏ⁻² / (n + ½(d - 1))² | n ∈ ℕ}. These correspond to the bound states."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Hydrogen/Basic.lean#L38
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.QuantumMechanics.Hydrogen.Basic"
+      tag: "17140872649593421778"
+      master_line: 38
+    imports:
+      - Physlib.QuantumMechanics.Hydrogen.Basic
+    existing:
+      - name: "QuantumMechanics.HydrogenAtom"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Hydrogen/Basic.lean#L56
+      - name: "LinearPMap.pointSpectrum"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/SpectralTheory/Basic.lean#L729
+    missing_work: >-
+      A formal statement, the choice of operator, and its closure being self-adjoint (the TODOs at
+      lines 34 and 36).
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+  - id: hydrogen-continuous-spectrum
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/QuantumMechanics/Hydrogen/Basic.lean
+      line: 41
+      text: |-
+        TODO "Prove that (the closure of) the Hydrogen Hamiltonian has continuous spectrum [0,∞).
+          These correspond to scattering states."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Hydrogen/Basic.lean#L41
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.QuantumMechanics.Hydrogen.Basic"
+      tag: "14409107944864550286"
+      master_line: 41
+    imports:
+      - Physlib.QuantumMechanics.Hydrogen.Basic
+    existing:
+      - name: "QuantumMechanics.HydrogenAtom"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Hydrogen/Basic.lean#L56
+      - name: "LinearPMap.continuousSpectrum"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/SpectralTheory/Basic.lean#L777
+    missing_work: >-
+      A formal statement and the same prerequisites as the point-spectrum entry.
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+  - id: momentum-states-generalized-eigenvectors
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/QuantumMechanics/HilbertSpaces/SpaceD/MomentumStates.lean
+      line: 40
+      text: |-
+        TODO "Prove that momentum states are generalized eigenvectors of every derivative operator."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HilbertSpaces/SpaceD/MomentumStates.lean#L40
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.QuantumMechanics.HilbertSpaces.SpaceD.MomentumStates"
+      tag: "4017559244056134226"
+      master_line: 40
+    imports:
+      - Physlib.QuantumMechanics.HilbertSpaces.SpaceD.MomentumStates
+    existing:
+      - name: "QuantumMechanics.SpaceDHilbertSpace.momentumState"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HilbertSpaces/SpaceD/MomentumStates.lean#L63
+      - name: "QuantumMechanics.SpaceDHilbertSpace.momentumState_comp_momentumCLM"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HilbertSpaces/SpaceD/MomentumStates.lean#L103
+    missing_work: >-
+      A formal statement: the TODO does not say which operators "every derivative operator" covers.
+      The same file proves the case of the momentum operators `𝐩 i` in bra form, `momentumState p ∘L
+      𝐩 i = (ℏ * p i : ℂ) • momentumState p` (`momentumState_comp_momentumCLM`).
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+  - id: position-states-generalized-eigenvectors
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/QuantumMechanics/HilbertSpaces/SpaceD/PositionStates.lean
+      line: 38
+      text: |-
+        TODO "Prove that position states are generalized eigenvectors of every multiplication operator."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HilbertSpaces/SpaceD/PositionStates.lean#L38
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.QuantumMechanics.HilbertSpaces.SpaceD.PositionStates"
+      tag: "5879427644413338980"
+      master_line: 38
+    imports:
+      - Physlib.QuantumMechanics.HilbertSpaces.SpaceD.PositionStates
+    existing:
+      - name: "QuantumMechanics.SpaceDHilbertSpace.positionState"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HilbertSpaces/SpaceD/PositionStates.lean#L58
+      - name: "QuantumMechanics.SpaceDHilbertSpace.positionState_comp_positionCLM"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HilbertSpaces/SpaceD/PositionStates.lean#L79
+      - name: "QuantumMechanics.SpaceDHilbertSpace.mulOperator"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Multiplication.lean#L85
+    missing_work: >-
+      A formal statement: the TODO does not say which multiplication operators "every multiplication
+      operator" covers. The same file proves the case of the position operators `𝐱 i` in bra form,
+      `positionState x ∘L 𝐱 i = (x i : ℂ) • positionState x` (`positionState_comp_positionCLM`).
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+  - id: unbounded-star-normal-characterization
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/QuantumMechanics/Operators/Unbounded.lean
+      line: 90
+      text: |-
+        TODO "Prove that `IsStarNormal (T : H →ₗ.[ℂ] H)` is equivalent
+          to `T.domain = T†.domain` and `‖T x‖ = ‖T† x‖` for all `x ∈ T.domain`."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Unbounded.lean#L90
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.QuantumMechanics.Operators.Basic"
+      tag: "14499853945594535979"
+      master_line: 82
+    imports:
+      - Physlib.QuantumMechanics.Operators.Unbounded
+    existing:
+      - name: "LinearPMap.isStarNormal_def"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Unbounded.lean#L142
+      - name: "LinearPMap.IsSymmetric"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Unbounded.lean#L132
+      - name: "LinearPMap.IsSelfAdjoint.isClosed"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Unbounded.lean#L887
+    missing_work: >-
+      A formal statement of the equivalence, which the TODO gives only in words. At the pin the same
+      file has `isStarNormal_def`, `IsStarNormal T ↔ T† * T = T * T†` for `[CompleteSpace H]`; the
+      next TODO (line 93) asks for the basic properties of `IsStarNormal (T : H →ₗ.[ℂ] H)`.
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+  - id: example-adjoint-with-every-eigenvalue
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/QuantumMechanics/Operators/Examples.lean
+      line: 23
+      text: |-
+        TODO "Give an example of a densely defined, closed operator `T` such that each complex number
+          is an eigenvalue of `T†` but `T` has no eigenvalues: c.f. Schmüdgen Ch 2, exercise 9."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Examples.lean#L23
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.QuantumMechanics.Operators.Examples"
+      tag: "8314943400163866558"
+      master_line: 23
+    imports:
+      - Physlib.QuantumMechanics.Operators.Examples
+    existing:
+      - name: "LinearPMap.pointSpectrum"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/SpectralTheory/Basic.lean#L729
+    missing_work: >-
+      The example operator and its statement; Examples.lean has no declaration at the pin. The TODO
+      cites "Schmüdgen Ch 2, exercise 9".
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+  - id: example-symmetric-dense-ranges-not-essentially-self-adjoint
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/QuantumMechanics/Operators/Examples.lean
+      line: 26
+      text: |-
+        TODO "Give an example of a symmetric operator `T` on `H` such that `(T + I • 1).range`
+          and `(T - I • 1).range` are dense in `H` but `T` is not essentially self-adjoint.
+          c.f. Schmüdgen Ch 3, exercise 12."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Examples.lean#L26
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.QuantumMechanics.Operators.Examples"
+      tag: "4403975019005118358"
+      master_line: 26
+    imports:
+      - Physlib.QuantumMechanics.Operators.Examples
+    existing:
+      - name: "LinearPMap.IsSymmetric"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Unbounded.lean#L132
+      - name: "LinearPMap.IsEssentiallySelfAdjoint"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Unbounded.lean#L137
+      - name: "LinearPMap.IsSymmetric.isEssentiallySelfAdjoint_iff"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Unbounded.lean#L780
+      - name: "LinearPMap.IsSymmetric.isEssentiallySelfAdjoint_of_defectNumber_eq_zero"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/SpectralTheory/Symmetric.lean#L231
+    missing_work: >-
+      The example operator and its statement; Examples.lean has no declaration at the pin. The TODO
+      cites "Schmüdgen Ch 3, exercise 12".
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+  - id: weyl-metric-unique-invariant
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/Relativity/Fermions/Weyl/Metric.lean
+      line: 312
+      text: |-
+        TODO "Prove that every intertwining map `Representation.trivial ℂ SL(2,ℂ) ℂ →
+          LeftHandedWeyl.rep.tprod LeftHandedWeyl.rep` is a scalar multiple of `LeftHandedWeyl.metric`, and
+          likewise for `DualLeftHandedWeyl.metric`, `RightHandedWeyl.metric` and
+          `DualRightHandedWeyl.metric`: up to scale, `ε` is the unique `SL(2,ℂ)`-invariant element of
+          `LeftHandedWeyl ⊗ LeftHandedWeyl`. Compare `SULieAlgebra.intertwiningMap_eq_smul_adjointℂContr`."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/Fermions/Weyl/Metric.lean#L312
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.Relativity.Fermions.Weyl.Metric"
+      tag: "2444375810124188628"
+      master_line: 312
+    imports:
+      - Physlib.Relativity.Fermions.Weyl.Metric
+    existing:
+      - name: "Fermion.LeftHandedWeyl.metric"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/Fermions/Weyl/Metric.lean#L106
+      - name: "Fermion.DualLeftHandedWeyl.metric"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/Fermions/Weyl/Metric.lean#L157
+      - name: "Fermion.RightHandedWeyl.metric"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/Fermions/Weyl/Metric.lean#L215
+      - name: "Fermion.DualRightHandedWeyl.metric"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/Fermions/Weyl/Metric.lean#L274
+      - name: "Fermion.LeftHandedWeyl.rep"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/Fermions/Weyl/LeftHanded.lean#L159
+      - name: "SULieAlgebra.intertwiningMap_eq_smul_adjointℂContr"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Mathematics/Groups/SpecialUnitary/LieAlgebra/Contractions.lean#L299
+    missing_work: >-
+      A statement written from the TODO's words, for four metrics, and a proof. The declarations it
+      names exist at the pin; `LeftHandedWeyl.metric` has type `(Representation.trivial ℂ SL(2,ℂ)
+      ℂ).IntertwiningMap (LeftHandedWeyl.rep.tprod LeftHandedWeyl.rep)`.
+    kind: proof
+    status: candidate
+    reviewer: null
+    family: null
+  - id: complex-vector-metric-unique-invariant
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/Relativity/Tensors/ComplexTensor/Metrics/Pre.lean
+      line: 129
+      text: |-
+        TODO "Prove that every intertwining map `Representation.trivial ℂ SL(2,ℂ) ℂ →
+          ComplexVector.SL2CRep.tprod ComplexVector.SL2CRep` is a scalar multiple of `ComplexVector.metric`,
+          and likewise for `ComplexCoVector.metric`: up to scale, the Minkowski metric is the unique
+          `SL(2,ℂ)`-invariant element of `ComplexVector ⊗ ComplexVector`. Compare
+          `SULieAlgebra.intertwiningMap_eq_smul_adjointℂContr`."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/Tensors/ComplexTensor/Metrics/Pre.lean#L129
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.Relativity.Tensors.ComplexTensor.Metrics.Pre"
+      tag: "11144275195415259858"
+      master_line: 129
+    imports:
+      - Physlib.Relativity.Tensors.ComplexTensor.Metrics.Pre
+    existing:
+      - name: "Lorentz.ComplexVector.metric"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/Tensors/ComplexTensor/Metrics/Pre.lean#L50
+      - name: "Lorentz.ComplexCoVector.metric"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/Tensors/ComplexTensor/Metrics/Pre.lean#L100
+      - name: "Lorentz.ComplexVector.SL2CRep"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/Tensors/ComplexTensor/Vector/Modules.lean#L99
+      - name: "SULieAlgebra.intertwiningMap_eq_smul_adjointℂContr"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Mathematics/Groups/SpecialUnitary/LieAlgebra/Contractions.lean#L299
+    missing_work: >-
+      A statement written from the TODO's words, for two metrics, and a proof. The declarations it
+      names exist at the pin; `ComplexVector.metric` has type `(Representation.trivial ℂ SL(2,ℂ)
+      ℂ).IntertwiningMap (ComplexVector.SL2CRep.tprod ComplexVector.SL2CRep)`.
+    kind: proof
+    status: candidate
+    reviewer: null
+    family: null
+  - id: simple-pendulum-period
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/ClassicalMechanics/Pendulum/SimplePendulum/PeriodFormula.lean
+      line: 140
+      text: |-
+        TODO "Prove that `periodFormula θ₀` is the period of the motion of the simple pendulum released
+          from rest at the amplitude `θ₀`, for `0 < θ₀ < π`. Milestones 1–2 — the uniqueness of the
+          smooth solutions of the equation of motion with given initial data, and the time-reversal
+          symmetry of the equation of motion, so that the motion released from rest is even in time and
+          its period is four times the time of descent to the bottom — are formalized in a companion
+          module, `SimplePendulum/Solution.lean` (`SimplePendulum.equationOfMotion_unique`,
+          `SimplePendulum.releasedFromRest_even`). The pointwise half of milestone 4, the energy first
+          integral `θ̇² = (2g/ℓ)(cos θ - cos θ₀)`, is formalized in a further companion module,
+          `SimplePendulum/ReleasedFromRest.lean`
+          (`SimplePendulum.sq_deriv_eq_of_isSolution_of_deriv_zero'`); remaining:
+          (3) the quarter period as the first hitting time of `θ = 0` by the motion released from rest,
+          which needs the monotonicity of the descent from `θ₀` to `0` — not yet formalized — as an
+          input;
+          (4) turning the pointwise energy first integral above into the quarter period as a definite
+          integral, `√(ℓ/(2g)) ∫ θ in 0..θ₀, (cos θ - cos θ₀)^(-1/2)`, by a change of variables from time
+          to the angle along the (monotonic) descent;
+          (5) the substitution `sin (θ/2) = sin (θ₀/2) sin φ`, which transforms that integral into
+          `√(ℓ/g) completeEllipticK (sin² (θ₀/2))`, including the justification that the resulting
+          improper integral, singular at `θ = θ₀`, converges;
+          (6) the assembly of (1)–(5) into the theorem that the motion released from rest at `θ₀` is
+          periodic with period `periodFormula θ₀`, which needs the motion to be defined for all time —
+          only local existence (`SimplePendulum.exists_local_solution`) is formalized so far."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/ClassicalMechanics/Pendulum/SimplePendulum/PeriodFormula.lean#L140
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.ClassicalMechanics.Pendulum.SimplePendulum.PeriodFormula"
+      tag: "15468532183122286557"
+      master_line: 140
+    imports:
+      - Physlib.ClassicalMechanics.Pendulum.SimplePendulum.PeriodFormula
+    existing:
+      - name: "ClassicalMechanics.SimplePendulum.periodFormula"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/ClassicalMechanics/Pendulum/SimplePendulum/PeriodFormula.lean#L137
+    missing_work: >-
+      The milestones the TODO itself lists as remaining, (3) to (6) in the quoted text; it says
+      milestones 1-2 and the pointwise half of milestone 4 are formalized in companion modules.
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
+  - id: etherington-distance-duality
+    declaration:
+      item: TODO
+      name: null
+      file: Physlib/Cosmology/FLRW/Distances.lean
+      line: 273
+      text: |-
+        TODO "Prove Etherington's distance-duality relation `d_L = (1 + z)² d_A`."
+    upstream:
+      repo: leanprover-community/physlib
+      revision: 7d983883c51c3b2519026b9fff4a1d9d6bc44ad2
+      link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Cosmology/FLRW/Distances.lean#L273
+    todo_page:
+      listed: true
+      entry: "TODO Item Physlib.Cosmology.FLRW.Distances"
+      tag: "5794629565084587375"
+      master_line: 273
+    imports:
+      - Physlib.Cosmology.FLRW.Distances
+    existing:
+      - name: "Cosmology.FLRW.redshift"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Cosmology/FLRW/Distances.lean#L101
+      - name: "Cosmology.FLRW.comovingDistance"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Cosmology/FLRW/Distances.lean#L73
+      - name: "Cosmology.FLRW.transverseComovingDistance"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Cosmology/FLRW/Distances.lean#L176
+    missing_work: >-
+      The two distances: the TODO just above it (Distances.lean:270) asks to define the luminosity
+      distance `d_L` and the angular-diameter distance `d_A`, which do not exist at the pin.
+    kind: formalize
+    status: candidate
+    reviewer: null
+    family: null
