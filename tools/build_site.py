@@ -663,6 +663,7 @@ class Site:
         self.published_families = sorted({p["family"] for p in self.problems.values()})
         self.selftest_families = sorted(f for f, fam in main.families.items() if fam.selftest)
         self.page_families = self.published_families + self.selftest_families
+        self._check_feed()
         self.results_by_sha: dict[str, list[tuple[str, dict]]] = {}
         for iid, inst in self.lb.items():
             for r in inst["results"]:
@@ -715,6 +716,14 @@ class Site:
                 raise BuildError(f"problems.json catalog lists {cid[:80]!r}, which is not in catalog/ on main")
             if entry["state"] == "draft":
                 raise BuildError(f"problems.json catalog lists {cid}, which is a draft on main")
+
+    def _check_feed(self) -> None:
+        """feed.xml is published byte for byte, so it must not name a self-test page or id
+        (brief section 6: self-test pages are built and never linked, the feed included)."""
+        text = self.index.raw["feed.xml"].decode("utf-8", errors="replace")
+        for fid in self.selftest_families:
+            if re.search(rf"(?<![A-Za-z0-9_-]){re.escape(fid)}/", text):
+                raise BuildError(f"feed.xml names the self-test family {fid}: a self-test page is never linked")
 
     # -- helpers for templates ---------------------------------------------
     def blob_url(self, rel: str) -> str:
