@@ -180,7 +180,7 @@ def check_catalog(catalog: Path, today: _dt.date | None = None, login_pattern: s
                 return rep
     ids: dict[str, list[str]] = {}
     for name in sorted(names):
-        shown = "catalog/" + name.encode("ascii", "backslashreplace").decode("ascii")[:120]
+        shown = "catalog/" + name.encode("unicode_escape").decode("ascii")[:120]   # no control bytes in output
         path = catalog / name
         try:
             st = os.lstat(path)
