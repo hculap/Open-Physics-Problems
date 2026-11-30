@@ -253,3 +253,109 @@ def test_the_site_url_comes_from_the_environment_or_the_repository_variable(monk
     for bad in ("http://example.org/", "https://example.org/?x=1", "file:///etc/passwd", ""):
         monkeypatch.setenv("OPP_SITE_URL", bad)
         assert e2e.site_url(None) is None, bad
+
+
+# ---------------------------------------------------------------------------
+# W3 (E2E-08): each route PR's verdict follows its route jobs
+# ---------------------------------------------------------------------------
+
+# Recorded: job log of the verdict of run 46422665850 (W3 problem route, before d28390e), its report lines.
+E2E07_VERDICT_LOG = """2026-11-30T12:52:25.5117929Z ## verdict
+2026-11-30T12:52:25.5118575Z 
+2026-11-30T12:52:25.5137740Z - head: `6068c5fce786026027b4ef739f95f4571bd66396`
+2026-11-30T12:52:25.5157618Z - route: `none`
+2026-11-30T12:52:25.5167292Z 
+2026-11-30T12:52:25.5168076Z | required check | result |
+2026-11-30T12:52:25.5168846Z | --- | --- |
+2026-11-30T12:52:25.5169312Z | (none) | |
+2026-11-30T12:52:25.5169667Z 
+2026-11-30T12:52:25.5170012Z **FAIL**: the gate job's outputs are incomplete
+2026-11-30T12:52:25.5269649Z ##[error]Process completed with exit code 1.
+"""
+# Not recorded: the same report as cmd_verdict prints it when a route job failed (tools/ci.py verdict_decision).
+ROUTE_FAILED_LOG = E2E07_VERDICT_LOG.replace("the gate job's outputs are incomplete",
+                                             "required job \\`problem-approvals\\` is failure")
+PROBLEM_OWNS = ["problem-approvals", "problem-tests"]
+
+
+def test_the_real_e2e07_verdict_line_fails_w3_on_a_route_whose_jobs_failed():
+    jobs = {"problem-approvals": "failure", "problem-tests": "failure", "verdict": "failure"}
+    why = ec.w3_verdict_problem(PROBLEM_OWNS, jobs, E2E07_VERDICT_LOG)
+    assert why and "the gate job's outputs are incomplete" in why
+
+
+def test_a_verdict_red_because_a_route_job_failed_passes_w3():
+    jobs = {"problem-approvals": "failure", "problem-tests": "failure", "verdict": "failure"}
+    assert ec.w3_verdict_problem(PROBLEM_OWNS, jobs, ROUTE_FAILED_LOG) is None
+
+
+def test_a_red_verdict_on_a_green_route_and_a_green_verdict_on_a_red_route_fail_w3():
+    assert ec.w3_verdict_problem(["catalog"], {"catalog": "success", "verdict": "failure"}, E2E07_VERDICT_LOG) \
+        == "the route jobs say success"
+    assert ec.w3_verdict_problem(["catalog"], {"catalog": "failure", "verdict": "success"}, "") \
+        == "the route jobs say failure"
+    assert ec.w3_verdict_problem(["catalog"], {"catalog": "success", "verdict": "success"}, "") is None
+
+
+def test_a_red_verdict_without_its_line_fails_w3():
+    jobs = {"problem-approvals": "failure", "problem-tests": "success", "verdict": "failure"}
+    assert ec.w3_verdict_problem(PROBLEM_OWNS, jobs, "") == "no verdict line found in its log"
+
+
+# ---------------------------------------------------------------------------
+# W5 (D-050): the fetch made right after the deploy names both commits
+# ---------------------------------------------------------------------------
+
+def test_w5_needs_the_post_deploy_fetch_to_name_both_commits():
+    good = {"curl_exit": 0, "main_sha": OLD, "records_sha": NEW}
+    assert ec.w5_deployed_at_run(good, OLD, NEW)
+    for bad in ({}, dict(good, curl_exit=22), dict(good, main_sha=NEW), dict(good, records_sha=OLD),
+                dict(good, main_sha=None)):
+        assert not ec.w5_deployed_at_run(bad, OLD, NEW), bad
+    assert not ec.w5_deployed_at_run(good, None, NEW) and not ec.w5_deployed_at_run(good, OLD, None)
+
+
+# ---------------------------------------------------------------------------
+# S5 (CONF4-01, CONF4-04): the live site is this commit's, and shows the W5 result in effect
+# ---------------------------------------------------------------------------
+
+import checks  # noqa: E402
+
+W5_PATH = "problems/selftest/solutions/n-0002/hculap/2026-11-30-5162205.json"
+W5_RUN = "gh-46344946727-1"
+
+
+def s5_inputs(status="in-effect", main=None, runs=(W5_RUN,), article_status="in-effect"):
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True).stdout.strip()
+    lb = {"main_sha": head if main is None else main, "records_sha": NEW,
+          "instances": [{"id": "selftest/n-0002", "results": [
+              {"path": W5_PATH, "status": status, "in_effect": status == "in-effect",
+               "evaluations": [{"run_id": r} for r in runs]}]}]}
+    page = (f'<article class="result" id="r-1" data-status="{article_status}"><a>2026-11-30-5162205.json</a>'
+            f'</article>')
+    claims = {"path": W5_PATH, "run_id": W5_RUN, "records_commit_of_run": OLD}
+    return lb, page, claims
+
+
+def test_s5_passes_when_the_live_site_is_this_commit_and_shows_the_w5_result_in_effect():
+    lb, page, claims = s5_inputs()
+    ctx = FakeCtx({f"/compare/{OLD}...{NEW}": {"status": "ahead"}})
+    assert checks.s5_site_problems(ctx, lb, page, claims, []) == []
+
+
+def test_s5_fails_on_a_page_that_names_the_file_but_awaits_its_record():
+    """CONF4-01: the reviewer's repro. A merged file shows on the page as awaiting its record, and the
+    author's login is in every repository link; neither is the W5 record shown."""
+    lb, page, claims = s5_inputs(article_status="awaiting-record")
+    ctx = FakeCtx({f"/compare/{OLD}...{NEW}": {"status": "ahead"}})
+    problems = checks.s5_site_problems(ctx, lb, page + '<a href="https://github.com/hculap/x">hculap</a>', claims, [])
+    assert problems and "does not show 2026-11-30-5162205.json as one result in effect" in problems[0]
+
+
+@pytest.mark.parametrize("change", ["other-commit", "not-in-effect", "other-run", "records-behind"])
+def test_s5_fails_when_any_part_does_not_hold(change):
+    lb, page, claims = s5_inputs(main=OLD if change == "other-commit" else None,
+                                 status="revoked" if change == "not-in-effect" else "in-effect",
+                                 runs=("gh-1-1",) if change == "other-run" else (W5_RUN,))
+    ctx = FakeCtx({f"/compare/{OLD}...{NEW}": {"status": "behind" if change == "records-behind" else "ahead"}})
+    assert len(checks.s5_site_problems(ctx, lb, page, claims, [])) == 1

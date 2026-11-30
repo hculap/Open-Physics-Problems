@@ -255,6 +255,23 @@ W3_UNIT = ["test_f9_catalog_and_decision_routes"]
 W3_UNIT_PATHS = ["tests/contracts/test_step0_fixtures.py", "tests/ci"]
 
 
+def w3_verdict_problem(owns: list[str], jobs: dict, vlog: str) -> str | None:
+    """E2E-08: a route PR's verdict is green exactly when every one of its route jobs is, and red only
+    because one of them failed (never on the gate's outputs or artifact, E2E-07). `vlog` is the verdict
+    job's log when it failed. None when the verdict follows its route jobs, else why not."""
+    want = "success" if all(jobs.get(o) == "success" for o in owns) else "failure"
+    if jobs.get("verdict") != want:
+        return f"the route jobs say {want}"
+    if want == "success":
+        return None
+    lines = [e2e.unmd(l[len("**FAIL**: "):]) for l in e2e.log_lines(vlog) if l.startswith("**FAIL**: ")]
+    if not lines:
+        return "no verdict line found in its log"
+    failed = [o for o in owns if jobs.get(o) != "success"]
+    other = [l for l in lines if not any(f"`{o}`" in l for o in failed)]
+    return f"red for another reason: {' | '.join(other)[:400]}" if other else None
+
+
 @guarded
 def check_w3(ctx, rep: Report):
     unit = _marker(ctx, "W3", W3_UNIT, W3_UNIT_PATHS)
@@ -285,18 +302,12 @@ def check_w3(ctx, rep: Report):
                  + ", ".join(f"{o} {jobs.get(o)}" for o in owns) + f", others skipped; verdict {jobs.get('verdict')}")
         # the verdict follows the route jobs: green when every one of them is, and red only because a
         # route job failed (never on the gate's outputs or artifact; W3 run 46422639788)
-        want = "success" if all(jobs.get(o) == "success" for o in owns) else "failure"
         vjob = jobs_of_role(doc, live, f"{route}-opened").get("verdict") or {}
-        vlines = []
-        if vjob.get("id") and jobs.get("verdict") == "failure":
-            vlog = api.raw(f"/actions/jobs/{vjob['id']}/logs").decode("utf-8", "replace")
-            vlines = [e2e.unmd(l[len("**FAIL**: "):]) for l in e2e.log_lines(vlog) if l.startswith("**FAIL**: ")]
-            vlines = vlines or ["no verdict line found in the log"]
-        failed = [o for o in owns if jobs.get(o) != "success"]
-        vbad = [l for l in vlines if not any(f"`{o}`" in l for o in failed)]
-        rep.need(jobs.get("verdict") == want and not vbad,
-                 f"{route} PR #{r['pr']}: verdict {jobs.get('verdict')} (route jobs say {want})"
-                 + (f"; verdict red for another reason: {' | '.join(vbad)[:400]}" if vbad else ""))
+        vlog = api.raw(f"/actions/jobs/{vjob['id']}/logs").decode("utf-8", "replace") \
+            if vjob.get("id") and jobs.get("verdict") == "failure" else ""
+        bad = w3_verdict_problem(owns, jobs, vlog)
+        rep.need(bad is None, f"{route} PR #{r['pr']}: verdict {jobs.get('verdict')}" + (f": {bad}" if bad else
+                 " follows its route jobs"))
         # each route job's own report, re-read from its log: only that job's expected red lines may appear
         for own in owns:
             job = jobs_of_role(doc, live, f"{route}-opened").get(own) or {}
@@ -432,6 +443,13 @@ def validate_record(ctx, data: bytes) -> bool:
         return ctx.sh(["uv", "run", "tools/dev/e2e.py", "validate-record", str(f)]).returncode == 0
 
 
+def w5_deployed_at_run(got: dict, merge_sha: str | None, records_sha: str | None) -> bool:
+    """D-050: the fetch of the deployed leaderboard.json made right after the W5 run's deploy named the
+    canary's merge commit and the run's records commit."""
+    return bool(merge_sha and records_sha) and got.get("curl_exit") == 0 and got.get("main_sha") == merge_sha \
+        and got.get("records_sha") == records_sha
+
+
 def _at_or_after(api, older: str | None, newer: str) -> bool:
     """`newer` is `older` or a descendant of it (GitHub's compare: identical or ahead)."""
     if not older or not re.fullmatch(r"[0-9a-f]{40}", older) or not re.fullmatch(r"[0-9a-f]{40}", newer or ""):
@@ -498,7 +516,7 @@ def check_w5(ctx, rep: Report):
         # D-050: every later push to main redeploys the site, so the exact ids are checked on the fetch the
         # scenario made right after this run's deploy, and the live site only must not be behind them.
         got = c.get("deployed_leaderboard") or {}
-        rep.need(got.get("curl_exit") == 0 and got.get("main_sha") == c["merge_sha"] and got.get("records_sha") == rec_sha,
+        rep.need(w5_deployed_at_run(got, c["merge_sha"], rec_sha),
                  f"right after deploy job {dep.get('id')}, {got.get('url')} ({got.get('fetched_at')}) named main_sha "
                  f"{got.get('main_sha')} and records_sha {got.get('records_sha')}")
         url = e2e.site_url(api)

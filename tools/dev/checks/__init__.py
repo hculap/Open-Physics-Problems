@@ -468,12 +468,46 @@ def check_s5(ctx):
                 return Outcome(FAIL, f"{rel} does not validate: {msg.strip()[:300]}", evidence=evidence)
         lb = json.loads(got["leaderboard.json"])
         evidence.append(f"leaderboard.json main_sha {lb.get('main_sha')}, records_sha {lb.get('records_sha')}")
-        page = got["p/selftest/n-0002/"].decode("utf-8", errors="replace")
-        shown = want_path.rsplit("/", 1)[-1] in page or claims["record"]["submission"]["author"] in page
-        evidence.append(f"self-test page shows the W5 record ({want_path}): {shown}")
-        if not shown:
-            return Outcome(FAIL, "the self-test page does not show the W5 record", evidence=evidence)
-    return Outcome(PASS, f"deployed site at {base} answers and shows the W5 record", evidence=evidence)
+        problems = s5_site_problems(ctx, lb, got["p/selftest/n-0002/"].decode("utf-8", errors="replace"), claims,
+                                    evidence)
+        if problems:
+            return Outcome(FAIL, "; ".join(problems), evidence=evidence)
+    return Outcome(PASS, f"deployed site at {base} is built from this commit, answers, and shows the W5 record in effect",
+                   evidence=evidence)
+
+
+def s5_site_problems(ctx, lb: dict, page: str, claims: dict, evidence: list[str]) -> list[str]:
+    """CONF4-01, CONF4-04: the live site is built from the commit under acceptance, its records are at or
+    after the W5 run's, the W5 result is in effect in leaderboard.json with the W5 run among its
+    evaluations, and the self-test page carries that result as in effect."""
+    import subprocess
+    from checks.e2e_checks import _at_or_after, api_for
+    problems = []
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True,
+                          check=False).stdout.strip()
+    evidence.append(f"live main_sha {lb.get('main_sha')}, this commit {head}")
+    if not head or lb.get("main_sha") != head:
+        problems.append(f"the live site is built from {lb.get('main_sha')}, not from this commit {head}")
+    rec = claims.get("records_commit_of_run")
+    r_ok = bool(lb.get("records_sha")) and _at_or_after(api_for(ctx), rec, lb["records_sha"])
+    evidence.append(f"live records_sha {lb.get('records_sha')} at or after the W5 run's records commit {rec}: {r_ok}")
+    if not r_ok:
+        problems.append(f"the live records_sha {lb.get('records_sha')} is not at or after the W5 run's {rec}")
+    want_path, run_id = claims["path"], (claims.get("record") or {}).get("run", {}).get("run_id") or claims.get("run_id")
+    inst = next((i for i in lb.get("instances") or [] if i.get("id") == "selftest/n-0002"), None)
+    res = next((r for r in (inst or {}).get("results") or [] if r.get("path") == want_path), None)
+    runs = [e.get("run_id") for e in (res or {}).get("evaluations") or []]
+    in_lb = bool(res) and res.get("in_effect") is True and res.get("status") == "in-effect" and run_id in runs
+    evidence.append(f"leaderboard.json: {want_path} in effect with run {run_id} among its evaluations: {in_lb}")
+    if not in_lb:
+        problems.append(f"leaderboard.json does not list {want_path} in effect with the W5 run {run_id}")
+    name = want_path.rsplit("/", 1)[-1]
+    articles = re.findall(r'<article class="result" id="[^"]*" data-status="([^"]*)">(.*?)</article>', page, re.S)
+    on_page = [st for st, body in articles if name in body]
+    evidence.append(f"self-test page: the article for {name} has data-status {on_page}")
+    if on_page != ["in-effect"]:
+        problems.append(f"the self-test page does not show {name} as one result in effect (found {on_page})")
+    return problems
 
 
 IMPLEMENTATIONS.update({"S5": check_s5})
