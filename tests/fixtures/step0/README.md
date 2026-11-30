@@ -9,7 +9,9 @@ records were chosen to exercise the replay rules. They are not the energies of t
 the solution files, and no verifier computed them: `verifier.py` is a stub that is never run,
 and only its bytes are hashed. The logins, the run URLs (`github.com/opp-fixture/step0`) and
 the run ids are placeholders. The family is `selftest: true` and `state: draft`, and its
-baselines have no published value and no recomputed reference.
+baselines have no published value, no `reference_config` and no recomputed reference, so there are no
+`reference` records and `reference_state` is `none`. This fixture family is separate from the real
+`problems/selftest/` on main; nothing here reads that one.
 
 Every hash and commit id in the data is real:
 - submission hashes are the SHA-256 of the solution files' bytes;
@@ -23,7 +25,7 @@ Every hash and commit id in the data is real:
 | `main/` | the `main` tree at spec v1: `problems/selftest/` with `problem.yaml`, `statement.md`, `schema.json`, the stub `verifier.py`, two baselines and five merged solution files |
 | `main-v2/` | the same tree after the verifier bump: the verifier bytes change and `version` goes from 1 to 2, so every `spec_id` changes |
 | `open-pr/` | the solution file of the open PR 3 (on its PR head only, never on main) |
-| `records/` | the `records` branch after the last run: `specs/<spec hex>.json` and `records/<family>/<instance>/<submission hex>/<spec hex>.<run_id>.json` |
+| `records/` | the `records` branch after the last run: `specs/<spec hex>.json` and `records/<family>/<instance>/<submission hex>/<spec hex>.<run_id>.<p12>.json` (RULES 3.2; `p12` from the solution path) |
 | `pending.json` | the open-PR snapshot (`pending.schema.json`), written as canonical JSON (RULES 2) |
 | `generate.py` | writes all of the above; deterministic: `uv run tests/fixtures/step0/generate.py` |
 | `repos.py` | the cast and timeline, and `make_repos` / `fresh_clone`, which replay them as git repositories |
@@ -91,6 +93,7 @@ Every `spec_id` here hashes the numeric runner id (`oppcore.RUNNER_NUMERIC`, RUL
 bump therefore changes every manifest and record path in this folder: rerun the generator in the
 same PR, or `test_fixture_data.py` and F4–F8 fail.
 
-Note for the index slice: `oppcore.reconcile` expects evaluation dicts with `spec_id`, `kind`,
-`outcome` and `score` at the top level and `run.run_id` nested. A record file nests them under
-`spec`, `run` and `result`, so callers adapt it (see `_as_evaluation` in `test_fixture_data.py`).
+`test_fixture_data.py` reads the records with the frozen API: `oppcore.reconcile(record_files, spec)`
+per result, `oppcore.reference_state(baseline, spec, reference_records)` and
+`oppcore.replay(..., reference_state=...)`. It reproduces each situation above under the reference
+implementation, so an index that disagrees with it disagrees with oppcore.
