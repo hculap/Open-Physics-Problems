@@ -740,6 +740,8 @@ def run_gate(base: Path, head: Path, ev: Event, api: GitHub | None, now: str | N
     base_sha = ev.base_sha
     if base_sha is None:      # manual run: compare with the default branch
         base_sha = v_sha40(git(head, "rev-parse", f"refs/remotes/origin/{ev.default_branch}").decode().strip())
+    if git(base, "rev-parse", "HEAD").decode().strip() != base_sha:
+        raise CIError("the trusted checkout is not the PR's base commit")
     changes = o.git_changes(head, base_sha, head_sha)
     r = o.classify(changes, policy)
     res = GateResult(r.route, list(r.routes), r.ok, r.message, head_sha=head_sha, base_sha=base_sha, pr=ev.pr)
@@ -755,6 +757,8 @@ def run_gate(base: Path, head: Path, ev: Event, api: GitHub | None, now: str | N
                 raise GateFail("the gate needs the GitHub API for a pull request")
             pull = api.get(f"/pulls/{ev.pr}")
             author = v_login((pull.get("user") or {}).get("login") if isinstance(pull, dict) else None, "PR author")
+            if (pull.get("base") or {}).get("ref") != ev.default_branch:
+                raise GateFail(f"a pull request must target `{ev.default_branch}`")
         else:
             author = ev.actor
         if r.solution is not None:
@@ -1281,6 +1285,8 @@ def _changes_for(a, env) -> tuple[Event, dict, list[o.Change]]:
     policy = o.load_path_policy(base)
     base_sha = ev.base_sha or v_sha40(git(head, "rev-parse", f"refs/remotes/origin/{ev.default_branch}").decode().strip())
     ev.base_sha = base_sha
+    if git(base, "rev-parse", "HEAD").decode().strip() != base_sha:
+        raise CIError("the trusted checkout is not the PR's base commit")
     return ev, policy, o.git_changes(head, base_sha, ev.head_sha)
 
 
@@ -1304,7 +1310,10 @@ def _role_approval(api: GitHub | None, ev: Event, roster: dict, role: str, error
 
 
 def problem_route_check(base: Path, head: Path, ev: Event, changes: list[o.Change], policy: dict,
-                        api: GitHub | None, run_tests: bool = True) -> tuple[list[str], list[str], dict]:
+                        api: GitHub | None, run_tests: bool = True,
+                        check_approvals: bool = True) -> tuple[list[str], list[str], dict]:
+    """RULES 6 problem route. The workflow runs it twice: once with the API token and no tests (the
+    approvals), then without any token with the PR's family tests, so PR code never runs next to a token."""
     roster = load_roster(base)
     oks: list[str] = []
     errors: list[str] = []
@@ -1376,8 +1385,9 @@ def problem_route_check(base: Path, head: Path, ev: Event, changes: list[o.Chang
                 elif tests:
                     rc = _run_family_tests(head, fam)
                     (oks if rc == 0 else errors).append(f"`{fam}`: family tests exit {rc}")
-            for role in PROBLEM_ROLES[new["track"]]:
-                _role_approval(api, ev, roster, role, errors, f"`{fam}`")
+            if check_approvals:
+                for role in PROBLEM_ROLES[new["track"]]:
+                    _role_approval(api, ev, roster, role, errors, f"`{fam}`")
     return oks, errors, reverify
 
 
@@ -1409,8 +1419,10 @@ def _run_family_tests(head: Path, family: str) -> int:
 
 def cmd_problem_checks(a, env, api) -> int:
     ev, policy, changes = _changes_for(a, env)
+    if not a.no_tests and (env.get("GH_TOKEN") or env.get("GITHUB_TOKEN")):
+        raise CIError("the family tests run the PR's code: run them in a step without a token (--no-approvals)")
     oks, errors, reverify = problem_route_check(Path(a.base), Path(a.head), ev, changes, policy, api,
-                                                run_tests=not a.no_tests)
+                                                run_tests=not a.no_tests, check_approvals=not a.no_approvals)
     write_json(Path(a.out) / "reverify.json", reverify)
     lines = [f"re-verification list: {len(reverify['results'])} result(s), "
              f"{len(reverify['stale_references'])} reference(s) that become stale"]
@@ -1614,6 +1626,8 @@ def cmd_platform_checks(a, env, api) -> int:
     """Lint (byte-compile, W6 scan of the PR's workflows with main's scanner), the PR's unit tests,
     and a site build. Runs the PR's code in a read-only job that holds no secret."""
     base, head = Path(a.base), Path(a.head)
+    if not a.no_tests and (env.get("GH_TOKEN") or env.get("GITHUB_TOKEN")):
+        raise CIError("platform checks run the PR's code: run them in a step without a token")
     oks, errors = [], []
     dirs = [d for d in ("tools", "tests") if (head / d).is_dir()]
     with tempfile.TemporaryDirectory() as td:
@@ -2399,6 +2413,8 @@ def cmd_audit_plan(a, env, api) -> int:
     tracks = {t["track"] for t in targets}
     set_output(env, "main_sha", main_sha)
     set_output(env, "partitions", json.dumps(list(range(n))))
+    set_output(env, "partition_count", str(n))
+    set_output(env, "count", str(len(targets)))
     set_output(env, "numeric", "true" if "numeric" in tracks else "false")
     set_output(env, "lean", "true" if "formal" in tracks else "false")
     counts = [sum(1 for t in targets if partition_of(t["path"], n) == p) for p in range(n)]
@@ -2451,7 +2467,8 @@ def build_parser() -> argparse.ArgumentParser:
     v = add("verdict", cmd_verdict)
     v.add_argument("--gate", required=True)
     v.add_argument("--reports", required=True)
-    add("problem-checks", cmd_problem_checks, base, head, out, no_tests)
+    pc = add("problem-checks", cmd_problem_checks, base, head, out, no_tests)
+    pc.add_argument("--no-approvals", action="store_true")
     add("formal-env-checks", cmd_formal_env_checks, base, head, out)
     add("catalog-checks", cmd_catalog_checks, base, head)
     add("decision-checks", cmd_decision_checks, base, head)

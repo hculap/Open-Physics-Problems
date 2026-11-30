@@ -1,0 +1,153 @@
+# audit: re-judge every in-effect result under its current spec and record the outcome as an `audit`
+# evaluation (RULES 4, W8; PLAN 2.7).
+#   plan (read) -> rejudge (read, isolated, matrix of partitions, no cache) -> report (records + issues;
+#   runs no submission code)
+name: audit
+
+on:
+  schedule:
+    - cron: "41 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      partitions:
+        description: number of rejudge partitions (1 to 20)
+        required: false
+        default: "4"
+        type: string
+
+permissions: {}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      main_sha: ${{ steps.plan.outputs.main_sha }}
+      partitions: ${{ steps.plan.outputs.partitions }}
+      partition_count: ${{ steps.plan.outputs.partition_count }}
+      numeric: ${{ steps.plan.outputs.numeric }}
+      lean: ${{ steps.plan.outputs.lean }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      - name: Plan the audit
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPP_PARTITIONS: ${{ inputs.partitions || '4' }}
+        run: uv run main/tools/ci.py audit-plan --main main --out plan-out --partitions "$OPP_PARTITIONS"
+      - name: Upload the targets (with the solution bytes, for the rejudge)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: targets
+          path: plan-out/targets
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload the plan (targets.json only, for the report)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plan
+          path: plan-out/plan
+          if-no-files-found: error
+          retention-days: 30
+
+  rejudge:
+    needs: plan
+    if: needs.plan.outputs.numeric == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        partition: ${{ fromJSON(needs.plan.outputs.partitions) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.main_sha }}
+          path: main
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: targets
+          path: targets
+      - name: Re-judge this partition
+        env:
+          PARTITION: ${{ matrix.partition }}
+          PARTITIONS: ${{ needs.plan.outputs.partition_count }}
+        run: >-
+          uv run main/tools/ci.py judge --repo main --targets targets --out out/reports
+          --partition "$PARTITION" --partitions "$PARTITIONS"
+      - name: Upload the judge reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: numeric-reports-${{ matrix.partition }}
+          path: out
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # Placeholder until .github/workflows/lean-judge.yml is on main (then `uses:` it with kind: audit).
+  lean-rejudge:
+    needs: plan
+    if: needs.plan.outputs.lean == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: formal track browse-only
+        run: |
+          echo "::error::formal track browse-only: the Lean judge workflow is not on main yet, so no formal result is audited"
+          exit 1
+
+  report:
+    needs: [plan, rejudge, lean-rejudge]
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.main_sha }}
+          path: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: plan
+      - name: Download the rejudge reports
+        if: needs.rejudge.result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: numeric-reports-*
+          merge-multiple: true
+          path: reports/numeric-reports
+      - name: Write the audit evaluations and issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPP_MAIN_SHA: ${{ needs.plan.outputs.main_sha }}
+        run: uv run main/tools/ci.py audit-report --main main --plan plan --reports reports --work work

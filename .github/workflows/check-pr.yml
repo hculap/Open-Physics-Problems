@@ -1,0 +1,321 @@
+# check-pr: the merge gate (RULES 6, PLAN 2.7). The trusted tools, the path policy, the track switch
+# and the roster come from the PR's base commit (`base/`); the PR head (`head/`) is read as data.
+# Every job is read-only and holds no secret; only `verdict` is a required check (tools/dev/lockdown.py).
+name: check-pr
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  pull_request_review:
+    types: [submitted, dismissed]
+  workflow_dispatch:
+
+permissions: {}
+
+# opened/synchronize/reopened cancel each other, a `judge` label cancels an earlier judge run, and any
+# other label or a review cancels nothing (its group carries the run id).
+concurrency:
+  group: >-
+    check-pr-${{ github.event.pull_request.number || format('dispatch-{0}', github.run_id) }}-${{
+    (github.event_name == 'pull_request' && github.event.action != 'labeled') && 'sync'
+    || (github.event_name == 'pull_request' && github.event.label.name == 'judge') && 'judge'
+    || format('other-{0}', github.run_id) }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      route: ${{ steps.gate.outputs.route }}
+      routes: ${{ steps.gate.outputs.routes }}
+      judge: ${{ steps.gate.outputs.judge }}
+    steps:
+      - name: Check out the base commit (trusted tools and policy)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          path: base
+          persist-credentials: false
+      - name: Check out the PR head (data, never executed)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      - name: Gate
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run base/tools/ci.py gate --base base --head head --out gate-out
+      - name: Upload the gate result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate
+          path: gate-out/gate.json
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Upload the judge targets
+        if: steps.gate.outputs.judge == 'numeric' || steps.gate.outputs.judge == 'lean'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: targets
+          path: gate-out/targets
+          if-no-files-found: error
+          retention-days: 30
+
+  numeric-judge:
+    needs: gate
+    if: needs.gate.outputs.judge == 'numeric'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the base commit (the main-branch runner and verifier)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          path: base
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: targets
+          path: targets
+      - name: Judge
+        run: uv run base/tools/ci.py judge --repo base --targets targets --out out/reports
+      - name: Upload the judge reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: numeric-reports
+          path: out
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # Placeholder until the lean slice lands .github/workflows/lean-judge.yml on main. Then this job becomes
+  #   uses: ./.github/workflows/lean-judge.yml
+  #   with: {kind: pr-check}
+  # with the same `if:`, permissions `contents: read`, and no `secrets:` line.
+  lean-judge:
+    needs: gate
+    if: >-
+      needs.gate.outputs.judge == 'lean' && (github.event_name == 'workflow_dispatch'
+      || (github.event.action == 'labeled' && github.event.label.name == 'judge'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: formal track browse-only
+        run: |
+          echo "::error::formal track browse-only: the Lean judge workflow is not on main yet, so no formal solution is judged"
+          exit 1
+
+  problem-checks:
+    needs: gate
+    if: contains(needs.gate.outputs.routes, '"problem"')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          path: base
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      # The token step runs first and runs no PR code; the PR's family tests run after it, with no token.
+      - name: Specification and reviewer approvals
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run base/tools/ci.py problem-checks --base base --head head --out problem-out --no-tests
+      - name: Specification, family tests and re-verification list
+        if: success() || failure()
+        run: uv run base/tools/ci.py problem-checks --base base --head head --out problem-out --no-approvals
+      - name: Upload the re-verification list
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reverify
+          path: problem-out/reverify.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  formal-env-checks:
+    needs: gate
+    if: contains(needs.gate.outputs.routes, '"formal-env"')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          path: base
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      - name: Formal environment checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run base/tools/ci.py formal-env-checks --base base --head head --out formal-out
+
+  catalog:
+    needs: gate
+    if: contains(needs.gate.outputs.routes, '"catalog"')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          path: base
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      - name: Catalog checks
+        run: uv run base/tools/ci.py catalog-checks --base base --head head
+
+  decision:
+    needs: gate
+    if: contains(needs.gate.outputs.routes, '"decision"')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          path: base
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      - name: Decision checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run base/tools/ci.py decision-checks --base base --head head
+
+  platform-checks:
+    needs: gate
+    if: contains(needs.gate.outputs.routes, '"platform"')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          path: base
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      - name: Lint, unit tests and site build (the PR's code, no token)
+        run: uv run base/tools/ci.py platform-checks --base base --head head
+
+  verdict:
+    needs: [gate, numeric-judge, lean-judge, problem-checks, formal-env-checks, catalog, decision, platform-checks]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          path: base
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      - name: Download the gate result
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gate
+          path: gate
+      - name: Download the numeric judge reports
+        if: needs.numeric-judge.result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: numeric-reports
+          path: reports/numeric-reports
+      - name: Download the Lean judge reports
+        if: needs.lean-judge.result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lean-reports
+          path: reports/lean-reports
+      - name: Verdict
+        env:
+          OPP_NEEDS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+        run: uv run base/tools/ci.py verdict --gate gate --reports reports
