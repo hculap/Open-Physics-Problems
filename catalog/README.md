@@ -23,7 +23,7 @@ publishes an entry sets `added_by` to the login that should get the credit.
 `status` is one of `open`, `claimed-resolution`, `resolved` and `needs-refresh`. An entry is
 `claimed-resolution` only where a fetched source reports a solution; the claim is described in
 `status_note` and has not been reviewed. `needs-refresh` marks an entry whose newest source is
-old enough that its status should be re-checked before publication. No entry is `resolved`.
+old enough that its status should be re-checked; such an entry is published with that gap shown (D-040). No entry is `resolved`.
 
 ## The draft queue
 
@@ -38,7 +38,7 @@ old enough that its status should be re-checked before publication. No entry is 
 | high-temperature-superconductivity | open | condensed-soft-matter |
 | hubble-tension | open | cosmology |
 | kochen-specker-3d-minimum | open | quantum-mechanics, quantum-information, mathematical-physics |
-| lennard-jones-clusters | open | condensed-soft-matter |
+| lennard-jones-clusters | needs-refresh | condensed-soft-matter |
 | mub-dimension-6 | claimed-resolution | quantum-information |
 | navier-stokes-existence-smoothness | open | classical-mechanics, mathematical-physics |
 | neutrino-mass | open | particles-fields |

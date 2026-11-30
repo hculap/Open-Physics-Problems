@@ -4,7 +4,7 @@ kind: unverifiable
 fields: [condensed-soft-matter]
 source_kind: ccd
 state: draft
-status: open
+status: needs-refresh
 status_note: >-
   The database page does not claim that the tabulated minima are proven global minima.
 summary: >-
