@@ -25,8 +25,8 @@
       <span class="visually-hidden" role="status" data-copy-status></span>
     </div>
     <ul class="hero-counts" data-calm aria-label="Counts">
-      <li><span class="n" data-count="families">{{ counts.families }}</span> <span class="u">{{ plural(counts.families, "family", "families") }}</span></li>
-      <li><span class="n" data-count="instances">{{ counts.instances }}</span> <span class="u">{{ plural(counts.instances, "instance", "instances") }}</span></li>
+      <li><a href="{{ root }}problems/"><span class="n" data-count="families">{{ counts.families }}</span> <span class="u">{{ plural(counts.families, "family", "families") }}</span></a></li>
+      <li><a href="{{ root }}problems/"><span class="n" data-count="instances">{{ counts.instances }}</span> <span class="u">{{ plural(counts.instances, "instance", "instances") }}</span></a></li>
       <li><a href="{{ root }}catalog/"><span class="n" data-count="catalog_published">{{ counts.catalog_published }}</span> <span class="u">published catalog {{ plural(counts.catalog_published, "entry", "entries") }}</span></a></li>
     </ul>
   </div>
