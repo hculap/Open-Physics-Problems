@@ -1,0 +1,80 @@
+check: C1 The solver loop works from nothing (clone, list, show, get, new, verify exit 0/1/2/3, check-pr)
+status: FAIL
+detail: pytest exit 1; 2 not passing (a skip counts as failing)
+commit: bc5d0f6ae3b28c5c7f983b6bd06cc095d68a9050
+subject: sha256:7b577ceacea8984b5421a7430b3a0feee550f54885e3b62a2bf0318a8d55943b
+started_utc: 2026-11-30T01:00:13Z
+seconds: 2.5
+
+$ uv run pytest -m C1 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmp44pbi3x5/junit.xml -q tests/cli
+exit: 1 (2.5s)
+--- stdout
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+___________________ test_solver_loop_from_an_empty_directory ___________________
+
+tmp_path = PosixPath('/home/szymon/.orchestrator/tmp/pytest-of-szymon/pytest-5070/test_solver_loop_from_an_empty0')
+
+    @pytest.mark.C1
+    @pytest.mark.req("R-E-70", "R-A-20", "R-A-32", "R-A-40", "R-A-51", "R-A-105", "R-B-202", "R-B-203", "R-B-204",
+                     "R-B-205", "R-B-206", "R-D-87", "R-D-105", "R-D-112", "R-D-121", "R-D-123", "R-D-132", "R-D-135",
+                     "R-E-92", "R-E-93")
+    def test_solver_loop_from_an_empty_directory(tmp_path):
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        assert list(empty.iterdir()) == []
+        clone = make_clone(empty / "Open-Physics-Problems")
+        env = base_env(tmp_path)
+        base = git(clone, "rev-parse", "HEAD").strip()
+    
+        # list: the grouped list; the self-test family never appears, drafts are hidden
+>       r = opp(clone, "list", own=True, env=env)
+
+tests/cli/test_c1_solver_loop.py:58: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/cli/cli_helpers.py:118: in opp
+    require_committed()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def require_committed() -> None:
+        dirty = git(REPO, "status", "--porcelain", "--", "tools", "contracts", "problems")
+        if dirty.strip():
+>           pytest.fail("this test runs the CLI from a fresh clone, which holds only committed files; commit "
+                        "tools/, contracts/ and problems/ first. Uncommitted:\n" + dirty)
+E           Failed: this test runs the CLI from a fresh clone, which holds only committed files; commit tools/, contracts/ and problems/ first. Uncommitted:
+E            M tools/dev/checks/__init__.py
+
+tests/cli/cli_helpers.py:74: Failed
+________________ test_check_pr_exit_code_reports_a_failing_gate ________________
+
+tmp_path = PosixPath('/home/szymon/.orchestrator/tmp/pytest-of-szymon/pytest-5070/test_check_pr_exit_code_report0')
+
+    @pytest.mark.C1
+    @pytest.mark.req("R-D-132")
+    def test_check_pr_exit_code_reports_a_failing_gate(tmp_path):
+        clone = make_clone(tmp_path / "clone")
+        env = base_env(tmp_path)
+        base = git(clone, "rev-parse", "HEAD").strip()
+>       r = opp(clone, "new", "selftest/n-0004", "--agent", "a", "--model", "m", "--human-role", "none",
+                "--login", "opp-tester", own=True, env=env)
+
+tests/cli/test_c1_solver_loop.py:149: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/cli/cli_helpers.py:118: in opp
+    require_committed()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def require_committed() -> None:
+        dirty = git(REPO, "status", "--porcelain", "--", "tools", "contracts", "problems")
+        if dirty.strip():
+>           pytest.fail("this test runs the CLI from a fresh clone, which holds only committed files; commit "
+                        "tools/, contracts/ and problems/ first. Uncommitted:\n" + dirty)
+E           Failed: this test runs the CLI from a fresh clone, which holds only committed files; commit tools/, contracts/ and problems/ first. Uncommitted:
+E            M tools/dev/checks/__init__.py
+
+tests/cli/cli_helpers.py:74: Failed
+--- generated xml file: /home/szymon/.orchestrator/tmp/tmp44pbi3x5/junit.xml ---
+=========================== short test summary info ============================
+FAILED tests/cli/test_c1_solver_loop.py::test_solver_loop_from_an_empty_directory
+FAILED tests/cli/test_c1_solver_loop.py::test_check_pr_exit_code_reports_a_failing_gate
+

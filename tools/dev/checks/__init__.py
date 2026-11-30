@@ -211,3 +211,12 @@ def check_i1(ctx):
 
 
 IMPLEMENTATIONS.update({"I1": check_i1, "I2": check_i2, "N6": check_n6})
+
+
+def check_c1(ctx):
+    """The solver loop from an empty directory (clone, list, show, get, new, verify 0/1/2/3, check-pr)."""
+    return pytest_marker(ctx, "C1", ["test_solver_loop_from_an_empty_directory",
+                                     "test_check_pr_exit_code_reports_a_failing_gate"], ["tests/cli"])
+
+
+IMPLEMENTATIONS.update({"C1": check_c1})

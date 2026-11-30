@@ -43,7 +43,14 @@ def listed(world, *args) -> set[str]:
     clone, _, env = world
     r = opp(clone, "list", "--json", *args, env=env)
     assert r.returncode == 0, r.stderr
-    return {p["id"] for p in json.loads(r.stdout)["problems"]}
+    ids = {p["id"] for p in json.loads(r.stdout)["problems"]}
+    # The clone also carries the repository's own families (for example the draft Thomson family);
+    # these tests reason about the cli-* fixture families only. Drafts of the repository never
+    # show without --drafts, and self-tests never show at all.
+    if "--drafts" not in args:
+        assert {i for i in ids if not i.startswith("cli-")} == set(), ids
+    assert not any(i.startswith("selftest/") for i in ids), ids
+    return {i for i in ids if i.startswith("cli-")}
 
 
 @pytest.mark.req("R-D-105")
