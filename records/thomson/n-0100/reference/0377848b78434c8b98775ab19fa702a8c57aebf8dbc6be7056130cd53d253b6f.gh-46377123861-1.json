@@ -1,0 +1,47 @@
+{
+  "contract": "opp-record/1",
+  "problem": "thomson/n-0100",
+  "reference": {
+    "config_sha256": "sha256:63d56050ec2e8862e49be0954701cf8e05fecc0f0a5f1d9de3eaece84ba95bec",
+    "config_source": "https://www-wales.ch.cam.ac.uk/~wales/CCD/Thomson/xyz/100.xyz",
+    "payload_sha256": "sha256:e28a9d4e6a9b864c0142225366b05b8a15ece3f95e450f90a9b258fac55de2be"
+  },
+  "result": {
+    "code": null,
+    "outcome": "accepted",
+    "reason": null,
+    "score": {
+      "hi": "4448.350634331272874155577671304893",
+      "lo": "4448.350634331272874155577671304892"
+    },
+    "summary": {
+      "ladder_bits": [
+        128,
+        192,
+        256
+      ],
+      "max_abs_exponent": 10,
+      "min_distance": {
+        "hi": "0.352396137604621467462984309181",
+        "lo": "0.352396137604621467462984309180"
+      },
+      "n": 100,
+      "precision_bits": 128,
+      "precision_steps": 1
+    }
+  },
+  "review": null,
+  "run": {
+    "budget_s": 300,
+    "kind": "reference",
+    "run_id": "gh-46377123861-1",
+    "seconds": 1.375,
+    "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46377123861/attempts/1"
+  },
+  "spec": {
+    "env_id": "sha256:424f639d42342d2d63ced9be2162ef4f7fef6f7cccd4fcbe65e25158c675f9af",
+    "main_sha": "30da6038685adf807f5458e2ace09d5b221e7d5d",
+    "spec_id": "sha256:0377848b78434c8b98775ab19fa702a8c57aebf8dbc6be7056130cd53d253b6f"
+  },
+  "submission": null
+}
