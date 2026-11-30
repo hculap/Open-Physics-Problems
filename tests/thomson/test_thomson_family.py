@@ -21,6 +21,9 @@ FAMILY = REPO / "problems" / "thomson"
 sys.path.insert(0, str(REPO / "tools"))
 import oppcore as o  # noqa: E402
 
+sys.path.insert(0, str(REPO / "tests" / "contracts"))
+import published_by  # noqa: E402
+
 CCD_TABLE = "https://www-wales.ch.cam.ac.uk/~wales/CCD/Thomson/table.html"
 CCD_HOME = "http://www-wales.ch.cam.ac.uk/CCD.html"
 PROB = o.load_problem(REPO, "thomson")
@@ -28,6 +31,9 @@ INSTANCES = o.instances(REPO, "thomson")
 BY_ID = {i.id: i for i in INSTANCES}
 EXAMPLE = FAMILY / "starter" / "n-0010.json"
 EXAMPLE_COMMAND = ["10", "--steps", "20", "--seed", "1"]
+# D-040 (a): the families the maintainer may publish without a person's read
+D040_FAMILIES = ("thomson", "lorentz-restricted-connected", "solid-sphere-inertia-tensor",
+                 "qho-hamiltonian-essentially-self-adjoint", "qho-number-operators-essentially-self-adjoint")
 
 
 def _verifier():
@@ -55,11 +61,14 @@ def _tracked() -> list[str]:
 # ---------------------------------------------------------------------------
 
 @pytest.mark.req("R-D-205", "R-D-231")
-def test_family_is_a_draft_open_record_problem_that_links_its_source():
+def test_family_is_a_draft_or_published_open_record_problem_that_links_its_source():
     assert (PROB["id"], PROB["kind"], PROB["track"], PROB["objective"], PROB["assurance"]) == (
         "thomson", "record", "numeric", "minimize", "certified")
     assert o.problem_group(PROB) == "open-record"
-    assert PROB["source"] == "ccd" and PROB["state"] == "draft" and PROB["version"] == 1
+    assert PROB["source"] == "ccd" and PROB["version"] == 1
+    # agents write only draft; the maintainer may publish it with `published_by` (RULES 1.3, D-040)
+    why = published_by.draft_or_published(REPO, o.load_yaml(FAMILY / "problem.yaml"))
+    assert not why, "; ".join(why)
     assert PROB["verifier"] == {"entry": "verifier.py", "time_limit_s": 300, "max_solution_bytes": 1000000,
                                 "python": "3.12.15"}
     assert PROB["comparison"] == {"min_improvement": "1e-6"}
@@ -71,18 +80,25 @@ def test_family_is_a_draft_open_record_problem_that_links_its_source():
 @pytest.mark.req("R-D-245")
 def test_a_live_family_names_two_approvers_and_a_draft_names_none():
     """A live family needs two distinct approvers in `reviewers` (a maintainer and a domain
-    reviewer). An agent writes the family as a draft and records nobody's approval."""
+    reviewer), or it was published on the maintainer's recorded instruction without a person's read
+    (`published_by` with `read_by_person: false`, D-040), and then it names no approver. An agent
+    writes the family as a draft and records nobody's approval."""
     login = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}")
+    raw = o.load_yaml(FAMILY / "problem.yaml")
     if PROB["state"] == "draft":
         assert PROB["reviewers"] == [] and PROB["proposer"] is None and PROB["verifier_author"] is None
         assert all(i.state == "draft" for i in INSTANCES)
+    elif (raw.get("published_by") or {}).get("read_by_person") is False:
+        why = published_by.problems(REPO, raw["published_by"])
+        assert not why, "; ".join(why)
+        assert PROB["reviewers"] == [], "no person read it, so it names no approver (D-040 b)"
     else:
         assert all(isinstance(r, str) and login.fullmatch(r) for r in PROB["reviewers"]), PROB["reviewers"]
         assert len(set(PROB["reviewers"])) >= 2, "a live family needs a maintainer and a domain reviewer"
 
 
 @pytest.mark.req("R-D-189", "R-E-200", "R-D-192", "R-A-24")
-def test_instances_are_drafts_with_5_to_10_record_sizes_and_smaller_warmups():
+def test_instances_are_drafts_or_published_with_5_to_10_record_sizes_and_smaller_warmups():
     records = [i for i in INSTANCES if i.kind == "record"]
     warmups = [i for i in INSTANCES if i.kind == "warmup"]
     assert len(records) + len(warmups) == len(INSTANCES), "only record and warmup instances"
@@ -94,7 +110,9 @@ def test_instances_are_drafts_with_5_to_10_record_sizes_and_smaller_warmups():
         n = i.params["n"]
         assert i.params == {"n": n} and type(n) is int and 10 <= n <= 400
         assert i.id == f"n-{n:04d}" and i.baseline == f"baselines/{i.id}.yaml"
-        assert i.state == "draft" and i.min_improvement is None
+        assert i.min_improvement is None
+        # a published instance stands on its family's `published_by` (RULES 1.3, D-040); never reviewed
+        assert i.state == "draft" or (i.state == "published" and PROB["state"] == "published"), (i.id, i.state)
 
 
 def test_every_instance_line_in_problem_yaml_carries_a_short_reason():
@@ -113,9 +131,14 @@ def test_launch_inventory_thomson_is_the_only_numeric_candidate_and_nothing_else
     for f, p in families.items():
         if p.get("selftest"):
             assert p["state"] == "draft", f"self-test family {f} must stay draft"
-        elif f != "thomson":
+        elif f in D040_FAMILIES:
+            # Thomson and the four formal families of D-040 (a): draft, or published with published_by
+            why = published_by.draft_or_published(REPO, o.load_yaml(o.problem_dir(REPO, f) / "problem.yaml"))
+            assert not why, f"{f}: " + "; ".join(why)
+        else:
             # Lennard-Jones, Kochen-Specker, tetrahedra, binary/Morse/metal clusters, Riesz: none is live
-            assert p["state"] == "draft", f"{f} is {p['state']}; only Thomson may be live at first public beta"
+            assert p["state"] == "draft", (f"{f} is {p['state']}; only Thomson and the formal families of D-040 "
+                                           "may be live at first public beta")
 
 
 # ---------------------------------------------------------------------------
@@ -272,7 +295,9 @@ def test_statement_gives_the_problem_scoring_size_limits_and_claims():
     for claim in ("**valid**", "**platform record**", "**literature**", "eligible-pending-review",
                   "blocked-discrepancy", "`confirmed`", "resolved"):
         assert claim in text, claim
-    assert "state: draft" in text and "human gate 4" in text
+    assert f"state: {PROB['state']}" in text and "human gate 4" in text
+    if PROB["state"] == "published":
+        assert "D-040" in text, "a family published without a person's read says so (D-040 c)"
     rows = re.findall(r"^\| `(n-\d{4})` \| (\d+) \| (\w+) \| ([0-9.]+) \|$", text, re.M)
     assert sorted(r[0] for r in rows) == sorted(BY_ID)
     for iid, n, kind, value in rows:

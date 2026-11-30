@@ -1,6 +1,7 @@
 """The committed catalog under catalog/: every file passes the check, every agent-written entry
-is a draft, the rows that name specific entries (R-A-15, R-A-85, R-D-215, R-D-216), the research
-sweep's coverage (R-D-220), and the fetched-sources table in catalog/README.md.
+is a draft or was published on the maintainer's recorded instruction (D-040), the rows that name
+specific entries (R-A-15, R-A-85, R-D-215, R-D-216), the research sweep's coverage (R-D-220), and
+the fetched-sources table in catalog/README.md.
 
 Contributors add entries by one-file PRs and maintainers publish them (human gate 4), so the
 assertions about state, notes and the README tables cover the entries an agent wrote
@@ -19,6 +20,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from catalog_helpers import CATALOG, REPO, cc, o  # noqa: E402
+
+sys.path.insert(0, str(REPO / "tests" / "contracts"))
+import published_by  # noqa: E402
 
 REPORT = cc.check_catalog(CATALOG)
 ENTRIES = {name[: -len(".yaml")]: doc for name, doc in REPORT.entries.items()}
@@ -49,12 +53,14 @@ def test_the_committed_catalog_passes_the_check():
 
 
 @pytest.mark.req("R-A-86", "R-A-83", "R-E-169")
-def test_agent_entries_are_drafts():
-    assert AGENT, "the agent-researched draft queue is missing"
+def test_agent_entries_are_drafts_or_published_on_the_maintainer_s_instruction():
+    assert AGENT, "the agent-researched seed entries are missing"
     for cid, doc in AGENT.items():
-        # a maintainer who publishes an entry sets added_by to the login that gets the credit
-        # (RULES 9), so an entry still credited to `agent` is never published or reviewed
-        assert doc["state"] == "draft", f"{cid}: agents write only draft (human gate 4 publishes)"
+        # agents write only draft; the maintainer may publish a seed entry without a person's read,
+        # with `published_by` in the entry (RULES 1.3, D-040). An entry credited to `agent` is never
+        # reviewed: that needs a person's decision.
+        why = published_by.draft_or_published(REPO, doc)
+        assert not why, f"{cid}: {'; '.join(why)}"
         assert doc["sources"], cid
 
 
@@ -92,10 +98,10 @@ def test_mutually_unbiased_bases_in_dimension_6():
 
 
 @pytest.mark.req("R-D-216")
-def test_quantum_codes_entry_is_a_draft():
+def test_quantum_codes_entry_is_a_seed_entry():
     doc = AGENT["quantum-codes-better-parameters"]
     assert doc["title"].startswith("Quantum codes with better parameters")
-    assert doc["state"] == "draft"
+    assert not published_by.draft_or_published(REPO, doc), "draft, or published with published_by (D-040)"
     assert doc["kind"] == "unverifiable"
     assert "quantum-information" in doc["fields"]
 

@@ -54,3 +54,15 @@ def problems(repo: Path, pb) -> list[str]:
 
 def holds(repo: Path, pb) -> bool:
     return not problems(repo, pb)
+
+
+def draft_or_published(repo: Path, doc: dict) -> list[str]:
+    """Why `doc` (a problem.yaml or a catalog entry an agent wrote) is neither a draft nor published
+    with a valid `published_by`; [] when it is one of the two. `reviewed` never passes here: it needs
+    a person's decision (RULES 1.3, D-040)."""
+    state = doc.get("state")
+    if state == "draft":
+        return ["a draft carries no `published_by` (RULES 1.3)"] if "published_by" in doc else []
+    if state == "published":
+        return problems(repo, doc.get("published_by"))
+    return [f"the state is {state!r}; only draft, or published with `published_by` (D-040), is open to this content"]
