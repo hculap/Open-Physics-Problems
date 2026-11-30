@@ -65,6 +65,28 @@ To make another family from an entry:
 4. Set `family` in the entry.
 5. Run `uv run pytest tests/formal tests/lean_judge`, and run the prefetch (`uv run tools/judge_lean.py prefetch`) with a toolchain. The prefetch builds each challenge.
 
+## Build record
+
+Every challenge was compiled against the pinned environment by the judge's trusted prefetch, `uv run tools/judge_lean.py prefetch`. For each formal family, the prefetch stages the judge project and runs `lake build Challenge` in it.
+
+The run used an 8-core ARM64 machine on 2026-11-30, with Lean 4.36.0 and Lake 5.0.0 installed outside the repository (`OPP_LAKE`), the Mathlib cache already downloaded, and Physlib's build directory and Lake's artifact cache (`$XDG_CACHE_HOME/lake`) emptied first. That is the state of a CI run, since the `lean-judge` job writes no cache.
+
+The families build in alphabetical order and share Physlib modules, so each time is the extra cost given the families before it.
+
+| Family | `lake build Challenge` exit | Time | Physlib modules compiled | Module-seconds |
+| --- | --- | --- | --- | --- |
+| `lorentz-restricted-connected` | 0 | 184 s | 55 | 407 |
+| `qho-hamiltonian-essentially-self-adjoint` | 0 | 83 s | 16 | 156 |
+| `qho-number-operators-essentially-self-adjoint` | 0 | 93 s | 13 | 105 |
+| `selftest-lean` | 0 | 33 s | 10 | 43 |
+| `solid-sphere-inertia-tensor` | 0 | 21 s | 3 | 13 |
+
+The whole prefetch exited 0 in 439 s: 22 s for `lake exe cache get` and 414 s for the five builds. No Mathlib module was rebuilt. Each build warns only that the challenge uses `sorry`.
+
+The hosted runner has 2 CPUs, against 8 here, and the compile work is 724 module-seconds. The hosted cost is an estimate until a hosted run measures it.
+
+With Lake's artifact cache filled, the same five builds took 10 to 21 s each and compiled nothing.
+
 ## Review
 
 A family stays `draft` and its statement `provisional` until people review it (PRD "Admitting a problem"):
