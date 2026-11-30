@@ -378,7 +378,7 @@ def _judge_verifier(uv: str, python: str, verifier_bytes: bytes, request: bytes,
 
 
 def run_numeric(repo: Path, problem_id: str, solution_path: Path, kind: str, budget_s: int | None = None, *,
-                head_sha: str | None = None) -> dict:
+                head_sha: str | None = None, source: str | None = None) -> dict:
     """Judge one numeric solution file. Returns a judge-output dict that validates against
     contracts/schemas/judge-output.schema.json. Never raises on anything inside the solution
     file. Raises oppcore.ContractError (or ValueError) only for caller errors: an unknown or
@@ -387,7 +387,11 @@ def run_numeric(repo: Path, problem_id: str, solution_path: Path, kind: str, bud
 
     head_sha names the commit whose tree is judged. For kind "pr-check" the output carries it,
     or `git -C repo rev-parse HEAD` when it is None (a caller error if repo has no HEAD). For
-    the other kinds the output carries head_sha when given and null otherwise."""
+    the other kinds the output carries head_sha when given and null otherwise.
+
+    For kind "reference" (RULES 3.2) `source` is required: it is the https URL of the reference
+    configuration, the output's `path` is that URL and `head_sha` is null. `source` is a caller
+    error for any other kind."""
     started = time.monotonic()
     repo, solution_path = Path(repo), Path(solution_path)
     if kind not in KINDS:
@@ -409,6 +413,11 @@ def run_numeric(repo: Path, problem_id: str, solution_path: Path, kind: str, bud
     budget = budget_s if budget_s is not None else vcfg["time_limit_s"]
     data, submission, size = _read_solution(solution_path, vcfg["max_solution_bytes"])
     git_head = _git_head(repo)
+    if kind == "reference":
+        if not isinstance(source, str) or not re.fullmatch(r"https://[^\s]{1,500}", source) or head_sha is not None:
+            raise ValueError("kind reference needs source=<https URL of the configuration> and no head_sha")
+    elif source is not None:
+        raise ValueError("source is only for kind reference")
     if kind == "pr-check" and head_sha is None:
         if git_head is None:
             raise ValueError("a pr-check needs head_sha: pass it, or judge inside a git checkout")
@@ -416,7 +425,7 @@ def run_numeric(repo: Path, problem_id: str, solution_path: Path, kind: str, bud
     out = {
         "contract": CONTRACT,
         "problem": problem_id,
-        "path": _display_path(repo, solution_path),
+        "path": source if kind == "reference" else _display_path(repo, solution_path),
         "submission_sha256": submission,
         "spec_id": o.sha256_id(o.canonical_json(manifest)),
         "env_id": o.env_id(env_pre),

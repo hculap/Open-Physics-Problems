@@ -129,12 +129,12 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
 - **Reason:** re-review P2R2-01/02. Code that escapes the Lean sandbox in a `main`-scope job could write a cache entry, which a job holding write permission or the Netlify secret would then restore. A scan cannot see inside local actions.
 - **PRD section:** Keeping the Lean judge from eating that capacity; Risks.
 
-## D-024 Runner fingerprint confirmations without a runner-id bump
+## D-024 Runner fingerprint confirmations without a runner-id bump (**confirm**)
 - **Decision:** commits 221b1f1, 8f91504 and fb1905f changed runner files and moved the fingerprints, with the runner ids still `/1`. The lead confirms that no recorded outcome can change:
   - No records exist yet.
   - The numeric runner already enforced a score on accepted and a code and reason on rejected (`judge_numeric._check_verifier_result`).
   - Both current verifiers return only codes RULES 1.5 lists, so the new code allowlist changes no outcome.
-  - The oppcore changes touch only index-side functions (`replay`, `reference_state`, `reconcile`, `literature_claim`) and a YAML decoding error message.
+  - The oppcore changes touch the index-side functions (`replay`, `reference_state`, `reconcile`, `literature_claim`), YAML loading (non-string keys, bytes and sets rejected; decoding errors as `ContractError`), the `_PIN` full match and the root dot-entry path hygiene. None of these is reached by a numeric submission's bytes. The judge-output schema gained conditions the runner already met.
   - The Lean header change (`/-` banned) has no Lean runner and no Lean records yet.
 - **Reason:** RULES 11 requires this confirmation when a fingerprint moves without a bump (re-review P2R2-10).
 - **PRD section:** Verification model (spec identity).
@@ -143,3 +143,28 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
 - **Decision:** the roster types in `.claude/agents/` (analyst, implementer, reviewer, security-reviewer, red-team, verifier, design-critic) became callable on 2026-11-30 and are used directly from then on. This supersedes the D-003 fallback.
 - **Reason:** the session loaded the agent definitions.
 - **PRD section:** none (process).
+
+## D-026 Thomson baselines read the CCD table as truncated
+- **Decision:** the Thomson baselines use `uncertainty.basis: assumed-truncation` with `half_width` 1e-7, where the PRD's example uses `assumed-rounding` (5e-8).
+- **Reason:** the thomson slice's evidence (`problems/thomson/README.md`, "Uncertainty basis") shows truncation:
+  - CCD's own `10.xyz` prints 32.7169494601, against the table's 32.7169494.
+  - Across sizes, the table matches truncation of longer published values far more often than rounding.
+  - Our diagnostic enclosure for N=282, 37147.29441846…, lies outside the rounding interval and inside the truncation interval.
+  Rounding would start every claim as `blocked-discrepancy`. This is a reading of the source, not a new number. It goes to the handover for gate 4.
+- **PRD section:** Baseline (example); Launch problem set (Thomson).
+
+## D-027 Formal families need a Lean reviewer as well as a scientific one
+- **Decision:** a `problem` PR on a formal family needs a roster `scientific` approval (PRD route table) plus a `lean` approval. A `formal-env` PR needs a `lean` approval.
+- **Reason:** the PRD makes reading a Lean statement a human gate (brief gate 3) and assigns Lean reviewers to statements. The extra approval enforces that.
+- **PRD section:** Admitting a problem; Lean track.
+
+## D-028 CLI receipt fields
+- **Decision:**
+  - A local `run_id` goes in `receipt.host.run_id` (`local-<16 hex>`).
+  - An unsandboxed Lean run is labelled `sandbox: "unsandboxed"` with a notice.
+  - `opp verify` accepts both `<file>` and `<id> <file>`.
+  - `list --open` means "accepts submissions".
+  - The PR title is the constant "Add a solution for " plus the validated problem id.
+  - `opp get` copies from a clone. The bundle download (R-D-86, R-D-117) is not built and goes to the handover.
+- **Reason:** the brief's wording (`run_id`, `unsandboxed: true`) does not fit the frozen receipt schema, so the cli slice used the schema's own fields.
+- **PRD section:** Downloads, scripts and agent instructions; Agent protocol.

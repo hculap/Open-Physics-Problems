@@ -445,3 +445,28 @@ def test_schema_rules_from_rereview_2():
     r = _rec("record", "rejected", "gh-2-1")
     r["result"]["code"] = None
     assert o.validate(r, "record")
+
+
+
+def test_disagreeing_reference_runs_are_unverified():
+    cfg = dict(CFG_X)
+    base = {"reference_config": cfg, "recomputed": {"lo": "1", "hi": "2", "spec_id": SPEC_C, "run_id": "gh-9-1",
+                                                    "config_sha256": cfg["sha256"]}}
+    def ref(run, outcome, lo=None, hi=None):
+        r = _rec("reference", outcome, run, lo, hi)
+        r["submission"] = None
+        r["reference"] = {"config_sha256": cfg["sha256"], "config_source": cfg["source"], "payload_sha256": "sha256:" + "9" * 64}
+        return r
+    good = ref("gh-9-1", "accepted", "1", "2")
+    assert o.reference_state(base, SPEC_C, [good])[1] == "current"
+    assert o.reference_state(base, SPEC_C, [good, ref("gh-10-1", "accepted", "5", "6")])[1] == "unverified"
+    assert o.reference_state(base, SPEC_C, [good, ref("gh-10-1", "rejected")])[1] == "unverified"
+    assert o.reference_state(base, SPEC_C, [good, ref("gh-10-1", "accepted", "1.5", "1.6")])[1] == "current"
+
+
+def test_applicable_entries_and_revocation_by_path():
+    p, q = "problems/a/solutions/i/x/2026-12-01-aaaaaaa.json", "problems/a/solutions/i/y/2026-12-01-aaaaaaa.json"
+    entries = [{"kind": "revocation", "path": None}, {"kind": "reinstatement", "path": p}, {"kind": "correction", "path": q}]
+    assert [e["kind"] for e in o.applicable_entries(entries, p)] == ["revocation", "reinstatement"]
+    assert not o.is_revoked(entries, p) and o.is_revoked(entries, q)
+    assert o.is_revoked(entries + [{"kind": "revocation", "path": p}], p)

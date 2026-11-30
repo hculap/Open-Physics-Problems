@@ -61,7 +61,7 @@ def test_the_judge_accepts_the_converted_document(tmp_path):
 
     path = tmp_path / "reference.json"
     path.write_bytes(rc.document_bytes(rc.convert("thomson", "ccd-thomson-xyz", SAMPLE)))
-    out = jn.run_numeric(REPO, "thomson/n-0010", path, "reference")
+    out = jn.run_numeric(REPO, "thomson/n-0010", path, "reference", source="https://example.org/10.xyz")
     assert out["outcome"] == "accepted", out
     assert out["submission_sha256"] == o.sha256_id(path.read_bytes())
 
@@ -77,7 +77,7 @@ def test_a_file_with_another_count_targets_another_instance_and_is_never_retarge
     assert doc["problem"] == "thomson/n-0009"
     path = tmp_path / "nine.json"
     path.write_bytes(rc.document_bytes(doc))
-    out = jn.run_numeric(REPO, "thomson/n-0010", path, "reference")
+    out = jn.run_numeric(REPO, "thomson/n-0010", path, "reference", source="https://example.org/10.xyz")
     assert (out["outcome"], out["code"]) == ("rejected", "problem-mismatch"), out
 
 

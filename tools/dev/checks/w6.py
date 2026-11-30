@@ -20,15 +20,18 @@ Rules (brief section 6 W6, plus the PRD and DECISIONS rules a static scan can se
       repository content other than `tools/`.
   R7  every job sets `timeout-minutes`; every job with steps runs on `ubuntu-24.04` (D-005).
   R8  nothing enables auto-merge (`gh pr merge --auto`, `enablePullRequestAutoMerge`, `auto-merge`).
-  R9  every `lake comparator` call passes `--paranoid`; `--inadvisably-no-sandbox` never appears.
-  R10 a pull_request-triggered workflow saves no cache: `astral-sh/setup-uv` sets `enable-cache: false`,
-      and `actions/cache` (save) is not used (only `actions/cache/restore`).
-  R11 no job in any workflow saves or restores a cache (RULES 12): no `actions/cache*`, every
-      `astral-sh/setup-uv` sets `enable-cache: false`, no step passes a `cache` input, and no step uses
-      a local action (`uses: ./...`), which this scan cannot see into. A job that executes submission
-      code (R5, or any job that downloads the `targets` artifact) uses only actions/checkout,
-      actions/upload-artifact, actions/download-artifact and astral-sh/setup-uv, and its
-      download-artifact steps take no `run-id` or `github-token` (no channel from another run).
+  R9  every `lake` command line that runs `comparator` passes `--paranoid`; no `lake` command line,
+      `env:` value or `with:` value carries `--inadvisably-no-sandbox`.
+  R10 (kept for history; subsumed by R11, DECISIONS D-023) a pull_request-triggered workflow saves no cache.
+  R11 an allowlist for every step of every job in every workflow (RULES 12, DECISIONS D-023):
+      `uses` (compared lowercased) is one of ALLOWED_ACTIONS; `astral-sh/setup-uv` sets
+      `enable-cache: false`; `actions/download-artifact` takes only the inputs `name` and `path`
+      (no `pattern`, `run-id`, `github-token` or `repository`), so it reads only its own run; no
+      local step action (`uses: ./...`); and no run step reads artifacts of another run
+      (`gh run download`, `actions/runs/<id>/artifacts`, `actions/artifacts/`). The one cross-run read
+      RULES 6 needs, verdict's lookup of an earlier check-pr judge report for the same PR and head
+      SHA, lives inside `tools/ci.py verdict` (reviewed, unit-tested Python), never in a workflow.
+      A download-artifact step without a literal `name` counts as downloading `targets` (R5).
 """
 from __future__ import annotations
 
@@ -48,7 +51,11 @@ EXEC_RE = re.compile(r"judge_numeric|judge_lean|lake\s|lake$|lean\s|verifier\.py
 AUTO_MERGE_RE = re.compile(r"merge\s+[^\n]*--auto\b|enablePullRequestAutoMerge|auto-merge|automerge", re.I)
 COMPARATOR_RE = re.compile(r"lake\s+comparator\b([^\n]*)")
 ALLOWED_RUNNER = "ubuntu-24.04"
-EXEC_ALLOWED_ACTIONS = ("actions/checkout", "actions/upload-artifact", "actions/download-artifact", "astral-sh/setup-uv")
+# R11: the only actions any workflow may use. None of them caches: checkout and the artifact actions
+# have no cache; setup-uv's cache is turned off by the required `enable-cache: false`.
+ALLOWED_ACTIONS = ("actions/checkout", "actions/upload-artifact", "actions/download-artifact", "astral-sh/setup-uv")
+DOWNLOAD_INPUTS = {"name", "path"}
+CROSS_RUN_RE = re.compile(r"gh\s+run\s+download|actions/runs/[^\s]*/artifacts|actions/artifacts/", re.I)
 
 
 @dataclass(frozen=True)
@@ -118,11 +125,7 @@ def scan_text(text: str, name: str) -> list[Violation]:
     # R8, R9 over the whole file
     if AUTO_MERGE_RE.search(text):
         v.append(Violation(name, "", "R8", "auto-merge must never be enabled"))
-    if "--inadvisably-no-sandbox" in text:
-        v.append(Violation(name, "", "R9", "`--inadvisably-no-sandbox` is forbidden"))
-    for m in COMPARATOR_RE.finditer(text):
-        if "--paranoid" not in m.group(1):
-            v.append(Violation(name, "", "R9", "`lake comparator` without `--paranoid`"))
+    # R9 is checked per job below, on command lines, env values and inputs only
     jobs = doc.get("jobs") or {}
     if not isinstance(jobs, dict) or not jobs:
         v.append(Violation(name, "", "R0", "no jobs"))
@@ -163,10 +166,27 @@ def scan_text(text: str, name: str) -> list[Violation]:
                 script = str((s.get("with") or {}).get("script", ""))
                 if EXPR_RE.search(script):
                     v.append(Violation(name, jid, "R4", "`${{ }}` inside a github-script script"))
+        # R9
+        for st in _steps(job):
+            for line in str(st.get("run", "")).splitlines():
+                if re.search(r"(^|[\s;&|(])lake(\s|$)", line):
+                    if "--inadvisably-no-sandbox" in line:
+                        v.append(Violation(name, jid, "R9", "`--inadvisably-no-sandbox` on a lake command line"))
+                    if re.search(r"\bcomparator\b", line) and "--paranoid" not in line:
+                        v.append(Violation(name, jid, "R9", "`lake comparator` without `--paranoid`"))
+            for k, val in list((st.get("env") or {}).items()) + list((st.get("with") or {}).items()):
+                if "--inadvisably-no-sandbox" in str(val):
+                    v.append(Violation(name, jid, "R9", f"`--inadvisably-no-sandbox` in {k}"))
+        for k, val in (job.get("env") or {}).items():
+            if "--inadvisably-no-sandbox" in str(val):
+                v.append(Violation(name, jid, "R9", f"`--inadvisably-no-sandbox` in job env {k}"))
         # R5 / R6
         runs = "\n".join(_runs(job))
-        downloads_targets = any(str(st.get("uses", "")).startswith("actions/download-artifact@")
-                                and str((st.get("with") or {}).get("name", "")) == "targets" for st in _steps(job))
+        def _base(u):
+            return str(u).split("@", 1)[0].lower()
+        downloads_targets = any(_base(st.get("uses", "")) == "actions/download-artifact"
+                                and str({str(k).lower(): x for k, x in (st.get("with") or {}).items()}.get("name", "targets"))
+                                .lower() == "targets" for st in _steps(job))
         executes = pr_workflow or "judge" in jid.lower() or bool(EXEC_RE.search(runs)) or downloads_targets
         jt = _job_text(job)
         if executes:
@@ -180,27 +200,21 @@ def scan_text(text: str, name: str) -> list[Violation]:
                 v.append(Violation(name, jid, "R5", "job executes submission code but requests an id-token"))
             if "uses" in job and str(job.get("secrets", "")) == "inherit":
                 v.append(Violation(name, jid, "R5", "reusable call passes `secrets: inherit` from a submission-executing context"))
-            for st in _steps(job):
-                u = str(st.get("uses", ""))
-                base = u.split("@", 1)[0]
-                if u and not u.startswith("./") and base not in EXEC_ALLOWED_ACTIONS:
-                    v.append(Violation(name, jid, "R11", f"action {base} is not allowed in a job that executes submission code"))
-                if base == "actions/download-artifact" and \
-                        {"run-id", "github-token", "repository"} & set((st.get("with") or {})):
-                    v.append(Violation(name, jid, "R11", "download-artifact from another run in a job that executes submission code"))
         # R11, every job
         for st in _steps(job):
-            u = str(st.get("uses", ""))
-            w = st.get("with") or {}
-            if u.startswith("./"):
-                v.append(Violation(name, jid, "R11", f"local step action {u} is not allowed (the scan cannot see into it)"))
-            if u.startswith("actions/cache"):
-                v.append(Violation(name, jid, "R11", "no workflow may save or restore a cache"))
-            if u.startswith("astral-sh/setup-uv@") and str(w.get("enable-cache", "")).lower() != "false":
-                v.append(Violation(name, jid, "R11", "setup-uv needs `enable-cache: false`"))
-            if isinstance(w, dict) and any(str(k).lower() in ("cache", "cache-dependency-path", "use-cache")
-                                           and str(val).lower() not in ("false", "") for k, val in w.items()):
-                v.append(Violation(name, jid, "R11", f"step {u or st.get('name', '?')} passes a cache input"))
+            u = str(st.get("uses", "")).strip()
+            w = {str(k).lower(): x for k, x in (st.get("with") or {}).items()}
+            if u:
+                if u.startswith("./"):
+                    v.append(Violation(name, jid, "R11", f"local step action {u} is not allowed (the scan cannot see into it)"))
+                elif _base(u) not in ALLOWED_ACTIONS:
+                    v.append(Violation(name, jid, "R11", f"action {_base(u)} is not on the allowlist"))
+                if _base(u) == "astral-sh/setup-uv" and str(w.get("enable-cache", "")).lower() != "false":
+                    v.append(Violation(name, jid, "R11", "setup-uv needs `enable-cache: false`"))
+                if _base(u) == "actions/download-artifact" and set(w) - DOWNLOAD_INPUTS:
+                    v.append(Violation(name, jid, "R11", f"download-artifact inputs {sorted(set(w) - DOWNLOAD_INPUTS)} are not allowed (own run only)"))
+            if CROSS_RUN_RE.search(str(st.get("run", ""))):
+                v.append(Violation(name, jid, "R11", "a run step reads artifacts of another run"))
         if writes and EXEC_RE.search(runs):
             v.append(Violation(name, jid, "R6", "a job with write permission runs a judge, verifier or Lean"))
         # R7

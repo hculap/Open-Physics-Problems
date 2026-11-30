@@ -532,3 +532,16 @@ def test_a_code_rules_1_5_does_not_list_becomes_a_verifier_error():
     with pytest.raises(jn._Finished):
         jn._check_verifier_result({"outcome": "inconclusive", "code": "schema", "reason": "x"})
     assert jn._check_verifier_result({"outcome": "error", "code": "params", "reason": "x"})["code"] == "params"
+
+
+
+def test_reference_kind_names_the_source_and_no_head(tmp_path):
+    src = "https://example.org/ccd/2.xyz"
+    out = jn.run_numeric(REPO, "selftest/n-0002", STARTER_2, "reference", source=src)
+    assert out["outcome"] == "accepted" and out["path"] == src and out["head_sha"] is None
+    assert not o.validate(out, "judge-output")
+    for bad in ({}, {"source": "http://x"}, {"source": src, "head_sha": "0" * 40}):
+        with pytest.raises(ValueError):
+            jn.run_numeric(REPO, "selftest/n-0002", STARTER_2, "reference", **bad)
+    with pytest.raises(ValueError):
+        jn.run_numeric(REPO, "selftest/n-0002", STARTER_2, "audit", source=src)

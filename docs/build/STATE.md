@@ -41,3 +41,8 @@ Re-read this file, PLAN.md and DECISIONS.md after any context compaction.
   - R-A-179 (judge user without sudo) is not shown, though the sandbox sets NoNewPrivs;
   - R-A-178 uses a trusted prefetch.
 - **D-021:** the recomputed reference needs a backing `reference` record.
+- **D-022:** record paths carry `<p12>`, and reference records live in a `reference/` folder (PRD L362).
+- **D-023:** no cache in any workflow, enforced by an action allowlist.
+- **D-026:** the Thomson baselines read the CCD table as truncated, not rounded (the PRD example says rounded).
+- **D-027:** formal families need a Lean approval as well.
+- **D-028:** `opp get` has no bundle download (R-D-86, R-D-117).

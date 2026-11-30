@@ -380,7 +380,7 @@ def recompute(repo: Path = REPO, families: list[str] | None = None, problem_ids:
         sol = path.parent / "reference-solution.json"
         sol.write_bytes(document)
         rep["payload_sha256"] = o.sha256_id(document)
-        out = jn.run_numeric(repo, pid, sol, "reference")
+        out = jn.run_numeric(repo, pid, sol, "reference", source=ref["source"])
         rep.update({"outcome": out["outcome"], "code": out.get("code"), "reason": out.get("reason"),
                     "score": out.get("score"), "spec_id": out["spec_id"], "env_id": out["env_id"],
                     "seconds": out["seconds"]})

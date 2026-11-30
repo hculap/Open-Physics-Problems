@@ -186,3 +186,48 @@ def test_targets_download_marks_a_job_as_executing_and_cross_run_download_is_ban
         "      - uses: actions/download-artifact@" + SHA + "\n        with:\n          name: targets\n          run-id: 1\n"
         "          github-token: x\n      - run: uv run tools/ci.py reference-judge")
     assert "R11" in rules(plan_like)
+
+
+def _step(uses_line: str, with_lines: str = "") -> str:
+    """GOOD_RECORD with one extra step in the write job (holds contents: write)."""
+    step = f"      - {uses_line}\n" + "".join(f"          {l}\n" for l in with_lines.splitlines() if l)
+    if with_lines:
+        step = f"      - {uses_line}\n        with:\n" + "".join(f"          {l}\n" for l in with_lines.splitlines() if l)
+    return GOOD_RECORD.replace("      - run: uv run tools/ci.py write-records", step + "      - run: uv run tools/ci.py write-records")
+
+
+@pytest.mark.W6
+@pytest.mark.parametrize("uses,with_", [
+    (f"uses: docker/build-push-action@{SHA}", "cache-from: type=gha\ncache-to: type=gha"),
+    (f"uses: actions/setup-go@{SHA}", ""),
+    (f"uses: leanprover/lean-action@{SHA}", ""),
+    (f"uses: Actions/cache/restore@{SHA}", "path: x\nkey: k"),
+    (f"uses: Astral-sh/setup-uv@{UV}", ""),
+    (f"uses: astral-sh/setup-uv@{UV}", "Enable-Cache: true"),
+    (f"uses: actions/download-artifact@{SHA}", "pattern: targets*"),
+    (f"uses: actions/download-artifact@{SHA}", "Name: x\nRun-Id: 1\nGitHub-Token: t"),
+    ("run: gh run download 123 -n targets", ""),
+    ("run: curl -sL https://api.github.com/repos/o/r/actions/runs/1/artifacts", ""),
+])
+def test_allowlist_catches_rereview_3_bypasses(uses, with_):
+    text = _step(uses, with_)
+    assert text != GOOD_RECORD
+    assert "R11" in rules(text) or "R5" in rules(text), rules(text)
+
+
+@pytest.mark.W6
+def test_unnamed_download_counts_as_targets_and_makes_a_write_job_executing():
+    text = _step(f"uses: actions/download-artifact@{SHA}", "path: in")
+    assert "R5" in rules(text)
+    named = _step(f"uses: actions/download-artifact@{SHA}", "name: numeric-reports\npath: in")
+    assert rules(named) == set(), rules(named)
+
+
+@pytest.mark.W6
+def test_r9_ignores_labels_and_checks_lake_command_lines():
+    label = GOOD.replace("      - run: uv run tools/ci.py verdict",
+                         '      - run: check "comparator ran with no --inadvisably-no-sandbox" test -z "$X"\n      - run: uv run tools/ci.py verdict')
+    assert "R9" not in rules(label)
+    flagged = GOOD.replace("      - run: uv run tools/ci.py verdict",
+                           "      - run: cd formal && lake env lake comparator --inadvisably-no-sandbox c.json\n      - run: uv run tools/ci.py verdict")
+    assert "R9" in rules(flagged)
