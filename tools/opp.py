@@ -5,8 +5,8 @@
 """opp: the one command-line tool a solver's agent uses (PRD "Downloads, scripts and agent
 instructions"). Run it from a clone with only uv installed:
 
-    uv run tools/opp.py list [--kind K] [--field F] [--track T] [--open] [--drafts] [--index FILE] [--json]
-    uv run tools/opp.py show <id> [--index FILE] [--json]
+    uv run tools/opp.py list [--kind K] [--field F] [--track T] [--open] [--drafts] [--index FILE | --site URL] [--json]
+    uv run tools/opp.py show <id> [--index FILE | --site URL] [--json]
     uv run tools/opp.py get <id> [--dir D] [--site https://SITE]
     uv run tools/opp.py setup [--lean [--yes] [--lean-dir D]]
     uv run tools/opp.py new <id> --agent A --model M --human-role R [--derived-from X] [--login L]
@@ -351,8 +351,15 @@ def baseline_summary(repo: Path, inst: o.Instance) -> dict | None:
     return out
 
 
-def load_index(text: str | None) -> dict | None:
-    """problems.json from the site or a local index build: {problem id: entry}."""
+def load_index(text: str | None, site: str | None = None) -> dict | None:
+    """problems.json, from a local file or folder (`--index`) or downloaded from <site>/problems.json
+    (`--site`, https only, capped): {problem id: entry}. Records are shown only from an index that
+    passes contracts/schemas/problems-index.schema.json; nothing else ever supplies one."""
+    if site is not None:
+        url = check_https(site, "--site").rstrip("/") + "/problems.json"
+        buf = io.BytesIO()
+        download(url, buf, MAX_INDEX_BYTES, follow_https_redirects=False)
+        return index_entries(buf.getvalue(), url)
     if not text:
         return None
     path = Path(text)
@@ -360,13 +367,17 @@ def load_index(text: str | None) -> dict | None:
         path = path / "problems.json"
     if not path.is_file():
         raise Fail(f"index file {path} not found")
+    return index_entries(read_capped(path, MAX_INDEX_BYTES), str(path))
+
+
+def index_entries(data: bytes, where: str) -> dict:
     try:
-        doc = o.load_untrusted_json(read_capped(path, MAX_INDEX_BYTES), MAX_INDEX_BYTES)
+        doc = o.load_untrusted_json(data, MAX_INDEX_BYTES)
     except o.ContractError as exc:
-        raise Fail(f"{path}: {exc}") from None
+        raise Fail(f"{where}: {exc}") from None
     errs = o.validate(doc, "problems-index")
     if errs:
-        raise Fail(f"{path} is not a valid problems.json: {safe(errs[0])}")
+        raise Fail(f"{where} is not a valid problems.json: {safe(errs[0])}")
     return {p["id"]: p for p in doc["problems"]}
 
 
@@ -470,7 +481,7 @@ def list_rows(repo: Path, a) -> list[dict]:
 
 def cmd_list(a) -> int:
     repo = check_repo(a.repo)
-    index = load_index(a.index)
+    index = load_index(a.index, a.site)
     rows = list_rows(repo, a)
     for r in rows:
         r["record"] = index_record(index, r["id"])
@@ -478,7 +489,7 @@ def cmd_list(a) -> int:
         sys.stdout.write(dumps({"problems": [{k: v for k, v in r.items() if k != "inst"} for r in rows]}))
         return 0
     if index is None:
-        print("Records: not shown (no index). Pass --index <problems.json> from the site to see them.")
+        print("Records: not shown (no index). Pass --site <https URL> or --index <problems.json> to see them.")
     for group, title in o.GROUPS.items():
         members = [r for r in rows if r["group"] == group]
         if not members:
@@ -503,7 +514,7 @@ def cmd_list(a) -> int:
 
 def cmd_show(a) -> int:
     repo = check_repo(a.repo)
-    index = load_index(a.index)
+    index = load_index(a.index, a.site)
     policy = o.load_path_policy(repo)
     family, insts = parse_target(repo, a.id)
     statement_path = repo / "problems" / family / "statement.md"
@@ -517,7 +528,7 @@ def cmd_show(a) -> int:
     print(safe(f"track: {prob['track']}  objective: {prob['objective']}  fields: {', '.join(prob['fields'])}  "
                f"state: {prob['state']}{'  (pipeline self-test)' if prob.get('selftest') else ''}"))
     if index is None:
-        print("Records: not shown (no index). Pass --index <problems.json> from the site to see them.")
+        print("Records: not shown (no index). Pass --site <https URL> or --index <problems.json> to see them.")
     for info in infos:
         print(f"\n== {info['id']}")
         print(safe(f"kind: {info['kind']}  group: {o.GROUPS[info['group']]}  "
@@ -712,9 +723,11 @@ def bundle_entries(data: bytes, family: str) -> tuple[list[tuple[str, bytes | No
     except KeyError:
         raise Fail(f"refusing the bundle: it has no {family}/problem.yaml; nothing was written") from None
     except (o.ContractError, UnicodeDecodeError) as exc:
-        raise Fail(f"refusing the bundle: {family}/problem.yaml does not load ({safe(exc)[:200]})") from None
+        raise Fail(f"refusing the bundle: {family}/problem.yaml does not load ({safe(exc)[:200]}); "
+                   "nothing was written") from None
     if o.validate(prob, "problem") or prob.get("id") != family:
-        raise Fail(f"refusing the bundle: {family}/problem.yaml is not a valid problem.yaml of {family}")
+        raise Fail(f"refusing the bundle: {family}/problem.yaml is not a valid problem.yaml of {family}; "
+                   "nothing was written")
     need = ["statement.md"] + (["verifier.py", "schema.json"] if prob["track"] == "numeric" else ["Challenge.lean"])
     absent = [n for n in need if n not in files]
     if absent:
@@ -1746,13 +1759,30 @@ def install_toolchain(info: dict, lean_dir: Path) -> Path:
 # Command line
 # ---------------------------------------------------------------------------
 
+class Parser(argparse.ArgumentParser):
+    """No option abbreviations, in the main parser and every subparser (add_subparsers builds them
+    with this class): `--u` must never mean `--unsandboxed`."""
+
+    def __init__(self, *args, **kwargs):
+        if kwargs.get("allow_abbrev", False):
+            raise ValueError("opp parsers never allow abbreviated options")
+        kwargs["allow_abbrev"] = False
+        super().__init__(*args, **kwargs)
+
+
+def index_options(p: argparse.ArgumentParser) -> None:
+    where = p.add_mutually_exclusive_group()
+    where.add_argument("--index", default=os.environ.get("OPP_INDEX"), help="a problems.json for current records")
+    where.add_argument("--site", help="download <site>/problems.json over https for current records")
+
+
 def build_parser() -> argparse.ArgumentParser:
-    common = argparse.ArgumentParser(add_help=False)
+    common = Parser(add_help=False)
     common.add_argument("--repo", type=Path, default=DEFAULT_REPO,
                         help="the clone to work in (default: the one this file is in)")
-    ap = argparse.ArgumentParser(prog="opp", description="Open Physics Problems: list, get, solve, verify, submit.",
+    ap = Parser(prog="opp", description="Open Physics Problems: list, get, solve, verify, submit.",
                                  epilog="verify exits 0 accepted, 1 rejected, 2 error, 3 inconclusive.")
-    sub = ap.add_subparsers(dest="command", required=True, metavar="<command>")
+    sub = ap.add_subparsers(dest="command", required=True, metavar="<command>", parser_class=Parser)
 
     p = sub.add_parser("list", parents=[common], help="the grouped list of problems")
     p.add_argument("--kind", choices=("record", "object", "theorem", "formalize", "warmup"))
@@ -1760,13 +1790,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--track", choices=("numeric", "formal"))
     p.add_argument("--open", action="store_true", help="only problems that accept submissions now")
     p.add_argument("--drafts", action="store_true", help="include draft problems")
-    p.add_argument("--index", default=os.environ.get("OPP_INDEX"), help="a problems.json for current records")
+    index_options(p)
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_list)
 
     p = sub.add_parser("show", parents=[common], help="statement, parameters, spec id, record, file paths")
     p.add_argument("id")
-    p.add_argument("--index", default=os.environ.get("OPP_INDEX"), help="a problems.json for current records")
+    index_options(p)
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_show)
 
