@@ -31,7 +31,10 @@ Every value that a contributor controls (solution bytes, paths, PR fields, API r
 judge reports) is read from files, git objects or the API, validated before use, and never placed
 in a shell line: subprocesses get argument lists. Workflow steps pass only GitHub-set values (SHAs,
 run ids) through `env:`. Free text from a judge report or the API never reaches an issue or a job
-summary; only validated ids, enums and codes do.
+summary as Markdown; only validated ids, enums and codes do. The one exception is the judge
+summary (R-C-79): it shows a report's reason as inert text inside a code span (printable characters
+only, no backticks, one line, at most 200 characters), the report's summary numbers after a type
+check, and a picture drawn by this file from solution bytes that passed the judge's input checks.
 """
 from __future__ import annotations
 
@@ -42,6 +45,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -54,6 +58,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
@@ -1076,6 +1081,172 @@ def _place(repo: Path, rel: str, data: bytes) -> Path:
     return dest
 
 
+# -- the judge job summary (R-C-79, PRD L607) ---------------------------------
+# Per judged target: the outcome, the code and reason, the score and the report's `summary` numbers,
+# and for a point configuration (a family whose schema.json is the Thomson schema of this checkout)
+# a picture of the submitted points: an inline SVG and the same projection as a character grid. The
+# points come from the target's solution bytes after the checks the judge applies before its
+# verifier (size, untrusted JSON, solution schema, problem id, family schema), never from verifier
+# output, and only numbers this code formats reach the picture.
+
+SUMMARY_KEY = re.compile(r"[a-z][a-z0-9_]{0,39}")
+DECIMAL_TEXT = re.compile(r"-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]{1,4})?")
+MAX_DRAWN_POINTS = 2000
+MAX_SUMMARY_BYTES = 900_000         # GitHub keeps a step summary only up to 1 MiB
+GRID_W, GRID_H = 33, 17
+
+
+def _inert(text: Any, limit: int = 200) -> str:
+    """Free text as a code span: printable characters only, no backtick, one line, capped."""
+    if text is None:
+        return "none"
+    s = "".join(c if c.isprintable() else " " for c in str(text)).replace("`", "'")
+    s = " ".join(s.split())
+    s = s if len(s) <= limit else s[: limit - 1] + "\u2026"
+    return f"`{s}`" if s else "none"
+
+
+def _decimal_text(x: Any) -> str | None:
+    return x if isinstance(x, str) and len(x) <= 120 and DECIMAL_TEXT.fullmatch(x) else None
+
+
+def summary_value(v: Any) -> str:
+    """A report summary value as plain text: integers, decimal strings, {lo, hi} enclosures, lists
+    of integers, booleans and null are shown; any other shape is named, never echoed."""
+    if v is None:
+        return "none"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if type(v) is int:
+        return str(v) if len(str(v)) <= 40 else "(not shown: more than 40 digits)"
+    if _decimal_text(v) is not None:
+        return v
+    if isinstance(v, dict) and set(v) == {"lo", "hi"} and _decimal_text(v["lo"]) and _decimal_text(v["hi"]):
+        return f"[{v['lo']}, {v['hi']}]"
+    if isinstance(v, list) and len(v) <= 16 and all(type(x) is int and len(str(x)) <= 20 for x in v):
+        return ", ".join(str(x) for x in v) if v else "(empty list)"
+    return "(not shown: not a number, an enclosure or a list of integers)"
+
+
+def checked_points(repo: Path, problem_id: str, data: bytes) -> list[list[str]] | None:
+    """The submitted points when the family is a point configuration and the bytes pass the judge's
+    input checks; None otherwise (the picture is then left out)."""
+    family = problem_id.split("/")[0]
+    try:
+        schema_bytes = (repo / "problems" / family / "schema.json").read_bytes()
+        thomson = (repo / "problems" / "thomson" / "schema.json").read_bytes()
+        if schema_bytes != thomson:
+            return None
+        max_bytes = o.load_problem(repo, family)["verifier"]["max_solution_bytes"]
+        if len(data) > max_bytes or data.startswith(b"\xef\xbb\xbf"):
+            return None
+        doc = o.load_untrusted_json(data, max_bytes)
+        if o.validate(doc, "solution") or doc["problem"] != problem_id:
+            return None
+        if o.validate_with(doc["payload"], json.loads(schema_bytes)):
+            return None
+    except (OSError, ValueError, KeyError, TypeError, o.ContractError):
+        return None
+    return doc["payload"]["points"]
+
+
+def unit_directions(points: list[list[str]]) -> tuple[list[tuple[float, float, float]], int]:
+    """Each vector scaled exactly by its largest coordinate, then normalised in floating point (the
+    picture only); zero vectors have no direction and are counted instead."""
+    dirs, zero = [], 0
+    for p in points:
+        try:
+            ds = [Decimal(c) for c in p]
+        except InvalidOperation:
+            zero += 1
+            continue
+        m = max(abs(d) for d in ds)
+        if m == 0:
+            zero += 1
+            continue
+        with localcontext() as ctx:
+            ctx.prec = 30
+            xs = [float(d / m) for d in ds]
+        r = math.sqrt(sum(x * x for x in xs))
+        dirs.append((xs[0] / r, xs[1] / r, xs[2] / r))
+    return dirs, zero
+
+
+def _place_on_disc(d: tuple[float, float, float]) -> tuple[int, float, float]:
+    """(hemisphere, u, v): z >= 0 seen from +z; z < 0 seen from -z, so x is mirrored."""
+    x, y, z = d
+    return (0, x, y) if z >= 0 else (1, -x, y)
+
+
+def points_svg(dirs: list[tuple[float, float, float]]) -> str:
+    radius, cy, centres = 100, 112, (112, 332)
+    dot = 3 if len(dirs) <= 100 else 2 if len(dirs) <= 500 else 1.2
+    parts = ['<svg xmlns="http://www.w3.org/2000/svg" width="444" height="244" viewBox="0 0 444 244" role="img" '
+             'aria-label="Submitted points on the unit sphere, two hemispheres">']
+    for cx in centres:
+        parts.append(f'<circle cx="{cx}" cy="{cy}" r="{radius}" fill="none" stroke="#888888" stroke-width="1"/>')
+    parts.append('<text x="112" y="236" text-anchor="middle" font-size="12">z &#8805; 0, seen from +z</text>')
+    parts.append('<text x="332" y="236" text-anchor="middle" font-size="12">z &lt; 0, seen from &#8722;z</text>')
+    for d in dirs[:MAX_DRAWN_POINTS]:
+        half, u, v = _place_on_disc(d)
+        parts.append(f'<circle cx="{centres[half] + radius * u:.1f}" cy="{cy - radius * v:.1f}" r="{dot}" '
+                     'fill="#2B4BFF" fill-opacity="0.7"/>')
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def points_grid(dirs: list[tuple[float, float, float]]) -> str:
+    """The same projection as text: a digit is the number of points in a cell (# for ten or
+    more), so coincident or clustered points show as a count above 1."""
+    grids = [[[0] * GRID_W for _ in range(GRID_H)] for _ in range(2)]
+    for d in dirs:
+        half, u, v = _place_on_disc(d)
+        col = min(GRID_W - 1, max(0, int((u + 1) / 2 * GRID_W)))
+        row = min(GRID_H - 1, max(0, int((1 - v) / 2 * GRID_H)))
+        grids[half][row][col] += 1
+    lines = []
+    for row in range(GRID_H):
+        cells = []
+        for g in grids:
+            text = ""
+            for col in range(GRID_W):
+                c = g[row][col]
+                u, v = (col + 0.5) / GRID_W * 2 - 1, 1 - (row + 0.5) / GRID_H * 2
+                text += (str(c) if c < 10 else "#") if c else ("." if u * u + v * v <= 1 else " ")
+            cells.append(text)
+        lines.append("   ".join(cells).rstrip())
+    return "\n".join(lines)
+
+
+def judge_details(n: int, t: dict, report: dict, points: list[list[str]] | None) -> list[str]:
+    outcome = report.get("outcome") if report.get("outcome") in o.OUTCOMES else "other"
+    out = ["", f"### target {n}: {md(t['problem_id'])}", "",
+           f"- outcome: {outcome}",
+           f"- code: {md(safe_code(report['code'])) if report.get('code') is not None else 'none'}",
+           f"- reason: {_inert(report.get('reason'))}",
+           f"- score: {md(summary_value(report.get('score')))}"]
+    summ = report.get("summary")
+    if isinstance(summ, dict) and summ:
+        shown = [(k, v) for k, v in summ.items() if isinstance(k, str) and SUMMARY_KEY.fullmatch(k)][:20]
+        out += ["", "| summary | value |", "| --- | --- |"]
+        out += [f"| {md(k)} | {md(summary_value(v))} |" for k, v in shown]
+        if len(shown) < len(summ):
+            out.append(f"| (fields not shown) | {len(summ) - len(shown)} |")
+        out.append("")
+    else:
+        out.append("- summary: none")
+    if points is None:
+        out.append("- picture: none (not a point configuration, or the file did not pass the input checks)")
+        return out
+    dirs, zero = unit_directions(points)
+    drawn = min(len(dirs), MAX_DRAWN_POINTS)
+    out += [f"- points: {len(points)} submitted, {zero} zero vector(s) without a direction, {drawn} drawn"
+            + (f" (the first {MAX_DRAWN_POINTS})" if len(dirs) > MAX_DRAWN_POINTS else ""),
+            "", "Projection of the submitted points onto the unit sphere (from the solution file):", "",
+            points_svg(dirs), "", "```text", points_grid(dirs[:MAX_DRAWN_POINTS]), "```"]
+    return out
+
+
 def cmd_judge(a, env, api) -> int:
     repo, tdir, out = Path(a.repo), Path(a.targets), Path(a.out)
     policy = o.load_path_policy(repo)
@@ -1088,6 +1259,9 @@ def cmd_judge(a, env, api) -> int:
     failures = 0
     judged = 0
     lines = ["## judge", ""]
+    blocks: list[tuple[list[str], int]] = []     # per-target details, kept while they could still fit
+    block_bytes = 0
+    left_out = 0
     for n, t in enumerate(doc["targets"]):
         if t["track"] != a.track:
             continue
@@ -1112,7 +1286,22 @@ def cmd_judge(a, env, api) -> int:
         judged += 1
         lines.append(f"- target {n} ({md(t['problem_id'])}): {report['outcome']}"
                      + (f" ({md(safe_code(report.get('code')))})" if report.get("code") else ""))
+        if block_bytes <= MAX_SUMMARY_BYTES:
+            block = judge_details(n, t, report, checked_points(repo, t["problem_id"], data))
+            blocks.append((block, sum(len(x.encode("utf-8")) + 1 for x in block)))
+            block_bytes += blocks[-1][1]
+        else:
+            left_out += 1
     lines.append(f"- judged {judged}, refused {failures}")
+    # every target line stays; the details of the last targets go first when the whole would not fit
+    head = sum(len(x.encode("utf-8")) + 1 for x in lines) + 200
+    while blocks and head + block_bytes > MAX_SUMMARY_BYTES:
+        block_bytes -= blocks.pop()[1]
+        left_out += 1
+    for block, _size in blocks:
+        lines += block
+    if left_out:
+        lines += ["", f"Details for {left_out} more target(s) are left out: the summary size limit was reached."]
     summary(env, lines)
     return 1 if failures else 0
 

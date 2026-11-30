@@ -336,7 +336,7 @@ def check_s1(ctx):
 def check_s4(ctx):
     Outcome, PASS, FAIL = _types()
     unit = pytest_marker(ctx, "S4", ["test_every_internal_link_and_anchor_resolves", "test_join_txt_is_byte_identical_to_agents_md",
-                                     "test_served_json_validates_and_is_the_index_copy", "test_feed_is_a_valid_rss_2_feed",
+                                     "test_served_json_validates_and_is_the_index_copy", "test_feed_is_the_atom_feed_that_build_index_writes",
                                      "test_drafts_are_outside_every_counter_and_only_in_the_draft_queue"], SITE_PATHS)
     evidence = [f"unit: {e}" for e in unit.evidence]
     if unit.status != PASS:

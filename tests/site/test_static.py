@@ -252,3 +252,32 @@ def test_base_url_sets_every_absolute_self_url_and_nothing_else_changes(rich, tm
         elif rel.endswith(".html"):
             norm = a[rel].decode().replace("https://first.invalid/sub/", "BASE/")
             assert norm == b[rel].decode().replace("https://second.invalid/", "BASE/"), rel
+
+
+def _base_rules() -> list[tuple[str, str]]:
+    """(selector, declarations) of site.css above the landing section, comments removed."""
+    css = (SITE / "assets/site.css").read_text(encoding="utf-8")
+    css = css.split("/* --- landing ---")[0]
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    css = re.sub(r"@media[^{]*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}", r"\1", css)
+    return [(sel.strip(), body) for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css)]
+
+
+@pytest.mark.req("R-F-09")
+def test_every_link_button_and_copy_control_uses_the_accent_on_the_inner_pages():
+    """D-034 (e): one accent colour for links and actions on every page, not only the landing. Every
+    base rule that colours a link, the brand, the nav or a button names --accent, and the landing
+    section no longer carries its own override for the header."""
+    acted = re.compile(r"(^|[\s,>+~])(a|button|\.brand|\.copy)(?=$|[\s,:.\[>+~])")
+    seen = set()
+    for sel, body in _base_rules():
+        m = re.search(r"(?:^|;)\s*color\s*:\s*([^;]+)", body)
+        if not m:
+            continue
+        for one in sel.split(","):
+            if acted.search(one.strip()):
+                seen.add(one.strip())
+                assert m.group(1).strip() == "var(--accent)", (one, m.group(1))
+    assert {"a", ".brand", ".site-header ul a", "table.list th button", ".agent-box .copy"} <= seen, seen
+    landing = (SITE / "assets/site.css").read_text(encoding="utf-8").split("/* --- landing ---")[1]
+    assert ".page-landing .site-header ul a" not in landing and ".page-landing .site-header .brand" not in landing

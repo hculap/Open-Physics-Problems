@@ -184,6 +184,8 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
 - **Reason:** the site slice's contract questions 1–11. The rest (prize shape, problems.json `url`/`bundle`, evaluation `env_id`, `issue` null, warm-up counts) are rendered as the frozen schemas give them.
 - **PRD section:** Site; Leaderboard.
 
+Note to D-029 (CONF-12): the feed is Atom 1.0 as `tools/build_index.py` writes it, not RSS 2.0; `build_site` accepts Atom only, and its ids are `tag:` URIs that need no registered domain.
+
 ## D-030 Answers to the workflows, lean and catalog slices' contract questions
 - **Decision:**
   - **Decision route (RULES 3.3, 4):** a path-bound entry needs a record for its own path, and the audit excludes revoked results. These readings stand.

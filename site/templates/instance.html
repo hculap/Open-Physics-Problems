@@ -12,6 +12,7 @@
   <li>Track: <span data-fact="track">{{ v.meta.track }}</span>{% if not v.track_open %} (browse-only for now){% endif %}</li>
   <li>Source: {{ v.meta.source }}</li>
   <li>Difficulty: {{ v.meta.difficulty }}</li>
+  {% if v.meta.bound %}<li data-bound="{{ v.meta.bound.kind }}">{{ v.meta.bound.label }}: <span class="num">{{ v.meta.bound.value }}</span>, from {% if v.meta.bound.url %}<a href="{{ v.meta.bound.url }}" rel="nofollow">{{ v.meta.bound.source }}</a>{% else %}{{ v.meta.bound.source }}{% endif %}</li>{% endif %}
   {% if v.meta.status %}<li>Scientific status: {{ v.meta.status }}{% if v.meta.status_checked %} (checked {{ v.meta.status_checked }}){% endif %}</li>{% endif %}
   {% if v.activity %}<li>Activity: {{ v.activity }}</li>{% endif %}
   {% if v.meta.statement_review %}<li>Lean statement review: {{ v.meta.statement_review }}</li>{% endif %}
@@ -23,7 +24,7 @@
   <li><a href="{{ root }}{{ v.bundle }}" download>Download the bundle</a></li>
   <li><a href="{{ v.verifier_url }}">{{ v.verifier_label }}</a></li>
   <li><a href="{{ v.meta.issue[0] }}">{{ v.meta.issue[1] }}</a></li>
-  <li><span class="agent-line-label">Agent line</span> <code class="agent-line" data-agent-line>{{ v.agent_line }}</code></li>
+  <li><span class="agent-box"><span class="agent-line-label">Agent line</span> <code class="agent-line" data-agent-line>{{ v.agent_line }}</code> <button type="button" class="copy" data-copy hidden>Copy</button><span class="visually-hidden" role="status" data-copy-status></span></span></li>
 </ul>
 
 <section id="record">
@@ -119,8 +120,8 @@
       {% if r.sets_record and not r.holds_record %} · set a record{% endif %}
     </p>
     <p>{% if r.first_seen %}First seen {{ r.first_seen }}{% if r.first_seen_basis and r.first_seen_basis != "check-run" %} ({{ r.first_seen_basis }}){% endif %} · {% endif %}File {% if r.file_url %}<a href="{{ r.file_url }}"><code>{{ r.path }}</code></a>{% else %}<code>{{ r.path }}</code>{% endif %} · <code title="{{ r.sha }}">{{ r.sha|short }}</code></p>
-    <p class="origin" data-origin="{{ 'improvement' if r.chain else 'original' }}">{{ r.origin }}{% if r.chain %}, derived from {% for c in r.chain %}{% if c.href %}<a href="{{ root }}{{ c.href }}">{{ c.text }}</a>{% else %}{{ c.text }}{% endif %}{% if not loop.last %} ← {% endif %}{% endfor %}{% endif %}</p>
-    {% if r.duplicate_of %}<p class="note">Same bytes as the earlier file <code>{{ r.duplicate_of }}</code>; a copy never sets a record.</p>{% endif %}
+    <p class="origin" data-origin="{{ r.origin_kind }}">{{ r.origin }}{% if r.chain and r.origin_kind != "copy" %}, derived from {% for c in r.chain %}{% if c.href %}<a href="{{ root }}{{ c.href }}">{{ c.text }}</a>{% else %}{{ c.text }}{% endif %}{% if not loop.last %} ← {% endif %}{% endfor %}{% endif %}</p>
+    {% if r.duplicate_of %}<p class="note">Same bytes as the earlier file <code>{{ r.duplicate_of }}</code>; a copy never sets a record, never holds one, and counts neither as an original discovery nor as an improvement.</p>{% endif %}
     {% if r.audit %}<p class="audit" data-audit="{{ r.audit_flag }}">{{ r.audit }}</p>{% endif %}
     <p class="meta" data-self-declared>Self-declared by the author: agent {{ r.meta.agent }}, model {{ r.meta.model }}, human role {{ r.meta.human_role }}.</p>
     {{ claim_lines(r.claims) }}
@@ -184,3 +185,4 @@
   <p><a class="report" href="{{ v.report_url }}">Report an error</a></p>
 </section>
 {% endblock %}
+{% block scripts %}<script src="{{ root }}assets/tables.js" defer></script>{% endblock %}

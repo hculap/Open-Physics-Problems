@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+from pathlib import Path
 
 import build_site
 import fixture_data as fd
@@ -283,16 +285,92 @@ def test_meta_is_labeled_the_authors_own_declaration(built):
     assert beta.raw.count("data-self-declared") == 2
 
 
-@pytest.mark.req("R-C-118", "R-C-147")
+@pytest.mark.req("R-C-118", "R-C-147", "R-D-265")
 def test_original_discovery_and_improvement_are_shown_with_the_derived_chain(built):
+    """D-031: an improvement names a merged result in derived_from; naming the literature (alice) or
+    nothing (frank) is an original discovery; a copy (hank) is neither (D-033)."""
     doc = built.doc(A1)
-    alice, bob, frank = _result(doc, "alice"), _result(doc, "bob"), _result(doc, "frank")
-    assert 'data-origin="improvement"' in alice and "the literature baseline of fixture-alpha/a-0001" in alice
-    assert 'data-origin="improvement"' in bob
+    alice, bob, frank, hank = (_result(doc, n) for n in ("alice", "bob", "frank", "hank"))
+    assert 'data-origin="original"' in alice and "Original discovery" in Doc(alice).text
+    assert "the literature baseline of fixture-alpha/a-0001" in alice
+    assert 'data-origin="improvement"' in bob and "Later improvement" in Doc(bob).text
     chain = re.search(r'<p class="origin"[^>]*>(.*?)</p>', bob, re.S).group(1)
     assert chain.count("<a ") == 2 and " ← " in chain
     assert re.search(r"alice&#39;s result [0-9a-f]{12} on fixture-alpha/a-0001", chain)
     assert 'data-origin="original"' in frank and "Original discovery" in Doc(frank).text
+    assert 'data-origin="copy"' in hank and "Original discovery" not in Doc(hank).text
+    assert "counts neither as an original discovery nor as an improvement" in Doc(hank).text
+
+
+def _origin_labels(built) -> dict[str, dict[str, int]]:
+    """Per login, the origin labels of in-effect results on ranked (record, formalize, object, ...)
+    published instance pages: the results the index counts (D-031)."""
+    out: dict[str, dict[str, int]] = {}
+    for pid, inst in {i["id"]: i for i in LB["instances"]}.items():
+        if inst.get("selftest") or inst["kind"] == "warmup" or pid not in {p["id"] for p in INDEX["problems"]}:
+            continue
+        raw = built.text(f"p/{pid}/index.html")
+        for status, login, body in re.findall(
+                r'<article class="result" id="[^"]+" data-status="([a-z-]+)">\s*<h3><strong>([^<]+)</strong>(.*?)</article>',
+                raw, re.S):
+            kind = re.search(r'data-origin="([a-z]+)"', body).group(1)
+            if status == "in-effect" and kind != "copy":
+                row = out.setdefault(login, {"originals": 0, "improvements": 0})
+                row["originals" if kind == "original" else "improvements"] += 1
+    return out
+
+
+@pytest.mark.req("R-C-118", "R-C-148", "R-D-265")
+def test_the_leaderboard_shows_originals_and_improvements_side_by_side(built):
+    doc = built.doc("leaderboard/index.html")
+    section = doc.section("origins")
+    rows = re.findall(r'<tr data-login="([^"]+)"><td>[^<]+</td><td class="num" data-originals>(\d+)</td>'
+                      r'<td class="num" data-improvements>(\d+)</td></tr>', section)
+    shown = {login: {"originals": int(a), "improvements": int(b)} for login, a, b in rows}
+    index = {p["login"]: {"originals": p["originals"], "improvements": p["improvements"]}
+             for p in LB["people"] if p["originals"] or p["improvements"]}
+    assert shown == index and shown["bob"] == {"originals": 0, "improvements": 1}
+    assert "hank" not in shown and "judy" not in shown          # a copy and a warm-up count for neither
+    assert [r[0] for r in rows] == sorted(shown, key=lambda k: (-shown[k]["originals"], -shown[k]["improvements"], k))
+    assert '<a href="#origins">' in doc.raw
+    # every result page agrees with the counts: the labels sum to the index numbers
+    assert _origin_labels(built) == index
+
+
+def test_an_empty_leaderboard_says_so_for_the_origins_too(tmp_path, rich):
+    index = Path(shutil.copytree(fd.DATA, tmp_path / "index"))
+    lb = json.loads((index / "leaderboard.json").read_bytes())
+    for p in lb["people"]:
+        p["originals"] = p["improvements"] = 0
+    (index / "leaderboard.json").write_bytes(fd._dump(lb))
+    files = build_site.build(rich[0], index, tmp_path / "out")
+    section = Doc(files["leaderboard/index.html"].decode()).section("origins")
+    assert "No results yet." in section and "data-originals" not in section
+
+
+@pytest.mark.req("R-D-63", "R-D-05")
+def test_every_agent_line_is_absolute_and_has_a_copy_button_that_needs_javascript(built):
+    """CONF-02/18: with --base-url the line reads `Read <base>join.txt and follow it.`; the Copy button
+    is a real <button>, hidden until tables.js shows it, so with JavaScript off only the selectable
+    line remains."""
+    pages = [p for p in built.pages() if "data-agent-line" in built.text(p)]
+    assert A1 in pages and len(pages) > 5
+    for rel in pages:
+        doc = built.doc(rel)
+        lines = re.findall(r'<code class="agent-line" data-agent-line>([^<]*)</code>', doc.raw)
+        assert len(lines) == 1, rel
+        assert lines[0].startswith(f"Read {BASE_URL}join.txt and follow it."), (rel, lines[0])
+        buttons = [a for a in doc.all("button") if "data-copy" in a]
+        assert len(buttons) == 1 and buttons[0].get("type") == "button" and "hidden" in buttons[0], rel
+        assert [a for a in doc.all("span") if "data-copy-status" in a and a.get("role") == "status"], rel
+        script = "assets/field.js" if rel == "index.html" else "assets/tables.js"     # D-034 (a)
+        assert any(s.get("src", "").endswith(script) for s in doc.all("script")), rel
+    assert "Read https://example.invalid/opp-site/join.txt and follow it. Work on fixture-alpha/a-0001." \
+        in built.text(A1)
+    assert "index.html" in pages
+    js = (fd.REPO / "site/assets/tables.js").read_text()
+    assert 'querySelectorAll("button[data-copy]")' in js and 'execCommand("copy")' in js
+    assert "button.hidden = false" in js
 
 
 @pytest.mark.req("R-C-150")
@@ -385,10 +463,11 @@ def test_the_draft_queue_is_its_own_labeled_page_apart_from_the_catalog(built):
 def test_leaderboard_views_main_first_agents_secondary_and_self_reported(built):
     doc = built.doc("leaderboard/index.html")
     order = re.findall(r'<section class="view[^"]*" id="([a-z-]+)" data-view', doc.raw)
-    assert order == ["records", "formalizations", "resolved", "curation", "recent", "agents"]
+    assert order == ["records", "formalizations", "resolved", "curation", "origins", "recent", "agents"]
     titles = re.findall(r'<section class="view[^"]*" id="[a-z-]+" data-view="[a-z-]+">\s*<h2>(.*?)</h2>', doc.raw)
     assert titles == ["Numerical records", "Formalizations", "Open challenges resolved",
-                      "Curation and infrastructure", "Recent results", "Models and agents (self-reported)"]
+                      "Curation and infrastructure", "Original discoveries and improvements", "Recent results",
+                      "Models and agents (self-reported)"]
     agents = doc.section("agents")
     assert "data-self-reported" in agents
     assert re.findall(r'<th scope="col">([^<]*)</th>', agents)[:2] == ["Agent (self-reported)", "Model (self-reported)"]

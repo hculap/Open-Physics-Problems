@@ -32,7 +32,7 @@ Output (relative links only, so it works under any base URL; DECISIONS D-001):
     index.html                      landing (site/templates/landing.html when the landing
                                     slice has added it, else the placeholder)
     problems/  p/<family>/  p/<family>/<instance>/  catalog/  catalog/<id>/
-    drafts/  leaderboard/  lean/  pending/
+    drafts/  leaderboard/  lean/  pending/  submit/ (the submission guide, from AGENTS.md)
     join.txt (= AGENTS.md on main), problems.json, leaderboard.json, feed.xml,
     pending.json (copied byte for byte), bundles/<family>.zip, assets/
 """
@@ -170,6 +170,7 @@ GITHUB_ISSUES = re.compile(r"https://github\.com/([A-Za-z0-9-]{1,39}/[A-Za-z0-9.
 URL_IN_TEXT = re.compile(r"https://[^\s<>\"'`]+")
 DECISION_PATH = re.compile(r"decisions/[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}/(?:[0-9a-f]{64}|instance)\.yaml")
 HEX40 = re.compile(r"[0-9a-f]{40}")
+DERIVED_RESULT = re.compile(r"([a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62})/([0-9a-f]{64})")
 
 
 class BuildError(Exception):
@@ -382,7 +383,8 @@ def _statement_href(href: str, env: dict) -> str | None:
     if re.match(r"[a-z][a-z0-9+.-]*:", low) or href.startswith("//"):
         return https_url(href)
     path = href.split("#", 1)[0].split("?", 1)[0]
-    joined = posixpath.normpath(posixpath.join(f"problems/{env['family']}", urllib.parse.unquote(path)))
+    base = "" if env.get("family") is None else f"problems/{env['family']}"   # None: a file at the root
+    joined = posixpath.normpath(posixpath.join(base, urllib.parse.unquote(path)))
     if joined.startswith("..") or joined.startswith("/") or not re.fullmatch(r"[A-Za-z0-9._/-]{1,300}", joined):
         return None
     return env["blob"] + urllib.parse.quote(joined)
@@ -418,8 +420,31 @@ def make_markdown() -> MarkdownIt:
     return md
 
 
-def render_markdown(md: MarkdownIt, text: str, family: str, blob: str) -> Markup:
+def render_markdown(md: MarkdownIt, text: str, family: str | None, blob: str) -> Markup:
     return Markup(md.render(text, {"family": family, "blob": blob}))
+
+
+# The submission guide (PRD launch set L799, R-D-199): these sections of AGENTS.md, the file that
+# /join.txt serves byte for byte, rendered as one page, so the guide never says something the agent
+# protocol does not.
+GUIDE_SECTIONS = ("File format and PR rules", "What happens after the PR")
+_GUIDE_HEADING = re.compile(r"## (?:\d+\.\s+)?(.+?)\s*")
+
+
+def guide_sections(agents: bytes) -> str | None:
+    """The GUIDE_SECTIONS of AGENTS.md, each from its `## ` heading to the next one, in file order;
+    None unless every one of them is there exactly once."""
+    text = agents.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    found: dict[str, str] = {}
+    for part in re.split(r"(?m)^(?=## )", text):
+        m = _GUIDE_HEADING.fullmatch(part.split("\n", 1)[0])
+        if m and m.group(1) in GUIDE_SECTIONS:
+            if m.group(1) in found:
+                return None
+            found[m.group(1)] = part
+    if len(found) != len(GUIDE_SECTIONS):
+        return None
+    return "".join(found.values())
 
 
 # ---------------------------------------------------------------------------
@@ -447,37 +472,50 @@ def _load_index_json(index_dir: Path, name: str, schema: str) -> tuple[bytes, di
     return data, doc
 
 
-def validate_feed(data: bytes) -> str:
-    """feed.xml must be a well-formed RSS 2.0 or Atom 1.0 document with its required elements.
-    Returns "rss" or "atom". DOCTYPE and entity declarations are refused outright."""
+ATOM = "{http://www.w3.org/2005/Atom}"
+
+
+def validate_feed(data: bytes) -> ET.Element:
+    """feed.xml must be the Atom 1.0 feed that build_index writes (the one frozen format: DECISIONS
+    D-029 as corrected, CONF-12): a well-formed <feed> with RFC 4287's required elements. Returns the
+    parsed root. DOCTYPE and entity declarations are refused outright; any other format is refused."""
     if b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
         raise BuildError("feed.xml: DOCTYPE and entity declarations are not allowed")
     try:
         root = ET.fromstring(data)
     except ET.ParseError as exc:
         raise BuildError(f"feed.xml is not well-formed XML ({exc})") from None
-    atom = "{http://www.w3.org/2005/Atom}"
-    if root.tag == "rss":
-        channel = root.find("channel")
-        if root.get("version") != "2.0" or channel is None:
-            raise BuildError("feed.xml: an RSS feed needs version 2.0 and one <channel>")
-        for req in ("title", "link", "description"):
-            if channel.find(req) is None:
-                raise BuildError(f"feed.xml: <channel> lacks <{req}>")
-        for item in channel.findall("item"):
-            if item.find("title") is None and item.find("description") is None:
-                raise BuildError("feed.xml: an <item> needs a <title> or a <description>")
-        return "rss"
-    if root.tag == f"{atom}feed":
+    if root.tag != f"{ATOM}feed":
+        raise BuildError("feed.xml is not an Atom 1.0 feed (the index writes Atom only)")
+    for req in ("id", "title", "updated"):
+        if root.find(f"{ATOM}{req}") is None:
+            raise BuildError(f"feed.xml: Atom <feed> lacks <{req}>")
+    entries = root.findall(f"{ATOM}entry")
+    for entry in entries:
         for req in ("id", "title", "updated"):
-            if root.find(f"{atom}{req}") is None:
-                raise BuildError(f"feed.xml: Atom <feed> lacks <{req}>")
-        for entry in root.findall(f"{atom}entry"):
-            for req in ("id", "title", "updated"):
-                if entry.find(f"{atom}{req}") is None:
-                    raise BuildError(f"feed.xml: Atom <entry> lacks <{req}>")
-        return "atom"
-    raise BuildError("feed.xml is neither an RSS 2.0 nor an Atom 1.0 feed")
+            if entry.find(f"{ATOM}{req}") is None:
+                raise BuildError(f"feed.xml: Atom <entry> lacks <{req}>")
+    if root.find(f"{ATOM}author") is None and not all(e.find(f"{ATOM}author") is not None for e in entries):
+        raise BuildError("feed.xml: Atom needs an <author> on the feed or on every entry")
+    for link in root.iter(f"{ATOM}link"):
+        if not isinstance(link.get("href"), str) or not link.get("href"):
+            raise BuildError("feed.xml: an Atom <link> lacks href")
+    return root
+
+
+def feed_link_targets(root: ET.Element, base_url: str | None) -> tuple[list[str], list[str]]:
+    """Site-relative targets of the feed's links, and the links that are neither relative to the
+    site root nor under --base-url (a feed built for another address, or for none)."""
+    targets, foreign = [], []
+    for link in root.iter(f"{ATOM}link"):
+        href = link.get("href")
+        if base_url and href.startswith(base_url):
+            targets.append(href[len(base_url):] or "./")
+        elif re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", href) or href.startswith("/"):
+            foreign.append(href)
+        else:
+            targets.append(href)
+    return targets, foreign
 
 
 def load_index(index_dir: Path) -> Index:
@@ -719,11 +757,18 @@ class Site:
 
     def _check_feed(self) -> None:
         """feed.xml is published byte for byte, so it must not name a self-test page or id
-        (brief section 6: self-test pages are built and never linked, the feed included)."""
+        (brief section 6: self-test pages are built and never linked, the feed included), and its
+        links must be relative to the site root or under --base-url (CONF-22). That every link
+        reaches a built page is checked with the other internal links (check_feed_links)."""
         text = self.index.raw["feed.xml"].decode("utf-8", errors="replace")
         for fid in self.selftest_families:
             if re.search(rf"(?<![A-Za-z0-9_-]){re.escape(fid)}/", text):
                 raise BuildError(f"feed.xml names the self-test family {fid}: a self-test page is never linked")
+        _, foreign = feed_link_targets(validate_feed(self.index.raw["feed.xml"]), self.base_url)
+        if foreign:
+            where = f"under --base-url {self.base_url}" if self.base_url else "relative (no --base-url was given)"
+            raise BuildError(f"feed.xml links {foreign[0][:120]!r}, which is not {where}: "
+                             "build the index with the same --base-url as the site")
 
     # -- helpers for templates ---------------------------------------------
     def blob_url(self, rel: str) -> str:
@@ -738,6 +783,8 @@ class Site:
         return self.base_url + "join.txt" if self.base_url else None
 
     def agent_line(self, pid: str | None = None) -> str:
+        """`Read <base>join.txt and follow it.` with the deployed address (DECISIONS D-032). Only a
+        local build without --base-url falls back to a relative wording; build-deploy always passes it."""
         url = self.join_url()
         line = f"Read {url} and follow it." if url else "Read join.txt on this site and follow it."
         return f"{line} Work on {pid}." if pid else line
@@ -788,8 +835,19 @@ class Site:
             "statement_review": (prob.get("statement") or {}).get("review"),
             "license": prob["license"],
             "prize": self.prize(prob.get("prize")),
+            "bound": self.bound(prob.get("bound")),
             "issue": self.issue_url(fam),
         }
+
+    @staticmethod
+    def bound(bound: Any) -> dict | None:
+        """The family's proven bound (problem.yaml `bound`, PRD List L116), shown with its kind. The
+        schema has validated kind, value and source; the text is still capped and autoescaped."""
+        if not isinstance(bound, dict) or bound.get("kind") not in ("lower", "upper"):
+            return None
+        source = str(bound.get("source", ""))[:300]
+        return {"kind": bound["kind"], "label": f"Proven {bound['kind']} bound",
+                "value": str(bound.get("value", ""))[:200], "source": source, "url": https_url(source)}
 
     def prize(self, prize: Any) -> dict | None:
         if not isinstance(prize, dict):
@@ -880,14 +938,14 @@ class Site:
                 chain.append({"text": f"the literature baseline of {ref}",
                               "href": (self.has_page(ref) + "#baseline") if self.has_page(ref) else None})
                 break
-            m = re.fullmatch(r"([a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62})/([0-9a-f]{64})", derived)
+            m = DERIVED_RESULT.fullmatch(derived)
             if not m:
                 chain.append({"text": derived[:200], "href": None})
                 break
             pid, hexsha = m.group(1), m.group(2)
             hits = [r for iid, r in self.results_by_sha.get("sha256:" + hexsha, []) if iid == pid]
             if not hits:
-                chain.append({"text": f"result {hexsha[:12]} on {pid}", "href": None})
+                chain.append({"text": f"result {hexsha[:12]} on {pid}, which is not a merged result", "href": None})
                 break
             r = hits[0]
             page = self.has_page(pid)
@@ -896,7 +954,33 @@ class Site:
             derived = r["derived_from"]
         return chain
 
+    def names_merged_result(self, pid: str, r: dict) -> bool:
+        """DECISIONS D-031, as build_index counts it: `derived_from` names a merged result, a
+        solution file of the index (any instance) other than this one. `literature:` and a hash
+        that no file carries name none."""
+        m = DERIVED_RESULT.fullmatch(r["derived_from"] or "")
+        if not m:
+            return False
+        target = (m.group(1), "sha256:" + m.group(2))
+        return target != (pid, r["submission_sha256"]) and any(
+            iid == target[0] for iid, _ in self.results_by_sha.get(target[1], []))
+
+    def origin(self, pid: str, r: dict) -> tuple[str, str]:
+        """(data-origin, label): a copy is neither an original nor an improvement (D-033)."""
+        if r["duplicate_of"] is not None:
+            return "copy", "Copy of an earlier file"
+        if self.names_merged_result(pid, r):
+            return "improvement", "Later improvement"
+        return "original", "Original discovery"
+
+    def origin_counts(self) -> list[dict]:
+        """People with in-effect originals or improvements (leaderboard.json, D-031), counts side by side."""
+        rows = [p for p in self.index.leaderboard["people"] if p["originals"] or p["improvements"]]
+        rows.sort(key=lambda p: (-p["originals"], -p["improvements"], p["login"]))
+        return [{"login": p["login"], "originals": p["originals"], "improvements": p["improvements"]} for p in rows]
+
     def result_view(self, pid: str, r: dict, inst_lb: dict) -> dict:
+        origin_kind, origin_text = self.origin(pid, r)
         return {
             "anchor": anchor_for(r),
             "login": r["login"],
@@ -917,7 +1001,8 @@ class Site:
             "audit": AUDIT_FLAGS[r["audit_flag"]],
             "audit_flag": r["audit_flag"],
             "duplicate_of": r["duplicate_of"],
-            "origin": "Improvement" if r["derived_from"] else "Original discovery",
+            "origin": origin_text,
+            "origin_kind": origin_kind,
             "chain": self.derived_chain(r["derived_from"]),
             "meta": r["meta"],
             "evaluations": [{
@@ -1257,6 +1342,10 @@ def _bundle_files(site: Site, fam: Family) -> list[tuple[str, bytes]]:
     names = ["statement.md", "problem.yaml"]
     names += ["verifier.py", "schema.json"] if fam.prob["track"] == "numeric" else ["Challenge.lean"]
     files = [(n, read_regular(root / n, main_dir, MAX_BUNDLE_FILE_BYTES)) for n in names]
+    if fam.prob["track"] == "formal":
+        # the pinned judge environment (the RULES 2.2 env_id inputs), so a solver builds the challenge
+        # with the judge's toolchain and packages; a formal family has no schema.json (R-D-94)
+        files += [(rel, read_regular(main_dir / rel, main_dir, MAX_BUNDLE_FILE_BYTES)) for rel in o.FORMAL_ENV_FILES]
     for folder in ("baselines", "starter"):
         d = root / folder
         if d.is_symlink() or not d.is_dir():
@@ -1352,7 +1441,7 @@ def render_site(site: Site) -> dict[str, bytes]:
     landing_ctx = {
         "counts": counts, "group_info": group_info, "views": views, "recent": recent,
         "agent_line": site.agent_line(), "join_url": site.join_url(), "tracks": site.main.tracks,
-        "field_labels": FIELD_LABELS,
+        "field_labels": FIELD_LABELS, "prs": site.pending_rows(),
         "field_counts": {f: sum(1 for r in rows if f in r["fields"]) for f in FIELD_LABELS},
     }
     landing = "landing.html" if (SITE / "templates" / "landing.html").is_file() else "landing-placeholder.html"
@@ -1424,12 +1513,17 @@ def render_site(site: Site) -> dict[str, bytes]:
     page("leaderboard.html", "leaderboard/index.html", "Leaderboard",
          "One view per kind of contribution, with counts and no single ranking across them.",
          views=views, recent=recent, per_instance=site.per_instance_records(),
-         per_family=site.per_family_records())
+         per_family=site.per_family_records(), origins=site.origin_counts())
     page("lean.html", "lean/index.html", "Lean track",
          "The formal track: Lean statements, the permitted axioms, and whether the track accepts submissions.",
          formal=site.formal_problems(), tracks=site.main.tracks,
          axioms=o.schema("problem")["properties"]["formal"]["properties"]["permitted_axioms"]["items"]["enum"],
          lean_track_include=(SITE / "templates" / "lean-track.html").is_file())
+    guide = guide_sections(site.main.agents)
+    page("submit.html", "submit/index.html", "Submission guide",
+         "How a solution file is named and checked, what one pull request may hold, and what happens after it.",
+         guide=render_markdown(site.md, guide, None, site.blob) if guide else None,
+         sections=GUIDE_SECTIONS)
     page("pending.html", "pending/index.html", "Pending review",
          "Open solution pull requests awaiting their check and review, from the published pending.json snapshot.",
          prs=site.pending_rows(), pending=site.index.pending)
@@ -1499,14 +1593,40 @@ def check_links(files: dict[str, bytes]) -> list[str]:
 # Entry points
 # ---------------------------------------------------------------------------
 
+_HOST_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_PATH_SEGMENT = re.compile(r"[A-Za-z0-9._~-]{1,100}")
+
+
 def normalize_base_url(base_url: str | None) -> str | None:
+    """The deployed address as `https://host[/path]/` (DECISIONS D-032), or None when none is given.
+    A missing final slash is added. Refused: any other scheme, credentials, a port, a query or a
+    fragment, an empty string, and characters outside a lowercase DNS host and plain path segments.
+    The same rule as build_index.normalize_base_url (tests/site/test_base_url.py holds them equal)."""
     if base_url is None:
         return None
-    parts = urllib.parse.urlsplit(base_url)
-    if parts.scheme not in ("https", "http") or not parts.hostname or parts.query or parts.fragment \
-            or "@" in parts.netloc or any(c.isspace() for c in base_url):
-        raise BuildError(f"--base-url must be an http(s) URL without query or fragment, got {base_url[:80]!r}")
-    return base_url if base_url.endswith("/") else base_url + "/"
+    if not isinstance(base_url, str) or len(base_url) > 300:
+        raise BuildError("--base-url must be https://host[/path]/")
+    m = re.fullmatch(r"https://([^/]+)((?:/[^/]+)*)/?", base_url)
+    labels = m.group(1).split(".") if m else []
+    segments = m.group(2).split("/")[1:] if m else []
+    if not m or len(labels) < 2 or not all(_HOST_LABEL.fullmatch(x) for x in labels) \
+            or not all(_PATH_SEGMENT.fullmatch(seg) and seg not in (".", "..") for seg in segments):
+        raise BuildError(f"--base-url must be https://host[/path]/ (lowercase host, no port, credentials, "
+                         f"query or fragment), got {base_url[:80]!r}")
+    return f"https://{m.group(1)}{m.group(2)}/"
+
+
+def check_feed_links(files: dict[str, bytes], base_url: str | None) -> list[str]:
+    """Every feed link names a page of this build (S4 for the feed)."""
+    if "feed.xml" not in files:
+        return []
+    targets, foreign = feed_link_targets(validate_feed(files["feed.xml"]), base_url)
+    problems = [f"feed.xml: link {h!r} is not on this site" for h in foreign]
+    for ref in targets:
+        target, _ = resolve("feed.xml", ref)
+        if target.startswith("..") or target not in files:
+            problems.append(f"feed.xml: link {ref!r} does not resolve")
+    return problems
 
 
 def build(main_dir: Path, index_dir: Path, out_dir: Path, base_url: str | None = None) -> dict[str, bytes]:
@@ -1519,7 +1639,7 @@ def build(main_dir: Path, index_dir: Path, out_dir: Path, base_url: str | None =
     main = load_main(main_dir)
     site = Site(main, index, base_url)
     files = render_site(site)
-    broken = check_links(files)
+    broken = check_links(files) + check_feed_links(files, base_url)
     if broken:
         raise BuildError("internal links do not resolve:\n  " + "\n  ".join(broken[:20]))
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1535,8 +1655,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--main", required=True, type=Path, help="checkout of main")
     ap.add_argument("--index", required=True, type=Path, help="build_index.py output directory")
     ap.add_argument("--out", required=True, type=Path, help="output directory (absent or empty)")
-    ap.add_argument("--base-url", default=None, help="deployed address, used only for the agent line and "
-                                                     "link-preview tags; every link stays relative")
+    ap.add_argument("--base-url", default=None, help="deployed address https://host[/path]/, used only for the "
+                                                     "agent line and link-preview tags; every link stays relative")
     a = ap.parse_args(argv)
     t0 = time.monotonic()
     try:
