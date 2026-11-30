@@ -27,11 +27,18 @@ its stand-in AGENTS.md. Nothing there is a real problem or value. The site is se
 `evidence` writes, per variant (orbits, tracks, lensing) and viewport (390x844, 1440x900,
 1920x1080), under <out>/<variant>/:
     <w>x<h>.png               full page after the field has run for a while
-    <w>x<h>-rec-NN.png        a short recording of the hero (a frame sequence)
+    <w>x<h>-rec-NN.png        six frames of the live hero, 450 ms apart (DPR 1)
+    <w>x<h>-dpr<D>-seed1-freeze900.png
+                              the hero of one seeded, frozen frame at device pixel ratio 2 and 1
     <w>x<h>.json              console errors, third-party requests, page weight, contrast
                               results, layout shift, field stats, and at 1440x900 the
                               frame-time samples
-and <out>/summary.json with the numbers per variant and viewport.
+    1440x900.webm             a 12 s recording of the live page (Playwright record_video, DPR 1,
+                              re-encoded at VP9 crf 32 with Playwright's own ffmpeg)
+and <out>/summary.json with the numbers per variant and viewport. Frame time is measured only
+while the 1-minute load average is at most 4 (it waits, up to --max-wait seconds, and measures
+again when the load rose above 4 meanwhile); the loads are recorded. It exits non-zero when the
+folder reaches 15 MB or a recording is shorter than 10 s.
 
 `check` runs every browser measurement the S2 and S3 checks and tests/landing assert on, and
 writes them to one JSON file. It exits 0 when it could measure, whatever the numbers are; the
@@ -276,6 +283,270 @@ JS_CANVAS = r"""async (boxes) => {
 
 JS_STATS = "() => window.OPPField && window.OPPField.page ? window.OPPField.page.stats() : null"
 
+# The canvas size and the hero's calm boxes in canvas coordinates, as the page measures them.
+JS_GEOMETRY = r"""() => {
+  const cv = document.querySelector('canvas[data-field]'), r0 = cv.getBoundingClientRect();
+  return { w: cv.clientWidth, h: cv.clientHeight, boxes: Array.from(document.querySelectorAll('#hero [data-calm]')).map((e) => {
+    const r = e.getBoundingClientRect(); return [r.left - r0.left, r.top - r0.top, r.right - r0.left, r.bottom - r0.top]; }) };
+}"""
+
+# The hero's counters and agent line as laid out (DC-01, DC-02). With `stress`, every counter
+# first shows a four-digit number, to see the row hold for larger counts than the fixture's.
+JS_HERO = r"""(stress) => {
+  const box = (r) => [r.left, r.top, r.right, r.bottom];
+  const lines = (rects) => { const tops = []; for (const r of rects) if (r.width > 0.5 && !tops.some((t) => Math.abs(t - r.top) < 2)) tops.push(r.top); return tops.length; };
+  const textRange = (root, start, end) => {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), r = document.createRange();
+    let pos = 0, started = false;
+    while (w.nextNode()) {
+      const n = w.currentNode, len = n.data.length;
+      if (!started && start <= pos + len) { r.setStart(n, start - pos); started = true; }
+      if (started && end <= pos + len) { r.setEnd(n, end - pos); return r; }
+      pos += len;
+    }
+    return null;
+  };
+  if (stress) for (const n of document.querySelectorAll('.hero-counts .n')) n.textContent = '9999';
+  const counters = Array.from(document.querySelectorAll('.hero-counts > li')).map((li) => {
+    const n = li.querySelector('.n'), a = li.querySelector('a');
+    return { box: box(li.getBoundingClientRect()), n_px: parseFloat(getComputedStyle(n).fontSize), n_lines: lines(n.getClientRects()),
+             href: a ? a.getAttribute('href') : null, text: li.textContent.trim().replace(/\s+/g, ' ') };
+  });
+  const tops = counters.map((c) => c.box[1]), lefts = counters.map((c) => c.box[0]);
+  const row = Math.max(...tops) - Math.min(...tops) <= 1;
+  const column = Math.max(...lefts) - Math.min(...lefts) <= 1 && counters.every((c, i) => i === 0 || c.box[1] >= counters[i - 1].box[3] - 1);
+  const code = document.querySelector('[data-agent-line]'), text = code.textContent, cs = getComputedStyle(code);
+  const m = /https?:\/\/\S+/.exec(text), url = m ? textRange(code, m.index, m.index + m[0].length) : null;
+  const out = { counters, row, column, agent_line: text, url: m ? m[0] : null, url_lines: url ? lines(url.getClientRects()) : null,
+                white_space: cs.whiteSpace, overflow_x: cs.overflowX, code_client_w: code.clientWidth, code_scroll_w: code.scrollWidth,
+                chip: box(document.querySelector('.agent-chip').getBoundingClientRect()), client: document.documentElement.clientWidth,
+                scroll_w: document.documentElement.scrollWidth, invisible_chars: /[­‑​⁠﻿]/.test(text) };
+  if (url) {   // the whole URL can be brought into view: scroll the line to its end, then back
+    const cr = code.getBoundingClientRect();
+    code.scrollLeft = code.scrollWidth;
+    const end = url.getBoundingClientRect();
+    out.url_end_reachable = end.right <= cr.right + 1 && end.right > cr.left;
+    code.scrollLeft = 0;
+    out.url_start_visible = url.getBoundingClientRect().left >= cr.left - 1;
+  }
+  return out;
+}"""
+
+# Section 00 "The idea" (D-042) as laid out: where it sits, whether each step of its flow row
+# stays on one line and points at a section of the page, and whether anything in it is wider
+# than the page.
+JS_IDEA = r"""() => {
+  const sec = document.getElementById('idea');
+  if (!sec) return null;
+  const lines = (el) => { const tops = []; for (const r of el.getClientRects()) if (r.width > 0.5 && !tops.some((t) => Math.abs(t - r.top) < 2)) tops.push(r.top); return tops.length; };
+  const order = Array.from(document.querySelectorAll('main > section[id]')).map((s) => s.id);
+  const client = document.documentElement.clientWidth;
+  const flow = Array.from(sec.querySelectorAll('.flow a')).map((a) => {
+    const href = a.getAttribute('href'), target = href && href.startsWith('#') ? document.getElementById(href.slice(1)) : null;
+    const r = a.getBoundingClientRect();
+    return { text: a.textContent.trim(), href, target: target ? target.tagName.toLowerCase() + '#' + target.id : null,
+             lines: lines(a), box: [r.left, r.top, r.right, r.bottom] };
+  });
+  let widest = 0;
+  for (const el of sec.querySelectorAll('*')) { const r = el.getBoundingClientRect(); if (r.width > 0) widest = Math.max(widest, r.right); }
+  // The five claims and the three classes, as laid out: one item per row, none overlapping another.
+  const items = (sel) => Array.from(sec.querySelectorAll(sel)).map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; });
+  return { claims: items('[data-claim]'), kinds: items('[data-kind]'), index: order.indexOf('idea'), order, kicker: sec.querySelector('.kicker').textContent.replace(/\s+/g, ' ').trim(),
+           flow, widest, client, scroll_w: document.documentElement.scrollWidth, text: sec.innerText };
+}"""
+
+
+# Pixel alpha along every straight grid line that runs into the calm zone (DC-03). The grid of
+# each variant at its native pitch is drawn alone, with the page's own calm boxes and one far,
+# negligible mass so that the lines are straight, at each device pixel ratio. Each profile runs
+# from the canvas edge towards the box, summing the three pixels across the line; pixels within
+# 3 px of a crossing grid line are left out. `rise` (any increase towards the box, gaps included),
+# `resumes` (ink again after a zero) and `drop` (the largest fall between two neighbouring pixels)
+# are in 8-bit alpha units; `full` is the line's own alpha at the canvas edge; `zero_px` is the
+# device pixel (column or row) where the line first reaches zero.
+JS_FADE = r"""(scales) => {
+  const F = window.OPPField, cv = F.page.canvas, r0 = cv.getBoundingClientRect();
+  const boxes = Array.from(document.querySelectorAll('#hero [data-calm]')).map((e) => {
+    const r = e.getBoundingClientRect(); return [r.left - r0.left, r.top - r0.top, r.right - r0.left, r.bottom - r0.top]; });
+  const W = cv.clientWidth, H = cv.clientHeight, out = { boxes, w: W, h: H, runs: {}, edges: [] };
+  // The calm zone's outline as computed: per row (every 2 CSS px), the leftmost and rightmost x
+  // where the field starts to fade (calm factor below 1), or null where the row is all field.
+  const zone = F.calmZone(boxes);
+  for (let y = 0; y <= H; y += 2) {
+    let l = null, r = null;
+    for (let x = 0; x <= W; x++) if (F.calmAt(zone, x, y) < 1) { l = x; break; }
+    if (l !== null) for (let x = W; x >= 0; x--) if (F.calmAt(zone, x, y) < 1) { r = x; break; }
+    out.edges.push([y, l, r]);
+  }
+  const stats = (p) => {   // p: [position, alpha sum] from the canvas edge towards the box
+    let full = 0, rise = 0, drop = 0, resumes = 0, firstZero = -1;
+    for (let i = 0; i < Math.min(p.length, 8); i++) full = Math.max(full, p[i][1]);
+    for (let i = 1; i < p.length; i++) {
+      const a = p[i - 1][1], b = p[i][1];
+      rise = Math.max(rise, b - a);
+      if (Math.abs(p[i][0] - p[i - 1][0]) === 1) drop = Math.max(drop, a - b);
+      if (a === 0 && b > 0 && firstZero >= 0) resumes++;
+      if (b === 0 && firstZero < 0) firstZero = i;
+    }
+    return { n: p.length, full, rise, drop, resumes, first_zero: firstZero, zero_px: firstZero >= 0 ? p[firstZero][0] : null };
+  };
+  for (const v of F.variants) for (const S of scales) {
+    const sim = F.create({ w: W, h: H, seed: 1, variant: v, calm: boxes, masses: [{ x: -1e5, y: -1e5, gm: 1 }], particles: 0 });
+    sim.nextPair = 1e12;
+    const c = document.createElement('canvas'); c.width = Math.round(W * S); c.height = Math.round(H * S);
+    const ctx = c.getContext('2d');
+    sim.render(ctx, S, { ripples: false, particles: false, tracks: false });
+    const d = ctx.getImageData(0, 0, c.width, c.height).data, cw = c.width, chh = c.height;
+    const g = Math.max(sim.params.grid * sim.scale, 30), ox = (W % g) / 2, oy = (H % g) / 2, xs = [], ys = [];
+    for (let x = ox - g; x <= W + g; x += g) xs.push(x);
+    for (let y = oy - g; y <= H + g; y += g) ys.push(y);
+    const A = (x, y) => (x >= 0 && y >= 0 && x < cw && y < chh ? d[(y * cw + x) * 4 + 3] : 0);
+    const near = (q, arr) => arr.some((a) => Math.abs(q - a * S) < 3);
+    const runs = [];
+    for (const y of ys) {
+      const hit = boxes.filter((b) => y >= b[1] && y <= b[3]);
+      if (!hit.length || y < 2 || y > H - 2) continue;
+      const row = Math.floor(y * S), L = Math.min(...hit.map((b) => b[0])), R = Math.max(...hit.map((b) => b[2]));
+      const at = (px) => A(px, row - 1) + A(px, row) + A(px, row + 1), left = [], right = [];
+      for (let px = 0; px < L * S; px++) if (!near(px, xs)) left.push([px, at(px)]);
+      for (let px = cw - 1; px > R * S; px--) if (!near(px, xs)) right.push([px, at(px)]);
+      runs.push({ line: 'h', at: y, from: 'left', ...stats(left) }, { line: 'h', at: y, from: 'right', ...stats(right) });
+    }
+    for (const x of xs) {
+      const hit = boxes.filter((b) => x >= b[0] && x <= b[2]);
+      if (!hit.length || x < 2 || x > W - 2) continue;
+      const col = Math.floor(x * S), T = Math.min(...hit.map((b) => b[1])), B = Math.max(...hit.map((b) => b[3]));
+      const at = (py) => A(col - 1, py) + A(col, py) + A(col + 1, py), top = [], bottom = [];
+      for (let py = 0; py < T * S; py++) if (!near(py, ys)) top.push([py, at(py)]);
+      for (let py = chh - 1; py > B * S; py--) if (!near(py, ys)) bottom.push([py, at(py)]);
+      runs.push({ line: 'v', at: x, from: 'top', ...stats(top) }, { line: 'v', at: x, from: 'bottom', ...stats(bottom) });
+    }
+    out.runs[v + '@' + S] = runs;
+  }
+  return out;
+}"""
+
+# The grid as computed: every segment the renderer hands to the canvas for the grid layer,
+# recorded from Path2D.moveTo/lineTo, chained into polylines (DC-04). Per variant: many seeds and
+# frames at 1440x900 with the page's calm boxes, plus constructed lensing cases with a fixed mass
+# on, and within a pixel of, a grid line.
+JS_LENS = r"""(cfg) => {
+  const F = window.OPPField;
+  const record = (sim) => {
+    const P = Path2D.prototype, mt = P.moveTo, lt = P.lineTo, cur = new WeakMap(), segs = [];
+    P.moveTo = function (x, y) { cur.set(this, [x, y]); return mt.call(this, x, y); };
+    P.lineTo = function (x, y) { const c = cur.get(this); if (c) segs.push([c[0], c[1], x, y]); cur.set(this, [x, y]); return lt.call(this, x, y); };
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64;
+    try { sim.render(cv.getContext('2d'), 1, { ripples: false, particles: false, tracks: false }); } finally { P.moveTo = mt; P.lineTo = lt; }
+    return segs;
+  };
+  const dist = (px, py, s) => {
+    const dx = s[2] - s[0], dy = s[3] - s[1], l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((px - s[0]) * dx + (py - s[1]) * dy) / l2)) : 0;
+    return Math.hypot(s[0] + t * dx - px, s[1] + t * dy - py);
+  };
+  const analyse = (sim) => {
+    const segs = record(sim), next = new Map();
+    segs.forEach((s, i) => next.set(s[0] + ',' + s[1], i));
+    let maxTurn = 0, joints = 0, worst = null, maxLen = 0;
+    for (const s of segs) {
+      maxLen = Math.max(maxLen, Math.hypot(s[2] - s[0], s[3] - s[1]));
+      const j = next.get(s[2] + ',' + s[3]);
+      if (j === undefined) continue;
+      const t = segs[j], ax = s[2] - s[0], ay = s[3] - s[1], bx = t[2] - t[0], by = t[3] - t[1];
+      const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+      if (la < 1e-9 || lb < 1e-9) continue;
+      const turn = Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)))) * 180 / Math.PI;
+      joints++;
+      if (turn > maxTurn) { maxTurn = turn; worst = [s.map((q) => Math.round(q * 100) / 100), t.map((q) => Math.round(q * 100) / 100)]; }
+    }
+    const clear = sim.masses.map((m) => { let best = Infinity; for (const s of segs) best = Math.min(best, dist(m.x, m.y, s)); return best / m.E; });
+    return { segments: segs.length, joints, max_turn: maxTurn, worst, max_len: maxLen, clear, E: sim.masses.map((m) => m.E) };
+  };
+  const out = { random: {}, constructed: [] };
+  for (const v of F.variants) {
+    const rows = [];
+    for (let seed = 1; seed <= cfg.seeds; seed++) {
+      const sim = F.create({ w: cfg.w, h: cfg.h, seed, variant: v, calm: cfg.boxes, particles: 0 });
+      sim.nextPair = 1e12;
+      let n = 0;
+      for (const f of cfg.frames) { while (n < f) { sim.step(); n++; } rows.push({ seed, frame: f, ...analyse(sim) }); }
+    }
+    out.random[v] = rows;
+  }
+  // Constructed: one fixed mass exactly on a vertical grid line, and off it by small amounts.
+  const W = 800, H = 800;
+  for (const v of F.variants) for (const off of cfg.offsets) {
+    const probe = F.create({ w: W, h: H, seed: 1, variant: v, masses: [{ x: 400, y: 400, gm: 2.2e5 }], particles: 0 });
+    const g = Math.max(probe.params.grid * probe.scale, 30), ox = (W % g) / 2, oy = (H % g) / 2;
+    const gx = ox + Math.round((400 - ox) / g) * g, gy = oy + (Math.round((400 - oy) / g) + 0.5) * g;
+    for (const [mx, my, kind] of [[gx + off, gy, 'line'], [gx + off, gy - 0.5 * g + off, 'crossing']]) {
+      const sim = F.create({ w: W, h: H, seed: 1, variant: v, masses: [{ x: mx, y: my, gm: 2.2e5 }], particles: 0 });
+      sim.nextPair = 1e12;
+      out.constructed.push({ variant: v, kind, offset: off, mass: [mx, my], ...analyse(sim) });
+    }
+  }
+  return out;
+}"""
+
+# Pair events over long runs on the page's own geometry (DC-05, DC-06), pooled over several
+# seeds: when they happen, how tight the tracks curl (the radius v/B at birth, in CSS px), where
+# they start and whether any recorded point leaves the canvas.
+JS_PAIRS = r"""(cfg) => {
+  const F = window.OPPField, C = F.constants, out = {};
+  for (const geo of cfg.geoms) for (const v of F.variants) {
+    const gaps = [], radii = [], starts = [];
+    let pairs = 0, tracks = 0, pts = 0, outside = 0, minEdge = Infinity;
+    for (const seed of cfg.seeds) {
+      const s = F.create({ w: geo.w, h: geo.h, seed, variant: v, calm: geo.boxes });
+      const born = [], seen = new Map();
+      for (let n = 0; n < cfg.steps; n++) {
+        const before = s.pairs;
+        s.step();
+        if (s.pairs > before) born.push(s.t);
+        for (const k of s.tracks) if (!seen.has(k)) seen.set(k, { x0: k.x0, y0: k.y0, sp: Math.hypot(k.vx, k.vy) });
+      }
+      for (const [k, r] of seen) {
+        radii.push(r.sp / Math.abs(s.params.pairB));
+        starts.push(Math.min(r.x0, r.y0, geo.w - r.x0, geo.h - r.y0));
+        for (let i = 0; i < k.pts.length; i += 2) {
+          const x = k.pts[i], y = k.pts[i + 1];
+          pts++;
+          if (x < 0 || y < 0 || x > geo.w || y > geo.h) outside++;
+          minEdge = Math.min(minEdge, x, y, geo.w - x, geo.h - y);
+        }
+      }
+      for (let i = 1; i < born.length; i++) gaps.push(born[i] - born[i - 1]);
+      pairs += s.pairs; tracks += seen.size;
+    }
+    gaps.sort((a, b) => a - b);
+    radii.sort((a, b) => a - b);
+    const seconds = cfg.steps * C.DT * cfg.seeds.length;
+    out[v + '|' + geo.name] = { seeds: cfg.seeds, seconds, pairs, tracks, points: pts, outside, min_edge: minEdge,
+      mean_gap: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null, median_gap: gaps.length ? gaps[gaps.length >> 1] : null,
+      rate: pairs / seconds, radius_min: radii[0], radius_median: radii[radii.length >> 1], start_edge_min: Math.min(...starts) };
+  }
+  // Drawn alpha of one pair's two tracks over their life (any later pair left out of the frame):
+  // the tracks layer alone, at DPR 2, every 3 steps.
+  const T = F.create({ w: 900, h: 600, seed: 12, variant: 'tracks', calm: [] });
+  let guard = 0;
+  while (T.tracks.length === 0 && guard++ < 6000) T.step();
+  const cvT = document.createElement('canvas'); cvT.width = 1800; cvT.height = 1200;
+  const ctT = cvT.getContext('2d'), series = [];
+  const first = T.tracks[0];
+  while (T.tracks.indexOf(first) >= 0) {
+    const all = T.tracks;
+    T.tracks = all.filter((k) => k.parent === first.parent);
+    try { T.render(ctT, 2, { grid: false, ripples: false, particles: false }); } finally { T.tracks = all; }
+    const d = ctT.getImageData(0, 0, 1800, 1200).data; let max = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] > max) max = d[i];
+    series.push([Math.round(first.age * 1000) / 1000, max, Math.round(F.trackAlpha(first.age) * 1e4) / 1e4]);
+    for (let j = 0; j < 3; j++) T.step();
+  }
+  out.drawn_alpha = series;
+  return out;
+}"""
+
 INIT_FLUSH = r"""(() => {
   const raf = window.requestAnimationFrame.bind(window);
   window.__ft = [];
@@ -481,6 +752,77 @@ def frame_time(sess: Session, variant: str, w: int = 1440, h: int = 900, dpr: fl
     return out
 
 
+HERO_VIEWPORTS = [(320, 640), (390, 844), (768, 1024), (1440, 900), (1920, 1080)]
+
+
+def hero_probe(sess: Session) -> dict:
+    """Counters and agent line as laid out at five widths, with the index's counts and with
+    four-digit counts (DC-01, DC-02)."""
+    out = {}
+    for (w, h) in HERO_VIEWPORTS:
+        for stress in (False, True):
+            ctx = sess.context(w, h)
+            page, log = sess.open(ctx, "")
+            rep = page.evaluate(JS_HERO, stress)
+            rep["errors"] = log["console_errors"] + log["page_errors"]
+            out[f"{w}x{h}|{'four-digit' if stress else 'index'}"] = rep
+            ctx.close()
+    return out
+
+
+def idea_probe(sess: Session) -> dict:
+    """Section 00 at five widths (D-042)."""
+    out = {}
+    for (w, h) in HERO_VIEWPORTS:
+        ctx = sess.context(w, h)
+        page, log = sess.open(ctx, "")
+        rep = page.evaluate(JS_IDEA)
+        if rep is not None:
+            rep["errors"] = log["console_errors"] + log["page_errors"]
+        out[f"{w}x{h}"] = rep
+        ctx.close()
+    return out
+
+
+def fade_probe(sess: Session) -> dict:
+    """Grid alpha profiles into the calm zone, per variant, viewport and device pixel ratio (DC-03)."""
+    out = {}
+    for (w, h) in VIEWPORTS:
+        ctx = sess.context(w, h)
+        page, _log = sess.open(ctx, "?seed=1&freeze=0", settle_ms=50)
+        out[f"{w}x{h}"] = page.evaluate(JS_FADE, [1, 2])
+        ctx.close()
+    return out
+
+
+def geometry(sess: Session, w: int, h: int) -> dict:
+    ctx = sess.context(w, h)
+    page, _log = sess.open(ctx, "?seed=1&freeze=0", settle_ms=50)
+    geo = page.evaluate(JS_GEOMETRY)
+    ctx.close()
+    return geo
+
+
+def lens_probe(sess: Session) -> dict:
+    """The computed grid's polylines: turn angle at every joint and clearance from each mass (DC-04)."""
+    geo = geometry(sess, 1440, 900)
+    ctx = sess.context(1440, 900)
+    page, _log = sess.open(ctx, "?seed=1&freeze=0", settle_ms=50)
+    res = page.evaluate(JS_LENS, {**geo, "seeds": 12, "frames": [0, 600, 1800, 3600], "offsets": [0, 0.3, 1, 3]})
+    ctx.close()
+    return {"geometry": geo, **res}
+
+
+def pairs_probe(sess: Session, seconds: int = 400, seeds: tuple[int, ...] = (21, 22, 23)) -> dict:
+    """Pair events over long runs on the 1440x900 and 390x844 geometry (DC-05, DC-06)."""
+    geoms = [{"name": f"{w}x{h}", **geometry(sess, w, h)} for (w, h) in ((1440, 900), (390, 844))]
+    ctx = sess.context(1440, 900)
+    page, _log = sess.open(ctx, "?seed=1&freeze=0", settle_ms=50)
+    res = page.evaluate(JS_PAIRS, {"geoms": geoms, "seeds": list(seeds), "steps": int(seconds * 60)})
+    ctx.close()
+    return res
+
+
 def progress(step: str, t_start: float) -> None:
     print(f"shoot: {time.monotonic() - t_start:6.1f} s  {step}", file=sys.stderr, flush=True)
 
@@ -566,17 +908,24 @@ def check(sites: dict[str, Path], dst: Path) -> dict:
         ctx.close()
         # The calm zone at several frames, every variant.
         progress("calm zone", t_start)
-        calm = {}
+        calm, above = {}, {}
         for v in VARIANTS:
             for f in (60, 300, 900, 2400):
                 for (w, h) in VIEWPORTS:
                     ctx = sess.context(w, h)
                     page, _log = sess.open(ctx, f"?bg={v}&seed=3&freeze={f}", settle_ms=50)
-                    boxes = page.evaluate(JS_LAYOUT)["boxes"]
+                    lay = page.evaluate(JS_LAYOUT)
+                    boxes, hero = lay["boxes"], lay["hero"]
                     calm[f"{v}|f{f}|{w}x{h}"] = canvas(page, boxes)["inside"]
+                    # Above the headline: across the whole width on a phone, over the headline's
+                    # own width elsewhere (DC-06).
+                    x0, x1 = (0, lay["client"]) if w < 640 else (boxes["h1"][0], boxes["h1"][2])
+                    above[f"{v}|f{f}|{w}x{h}"] = {"box": [x0, hero[1], x1, boxes["h1"][1]],
+                                                  "inked": canvas(page, {"above": [x0, hero[1], x1, boxes["h1"][1]]})["inside"]["above"]}
                     ctx.close()
         res["freeze"] = freeze
         res["calm_frozen"] = calm
+        res["calm_above"] = above
 
         # The pointer over the hero text (the pointer is a mass), live, every variant.
         progress("pointer", t_start)
@@ -748,6 +1097,17 @@ def check(sites: dict[str, Path], dst: Path) -> dict:
         res["sim"] = page.evaluate(JS_SIM)
         ctx.close()
 
+        # The design critic's defects DC-01 to DC-06, measured.
+        progress("hero layout", t_start)
+        res["hero"] = hero_probe(sess)
+        res["idea"] = idea_probe(sess)
+        progress("calm fade", t_start)
+        res["fade"] = fade_probe(sess)
+        progress("lens grid", t_start)
+        res["lens"] = lens_probe(sess)
+        progress("pairs", t_start)
+        res["pairs"] = pairs_probe(sess)
+
         # Frame time per variant at 1440x900, DPR 2.
         progress("frame time", t_start)
         res["frame_time"] = {v: frame_time(sess, v) for v in VARIANTS}
@@ -881,22 +1241,41 @@ JS_SIM = r"""() => {
   // Layers: masses alone draw nothing; the grid alone leaves the lens hole empty; colours per layer.
   const L = F.create({ w: 900, h: 600, seed: 12, variant: 'orbits', calm: [] });
   for (let n = 0; n < 400; n++) L.step();
+  // Colours of a layer's pixels with alpha >= minA (in 8-bit units), each un-premultiplied and
+  // rounded to 8 bits. The layer is drawn on a float16 canvas and read back as floats: on an
+  // 8-bit canvas every composite of a faint stroke rounds the premultiplied colour, and where a
+  // few faint strokes overlap the read-back colour drifts by several units from the one drawn.
+  const colourLayer = (sim, opts, minA) => {
+    const cv = document.createElement('canvas'); cv.width = 900; cv.height = 600;
+    const ctx = cv.getContext('2d', { colorType: 'float16' });
+    if (!ctx) throw new Error('no float16 canvas in this browser');
+    sim.render(ctx, 1, opts);
+    const d = ctx.getImageData(0, 0, 900, 600, { pixelFormat: 'rgba-float16' }).data, colours = {};
+    if (d instanceof Uint8ClampedArray) throw new Error('getImageData returned 8-bit pixels');
+    let max = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const a = d[i + 3] * 255; if (a > max) max = a;
+      if (a < minA) continue;
+      const k = Math.round(d[i] * 255) + ',' + Math.round(d[i + 1] * 255) + ',' + Math.round(d[i + 2] * 255);
+      colours[k] = (colours[k] || 0) + 1;
+    }
+    return { colours, max_alpha: Math.round(max * 100) / 100, colour_canvas: 'float16' };
+  };
   const layer = (opts) => { const cv = document.createElement('canvas'); cv.width = 900; cv.height = 600; const ctx = cv.getContext('2d');
-    L.render(ctx, 1, opts); const d = ctx.getImageData(0, 0, 900, 600).data; let inked = 0, colours = {}; const holes = L.masses.map(() => 0);
-    for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; inked++; if (d[i + 3] >= 128) { const k = d[i] + ',' + d[i + 1] + ',' + d[i + 2]; colours[k] = (colours[k] || 0) + 1; }
+    L.render(ctx, 1, opts); const d = ctx.getImageData(0, 0, 900, 600).data; let inked = 0; const holes = L.masses.map(() => 0);
+    for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; inked++;
       const x = (i / 4) % 900, y = Math.floor(i / 4 / 900);
       L.masses.forEach((m, j) => { if (Math.hypot(x + 0.5 - m.x, y + 0.5 - m.y) < m.E * 0.5) holes[j]++; }); }
-    return { inked, colours, holes }; };
+    return { inked, holes, ...colourLayer(L, opts, 128) }; };
   out.layers = { masses: L.masses.map((m) => [m.x, m.y, m.E]), none: layer({ grid: false, ripples: false, particles: false, tracks: false }),
                  grid: layer({ ripples: false, particles: false, tracks: false }), particles: layer({ grid: false, ripples: false, tracks: false }) };
+  // The tracks layer alone, once the first pair has faded in (age PAIR_IN, about its brightest);
+  // its pixels peak near alpha 0.5 (DC-05), so colours are taken from alpha 64 up.
   const T = F.create({ w: 900, h: 600, seed: 12, variant: 'tracks', calm: [] });
-  for (let n = 0; n < 1200 && T.tracks.length === 0; n++) T.step();
-  for (let n = 0; n < 30; n++) T.step();
-  const cvT = document.createElement('canvas'); cvT.width = 900; cvT.height = 600; const ctT = cvT.getContext('2d');
-  T.render(ctT, 1, { grid: false, ripples: false, particles: false });
-  const dT = ctT.getImageData(0, 0, 900, 600).data, colT = {};
-  for (let i = 0; i < dT.length; i += 4) if (dT[i + 3] >= 128) { const k = dT[i] + ',' + dT[i + 1] + ',' + dT[i + 2]; colT[k] = (colT[k] || 0) + 1; }
-  out.layers.tracks = { colours: colT, count: T.tracks.length };
+  for (let n = 0; n < 6000 && T.tracks.length === 0; n++) T.step();
+  while (T.tracks.length && T.tracks[0].age < C.PAIR_IN) T.step();
+  out.layers.tracks = { count: T.tracks.length, age: T.tracks.length ? T.tracks[0].age : null,
+                        ...colourLayer(T, { grid: false, ripples: false, particles: false }, 64) };
   return out;
 }"""
 
@@ -909,24 +1288,143 @@ def source_state() -> dict:
     """The commit the evidence was taken from, and whether the landing's files differed from it."""
     def git(*args: str) -> str:
         r = subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True, timeout=30)
-        return r.stdout.strip() if r.returncode == 0 else ""
+        return r.stdout.rstrip("\n") if r.returncode == 0 else ""   # keep porcelain's leading status column
     paths = ["site", "tools/build_site.py", "tools/dev/shoot.py"]
     return {"commit": git("rev-parse", "HEAD") or None,
             "uncommitted_changes_in": [line[3:] for line in git("status", "--porcelain", "--", *paths).splitlines()]}
 
 
-def evidence(site: Path, out: Path, frames: int = 6, gap_ms: int = 450) -> dict:
+# Evidence stills: one fixed seed and simulated frame per variant and viewport, at each device
+# pixel ratio; recordings: one webm per variant at 1440x900; the folder's size limit (DC-07).
+STILL_SEED = 1
+STILL_FREEZE = 900          # steps: 15 s of simulated time
+STILL_DPRS = (2, 1)
+IDEA_DPR = 2                # section 00 "The idea" (D-042), one still per evidence width; it has no canvas
+VIDEO_SIZE = (1440, 900)
+VIDEO_SECONDS = 12
+EVIDENCE_LIMIT_BYTES = 15_000_000
+LOAD_LIMIT = 4.0            # 1-minute load average at or below which frame time is measured
+
+JS_VIDEO = r"""async (src) => {
+  const v = document.createElement('video');
+  v.muted = true; v.preload = 'auto';
+  const wait = (ev) => new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('timeout waiting for ' + ev)), 20000);
+    v.addEventListener(ev, () => { clearTimeout(t); res(); }, { once: true });
+    v.addEventListener('error', () => { clearTimeout(t); rej(new Error('video error ' + (v.error && v.error.code))); }, { once: true });
+  });
+  const meta = wait('loadedmetadata'); v.src = src; await meta;
+  if (!isFinite(v.duration)) { const seek = wait('durationchange'); v.currentTime = 1e7; await seek; }
+  return { duration: v.duration, width: v.videoWidth, height: v.videoHeight };
+}"""
+
+
+# Playwright records VP9 at crf 8 and up to about 3.6 Mbit/s at 1440x900, which is several MB for
+# 12 s. The recording is re-encoded once, with the ffmpeg Playwright installs next to Chromium, at
+# a constant quality that keeps the faint grid and trails; same frames, frame size and rate.
+VIDEO_CRF = 32
+
+
+def playwright_ffmpeg() -> Path:
+    root = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or Path.home() / ".cache" / "ms-playwright")
+    found = [f for f in root.glob("ffmpeg-*/ffmpeg-*") if f.is_file() and os.access(f, os.X_OK)]
+    if not found:
+        raise SystemExit(f"shoot: Playwright's ffmpeg not found under {root}. Install it with: {INSTALL_CMD}")
+
+    def build(f: Path) -> int:
+        tail = f.parent.name.rsplit("-", 1)[1]
+        return int(tail) if tail.isdigit() else -1
+    return max(found, key=build)
+
+
+def reencode(src: Path, dst: Path) -> dict:
+    ffmpeg = playwright_ffmpeg()
+    args = ["-an", "-c:v", "libvpx-vp9", "-crf", str(VIDEO_CRF), "-b:v", "0", "-deadline", "good",
+            "-cpu-used", "4", "-row-mt", "1"]
+    r = subprocess.run([str(ffmpeg), "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), *args, str(dst)],
+                       capture_output=True, text=True, timeout=600)
+    if r.returncode != 0:
+        raise SystemExit(f"shoot: re-encoding the recording failed: {r.stderr[-500:]}")
+    return {"ffmpeg": f"{ffmpeg.parent.name}/{ffmpeg.name}", "args": args}
+
+
+def video_info(sess: Session, path: Path) -> dict:
+    """Duration and frame size of a recorded webm, read back from the file by Chromium itself."""
+    ctx = sess.browser.new_context()
+    ctx.route("**/__opp_video.webm", lambda route: route.fulfill(path=str(path), content_type="video/webm"))
+    page = ctx.new_page()
+    page.goto(sess.base, wait_until="load")
+    info = page.evaluate(JS_VIDEO, sess.base + "__opp_video.webm")
+    ctx.close()
+    return info
+
+
+def wait_quiet(limit: float, max_wait_s: float) -> list[float]:
+    """Wait until the 1-minute load average is at or below `limit`; the load averages then."""
+    t0 = time.monotonic()
+    while os.getloadavg()[0] > limit:
+        if time.monotonic() - t0 > max_wait_s:
+            raise SystemExit(f"shoot: the 1-minute load stayed above {limit} for {max_wait_s:.0f} s "
+                             f"(now {os.getloadavg()[0]:.2f}); frame time not measured")
+        time.sleep(15)
+    return [round(x, 2) for x in os.getloadavg()]
+
+
+def quiet_frame_time(sess: Session, variant: str, max_wait_s: float, attempts: int = 3) -> dict:
+    """Frame time measured only while the machine is quiet: the 1-minute load is at most
+    LOAD_LIMIT before and after the measurement, or it is taken again."""
+    tries = []
+    for _ in range(attempts):
+        before = wait_quiet(LOAD_LIMIT, max_wait_s)
+        ft = frame_time(sess, variant)
+        after = [round(x, 2) for x in os.getloadavg()]
+        tries.append({"load_before": before, "load_after": after, "work_p95_ms": round(ft["work_ms"]["p95"], 2)})
+        if after[0] <= LOAD_LIMIT:
+            ft["load_gate"] = {"limit_1min": LOAD_LIMIT, "load_before": before, "load_after": after, "attempts": tries}
+            return ft
+    raise SystemExit(f"shoot: the 1-minute load rose above {LOAD_LIMIT} during every frame-time run of {variant}: {tries}")
+
+
+def rel(path: Path) -> str:
+    """A path as recorded in the evidence: relative to the repository when inside it."""
+    path = path.resolve()
+    return path.relative_to(REPO).as_posix() if path.is_relative_to(REPO) else str(path)
+
+
+def folder_bytes(root: Path) -> int:
+    return sum(f.stat().st_size for f in root.rglob("*") if f.is_file())
+
+
+def evidence(site: Path, out: Path, frames: int = 6, gap_ms: int = 450, max_wait_s: float = 3600,
+             variants: list[str] | None = None) -> dict:
     from playwright.sync_api import sync_playwright  # noqa: PLC0415
     summary: dict = {"command": "uv run tools/dev/shoot.py evidence", "source": source_state(),
                      "generated_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                      "playwright": PLAYWRIGHT_PIN, "machine": platform.machine(), "install": INSTALL_CMD,
-                     "fixture": "tests/site fixture index (synthetic data, not real problems)", "variants": {}}
+                     "fixture": "tests/site fixture index (synthetic data, not real problems)",
+                     "stills": {"seed": STILL_SEED, "freeze": STILL_FREEZE, "dprs": list(STILL_DPRS)},
+                     "variants": {}, "videos": {}, "idea": []}
     field_js = (site / "assets" / "field.js").read_bytes()
     summary["script_gzip6_bytes"] = len(gzip.compress(field_js, compresslevel=6, mtime=0))
-    with sync_playwright() as pw, serve(site) as base:
+    with sync_playwright() as pw, serve(site) as base, tempfile.TemporaryDirectory(prefix="opp-video-") as vtmp:
         sess = Session(pw, base)
         summary["browser"] = sess.version
-        for v in VARIANTS:
+        # Section 00 "The idea" (D-042): the section itself, at each evidence width, DPR 2. It is the
+        # same for every variant (no canvas), so it is shot once, on the default background.
+        idir = out / "idea"
+        if idir.exists():
+            shutil.rmtree(idir)
+        idir.mkdir(parents=True)
+        for (w, h) in VIEWPORTS:
+            ctx = sess.context(w, h, IDEA_DPR)
+            page, ilog = sess.open(ctx, f"?seed={STILL_SEED}&freeze={STILL_FREEZE}", settle_ms=300)
+            path = idir / f"{w}x{h}-dpr{IDEA_DPR}.png"
+            page.locator("#idea").screenshot(path=str(path))
+            summary["idea"].append({"path": rel(path), "viewport": [w, h], "dpr": IDEA_DPR,
+                                    "probe": {k: x for k, x in page.evaluate(JS_IDEA).items() if k != "text"},
+                                    "errors": ilog["console_errors"] + ilog["page_errors"]})
+            ctx.close()
+        for v in variants or VARIANTS:
             vdir = out / v
             if vdir.exists():
                 shutil.rmtree(vdir)
@@ -943,7 +1441,7 @@ def evidence(site: Path, out: Path, frames: int = 6, gap_ms: int = 450) -> dict:
                 for i in range(frames):
                     path = vdir / f"{name}-rec-{i:02d}.png"
                     page.screenshot(path=str(path), clip=clip)
-                    recs.append(path.relative_to(REPO).as_posix())
+                    recs.append(rel(path))
                     page.wait_for_timeout(gap_ms)
                 shot = vdir / f"{name}.png"
                 page.screenshot(path=str(shot), full_page=True)
@@ -955,15 +1453,31 @@ def evidence(site: Path, out: Path, frames: int = 6, gap_ms: int = 450) -> dict:
                     "contrast": {"texts": len(rep["contrast"]), "failures": fails,
                                  "min_ratio": min((c["ratio"] for c in rep["contrast"]), default=None)},
                     "cls": rep["cls"]["cls"], "field": page.evaluate(JS_STATS),
-                    "screenshot": shot.relative_to(REPO).as_posix(), "recording": recs, "recording_gap_ms": gap_ms,
+                    "screenshot": rel(shot), "recording": recs, "recording_gap_ms": gap_ms,
                 }
                 ctx.close()
+                # Stills: the hero of one seeded, frozen frame at each device pixel ratio.
+                stills = []
+                for dpr in STILL_DPRS:
+                    ctx = sess.context(w, h, dpr)
+                    page, slog = sess.open(ctx, f"?bg={v}&seed={STILL_SEED}&freeze={STILL_FREEZE}", settle_ms=300)
+                    hero = page.evaluate(JS_LAYOUT)["hero"]
+                    path = vdir / f"{name}-dpr{dpr}-seed{STILL_SEED}-freeze{STILL_FREEZE}.png"
+                    page.screenshot(path=str(path), clip={"x": 0, "y": max(0, hero[1]), "width": w,
+                                                          "height": min(h, hero[3]) - max(0, hero[1])})
+                    st = page.evaluate(JS_STATS)
+                    stills.append({"path": rel(path), "dpr": dpr,
+                                   "url": f"/?bg={v}&seed={STILL_SEED}&freeze={STILL_FREEZE}",
+                                   "mode": st["mode"], "variant": st["variant"],
+                                   "errors": slog["console_errors"] + slog["page_errors"]})
+                    ctx.close()
+                metrics["stills"] = stills
                 if (w, h) == (1440, 900):
-                    ft = frame_time(sess, v)
-                    metrics["frame_time"] = ft
+                    metrics["frame_time"] = quiet_frame_time(sess, v, max_wait_s)
                 (vdir / f"{name}.json").write_text(json.dumps(metrics, indent=1) + "\n", encoding="utf-8")
                 summary["variants"][v][name] = {
                     "screenshot": metrics["screenshot"], "recording": recs[0].rsplit("-rec-", 1)[0] + "-rec-NN.png",
+                    "stills": [x["path"] for x in stills],
                     "page_weight_bytes": metrics["page_weight_bytes"], "console_errors": len(metrics["console_errors"]),
                     "third_party_requests": len(metrics["third_party_requests"]),
                     "contrast_failures": len(fails), "min_contrast": metrics["contrast"]["min_ratio"], "cls": metrics["cls"],
@@ -973,10 +1487,38 @@ def evidence(site: Path, out: Path, frames: int = 6, gap_ms: int = 450) -> dict:
                         "late_frame_share": round(metrics["frame_time"]["interval_ms"]["late_share"], 4),
                         "frame_time_pass": metrics["frame_time"]["pass"],
                         "load_avg_during_frame_time": [round(x, 2) for x in metrics["frame_time"]["load_avg"]],
+                        "load_gate": metrics["frame_time"]["load_gate"],
                         "cpus": metrics["frame_time"]["cpus"]} if "frame_time" in metrics else {}),
                 }
+            # A real recording: the live page (seeded) at 1440x900 for VIDEO_SECONDS, as webm.
+            vw, vh = VIDEO_SIZE
+            ctx = sess.context(vw, vh, record_video_dir=vtmp, record_video_size={"width": vw, "height": vh})
+            page, vlog = sess.open(ctx, f"?bg={v}&seed={STILL_SEED}", settle_ms=VIDEO_SECONDS * 1000)
+            vstats = page.evaluate(JS_STATS)
+            video = page.video
+            ctx.close()
+            raw = Path(vtmp) / f"{v}-recorded.webm"
+            video.save_as(str(raw))
+            vpath = vdir / f"{vw}x{vh}.webm"
+            encode = reencode(raw, vpath)
+            info = video_info(sess, vpath)
+            summary["videos"][v] = {"path": rel(vpath), "url": f"/?bg={v}&seed={STILL_SEED}",
+                                    "viewport": [vw, vh], "dpr": 1, "page_seconds": VIDEO_SECONDS,
+                                    "duration_s": round(info["duration"], 3), "frame": [info["width"], info["height"]],
+                                    "bytes": vpath.stat().st_size, "recorded_bytes": raw.stat().st_size, "reencode": encode,
+                                    "frames_drawn": vstats["frames"], "mode": vstats["mode"],
+                                    "errors": vlog["console_errors"] + vlog["page_errors"]}
         sess.close()
-    (out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
+    summary["evidence_limit_bytes"] = EVIDENCE_LIMIT_BYTES
+    summary_path = out / "summary.json"
+    # The folder's size including this summary: written until the recorded number is stable.
+    summary["evidence_bytes"] = 0
+    for _ in range(4):
+        summary_path.write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
+        size = folder_bytes(out)
+        if size == summary["evidence_bytes"]:
+            break
+        summary["evidence_bytes"] = size
     return summary
 
 
@@ -986,6 +1528,10 @@ def main(argv: list[str] | None = None) -> int:
     e = sub.add_parser("evidence", help="screenshots, recordings and numbers per variant and viewport")
     e.add_argument("--out", type=Path, default=REPO / "docs" / "build" / "evidence" / "landing")
     e.add_argument("--site", type=Path, help="a built site (default: build the fixture site)")
+    e.add_argument("--max-wait", type=float, default=3600,
+                   help=f"seconds to wait for a 1-minute load at or below {LOAD_LIMIT} before each frame-time run")
+    e.add_argument("--variant", action="append", choices=VARIANTS,
+                   help="only this variant (repeatable; a trial run, since summary.json then lists only these)")
     c = sub.add_parser("check", help="every browser measurement for S2, S3 and tests/landing, as JSON")
     c.add_argument("--json", type=Path, required=True)
     c.add_argument("--site", action="append", default=[], help="NAME=DIR, NAME in rich, empty")
@@ -993,13 +1539,24 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory(prefix="opp-shoot-") as tmp:
         if a.cmd == "evidence":
             site = a.site or build_rich_site(Path(tmp))
-            summary = evidence(site, a.out)
+            summary = evidence(site, a.out, max_wait_s=a.max_wait, variants=a.variant or None)
             for v, per in summary["variants"].items():
                 for vp, m in per.items():
                     print(f"{v:8s} {vp:9s} weight={m['page_weight_bytes']}B errors={m['console_errors']} "
                           f"third-party={m['third_party_requests']} contrast-fail={m['contrast_failures']} cls={m['cls']:.4f}"
-                          + (f" work-p95={m['frame_work_p95_ms']}ms late={m['late_frame_share']}" if "frame_work_p95_ms" in m else ""))
-            print(f"shoot: wrote {a.out}")
+                          + (f" work-p95={m['frame_work_p95_ms']}ms late={m['late_frame_share']}"
+                             f" load={m['load_gate']['load_before'][0]}->{m['load_gate']['load_after'][0]}"
+                             if "frame_work_p95_ms" in m else ""))
+                vid = summary["videos"][v]
+                print(f"{v:8s} video {vid['path']} {vid['duration_s']} s {vid['frame'][0]}x{vid['frame'][1]} {vid['bytes']}B")
+            print(f"shoot: wrote {a.out} ({summary['evidence_bytes']} bytes, limit {EVIDENCE_LIMIT_BYTES})")
+            if summary["evidence_bytes"] >= EVIDENCE_LIMIT_BYTES:
+                print("shoot: the evidence folder is over its size limit", file=sys.stderr)
+                return 1
+            short = [v for v, vid in summary["videos"].items() if not vid["duration_s"] >= 10]
+            if short:
+                print(f"shoot: recordings shorter than 10 s: {short}", file=sys.stderr)
+                return 1
             return 0
         sites = {}
         for item in a.site:

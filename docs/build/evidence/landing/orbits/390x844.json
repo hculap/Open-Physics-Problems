@@ -7,19 +7,19 @@
  "url": "/?bg=orbits",
  "console_errors": [],
  "third_party_requests": [],
- "page_weight_bytes": 117587,
+ "page_weight_bytes": 128838,
  "requests": [
   {
    "url": "/?bg=orbits",
    "status": 200,
    "type": "document",
-   "bytes": 17192
+   "bytes": 20578
   },
   {
    "url": "/assets/site.css",
    "status": 200,
    "type": "stylesheet",
-   "bytes": 14865
+   "bytes": 17368
   },
   {
    "url": "/assets/fonts/ibm-plex-sans-latin-400-normal.woff2",
@@ -43,21 +43,21 @@
    "url": "/assets/field.js",
    "status": 200,
    "type": "script",
-   "bytes": 31206
+   "bytes": 36568
   }
  ],
  "contrast": {
-  "texts": 245,
+  "texts": 282,
   "failures": [],
   "min_ratio": 5.65
  },
  "cls": 0,
  "field": {
   "variant": "orbits",
-  "seed": 3602928238,
+  "seed": 3159606423,
   "mode": "live",
-  "frames": 383,
-  "steps": 628,
+  "frames": 388,
+  "steps": 633,
   "particles": 33,
   "target": 33,
   "shed": 0,
@@ -76,5 +76,23 @@
   "docs/build/evidence/landing/orbits/390x844-rec-04.png",
   "docs/build/evidence/landing/orbits/390x844-rec-05.png"
  ],
- "recording_gap_ms": 450
+ "recording_gap_ms": 450,
+ "stills": [
+  {
+   "path": "docs/build/evidence/landing/orbits/390x844-dpr2-seed1-freeze900.png",
+   "dpr": 2,
+   "url": "/?bg=orbits&seed=1&freeze=900",
+   "mode": "freeze",
+   "variant": "orbits",
+   "errors": []
+  },
+  {
+   "path": "docs/build/evidence/landing/orbits/390x844-dpr1-seed1-freeze900.png",
+   "dpr": 1,
+   "url": "/?bg=orbits&seed=1&freeze=900",
+   "mode": "freeze",
+   "variant": "orbits",
+   "errors": []
+  }
+ ]
 }

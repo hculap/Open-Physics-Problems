@@ -24,7 +24,7 @@ def test_particles_are_drawn_in_ink(probe):
     assert layer["inked"] > 500
     ink = rgb(TOKENS["ink"])
     assert layer["colours"]
-    for c in colour_keys(layer["colours"]):   # pixels with alpha >= 128: 8-bit rounding only
+    for c in colour_keys(layer["colours"]):   # pixels with alpha >= 128, read from a float16 canvas, rounded to 8 bits
         assert all(abs(c[i] - ink[i]) <= 4 for i in range(3)), c
 
 
@@ -223,18 +223,33 @@ def test_pair_tracks_curl_in_opposite_directions(probe):
     assert len(handed) == 1        # one field: the same charge always curls the same way
 
 
+def _rise_then_fall(values) -> int:
+    """Index of the single peak of a sequence that never falls before it and never rises after
+    it; fails the test otherwise."""
+    peak = max(range(len(values)), key=lambda i: values[i])
+    assert all(x <= y for x, y in zip(values[:peak], values[1:peak + 1])), values
+    assert all(x >= y for x, y in zip(values[peak:], values[peak + 1:])), values
+    return peak
+
+
 @pytest.mark.req("R-F-42")
 def test_pair_tracks_fade_and_are_removed(probe):
     pr, by_parent = _pairs(probe)
     life_steps = pr["life"] / pr["dt"]
+    fade_in = probe["sim"]["constants"]["PAIR_IN"]
     assert pr["alpha_at_life"] == 0
+    # A track fades in over its first PAIR_IN seconds (DC-05), then fades out to zero at its
+    # lifetime: one rise, then never brighter again.
     ta = probe["sim"]["track_alpha"]
-    assert all(x[1] >= y[1] for x, y in zip(ta, ta[1:])) and ta[-1][1] == 0
+    assert ta[0][1] == 0 and ta[-1][1] == 0
+    peak = _rise_then_fall([a for _age, a in ta])
+    assert 0 < ta[peak][0] <= fade_in + 1e-9 and ta[peak][1] > 0.5
     for tracks in by_parent.values():
         for t in tracks:
-            assert all(x >= y for x, y in zip(t["alpha"], t["alpha"][1:]))
+            _rise_then_fall(t["alpha"])
             if t["born"] + life_steps + 2 < pr["end"]:
                 assert t["last"] - t["born"] + 1 <= life_steps + 1      # gone after its lifetime
+                assert t["alpha"][0] < max(t["alpha"])                  # and it faded in
 
 
 @pytest.mark.req("R-F-43")
