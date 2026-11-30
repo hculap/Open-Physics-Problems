@@ -552,7 +552,8 @@ def create_baseline_text(inst: o.Instance, fetch: Fetch = http_get, today: _dt.d
 # Command line
 # ---------------------------------------------------------------------------
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, fetch: Fetch = http_get) -> int:
+    """Command line. `fetch` is replaced only by unit tests; the command line always fetches live."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--verify", action="store_true", help="re-fetch every published value (check N8)")
@@ -563,14 +564,14 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     try:
         if a.verify:
-            findings = verify(REPO, a.family)
+            findings = verify(REPO, a.family, fetch)
             for f in findings:
                 print(f.line())
             bad = sum(not f.ok for f in findings)
             print(f"VERIFY: {len(findings) - bad} matched, {bad} failed")
             return 1 if bad else 0
         if a.recompute:
-            reports = recompute(REPO, a.family, a.instance)
+            reports = recompute(REPO, a.family, a.instance, fetch)
             for r in reports:
                 print(json.dumps(r, sort_keys=True))
             bad = sum(not r["ok"] for r in reports)
@@ -583,7 +584,7 @@ def main(argv: list[str] | None = None) -> int:
             target = o.problem_dir(REPO, inst.family) / inst.baseline
             if target.exists():
                 raise o.ContractError(f"{target.relative_to(REPO)} exists; --create never overwrites")
-            text = create_baseline_text(inst)
+            text = create_baseline_text(inst, fetch)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding="utf-8")
             print(f"wrote {target.relative_to(REPO)}")
