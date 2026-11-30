@@ -66,8 +66,8 @@ SANDBOX_PROBE = ("--ro-bind", "/", "/", "--unshare-all", "true")
 NOT_INSTALLED = "this judge is not installed yet"
 NOTICE = ("Diagnostic only: this receipt comes from a local run and is not the authoritative result. "
           "Only the record run in CI counts, and anyone can write a receipt by hand.")
-UNSANDBOXED_NOTICE = ("UNSANDBOXED: the Lean file ran with the solver's own permissions, outside the "
-                      "sandbox, at the solver's explicit request (--unsandboxed).")
+UNSANDBOXED_NOTICE = ("UNSANDBOXED: the solver asked for --unsandboxed; in this mode the Lean judge runs the "
+                      "file with the solver's own permissions, outside the sandbox.")
 UNSANDBOXED_WARNING = ("WARNING: --unsandboxed runs this Lean file with your own permissions, outside the "
                        "sandbox. A Lean file is a program that runs while it is checked. The agent protocol "
                        "(AGENTS.md, Safety) forbids this for any file the agent did not write itself.")
@@ -1105,6 +1105,9 @@ def pr_body(repo: Path, plan: dict) -> str:
     if receipt:
         intro = ("Local receipt from `opp verify` (diagnostic only, never authoritative; CI judges the "
                  "current revision):")
+        # `host` describes the solver's machine (paths, platform); only the run id goes into a public PR.
+        receipt = dict(receipt, host={"run_id": (receipt.get("host") or {}).get("run_id")},
+                       seconds=float(receipt["seconds"]))     # parsed as an exact Decimal; a JSON number again
         lines += [intro, "", "```json", dumps(receipt).rstrip("\n"), "```"]
     else:
         lines += ["No local receipt for these bytes was found (`opp verify` writes one)."]
