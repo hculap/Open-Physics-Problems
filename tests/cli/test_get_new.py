@@ -6,7 +6,16 @@ import hashlib
 import json
 
 import pytest
-from cli_helpers import SELFTEST, add_formal_family, base_env, commit_all, make_clone, o, opp, tool_path
+from cli_helpers import (
+    SELFTEST,
+    add_formal_family,
+    base_env,
+    commit_all,
+    make_clone,
+    o,
+    opp,
+    tool_path,
+)
 
 
 @pytest.fixture(scope="module")
@@ -88,9 +97,10 @@ def test_new_names_the_file_by_date_and_the_hash_of_its_bytes(repo, tmp_path):
     assert r.returncode == 0, r.stderr
     rel = r.stdout.strip()
     data = (repo / rel).read_bytes()
-    today = dt.datetime.now(dt.timezone.utc).date().isoformat()
+    today = dt.datetime.now(dt.UTC).date().isoformat()
     assert rel == f"problems/selftest/solutions/n-0004/hash-check/{today}-{hashlib.sha256(data).hexdigest()[:7]}.json"
-    assert not list((repo / rel).parent.glob(".opp-new-*"))
+    assert [p.name for p in (repo / rel).parent.iterdir()] == [(repo / rel).name]
+    assert not list((repo / ".opp" / "new").iterdir())      # the staging copy was moved, not left behind
 
 
 def test_new_takes_the_payload_from_an_optimizer_output(repo, tmp_path):
@@ -113,7 +123,7 @@ def test_new_takes_the_payload_from_an_optimizer_output(repo, tmp_path):
     (("selftest/n-0002", "--agent", "a", "--model", "m", "--login", "x2", "--derived-from", "../../etc"),
      "--derived-from must be"),
     (("cli-formal/v1", "--agent", "evil -/ close", "--model", "m", "--login", "x3"), "the Lean header would be invalid"),
-    (("cli-formal/v1", "--agent", "café", "--model", "m", "--login", "x4"), "the Lean header would be invalid"),
+    (("cli-formal/v1", "--agent", "caf\u00e9", "--model", "m", "--login", "x4"), "the Lean header would be invalid"),
     (("selftest/n-0002", "--model", "m", "--login", "x5"), "pass --agent or set OPP_AGENT"),
     (("selftest", "--agent", "a", "--model", "m", "--login", "x6"), "selftest has 4 instances; name one"),
 ], ids=["control-char", "bad-login", "bad-derived", "lean-close-comment", "lean-non-ascii", "no-agent", "no-instance"])

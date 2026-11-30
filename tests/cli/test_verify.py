@@ -4,7 +4,17 @@ from __future__ import annotations
 import json
 
 import pytest
-from cli_helpers import SELFTEST, base_env, commit_all, git, make_clone, o, opp, receipt_of, tc
+from cli_helpers import (
+    SELFTEST,
+    base_env,
+    commit_all,
+    git,
+    make_clone,
+    o,
+    opp,
+    receipt_of,
+    tc,
+)
 
 
 @pytest.fixture(scope="module")

@@ -8,8 +8,18 @@ import re
 import sys
 
 import pytest
-from cli_helpers import (TOOLS, add_formal_family, base_env, commit_all, git, make_clone, o, opp, receipt_of,
-                         tool_path)
+from cli_helpers import (
+    TOOLS,
+    add_formal_family,
+    base_env,
+    commit_all,
+    git,
+    make_clone,
+    o,
+    opp,
+    receipt_of,
+    tool_path,
+)
 
 COMMANDS = ("list", "show", "get", "setup", "new", "verify", "submit", "check-pr")
 
@@ -19,7 +29,7 @@ def test_opp_provides_the_eight_subcommands(tmp_path):
     clone = make_clone(tmp_path / "clone")
     r = opp(clone, "--help", env=base_env(tmp_path))
     assert r.returncode == 0, r.stderr
-    listed = re.findall(r"^    (\S+)\s{2,}", r.stdout, re.M)
+    listed = re.findall(r"^    (\S+)\s{2,}", r.stdout, re.MULTILINE)
     assert tuple(listed) == COMMANDS
     for cmd in COMMANDS:
         r = opp(clone, cmd, "--help", env=base_env(tmp_path))

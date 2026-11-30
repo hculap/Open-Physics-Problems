@@ -13,7 +13,15 @@ Accepted and rejected Lean outcomes need the real Lean judge (slice lean) and ar
 from __future__ import annotations
 
 import pytest
-from cli_helpers import TOOLS, add_formal_family, base_env, commit_all, make_clone, opp, receipt_of
+from cli_helpers import (
+    TOOLS,
+    add_formal_family,
+    base_env,
+    commit_all,
+    make_clone,
+    opp,
+    receipt_of,
+)
 
 FAMILY = "cli-formal"
 

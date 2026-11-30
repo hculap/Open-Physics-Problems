@@ -13,7 +13,17 @@ import shlex
 import subprocess
 
 import pytest
-from cli_helpers import (SELFTEST, add_formal_family, base_env, commit_all, git, make_clone, o, opp, tool_path)
+from cli_helpers import (
+    SELFTEST,
+    add_formal_family,
+    base_env,
+    commit_all,
+    git,
+    make_clone,
+    o,
+    opp,
+    tool_path,
+)
 
 UPSTREAM = "upstream-owner/Open-Physics-Problems"
 TITLE = "Add a solution for selftest/n-0002"
@@ -80,7 +90,7 @@ def test_submit_prints_the_exact_commands_and_they_commit_exactly_one_file(repo,
     src.write_text(src.read_text().replace('"method": ""', '"method": "hand-tuned"'))
     data = src.read_bytes()
     h7 = hashlib.sha256(data).hexdigest()[:7]
-    today = dt.datetime.now(dt.timezone.utc).date().isoformat()
+    today = dt.datetime.now(dt.UTC).date().isoformat()
     dest = f"problems/selftest/solutions/n-0002/solver/{today}-{h7}.json"
     branch = f"opp/selftest-n-0002-{h7}"
     steps = printed(submit(repo, tmp_path, str(src), "--login", "solver"))

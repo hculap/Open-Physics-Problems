@@ -4,8 +4,17 @@ from __future__ import annotations
 import json
 
 import pytest
-from cli_helpers import (SELFTEST, add_formal_family, add_numeric_family, base_env, commit_all, make_clone, o, opp,
-                         write_index)
+from cli_helpers import (
+    SELFTEST,
+    add_formal_family,
+    add_numeric_family,
+    base_env,
+    commit_all,
+    make_clone,
+    o,
+    opp,
+    write_index,
+)
 
 RECORD = {"login": "ada", "score": {"lo": "0.5", "hi": "0.5000000001"}, "provisional": False,
           "first_seen": "2026-11-01T00:00:00Z"}
@@ -45,7 +54,7 @@ def test_list_is_grouped_and_hides_drafts_and_self_tests(world):
     assert r.returncode == 0, r.stderr
     text = r.stdout
     assert "selftest" not in text and "cli-formal-self" not in text
-    record_at, object_at = text.index("\nOpen · record\n"), text.index("\nOpen · object\n")
+    record_at, object_at = text.index("\nOpen \u00b7 record\n"), text.index("\nOpen \u00b7 object\n")
     assert record_at < text.index("cli-demo/n-0002") < object_at < text.index("cli-qi/n-0004")
     assert "2 problem instance(s). Drafts are hidden; pass --drafts to see them." in text
 
@@ -149,8 +158,8 @@ def test_an_index_that_breaks_its_schema_is_refused(world, tmp_path):
 def test_terminal_control_characters_from_main_are_neutralised(tmp_path):
     clone = make_clone(tmp_path / "clone")
     stmt = clone / "problems" / "selftest" / "statement.md"
-    stmt.write_text("# Title\n\x1b]0;owned\x07 text \x1b[31mred‮\n", encoding="utf-8")
+    stmt.write_text("# Title\n\x1b]0;owned\x07 text \x1b[31mred\u202e\n", encoding="utf-8")
     r = opp(clone, "show", "selftest/n-0002", env=base_env(tmp_path))
     assert r.returncode == 0, r.stderr
-    assert "\x1b" not in r.stdout and "\x07" not in r.stdout and "‮" not in r.stdout
-    assert "�]0;owned� text �[31mred�" in r.stdout
+    assert "\x1b" not in r.stdout and "\x07" not in r.stdout and "\u202e" not in r.stdout
+    assert "\ufffd]0;owned\ufffd text \ufffd[31mred\ufffd" in r.stdout

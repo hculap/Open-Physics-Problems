@@ -6,8 +6,17 @@ import hashlib
 import re
 
 import pytest
-from cli_helpers import (SELFTEST, add_formal_family, add_numeric_family, base_env, commit_all, git, make_clone, o,
-                         opp)
+from cli_helpers import (
+    SELFTEST,
+    add_formal_family,
+    add_numeric_family,
+    base_env,
+    commit_all,
+    git,
+    make_clone,
+    o,
+    opp,
+)
 
 NEW = ("--agent", "a", "--model", "m", "--human-role", "none")
 
@@ -27,7 +36,7 @@ def check(repo, tmp_path, *args):
 
 
 def route_of(result) -> str:
-    m = re.search(r"^route: (\S+)$", result.stdout, re.M)
+    m = re.search(r"^route: (\S+)$", result.stdout, re.MULTILINE)
     assert m, result.stdout + result.stderr
     return m.group(1)
 

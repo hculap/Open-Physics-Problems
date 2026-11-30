@@ -26,11 +26,25 @@ for _p in (TOOLS, REPO / "problems" / "thomson" / "tests"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-import oppcore as o  # noqa: E402
-import thomson_cases as tc  # noqa: E402
+import oppcore as o
+import thomson_cases as tc
 
-__all__ = ["REPO", "SELFTEST", "o", "tc", "opp", "make_clone", "git", "commit_all", "base_env",
-           "add_numeric_family", "add_formal_family", "write_index", "receipt_of", "tool_path"]
+__all__ = [
+    "REPO",
+    "SELFTEST",
+    "add_formal_family",
+    "add_numeric_family",
+    "base_env",
+    "commit_all",
+    "git",
+    "make_clone",
+    "o",
+    "opp",
+    "receipt_of",
+    "tc",
+    "tool_path",
+    "write_index",
+]
 
 SELFTEST = REPO / "problems" / "selftest"
 UV = shutil.which("uv")

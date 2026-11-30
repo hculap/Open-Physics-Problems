@@ -8,14 +8,38 @@ real self-test verifier in its pinned environment.
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
-from cli_helpers import SELFTEST, base_env, git, make_clone, o, opp, receipt_of, tc, tool_path
+from cli_helpers import (
+    SELFTEST,
+    base_env,
+    git,
+    make_clone,
+    o,
+    opp,
+    receipt_of,
+    tc,
+    tool_path,
+)
 
 # A verifier that exits non-zero: the judge must report `error` (RULES 1.1), as in tests/judge.
 CRASHING_VERIFIER = ('# /// script\n# requires-python = ">=3.12"\n# dependencies = []\n# [tool.uv]\n'
                      '# exclude-newer = "2026-11-01T00:00:00Z"\n# ///\nimport sys\nsys.exit(1)\n')
+
+
+def remove_script_environment(script: Path, env: dict) -> None:
+    """Remove the uv script environment a direct `uv run --script` made for this copy, as the judge
+    does after each run, so the test leaves nothing in the shared uv cache."""
+    r = subprocess.run([tool_path("uv"), "python", "find", "--script", str(script)], capture_output=True, text=True,
+                       env=env, timeout=120, check=False)
+    lines = r.stdout.strip().splitlines()
+    if r.returncode == 0 and len(lines) == 1:
+        env_dir = Path(lines[0]).parent.parent
+        if env_dir.parent.name == "environments-v2" and env_dir.name.startswith("verifier-"):
+            shutil.rmtree(env_dir, ignore_errors=True)
 
 
 @pytest.mark.C1
@@ -53,9 +77,13 @@ def test_solver_loop_from_an_empty_directory(tmp_path):
         assert (got / rel).read_bytes() == (SELFTEST / rel).read_bytes(), rel
     request = json.dumps({"params": {"n": 2},
                           "payload": json.loads((got / "starter" / "n-0002.json").read_text())["payload"]})
-    v = subprocess.run([tool_path("uv"), "run", "--quiet", "--script", str(got / "verifier.py")], input=request,
-                       capture_output=True, text=True, cwd=work, timeout=600, env=env, check=False)
-    assert v.returncode == 0 and json.loads(v.stdout)["outcome"] == "accepted", v.stderr
+    script = got / "verifier.py"
+    try:
+        v = subprocess.run([tool_path("uv"), "run", "--quiet", "--script", str(script)], input=request,
+                           capture_output=True, text=True, cwd=work, timeout=600, env=env, check=False)
+        assert v.returncode == 0 and json.loads(v.stdout)["outcome"] == "accepted", v.stderr
+    finally:
+        remove_script_environment(script, env)
 
     # setup: git and uv are all the numeric loop needs
     r = opp(clone, "setup", own=True, env=env)
