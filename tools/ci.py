@@ -99,6 +99,10 @@ ORIGIN_CALLS = 150
 # for the head and each of those commits.
 SNAPSHOT_CALLS = 150
 PR_SNAPSHOT_CALLS = 2 * PATH_COMMIT_CAP + 5
+# SR4-01: GitHub serves at most 1,000 runs of an Actions run listing filtered by `event` or `head_sha`
+# (10 pages of 100; page 11 comes back empty with total_count 0, observed on python/cpython on
+# 2026-11-30). Reaching it is a read limit.
+RUN_LISTING_CAP = 1000
 MAX_RECORD_FILES = 500               # RULES 2.1: record files read per (path, hash) by the gate
 BOT_NAME = "github-actions[bot]"
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
@@ -385,7 +389,16 @@ class GitHub:
     def post(self, path: str, body: Any) -> Any:
         return self.request("POST", path, None, body)
 
-    def paginate(self, path: str, params: dict | None = None, key: str | None = None, max_pages: int = 50) -> list:
+    def paginate(self, path: str, params: dict | None = None, key: str | None = None, max_pages: int = 50,
+                 cap: int | None = None) -> list:
+        """Every page of a listing, 100 a page. A listing that is not read in full raises ReadLimit:
+        more than `max_pages` pages, fewer entries than the largest total_count any page reported
+        (SR4-01: past its cap GitHub answers an empty page with total_count 0, so the last page's
+        count proves nothing), or, with `cap`, as many entries as GitHub serves for that listing at
+        most (SR4-01: `cap` entries are either the whole listing or its newest part, and nothing tells
+        them apart)."""
+        if cap is not None:
+            max_pages = min(max_pages, -(-cap // 100))
         out: list = []
         total = None
         for page in range(1, max_pages + 1):
@@ -396,19 +409,22 @@ class GitHub:
                 if not isinstance(data, dict) or not isinstance(data.get(key), list):
                     raise APIError(f"GET {path}: no `{key}` list in the response")
                 if isinstance(data.get("total_count"), int):
-                    total = data["total_count"]
+                    total = data["total_count"] if total is None else max(total, data["total_count"])
                 items = data[key]
             else:
                 if not isinstance(data, list):
                     raise APIError(f"GET {path}: expected a list")
                 items = data
             out.extend(items)
+            if cap is not None and len(out) >= cap:
+                raise ReadLimit(f"GET {path}: the listing reached {len(out)} entries, the most GitHub serves for it "
+                                f"({cap}), so its oldest entries may be missing")
             if len(items) < 100:
                 break
         else:
             raise ReadLimit(f"GET {path}: more than {max_pages} pages; the listing would be truncated")
         if total is not None and len(out) < total:
-            raise APIError(f"GET {path}: listing truncated ({len(out)} of {total})")
+            raise ReadLimit(f"GET {path}: the listing stopped short ({len(out)} of {total})")
         return out
 
     def download(self, url: str, limit: int = 20 * 1024 * 1024) -> bytes:
@@ -690,9 +706,12 @@ class Priority:
         return self._blob[key]
 
     def check_runs(self, head_sha: str) -> list[dict]:
+        """The check-pr `pull_request` runs on `head_sha`. SR4-01: GitHub serves at most RUN_LISTING_CAP
+        runs of a filtered listing, newest first, and anyone can add runs to any commit; a listing that
+        reaches the cap raises ReadLimit, never read as complete or as "unknown"."""
         if head_sha not in self._runs:
             runs = self.api.paginate("/actions/runs", {"head_sha": head_sha, "event": "pull_request"},
-                                     key="workflow_runs")
+                                     key="workflow_runs", cap=RUN_LISTING_CAP)
             keep = []
             for r in runs:
                 if not isinstance(r, dict):
