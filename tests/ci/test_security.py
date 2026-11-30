@@ -1219,9 +1219,14 @@ def _flooded_and_clean(tmp_path, held: str = "later", with_a: bool = True):
     return pl, (pa, a), (pb, b), (pc, c), contents
 
 
-def _held_line(pid: str, path: str, waits_for: str, commit: str) -> str:
+def _runs_of(commit: str) -> str:
+    return f"the check-pr run listing of commit {commit}"
+
+
+def _held_line(pid: str, path: str, waits_for: str, read: str) -> str:
+    """SR6-01: a held target's line names the read its stuck target stopped on."""
     return (f"- STUCK (nothing written, nobody credited, retried on the next run) held back: {pid} {path} "
-            f"waits for {waits_for} (PR #{PR_N}, commit {commit})")
+            f"waits for {waits_for} (PR #{PR_N}, stopped on {read})")
 
 
 def _records_of(pl: Pipeline) -> dict[str, dict]:
@@ -1273,17 +1278,20 @@ def test_a_flooded_target_holds_back_its_instance_and_never_stops_another(tmp_pa
     assert o.manifest_path(o.spec_id(pl.main.root, "selftest/n-0002")) not in files   # no record, no manifest
     assert outputs(env)["records_sha"] == _records_head(pl)
     lines = text.splitlines()
-    assert _held_line("selftest/n-0002", pb, pa, pl.early) in lines, text
-    assert [x for x in lines if x.startswith("- STUCK") and pa in x and "held back" not in x], text
+    assert _held_line("selftest/n-0002", pb, pa, _runs_of(pl.early)) in lines, text
+    (stuck,) = [x for x in lines if x.startswith("- STUCK") and pa in x and "held back" not in x]
+    assert f"stopped on {_runs_of(pl.early)}" in stuck, stuck
+    assert f"remedy: delete the extra check-pr runs on commit {pl.early}" in stuck, stuck
     assert "1 record(s)" in text and "0 planned target(s) without a valid report" in text, text
     fail = [line for line in lines if line.startswith("**FAIL**")]
-    assert len(fail) == 1 and f"pull request #{PR_N}" in fail[0] and pl.early in fail[0], fail
+    assert len(fail) == 1 and f"pull request #{PR_N}" in fail[0] and _runs_of(pl.early) in fail[0], fail
     assert pa in fail[0] and pb in fail[0] and "held back" in fail[0] and pc not in fail[0], fail
     assert "the most GitHub serves" in text, text
     (issue,) = api.posts("/issues")
     assert issue["title"] == f"record write stopped: selftest/n-0002 {o.bare_hex(o.sha256_id(a))[:12]}"
-    assert f"#{PR_N}" in issue["body"] and f"the read stopped on commit `{pl.early}`" in issue["body"]
+    assert f"#{PR_N}" in issue["body"] and f"- the read that stopped: {_runs_of(pl.early)}" in issue["body"]
     assert f"`{pa}`" in issue["body"] and "a read limit" in issue["body"]
+    assert f"- remedy: a maintainer deletes the extra check-pr runs on commit {pl.early}" in issue["body"]
     assert f"`{pb}` (record, submission `{o.sha256_id(b)}`)" in issue["body"] and pc not in issue["body"]
     assert "the most GitHub serves" not in issue["body"]          # validated values only, no error text
 
@@ -1331,7 +1339,7 @@ def test_a_reverify_target_on_the_stuck_instance_is_held_back_too(tmp_path):
     assert [(r["submission"]["path"], r["run"]["kind"]) for r in new_recs] == [(pc, "reverify")], text
     assert o.manifest_path(o.spec_id(pl.main.root, OTHER_INSTANCE)) in new
     assert o.manifest_path(o.spec_id(pl.main.root, "selftest/n-0002")) not in pl.records()
-    assert _held_line("selftest/n-0002", pb, pa, pl.early) in text.splitlines(), text
+    assert _held_line("selftest/n-0002", pb, pa, _runs_of(pl.early)) in text.splitlines(), text
     (fail,) = [line for line in text.splitlines() if line.startswith("**FAIL**")]
     assert pa in fail and pb in fail and pc not in fail, fail
     (issue,) = api.posts("/issues")
@@ -1398,14 +1406,18 @@ def test_an_api_error_on_one_targets_origin_is_isolated_and_named(tmp_path, wher
     assert issues and all("an API error (HTTP 502)" in i["body"] for i in issues), issues
     if where == "contents":
         assert set(_records_of(pl)) == {pc}
-        assert _held_line("selftest/n-0002", pb, pa, pl.early) in text.splitlines(), text
+        read = f"the contents of the solution path at commit {pl.early}"
+        assert _held_line("selftest/n-0002", pb, pa, read) in text.splitlines(), text
         (issue,) = issues
-        assert f"#{PR_N}" in issue["body"] and f"the read stopped on commit `{pl.early}`" in issue["body"]
+        assert f"#{PR_N}" in issue["body"] and f"- the read that stopped: {read}" in issue["body"]
+        assert "- remedy: none if it was transient: the next run retries" in issue["body"]
         assert f"`{pb}` (record" in issue["body"]
     else:
         assert pl.records() == {}                 # nothing written, no manifest without a record either
         assert len(issues) == 3 and "held back" not in text, text
         assert all("not identified" in i["body"] and pl.merge_sha in i["body"] for i in issues), issues
+        assert all(f"- the read that stopped: the pull requests of commit {pl.merge_sha}" in i["body"]
+                   for i in issues), issues
         assert "pull request not identified" in text and pl.merge_sha in text, text
 
 
@@ -1618,3 +1630,227 @@ def test_a_review_listing_past_its_pages_fails_the_route_check_closed(tmp_path, 
     text = summary_text(env)
     assert rc == 1 and "**FAIL**" in text and f"more than {ci.REVIEW_PAGES} pages" in text, text
     assert _review_listings(api) == ci.REVIEW_PAGES and api.calls <= ci.REVIEW_PAGES
+
+
+# ---------------------------------------------------------------------------
+# SR6-01: a record's review is the review of the merge; a reverify repeats its earliest record
+# SR6-02: a refused answer on one target's origin read stops that target only
+# ---------------------------------------------------------------------------
+
+MERGED_AT = "2026-11-24T12:00:00Z"          # the merge of Pipeline's PR #12
+AFTER_MERGE = "2026-11-25T08:00:00Z"
+
+
+def _review_calls(api) -> int:
+    return sum(1 for _, p, _, _ in api.log if p == f"/pulls/{PR_N}/reviews")
+
+
+def _origin_calls(api) -> list:
+    """The calls of a first_seen/review read (RULES 5.6): the merge commit's PRs, the PR, its commits and
+    reviews, contents at a commit, and a commit's run listing (not the write run's own /actions/runs/<id>)."""
+    return [(m, p, q) for m, p, q, _ in api.log
+            if p.startswith(("/commits/", "/pulls/", "/contents/")) or (p == "/actions/runs" and "head_sha" in q)]
+
+
+def _new_spec(pl: Pipeline) -> None:
+    """A new specification (version bump and a changed verifier): every recorded path becomes a reverify
+    target."""
+    yaml_p = pl.main.root / "problems" / "selftest" / "problem.yaml"
+    text = yaml_p.read_text()
+    cur = int(re.search(r"\nversion: (\d+)\n", text).group(1))
+    yaml_p.write_text(text.replace(f"\nversion: {cur}\n", f"\nversion: {cur + 1}\n", 1))
+    ver = pl.main.root / "problems" / "selftest" / "verifier.py"
+    ver.write_text(ver.read_text() + "\n# a change that moves spec_id\n")
+    pl.main.commit("A new specification")
+
+
+def test_a_review_flood_after_the_merge_never_blocks_the_records_of_that_pr(tmp_path):
+    """SR6-01 (the reviewer's probe P1): anyone can post reviews on a public PR and nobody can delete them.
+    The writer read all of the merged PR's reviews (50 pages), so 5,001 COMMENTED reviews left every
+    target of the PR stuck for good, and the alert advised deleting check-pr runs. A record's review is
+    the review of the merge (RULES 3.2): the listing is read up to the merge, once a run, so the PR's three
+    targets are written with the approval given before the merge, in one call."""
+    from ci_helpers import review
+    pl, (pa, a), (pb, b), (pc, c), contents = _flooded_and_clean(tmp_path)
+    plan_out, _ = pl.plan()
+    rdir = pl.judge(plan_out)
+    api = pl.api(contents=contents)
+    flood = [review("hculap", "APPROVED", pl.pr_head)]
+    flood += [review(f"user{k}", "COMMENTED", pl.pr_head, AFTER_MERGE) for k in range(5001)]
+    api.on("GET", f"/pulls/{PR_N}/reviews", flood)
+    rc, env, api = pl.write(plan_out, rdir, api=api)
+    assert rc == 0, summary_text(env)
+    recs = _records_of(pl)
+    assert set(recs) == {pa, pb, pc}
+    assert all(r["review"] == {"approved_by": ["hculap"], "merged_by": "hculap", "merged_at": MERGED_AT}
+               for r in recs.values()), recs
+    assert _review_calls(api) == 1
+    assert api.posts("/issues") == []
+
+
+T_BEFORE = "2026-11-20T10:00:00Z"
+
+
+@pytest.mark.parametrize("reviews, approved", [
+    ([("hculap", "APPROVED", T_BEFORE), ("bob", "APPROVED", AFTER_MERGE)], ["hculap"]),       # after: not counted
+    ([("hculap", "APPROVED", T_BEFORE), ("hculap", "CHANGES_REQUESTED", AFTER_MERGE)], ["hculap"]),
+    ([("hculap", "APPROVED", T_BEFORE), ("hculap", "CHANGES_REQUESTED", "2026-11-24T11:59:59Z")], []),
+    ([("hculap", "APPROVED", MERGED_AT)], ["hculap"]),                                          # at the merge
+    ([("hculap", "PENDING", None), ("bob", "APPROVED", None), ("carol", "APPROVED", "2026-11-24 10:00")], []),
+    ([("hculap", "APPROVED", T_BEFORE), ("hculap", "COMMENTED", T_BEFORE)], ["hculap"]),
+    ([("bob", "COMMENTED", AFTER_MERGE), ("hculap", "APPROVED", T_BEFORE)], ["hculap"]),       # same page
+])
+def test_only_reviews_submitted_by_the_merge_count(reviews, approved):
+    """SR6-01: an approval submitted after `merged_at` is not part of the merge's review, nor is a later
+    change request; one submitted by the merge is. A review without a valid `submitted_at` (PENDING has
+    none) is skipped. As before, the latest non-comment review of a login decides. A review listed after a
+    post-merge one on the same page still counts: that page is read to its end at no extra call."""
+    from ci_helpers import review
+    api = FakeGitHub().on("GET", "/pulls/12/reviews", [review(u, s, "c" * 40, at) for u, s, at in reviews])
+    assert sorted(ci.merge_approvals(api, 12, MERGED_AT)) == approved
+    assert _review_calls(api) == 1
+
+
+def test_the_review_listing_is_read_up_to_the_first_page_past_the_merge():
+    """SR6-01: 150 reviews before the merge (an approval among them on page 2), then 5,000 after it: two
+    pages are read, and nothing after the page where the merge is passed."""
+    from ci_helpers import review
+    before = [review(f"u{k}", "COMMENTED", "c" * 40) for k in range(150)]
+    before[120] = review("hculap", "APPROVED", "c" * 40)
+    after = [review(f"v{k}", "COMMENTED", "c" * 40, AFTER_MERGE) for k in range(5000)]
+    api = FakeGitHub().on("GET", "/pulls/12/reviews", before + after)
+    assert ci.merge_approvals(api, 12, MERGED_AT) == {"hculap": "c" * 40}
+    assert _review_calls(api) == 2
+
+
+def test_a_review_flood_before_the_merge_is_stuck_and_the_alert_names_the_review_listing(tmp_path):
+    """SR6-01: more than REVIEW_PAGES pages of reviews before the merge is still a read limit, within
+    REVIEW_PAGES calls. The alert and the STUCK and FAIL lines name the review listing of the PR, and
+    the remedy says what is true: reviews cannot be deleted, so no API step clears it."""
+    from ci_helpers import review
+    pl = Pipeline(tmp_path)
+    plan_out, _ = pl.plan()
+    rdir = pl.judge(plan_out)
+    api = pl.api()
+    api.on("GET", f"/pulls/{PR_N}/reviews", [review("hculap", "APPROVED", pl.pr_head)]
+           + [review(f"user{k}", "COMMENTED", pl.pr_head) for k in range(ci.REVIEW_PAGES * 100)])
+    rc, env, api = pl.write(plan_out, rdir, api=api)
+    text = summary_text(env)
+    assert rc == 1 and pl.records() == {}, text
+    assert _review_calls(api) == ci.REVIEW_PAGES
+    read = f"the review listing of pull request #{PR_N}"
+    (stuck,) = [x for x in text.splitlines() if x.startswith("- STUCK")]
+    assert f"stopped on {read}" in stuck and "no API remedy, reviews cannot be deleted" in stuck, stuck
+    (fail,) = [x for x in text.splitlines() if x.startswith("**FAIL**")]
+    assert read in fail and "reviews cannot be deleted" in fail, fail
+    (issue,) = api.posts("/issues")
+    body = issue["body"]
+    assert f"- the read that stopped: {read}" in body, body
+    assert f"more than {ci.REVIEW_PAGES} pages ({ci.REVIEW_PAGES * 100} reviews) submitted before the merge" in body
+    assert "submitted reviews cannot be deleted" in body and "block the account" in body, body
+    assert "check-pr runs" not in body, body
+
+
+def test_a_reverify_target_repeats_its_earliest_record_and_reads_no_origin(tmp_path):
+    """SR6-01, RULES 3.2 and 5.6: a reverify record repeats the submission (first_seen included) and the
+    review of the result's earliest record. It used to read them again from the API, so a merged PR whose
+    commit was flooded past 1,000 runs, or whose reviews were flooded, could never be reverified. Here both
+    are flooded and the reverify is written with no origin call at all."""
+    from ci_helpers import review
+    pl = Pipeline(tmp_path)
+    (path, data), = pl.solutions.items()
+    plan_out, _ = pl.plan()
+    assert pl.write(plan_out, pl.judge(plan_out))[0] == 0
+    (first,) = _records_of(pl).values()
+    _new_spec(pl)
+    plan2, _ = pl.plan("plan2")
+    assert _targets(plan2) == {path: "reverify"}
+    rdir2 = pl.judge(plan2, "reports2")
+    pl.run = 7001
+    api = pl.api(runs={pl.early: _capped_runs(pl.early, FIRST_RUN, EARLIEST),
+                       pl.pr_head: _capped_runs(pl.pr_head, FIRST_RUN, EARLIEST)})
+    api.on("GET", f"/pulls/{PR_N}/reviews", [review(f"user{k}", "COMMENTED", pl.pr_head) for k in range(5001)])
+    rc, env, api = pl.write(plan2, rdir2, api=api)
+    assert rc == 0, summary_text(env)
+    assert _origin_calls(api) == []
+    recs = [json.loads(v) for k, v in pl.records().items() if k.startswith("records/")]
+    (rev,) = [r for r in recs if r["run"]["kind"] == "reverify"]
+    assert rev["submission"] == first["submission"] and rev["review"] == first["review"]
+    assert rev["submission"]["first_seen"] == FIRST_RUN and rev["spec"]["spec_id"] != first["spec"]["spec_id"]
+
+
+def test_a_reverify_target_without_an_earlier_record_is_stuck_and_never_read_from_the_api(tmp_path):
+    """SR6-01: the plan makes a reverify target only beside an earlier record. If the writer finds none
+    (here its records branch has none), the target is stuck with that reason; nothing is read from the
+    API and nothing is written."""
+    from ci_helpers import git
+    pl = Pipeline(tmp_path)
+    plan_out, _ = pl.plan()
+    assert pl.write(plan_out, pl.judge(plan_out))[0] == 0
+    _new_spec(pl)
+    plan2, _ = pl.plan("plan2")
+    rdir2 = pl.judge(plan2, "reports2")
+    pl.remote = tmp_path / "empty.git"
+    git(tmp_path, "init", "-q", "--bare", str(pl.remote))
+    pl.run = 7001
+    rc, env, api = pl.write(plan2, rdir2)
+    text = summary_text(env)
+    assert rc == 1 and pl.records() == {}, text
+    assert _origin_calls(api) == []
+    read = "the earlier records of this result on records"
+    assert any(x.startswith("- STUCK") and f"stopped on {read}" in x for x in text.splitlines()), text
+    (issue,) = api.posts("/issues")
+    assert f"- the read that stopped: {read}" in issue["body"], issue["body"]
+    assert "no valid earlier record or reverify record of this result" in issue["body"]
+    assert "- pull request: not read (a reverify repeats its earliest record's)" in issue["body"]
+
+
+def _refusing_run_listing(pl: Pipeline, at: str, fail):
+    runs = {pl.early: [check_run(1, pl.early, EARLIEST)], pl.pr_head: [check_run(2, pl.pr_head, FIRST_RUN)]}
+
+    def listing(params, body):
+        if params.get("head_sha") == at:
+            fail()
+        return runs_payload(runs.get(params.get("head_sha"), []))
+    return listing
+
+
+def test_a_refused_answer_on_one_targets_run_listing_stops_that_target_only(tmp_path):
+    """SR6-02 (the reviewer's probe P2): the response parser refuses an answer over 50 MB (and one that is
+    not UTF-8, too deep or with duplicate keys) with a CIError, not an APIError, so one such answer on one
+    target's origin read stopped the whole write with no alert. It now stops that target only: A is stuck
+    and named with the read it stopped on, B (A's instance) is held back with it, C is written."""
+    pl, (pa, a), (pb, b), (pc, c), contents = _flooded_and_clean(tmp_path)
+    plan_out, _ = pl.plan()
+    rdir = pl.judge(plan_out)
+    api = pl.api(contents=contents)
+    api.on("GET", "/actions/runs", _refusing_run_listing(
+        pl, pl.early, lambda: ci.load_api_json(b" " * (ci.MAX_API_BYTES + 1))))   # as GitHub._request parses it
+    rc, env, api = pl.write(plan_out, rdir, api=api)
+    text = summary_text(env)
+    assert rc == 1, text
+    assert set(_records_of(pl)) == {pc}, text
+    assert outputs(env)["records_sha"] == _records_head(pl)
+    assert _held_line("selftest/n-0002", pb, pa, _runs_of(pl.early)) in text.splitlines(), text
+    (stuck,) = [x for x in text.splitlines() if x.startswith("- STUCK") and "held back" not in x]
+    assert f"stopped on {_runs_of(pl.early)}" in stuck and f"{ci.MAX_API_BYTES + 1} bytes" in stuck, stuck
+    (issue,) = api.posts("/issues")
+    assert f"- the read that stopped: {_runs_of(pl.early)}" in issue["body"]
+    assert "an answer the writer refuses: over the 50 MB limit" in issue["body"]
+    assert str(ci.MAX_API_BYTES + 1) not in issue["body"]          # fixed text and validated values only
+
+
+def test_a_bug_in_one_targets_origin_read_still_fails_the_write_loudly(tmp_path):
+    """SR6-02: only the API and parser errors (CIError) are isolated. Any other exception in an origin read
+    is a bug: it propagates, and nothing is written or pushed."""
+    pl, (pa, a), (pb, b), (pc, c), contents = _flooded_and_clean(tmp_path)
+    plan_out, _ = pl.plan()
+    rdir = pl.judge(plan_out)
+    api = pl.api(contents=contents)
+
+    def bug():
+        raise TypeError("a bug in the writer")
+    api.on("GET", "/actions/runs", _refusing_run_listing(pl, pl.early, bug))
+    with pytest.raises(TypeError, match="a bug in the writer"):
+        pl.write(plan_out, rdir, api=api)
+    assert pl.records() == {}

@@ -195,6 +195,10 @@ class TooManyCommits(ReadLimit):
     pass
 
 
+class BudgetSpent(ReadLimit):
+    """A call refused by `call_budget` (SR6-01: the writer names this stop apart from a listing's own limit)."""
+
+
 # ---------------------------------------------------------------------------
 # Validation of hostile values
 # ---------------------------------------------------------------------------
@@ -383,7 +387,7 @@ class GitHub:
     def _spend(self, what: str) -> None:
         """Count one API call; past `limit` (call_budget) the call is refused before it is sent."""
         if self.limit is not None and self.calls >= self.limit:
-            raise ReadLimit(f"{what}: the API call budget is spent")
+            raise BudgetSpent(f"{what}: the API call budget is spent")
         self.calls += 1
 
     def request(self, method: str, path: str, params: dict | None = None, body: Any = None) -> Any:
@@ -704,26 +708,39 @@ class Priority:
         self._commits: dict[int, list[str]] = {}
         self._blob: dict[tuple[str, str], str | None] = {}
         self._runs: dict[str, list[dict]] = {}
-        # SR5-01: the commit whose contents or check runs are being read; it stays set when that read
-        # raises, so the writer can name the commit a read stopped on.
-        self.reading: str | None = None
+        self._approvals: dict[int, dict[str, str]] = {}
+        # SR5-01, SR6-01: the read in flight as (kind, commit or PR number): ("contents", c), ("runs", c),
+        # ("commits", pr), ("reviews", pr), and the writer's ("pulls", c) and ("pull", pr). It is set before
+        # the read's first call and cleared when the read succeeds, so when a read raises it names the read
+        # that stopped.
+        self.reading: tuple[str, Any] | None = None
 
     def pr_commits(self, pr: int) -> list[str]:
         """SR3-01: a PR's commits in one call. More than PR_COMMIT_CAP raises TooManyCommits: the gate
         refuses such a solution PR, so a walk over a PR's commits makes at most PR_COMMIT_CAP lookups."""
         if pr not in self._commits:
+            self.reading = ("commits", pr)
             items = self.api.get(f"/pulls/{pr}/commits", {"per_page": PR_COMMIT_CAP + 1, "page": 1})
             if not isinstance(items, list):
                 raise APIError(f"GET /pulls/{pr}/commits: expected a list")
             if len(items) > PR_COMMIT_CAP:
                 raise TooManyCommits(f"pull request #{pr} has more than {PR_COMMIT_CAP} commits")
             self._commits[pr] = [v_sha40(c.get("sha") if isinstance(c, dict) else None) for c in items]
+            self.reading = None
         return self._commits[pr]
+
+    def approvals_at_merge(self, pr: int, merged_at: str) -> dict[str, str]:
+        """SR6-01: the approvals that stood when `pr` merged (merge_approvals), read once a run."""
+        if pr not in self._approvals:
+            self.reading = ("reviews", pr)
+            self._approvals[pr] = merge_approvals(self.api, pr, merged_at)
+            self.reading = None
+        return self._approvals[pr]
 
     def blob_at(self, commit: str, path: str) -> str | None:
         key = (commit, path)
         if key not in self._blob:
-            self.reading = commit
+            self.reading = ("contents", commit)
             r = self.api.get_or_none(f"/contents/{urllib.parse.quote(path, safe='/')}", {"ref": commit})
             if r is None or not isinstance(r, dict) or r.get("type") != "file":
                 self._blob[key] = None
@@ -737,7 +754,7 @@ class Priority:
         runs of a filtered listing, newest first, and anyone can add runs to any commit; a listing that
         reaches the cap raises ReadLimit, never read as complete or as "unknown"."""
         if head_sha not in self._runs:
-            self.reading = head_sha
+            self.reading = ("runs", head_sha)
             runs = self.api.paginate("/actions/runs", {"head_sha": head_sha, "event": "pull_request"},
                                      key="workflow_runs", cap=RUN_LISTING_CAP)
             keep = []
@@ -823,6 +840,7 @@ def _submission_origin(api: GitHub, prio: Priority, main: Path, main_sha: str, p
         raise CIError("the solution path has no adding commit on main")
     add_commit = v_sha40(out[-1])
     where["add_commit"] = add_commit
+    prio.reading = ("pulls", add_commit)
     prs = api.get(f"/commits/{add_commit}/pulls")
     if not isinstance(prs, list):
         raise APIError("commit pulls listing is not a list")
@@ -830,10 +848,12 @@ def _submission_origin(api: GitHub, prio: Priority, main: Path, main_sha: str, p
     exact = [p for p in merged if p.get("merge_commit_sha") == add_commit]
     pick = (exact or merged or [None])[0]
     if pick is None:
+        prio.reading = None
         return {"pr": None, "head_sha": None, "first_seen": v_utc(run_created_at), "first_seen_basis": "record-run",
                 "review": None, "pr_author": None}
     n = v_int(pick.get("number"), "pull request number")
     where["pr"] = n
+    prio.reading = ("pull", n)
     pull = api.get(f"/pulls/{n}")
     if not isinstance(pull, dict):
         raise APIError("pull request is not an object")
@@ -844,12 +864,13 @@ def _submission_origin(api: GitHub, prio: Priority, main: Path, main_sha: str, p
     if is_bot(merged_by):
         merged_by = None        # SEC-10: a bot that merged is not a reviewer
     pr_author = v_actor((pull.get("user") or {}).get("login"), "pull request author")
-    first = prio.earliest_run(n, path, blob_sha)
     head = v_sha40((pull.get("head") or {}).get("sha"), "head sha")
+    prio.reading = None
+    first = prio.earliest_run(n, path, blob_sha)
     if prio.blob_at(head, path) != blob_sha:
         qualifying = [c for c in prio.pr_commits(n) if prio.blob_at(c, path) == blob_sha]
         head = qualifying[-1] if qualifying else None
-    approved = approvals(api, n)
+    approved = prio.approvals_at_merge(n, merged_at)
     return {"pr": n, "head_sha": head, "first_seen": first or merged_at,
             "first_seen_basis": "check-run" if first else "merged_at",
             "review": {"approved_by": sorted(approved), "merged_by": merged_by, "merged_at": merged_at},
@@ -874,6 +895,49 @@ def approvals(api: GitHub, pr: int, commit: str | None = None, pages: int = 50) 
         if r.get("state") == "APPROVED" and isinstance(cid, str) and SHA40.fullmatch(cid):
             if commit is None or cid == commit:
                 out[user] = cid
+    return out
+
+
+def merge_approvals(api: GitHub, pr: int, merged_at: str) -> dict[str, str]:
+    """SR6-01, RULES 3.2: the approvals of the review that merged `pr`. A record's `review` is "the review of
+    the PR that merged the solution file", so only reviews submitted by `merged_at` count: anyone can post
+    reviews on a public PR, and reviews cannot be deleted, so a flood after the merge must not make the
+    listing too long to read. GitHub lists reviews in chronological order; the read stops after the first
+    page that holds a review submitted after the merge (that page is read to its end, at no extra call,
+    so a review listed a little out of time order still counts). A review without a valid `submitted_at`
+    (a PENDING one has none) is skipped. Otherwise as `approvals`: the latest non-comment review of each
+    login counts, as an approval when it is APPROVED on a valid commit id. More than REVIEW_PAGES pages
+    before the merge, or a read past REVIEW_PAGES calls, raises ReadLimit. `merged_at` is v_utc-validated
+    and so is every `submitted_at` compared with it (fixed-width UTC strings compare as times)."""
+    latest: dict[str, dict] = {}
+    with call_budget(api, REVIEW_PAGES):
+        for page in range(1, REVIEW_PAGES + 1):
+            items = api.get(f"/pulls/{pr}/reviews", {"per_page": 100, "page": page})
+            if not isinstance(items, list):
+                raise APIError(f"GET /pulls/{pr}/reviews: expected a list")
+            after = False
+            for r in items:
+                if not isinstance(r, dict):
+                    continue
+                at = r.get("submitted_at")
+                if not isinstance(at, str) or not UTC.fullmatch(at):
+                    continue
+                if at > merged_at:
+                    after = True
+                    continue
+                user = (r.get("user") or {}).get("login") if isinstance(r.get("user"), dict) else None
+                if r.get("state") == "COMMENTED" or not isinstance(user, str) or not LOGIN.fullmatch(user):
+                    continue
+                latest[user] = r            # in listing (chronological) order
+            if after or len(items) < 100:
+                break
+        else:
+            raise ReadLimit(f"GET /pulls/{pr}/reviews: more than {REVIEW_PAGES} pages of reviews before the merge")
+    out = {}
+    for user, r in latest.items():
+        cid = r.get("commit_id")
+        if r.get("state") == "APPROVED" and isinstance(cid, str) and SHA40.fullmatch(cid):
+            out[user] = cid
     return out
 
 
@@ -3469,11 +3533,19 @@ def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[tuple[str 
             prob = o.get_instance(main, t["problem_id"]).problem
             max_bytes = (prob.get("verifier") or prob.get("formal"))["max_solution_bytes"]
             login = o.parse_solution_path(t["path"], o.load_path_policy(main))["login"]
-            if kind == "audit":
+            if kind in ("audit", "reverify"):
+                # RULES 3.2, 5.6 (SR6-01): an audit or reverify record repeats the submission (first_seen
+                # included) and the review of the result's earliest record/reverify record by run order;
+                # nothing is read from the API, so no flood on the merged PR can stop a reverify
                 prior = [r for r in records_for(records, t["problem_id"], t["sha256"], t["path"])
                          if r["run"]["kind"] in ("record", "reverify")]
-                if not prior:
+                if not prior and kind == "audit":
                     w.rejected.append(f"report {n} ({t['problem_id']}): an audit target without a record")
+                    continue
+                if not prior:          # the plan makes a reverify target only beside an earlier record
+                    _stuck(w, t, {}, ("records", None),
+                           CIError("no valid record or reverify record of this result on records"))
+                    later.append((len(w.issues), w.stuck[-1]))
                     continue
                 prior.sort(key=lambda r: o.run_order(r["run"]["run_id"]))
                 sub = dict(prior[0]["submission"])
@@ -3486,7 +3558,9 @@ def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[tuple[str 
                 try:
                     info = submission_origin(api, prio, main, main_sha, t["path"], git_blob_sha(data),
                                              run_created_at, where)
-                except APIError as exc:          # ReadLimit included: this target only (SR5-01)
+                except CIError as exc:
+                    # SR5-01, SR6-02: an API error, a read limit, or a response the parser or a validator
+                    # refuses stops this target only; any other exception is a bug and fails the job
                     _stuck(w, t, where, prio.reading, exc)
                     later.append((len(w.issues), w.stuck[-1]))
                     continue
@@ -3554,27 +3628,80 @@ def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[tuple[str 
     return w
 
 
-def _stuck(w: Writes, t: dict, where: dict, commit: str | None, exc: APIError) -> None:
+def _stuck(w: Writes, t: dict, where: dict, reading: tuple[str, Any] | None, exc: CIError) -> None:
     """SR5-01: one target whose origin read stopped. Its issue (opened once the run knows which targets it
-    holds back) carries only validated values: the PR number, the commits (the one that added the path on
-    main, and the one being read when the read stopped), the path, the hash and the kind of stop; the error
-    text goes to the job summary only."""
+    holds back) carries only validated values and fixed text: the PR number, the commit that added the
+    path on main, the read that stopped (`reading`, Priority.reading), the kind of stop and its remedy
+    (SR6-01), the path and the hash; the error text goes to the job summary only."""
     pid, path, sha = t["problem_id"], t["path"], t["sha256"]
     pr, add = where.get("pr"), where.get("add_commit")
-    if isinstance(exc, ReadLimit):
-        stop = "a read limit (GitHub's 1,000-run listing cap, a listing longer than the writer reads, or its call budget)"
+    read, stop, remedy, short = _stop_facts(reading, exc)
+    if pr is not None:
+        pr_line = f"- pull request: #{pr}"
+    elif reading is not None and reading[0] == "records":
+        pr_line = "- pull request: not read (a reverify repeats its earliest record's)"
     else:
-        stop = "an API error" + (f" (HTTP {exc.status})" if isinstance(exc.status, int) else "")
-    lines = [f"- problem: `{pid}`", f"- solution path: `{path}`", f"- submission: `{sha}`",
-             f"- pull request: #{pr}" if pr is not None else
-             "- pull request: not identified (the read stopped before it was found)"]
+        pr_line = "- pull request: not identified (the read stopped before it was found)"
+    lines = [f"- problem: `{pid}`", f"- solution path: `{path}`", f"- submission: `{sha}`", pr_line]
     if add:
         lines.append(f"- commit that added the path on main: `{add}`")
-    if commit:
-        lines.append(f"- the read stopped on commit `{commit}`")
-    lines.append(f"- stopped at: {stop}")
-    w.stuck.append({"problem_id": pid, "path": path, "sha256": sha, "pr": pr, "commit": commit or add,
+    lines += [f"- the read that stopped: {read}", f"- stopped at: {stop}", f"- remedy: {remedy}"]
+    w.stuck.append({"problem_id": pid, "path": path, "sha256": sha, "pr": pr, "read": read, "remedy": short,
                     "error": str(exc), "issue": lines})
+
+
+def _stop_facts(reading: tuple[str, Any] | None, exc: CIError) -> tuple[str, str, str, str]:
+    """SR6-01: (the read that stopped, why, the remedy, the remedy in a few words), from the read in flight
+    and the exception's class only (never its message), so they hold only fixed text and validated ids."""
+    kind, ref = reading if reading is not None else (None, None)
+    read = {"runs": f"the check-pr run listing of commit {ref}",
+            "contents": f"the contents of the solution path at commit {ref}",
+            "commits": f"the commit listing of pull request #{ref}",
+            "reviews": f"the review listing of pull request #{ref}",
+            "pulls": f"the pull requests of commit {ref}",
+            "pull": f"pull request #{ref}",
+            "records": "the earlier records of this result on records"}.get(kind, "the history of the path on main")
+    if kind == "records":
+        return (read, "no valid earlier record or reverify record of this result",
+                "none through the API, which a reverify never reads (RULES 5.6); the plan makes a reverify target "
+                "only beside an earlier record, so a maintainer checks this result's records on `records`",
+                "a maintainer checks the records branch")
+    if isinstance(exc, BudgetSpent):
+        return (read, f"a call budget (at most {ORIGIN_CALLS} calls for one origin, {REVIEW_PAGES} of them for its "
+                      "reviews)",
+                "none automatic: the same read needs as many calls on every run; a maintainer looks at what it lists",
+                "no automatic remedy")
+    if isinstance(exc, TooManyCommits):
+        return (read, f"the pull request has more than {PR_COMMIT_CAP} commits",
+                "none through the API: a merged pull request keeps its commits (the gate refuses such a pull request)",
+                "no API remedy")
+    if isinstance(exc, ReadLimit) and kind == "runs":
+        return (read, "a read limit: the listing reached GitHub's 1,000-run cap for a filtered run listing, or came "
+                      "back shorter than its count",
+                f"a maintainer deletes the extra check-pr runs on commit {ref}; the next run retries",
+                f"delete the extra check-pr runs on commit {ref}")
+    if isinstance(exc, ReadLimit) and kind == "reviews":
+        return (read, f"a read limit: more than {REVIEW_PAGES} pages ({REVIEW_PAGES * 100} reviews) submitted "
+                      "before the merge",
+                "none through the API: submitted reviews cannot be deleted, so this target stays stuck and holds back "
+                "the record and reverify targets of its instance on every run. A maintainer can block the account so "
+                "that no more reviews come; a `revocation` decision keeps the result from being credited, but the "
+                "write job still plans and retries it",
+                "no API remedy, reviews cannot be deleted")
+    if isinstance(exc, ReadLimit):
+        return read, "a read limit (a listing longer than the writer reads)", \
+            "none automatic; a maintainer looks at that listing", "no automatic remedy"
+    if isinstance(exc, APIError):
+        return (read, "an API error " + (f"(HTTP {exc.status})" if isinstance(exc.status, int)
+                                         else "(no answer, or an answer of the wrong shape)"),
+                "none if it was transient: the next run retries", "retried on the next run")
+    if kind is None:
+        return (read, "the path's history on main could not be read",
+                "a maintainer looks at the history of the path on main", "a maintainer checks the path on main")
+    return (read, "an answer the writer refuses: over the 50 MB limit, not UTF-8, not valid JSON, or a value that "
+                  "fails validation",
+            "none if it was transient: the next run retries; if the same answer is refused again, a maintainer "
+            "looks at that read", "retried on the next run")
 
 
 def _stuck_issue(s: dict, held: list[dict], run_url: str) -> tuple[str, list[str]]:
@@ -3588,8 +3715,7 @@ def _stuck_issue(s: dict, held: list[dict], run_url: str) -> tuple[str, list[str
               "\nOpened by the trusted writing job from validated data only. No record was written for this "
               "target or for any other record or reverify target of its instance in this run, and nobody is "
               "credited; the write job fails and every run retries them (RULES 5.6), never with a fallback "
-              "first_seen. A commit at GitHub's 1,000-run cap stays stuck until a maintainer deletes the extra "
-              "check-pr runs on it."]
+              "first_seen."]
     return f"record write stopped: {s['problem_id']} {o.bare_hex(s['sha256'])[:12]}", lines
 
 
@@ -3694,10 +3820,11 @@ def write_run(a, env, api, expect_kinds: tuple[str, ...], title: str) -> int:
     lines += [f"- WITHHELD (nobody credited, issue opened) {md(x)}" for x in writes.withheld]
     lines += [f"- REJECTED {md(x)}" for x in writes.rejected]
     lines += [f"- STUCK (nothing written, nobody credited, retried on the next run) {md(s['problem_id'])} "
-              f"{md(s['path'])}: {md(s['error'][:500])}" for s in writes.stuck]
+              + md(f"{s['path']}: stopped on {s['read']} (remedy: {s['remedy']}): {s['error'][:500]}")
+              for s in writes.stuck]
     lines += ["- STUCK (nothing written, nobody credited, retried on the next run) held back: "
               + md(f"{h['problem_id']} {h['path']} waits for "
-                   + ", ".join(f"{s['path']} (PR {_pr_text(s['pr'])}, commit {s['commit'] or 'unknown'})"
+                   + ", ".join(f"{s['path']} (PR {_pr_text(s['pr'])}, stopped on {s['read']})"
                                for s in h["waits_for"])) for h in writes.held]
     lines += [f"- ISSUE NOT OPENED {md(x[:500])}" for x in not_opened]
     if writes.stuck:
@@ -3707,7 +3834,7 @@ def write_run(a, env, api, expect_kinds: tuple[str, ...], title: str) -> int:
         lines.append(f"\n**FAIL** ({md(title)}): {len(writes.stuck)} target(s) not written, their origin could not "
                      "be read (RULES 5.6; the next run retries them): "
                      + "; ".join(md(f"{s['problem_id']} {s['path']} (pull request {_pr_text(s['pr'])}, "
-                                    f"commit {s['commit'] or 'unknown'})") for s in writes.stuck) + held)
+                                    f"stopped on {s['read']}; remedy: {s['remedy']})") for s in writes.stuck) + held)
     if not_opened:
         lines.append(f"\n**FAIL** ({md(title)}): {len(not_opened)} issue(s) could not be opened or updated")
     summary(env, lines)
