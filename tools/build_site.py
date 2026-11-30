@@ -1370,7 +1370,11 @@ class Site:
                 fam = self.main.families[item["family"]]
                 out.append({"id": pid, "href": f"p/{pid}/", "title": item["title"],
                             "axioms": (fam.prob.get("formal") or {}).get("permitted_axioms", []),
-                            "review": (fam.prob.get("statement") or {}).get("review")})
+                            "review": (fam.prob.get("statement") or {}).get("review"),
+                            "unread": unread_label(item["state"], fam.prob),     # as on /problems/ (D-040 c)
+                            "report_url": https_url(item["report_url"])})
+                if not out[-1]["report_url"]:
+                    raise BuildError(f"{pid}: report_url is not an https URL")
         return out
 
 
@@ -1538,7 +1542,12 @@ def render_site(site: Site) -> dict[str, bytes]:
             rec = (lb or {}).get("record") or (item or {}).get("record")
             inst_rows.append({"id": i.problem_id, "inst": i.id, "href": f"{i.id}/", "kind": i.kind,
                               "params": i.params, "record": {"login": rec["login"], "score": score_text(rec["score"]),
-                                                             "provisional": rec["provisional"]} if rec else None})
+                                                             "provisional": rec["provisional"]} if rec else None,
+                              # the label as on /problems/ rows (D-040 c); a self-test row has no item
+                              "unread": unread_label(item["state"], fam.prob) if item else False,
+                              "report_url": https_url(item["report_url"]) if item else None})
+            if item and not inst_rows[-1]["report_url"]:
+                raise BuildError(f"{i.problem_id}: report_url is not an https URL")
         meta = site.family_meta(fam)
         source_links = site.source_links(fam)
         if not fam.selftest and not source_links:

@@ -15,6 +15,7 @@ import re
 import shutil
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import urljoin
 
 import build_index
 import build_site
@@ -48,7 +49,10 @@ GAPS = {
 UNREAD_PAGES = ("p/fixture-beta/index.html", "p/fixture-beta/v1/index.html", "p/fixture-delta/index.html",
                 "p/fixture-delta/d-0001/index.html", f"catalog/{UNREAD_CATALOG}/index.html")
 UNREAD_ROWS = {"problems/index.html": ("p/fixture-beta/v1/", "p/fixture-delta/d-0001/", f"catalog/{UNREAD_CATALOG}/"),
-               "catalog/index.html": (f"catalog/{UNREAD_CATALOG}/",)}
+               "catalog/index.html": (f"catalog/{UNREAD_CATALOG}/",),
+               "lean/index.html": ("p/fixture-beta/v1/",),                 # "Formal problems" (CONF2-05)
+               "p/fixture-beta/index.html": ("p/fixture-beta/v1/",),       # the family's instance table
+               "p/fixture-delta/index.html": ("p/fixture-delta/d-0001/",)}
 
 
 def published_by(name: str, read: bool) -> dict:
@@ -202,8 +206,10 @@ def test_the_label_shows_word_for_word_on_every_unread_page(unread):
     _main, problems, site, _tmp = unread
     items = _items(problems)
     for page in UNREAD_PAGES:
-        found = Labels(site.text(page)).found
-        assert len(found) == 1, (page, found)
+        parsed = Labels(site.text(page))
+        in_rows = [label for row in parsed.rows for label in row["labels"]]
+        found = [label for label in parsed.found if not any(label is r for r in in_rows)]
+        assert len(found) == 1 and found[0]["tag"] == "p", (page, found)     # one page label; rows have their own
         href = _report_href(site, page)                  # the page's own "Report an error" link
         _assert_label(found[0], href, page)
         ref = page[2:-len("/index.html")] if page.startswith("p/") else page[:-len("/index.html")]
@@ -218,7 +224,7 @@ def test_the_label_shows_on_every_unread_list_row_and_no_other(unread):
         rows = [r for r in Labels(site.text(page)).rows if r["href"]]
         seen = set()
         for row in rows:
-            target = next((t for t in items_hrefs(items) if row["href"].endswith(t)), None)
+            target = next((t for t in items_hrefs(items) if _resolve(page, row["href"]) == t), None)
             if target in unread_rows:
                 assert len(row["labels"]) == 1, (page, row)
                 _assert_label(row["labels"][0], items[ref_of(target)]["report_url"], f"{page} {target}")
@@ -227,6 +233,14 @@ def test_the_label_shows_on_every_unread_list_row_and_no_other(unread):
             else:
                 assert row["labels"] == [], (page, row["href"])
         assert seen == set(unread_rows), (page, seen)
+
+
+def _resolve(page: str, href: str) -> str:
+    """A row link as a path from the site root: relative links (the family page's `d-0001/`, the
+    list pages' `../p/...`) are resolved against the page that holds them."""
+    root = "https://site.invalid/"
+    full = urljoin(root + page, href)
+    return full[len(root):] if full.startswith(root) else full
 
 
 def items_hrefs(items: dict) -> list[str]:

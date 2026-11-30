@@ -29,7 +29,7 @@
     <tbody>
     {% for r in inst_rows %}
       <tr>
-        <td><a href="{{ r.href }}"><code>{{ r.id }}</code></a></td>
+        <td><a href="{{ r.href }}"><code>{{ r.id }}</code></a>{% if r.unread %}{{ unread_label(r.report_url, "span") }}{% endif %}</td>
         <td>{{ r.kind }}</td>
         <td><code>{% for k, v in r.params|dictsort %}{{ k }}={{ v }}{% if not loop.last %}, {% endif %}{% endfor %}</code></td>
         <td>{% if r.record %}{% if r.record.score %}<span class="num">{{ r.record.score }}</span> {% endif %}{{ r.record.login }}{% if r.record.provisional %} <span class="badge">provisional</span>{% endif %}{% else %}No record yet{% endif %}</td>
