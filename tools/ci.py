@@ -2447,7 +2447,9 @@ def cmd_resolve_pins(a, env, api) -> int:
 
 
 def stage_site(site: Path, pending: Path) -> list[str]:
-    """Publish pending.json next to every leaderboard.json and check that the leaderboard names it."""
+    """Check that pending.json is published next to every leaderboard.json, byte for byte, and that
+    each leaderboard names it (RULES 7). build_site copies it; a missing copy is added, a different
+    one fails the build."""
     data = pending.read_bytes()
     want = o.sha256_id(data)
     lbs = sorted(p for p in site.rglob("leaderboard.json") if p.is_file() and not p.is_symlink())
@@ -2458,7 +2460,11 @@ def stage_site(site: Path, pending: Path) -> list[str]:
         doc = json.loads(lb.read_text(encoding="utf-8"))
         if doc.get("pending_snapshot") != want:
             raise CIError("leaderboard.json does not name the pending.json snapshot it was built with")
-        (lb.parent / "pending.json").write_bytes(data)
+        dest = lb.parent / "pending.json"
+        if dest.is_symlink() or (dest.exists() and dest.read_bytes() != data):
+            raise CIError(f"{dest.relative_to(site).as_posix()} is not the pending.json snapshot")
+        if not dest.exists():
+            dest.write_bytes(data)
         done.append(lb.parent.relative_to(site).as_posix() or ".")
     return done
 

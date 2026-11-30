@@ -488,6 +488,10 @@ def test_stage_site_publishes_pending_json_next_to_the_data_files(tmp_path):
     (site / "data" / "leaderboard.json").write_text(json.dumps({"pending_snapshot": "sha256:" + "0" * 64}))
     with pytest.raises(ci.CIError, match="does not name the pending.json snapshot"):
         ci.stage_site(site, pending)
+    (site / "data" / "leaderboard.json").write_text(json.dumps({"pending_snapshot": o.sha256_id(pending.read_bytes())}))
+    (site / "data" / "pending.json").write_bytes(b'{"contract": "opp-pending/1", "prs": []}\n')
+    with pytest.raises(ci.CIError, match="data/pending.json is not the pending.json snapshot"):
+        ci.stage_site(site, pending)
     shutil.rmtree(site / "data")
     with pytest.raises(ci.CIError, match="no leaderboard.json"):
         ci.stage_site(site, pending)

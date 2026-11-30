@@ -2,13 +2,15 @@
 job order, secret scope, pinned actions, and the deploy job's behaviour without its secrets."""
 from __future__ import annotations
 
+import json
+import os
 import re
 import subprocess
 import sys
 
 import pytest
 import yaml
-from ci_helpers import REPO
+from ci_helpers import REPO, FakeGitHub, ci, git, o
 
 sys.path.insert(0, str(REPO / "tools" / "dev" / "checks"))
 import w6  # noqa: E402  (main's scanner, tools/dev/checks/w6.py)
@@ -328,6 +330,42 @@ def test_deploy_fails_clearly_without_its_secrets(env, rc, out):
     p = subprocess.run(["bash", "-e", "-c", _secret_check_script()], capture_output=True, text=True,
                        env={"PATH": "/usr/bin:/bin", **env}, timeout=30)
     assert p.returncode == rc and out in p.stdout, p.stdout + p.stderr
+
+
+def _build_script() -> str:
+    (s,) = [s for s in steps(jobs("build-deploy")["build"]) if s.get("name") == "Build the index and the site"]
+    return s["run"]
+
+
+@pytest.mark.req("R-D-90")
+@pytest.mark.parametrize("with_records", [True, False])
+def test_the_build_step_builds_the_site_from_a_clean_full_clone(tmp_path, with_records):
+    """The build job's script, run as the runner runs it, on a fresh clone of this commit: the index and
+    the site are built in CI from the repository (never committed), and pending.json is published
+    byte for byte next to the leaderboard that names it."""
+    work = tmp_path / "w"
+    work.mkdir()
+    git(tmp_path, "clone", "-q", "--no-local", str(REPO), str(work / "main"))
+    main_sha = git(work / "main", "rev-parse", "HEAD").strip()
+    records_sha = ""
+    if with_records:
+        git(tmp_path, "init", "-q", "-b", "records", str(work / "records"))
+        git(work / "records", "commit", "-q", "--allow-empty", "-m", "records")
+        records_sha = git(work / "records", "rev-parse", "HEAD").strip()
+    api = FakeGitHub().on("GET", "/pulls", [])
+    pending = work / "snapshot" / "pending.json"
+    ci.write_json(pending, ci.pending_snapshot(api, "hculap/Open-Physics-Problems", o.load_path_policy(REPO),
+                                               "2026-11-30T00:00:00Z"))
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GITHUB_", "OPP_", "VIRTUAL_ENV"))}
+    p = subprocess.run(["bash", "-e", "-c", _build_script()], cwd=work, capture_output=True, text=True,
+                       env={**env, "MAIN_SHA": main_sha, "RECORDS_SHA": records_sha}, timeout=1200)
+    assert p.returncode == 0, p.stdout[-3000:] + p.stderr[-3000:]
+    site = work / "site"
+    assert (site / "index.html").is_file() and (site / "pending.json").read_bytes() == pending.read_bytes()
+    lb = json.loads((site / "leaderboard.json").read_text())
+    assert lb["pending_snapshot"] == o.sha256_id(pending.read_bytes())
+    assert lb["main_sha"] == main_sha and lb["records_sha"] == (records_sha or None)
+    assert git(work / "main", "status", "--porcelain") == ""          # nothing was written into main
 
 
 def test_the_site_still_uploads_when_deploy_cannot_run():
