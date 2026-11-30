@@ -124,7 +124,9 @@ REVIEW_PAGES = 10
 # review listing reaches GATE_REVIEW_PAGES full pages, strictly fewer. Every review starts a check-pr run
 # whose gate counts the listing again, so to reach the writer's limit by the merge, more than
 # (REVIEW_PAGES - GATE_REVIEW_PAGES) * 100 reviews would have to come after the last green run, each one
-# starting a run that turns the head red.
+# starting a run that turns the head red. The reviews the gate cannot see, drafts created before the merge
+# and submitted after it (a pending draft starts no run), never count toward that limit: any review
+# submitted after the merge ends the writer's read at the end of its page (SR8-01).
 GATE_REVIEW_PAGES = 5
 # SR5-03: the writer lists its own open issues (opened by BOT_NAME) once a run, at most ISSUE_PAGES pages.
 ISSUE_PAGES = 10
@@ -910,23 +912,26 @@ def merge_approvals(api: GitHub, pr: int, merged_at: str) -> dict[str, str]:
     """SR6-01, RULES 3.2: the approvals of the review that merged `pr`. A record's `review` is "the review of
     the PR that merged the solution file", so only reviews submitted by `merged_at` count: anyone can post
     reviews on a public PR, and reviews cannot be deleted, so a flood after the merge must not make the
-    listing too long to read. The read stops at the end of the listing or at the first page that holds a
-    review submitted after the merge and none submitted by it. SR7-02: the listing is assumed to be in
-    creation order (unconfirmed; it agrees with submission order unless a draft is submitted late), so a
-    draft created early and submitted after the merge can sit among the earlier reviews, and a page with
-    any review submitted by the merge is read on. A review without a valid `submitted_at` (a
-    PENDING one has none) is skipped and decides nothing. Otherwise as `approvals`: the latest non-comment
-    review of each login counts, as an approval when it is APPROVED on a valid commit id. A listing still
-    going on after REVIEW_PAGES full pages, or a read past REVIEW_PAGES calls, raises ReadLimit (the gate
-    refuses a solution PR at GATE_REVIEW_PAGES full pages, SR7-01). `merged_at` is v_utc-validated and so
-    is every `submitted_at` compared with it (fixed-width UTC strings compare as times)."""
+    listing too long to read. The read stops after the first page that holds a review submitted after the
+    merge (that page is read to its end, at no extra call, so a review listed a little out of time order
+    still counts), or at the end of the listing. SR8-01: so a review submitted after the merge always ends
+    the read, and the reviews the gate cannot see (drafts created before the merge and submitted after
+    it, which start no check-pr run while pending) can never stall it. The cost, if GitHub lists reviews
+    in creation order (unconfirmed): an approval listed after such a draft's page is left out of
+    `approved_by`, which is information only (nothing that decides acceptance or credit reads it; LATER).
+    A review without a valid `submitted_at` (a PENDING one has none) is skipped. Otherwise as `approvals`:
+    the latest non-comment review of each login counts, as an approval when it is APPROVED on a valid
+    commit id. REVIEW_PAGES full pages with no review submitted after the merge, or a read past
+    REVIEW_PAGES calls, raise ReadLimit; the gate refuses a solution PR at GATE_REVIEW_PAGES full pages
+    (SR7-01), so only reviews that came after its last run can get there. `merged_at` is v_utc-validated
+    and so is every `submitted_at` compared with it (fixed-width UTC strings compare as times)."""
     latest: dict[str, dict] = {}
     with call_budget(api, REVIEW_PAGES):
         for page in range(1, REVIEW_PAGES + 1):
             items = api.get(f"/pulls/{pr}/reviews", {"per_page": 100, "page": page})
             if not isinstance(items, list):
                 raise APIError(f"GET /pulls/{pr}/reviews: expected a list")
-            by_merge = after = False
+            after = False
             for r in items:
                 if not isinstance(r, dict):
                     continue
@@ -936,17 +941,16 @@ def merge_approvals(api: GitHub, pr: int, merged_at: str) -> dict[str, str]:
                 if at > merged_at:
                     after = True
                     continue
-                by_merge = True             # any state: a page with a review of the merge is read on
                 user = (r.get("user") or {}).get("login") if isinstance(r.get("user"), dict) else None
                 if r.get("state") == "COMMENTED" or not isinstance(user, str) or not LOGIN.fullmatch(user):
                     continue
-                latest[user] = r            # in listing order
-            if len(items) < 100 or (after and not by_merge):
+                latest[user] = r            # in listing (chronological) order
+            if after or len(items) < 100:
                 break
         else:
             raise ReadLimit(f"GET /pulls/{pr}/reviews: {REVIEW_PAGES} or more full pages (at least "
-                            f"{REVIEW_PAGES * 100:,} reviews), and the reviews submitted by the merge had not "
-                            f"ended by page {REVIEW_PAGES}")
+                            f"{REVIEW_PAGES * 100:,} reviews), none of them holding a review submitted after "
+                            "the merge")
     out = {}
     for user, r in latest.items():
         cid = r.get("commit_id")
@@ -3725,8 +3729,8 @@ def _stop_facts(reading: tuple[str, Any] | None, exc: CIError) -> tuple[str, str
                 f"delete the extra check-pr runs on commit {ref}")
     if isinstance(exc, ReadLimit) and kind == "reviews":
         return (read, f"a read limit: the review listing has {REVIEW_PAGES} or more full pages (at least "
-                      f"{REVIEW_PAGES * 100:,} reviews), and the reviews submitted by the merge had not ended by "
-                      f"page {REVIEW_PAGES}, the last the writer reads",
+                      f"{REVIEW_PAGES * 100:,} reviews) and none of them holds a review submitted after the merge, "
+                      f"so the reviews of the merge may go on past page {REVIEW_PAGES}, the last the writer reads",
                 "none through the API: submitted reviews cannot be deleted, so this target stays stuck and holds back "
                 "the record and reverify targets of its instance on every run. A maintainer can block the account so "
                 "that no more reviews come; a `revocation` decision keeps the result from being credited, but the "
