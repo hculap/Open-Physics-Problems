@@ -478,9 +478,9 @@ def report_url(ref: str) -> str:
 
 
 def reviewed_by_person(doc: dict) -> bool:
-    """problems.json `reviewed_by_person` (DECISIONS D-040 c), written out here independently of the
-    builders: true only for `state: reviewed`, false when the file says no person read it."""
-    return doc["state"] == "reviewed" and (doc.get("published_by") or {}).get("read_by_person") is not False
+    """problems.json `reviewed_by_person` (DECISIONS D-040 c, D-043), written out here independently
+    of the builders: true exactly for `state: reviewed`, whatever `published_by` says."""
+    return doc["state"] == "reviewed"
 
 
 def problems_doc(main: Path, main_sha: str, records_sha: str, lb_instances: list[dict]) -> dict:
