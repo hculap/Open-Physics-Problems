@@ -458,7 +458,7 @@ def single_source_problems(sources: dict[str, str]) -> list[str]:
 def test_no_consumer_shadows_oppcore_reads_a_schema_itself_or_lists_a_frozen_enum():
     """The checkable half of R-E-32: no consumer redefines oppcore, lists a frozen enum, reads a schema
     itself, or spells out a contract id that oppcore names. build_index.py still names its own two
-    (opp-index/1, opp-problems/1); oppcore takes them over with the site slice."""
+    (opp-index/1, opp-problems/1), which oppcore does not name yet (an open item for build_index's owner)."""
     found = single_source_problems({m: (REPO / "tools" / m).read_text(encoding="utf-8") for m in CONSUMERS})
     assert not found, "\n".join(found)
 
