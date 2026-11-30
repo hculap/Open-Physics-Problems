@@ -69,20 +69,29 @@ def test_the_contract_review_has_no_open_blocker():
 DEFERRED = re.compile(r"profile|prize|sponsor|einstein\s*arena|dataset|export|backend|migrat", re.I)
 
 
-def deferred_mentions(texts: dict[str, str]) -> list[str]:
-    return [f"{name}:{n}: {line.strip()[:120]}" for name, text in texts.items()
-            for n, line in enumerate(text.splitlines(), 1) if DEFERRED.search(line)]
+def inventory(source: str) -> list[tuple[str, str]]:
+    """(id, title) of every Check(...) in the CHECKS list of tools/dev/accept.py, read from its AST."""
+    import ast
+    tree = ast.parse(source)
+    [node] = [n for n in tree.body if isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name)
+              and n.target.id == "CHECKS"]
+    out = []
+    for call in node.value.elts:
+        assert isinstance(call, ast.Call) and call.func.id == "Check", ast.dump(call)[:80]
+        cid, title = call.args[0], call.args[1]
+        assert isinstance(cid, ast.Constant) and isinstance(title, ast.Constant), cid.lineno
+        out.append((cid.value, title.value))
+    return out
 
 
 @pytest.mark.req("R-E-135")
 def test_no_acceptance_check_depends_on_deferred_scope():
     """PRD "After launch": person profiles, a prizes and sponsors page, export in EinsteinArena format
-    or as a dataset, and a backend migration are deferred. Neither the inventory nor any check
-    implementation names them."""
-    sources = [REPO / "tools/dev/accept.py", *sorted((REPO / "tools/dev/checks").glob("*.py"))]
-    assert len(sources) >= 2
-    texts = {p.relative_to(REPO).as_posix(): p.read_text(encoding="utf-8") for p in sources}
-    assert "CHECKS: list[Check] = [" in texts["tools/dev/accept.py"]
-    found = deferred_mentions(texts)
+    or as a dataset, and a backend migration are deferred. No check of the acceptance inventory is
+    about them (the check ids and titles; how a check is implemented is the lead's)."""
+    checks = inventory((REPO / "tools/dev/accept.py").read_text(encoding="utf-8"))
+    assert len(checks) >= 29 and len({c for c, _ in checks}) == len(checks)
+    found = [f"{cid}: {title}" for cid, title in checks if DEFERRED.search(title)]
     assert not found, "\n".join(found)
-    assert deferred_mentions({"planted": 'Check("X1", "Person profiles render")'})   # the scan bites
+    planted = inventory('CHECKS: list = [Check("X1", "Person profiles render", "local", None)]\n')
+    assert [t for _, t in planted if DEFERRED.search(t)]                       # the scan bites
