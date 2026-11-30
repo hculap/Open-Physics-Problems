@@ -127,6 +127,7 @@ AMENDED_BY = {
     "9368117e35e02b54af496ef4cb230f7bc513b0f2": ("D-040",),           # publish flip: formal track open (D-040 e)
     "0488ce6d8fe459f02abb1ef89d187a84c1dd1027": ("D-039", "D-047"),  # leaderboard schema: count descriptions
     "7227552e990f847d56c61af78d719b39b1159f3b": ("D-047",),  # leaderboard schema: first-wins and reviewed-statement counting
+    "6a69e1e5cd1b31d4476d5bb26a8dad7c7c8ccdcb": ("D-033", "D-047"),  # leaderboard schema: copy, warm-up, self-test exclusions
     "a33af7c9cb82fc8d8312318614d8b4633557cc24": ("D-039", "D-047"),  # RULES 8: unresolved derived_from is a declared derivation
     "0ca5536229cf2c8852deadb7589400ce81dec9a3": ("D-024",),           # lean-env-route runner re-pin (lean_project refactor)
     "6f8e54ab2438dc34de26ea541f19c31e42319c0a": ("D-039",),           # site-followup: RULES 7 --base-url, OPP_SITE_URL
