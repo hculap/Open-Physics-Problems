@@ -101,6 +101,7 @@ def test_judge_output_is_reproducible_apart_from_the_clock(tmp_path):
 
 
 @pytest.mark.N5
+@pytest.mark.host_sandbox
 @pytest.mark.req("R-A-122", "R-A-123", "R-E-136")
 def test_verifier_runs_with_network_off_and_read_only_filesystem_and_writes_nothing(tmp_path):
     host_tmp = tmp_path / "sandbox-tmp"

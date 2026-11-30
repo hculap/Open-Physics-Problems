@@ -1,11 +1,20 @@
 # /// script
 # requires-python = ">=3.12"
 # dependencies = ["pyyaml==6.0.2", "jsonschema==4.23.0", "referencing==0.35.1"]
+# [tool.uv]
+# exclude-newer = "2026-11-01T00:00:00Z"
 # ///
 """Lock-down (PLAN 3, Phase 7): repository settings, branch protection and the Actions approval policy.
 
-    uv run tools/dev/lockdown.py [--repo OWNER/NAME]            # dry run: print the calls, read back
-    uv run tools/dev/lockdown.py [--repo OWNER/NAME] --apply    # make the calls, then read back
+    uv run tools/dev/lockdown.py [--repo OWNER/NAME] [--profile P]            # dry run: print the calls, read back
+    uv run tools/dev/lockdown.py [--repo OWNER/NAME] [--profile P] --apply    # make the calls, then read back
+
+Profiles (D-040: Szymon chooses; nothing here applies one on its own):
+  - strict (the default): everything below, with protection on `main` enforced for administrators.
+  - single-maintainer: identical, except that `main` does not enforce its protection for
+    administrators (enforce_admins false), so the only maintainer can merge a PR that has no second
+    code-owner approval. Every other setting stays, `records` included. Acceptance check W10 accepts
+    this profile only when docs/build/DECISIONS.md has an entry naming `--profile single-maintainer`.
 
 Token: GH_TOKEN or GITHUB_TOKEN (an admin of the repository; for example GH_TOKEN="$(gh auth token)").
 The script prints every planned call, then the API read-back of each setting and every gap between the
@@ -16,11 +25,16 @@ Settings (RULES 3.2 and 6, R-B-88, R-C-41, R-E-180, R-E-196, R-E-202):
   - merges: squash only; auto-merge off.
   - main: required status check `verdict` from GitHub Actions (app id 15368), branches up to date,
     one approving review from a code owner, stale approvals dismissed, approval of the last push,
-    linear history, no force-push, no deletion, enforced for administrators.
+    linear history, no force-push, no deletion, enforced for administrators (strict profile only).
   - records: no force-push, no deletion, enforced for administrators. Restricting pushes to the
     automation needs an organization repository (gap otherwise).
   - Actions: default workflow token read-only and unable to approve reviews; approval required before
     workflows run for first-time outside contributors.
+  - the `production` environment (the Netlify secrets, build-deploy.yml's deploy job) deploys only from
+    the branch `main`: a custom deployment-branch policy with the one pattern `main` (SEC-07). The
+    environment is read first, and a policy already in place is verified, never written again, so its
+    other settings are never reset.
+  - private vulnerability reporting on (R-D-253), so a security report never has to be a public issue.
   - read-back only: no Actions cache entry exists, and none under a `refs/pull/*` ref (RULES 12, R-B-49);
     no workflow saves one, so an entry means something outside the four workflows wrote it.
 """
@@ -38,6 +52,10 @@ import ci  # noqa: E402  (tools/ci.py: the same API client the workflows use)
 ACTIONS_APP_ID = 15368          # the GitHub Actions app; binds the required check to it
 REQUIRED_CHECK = "verdict"
 APPROVAL_POLICY = "first_time_contributors"
+DEPLOY_ENV = "production"
+DEPLOY_BRANCHES = [("main", "branch")]
+# The lock-down profiles (D-040): whether `main` enforces its protection for administrators.
+PROFILES = {"strict": True, "single-maintainer": False}
 
 
 def wanted_repo() -> dict:
@@ -67,13 +85,24 @@ def wanted_workflow_permissions() -> dict:
     return {"default_workflow_permissions": "read", "can_approve_pull_request_reviews": False}
 
 
-def plan(enforce_admins: bool = True) -> list[tuple[str, str, dict]]:
+def wanted_environment() -> dict:
+    """PUT /environments/production: only branches matching the custom policies below may deploy."""
+    return {"deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True}}
+
+
+def plan(profile: str = "strict") -> list[tuple[str, str, dict | None]]:
+    """The wanted state as calls. Under either profile `records` enforces its protection for
+    administrators; only `main`'s `enforce_admins` follows the profile."""
     return [
         ("PATCH", "", wanted_repo()),
-        ("PUT", "/branches/main/protection", wanted_main(enforce_admins)),
-        ("PUT", "/branches/records/protection", wanted_records(enforce_admins)),
+        ("PUT", "/branches/main/protection", wanted_main(PROFILES[profile])),
+        ("PUT", "/branches/records/protection", wanted_records(True)),
         ("PUT", "/actions/permissions/workflow", wanted_workflow_permissions()),
         ("PUT", "/actions/permissions/fork-pr-contributor-approval", {"approval_policy": APPROVAL_POLICY}),
+        ("PUT", f"/environments/{DEPLOY_ENV}", wanted_environment()),
+        *[("POST", f"/environments/{DEPLOY_ENV}/deployment-branch-policies", {"name": n, "type": t})
+          for n, t in DEPLOY_BRANCHES],
+        ("PUT", "/private-vulnerability-reporting", None),
     ]
 
 
@@ -93,10 +122,26 @@ def _get(api: ci.GitHub, path: str) -> tuple[dict | None, str | None]:
         return None, str(exc)
 
 
-def read_back(api: ci.GitHub, enforce_admins: bool = True) -> tuple[dict, list[str]]:
-    """GET every setting and compare it with the wanted state. Returns (read-back, gaps)."""
+def environment_in_place(env: dict | None, policies: dict | None) -> set[tuple[str, str, str]]:
+    """The environment calls of the plan whose effect already reads back, as (method, path, body):
+    these are skipped, so a deployment-branch policy in place is never written again."""
+    done = set()
+    if isinstance(env, dict) and env.get("deployment_branch_policy") == wanted_environment()["deployment_branch_policy"]:
+        done.add(("PUT", f"/environments/{DEPLOY_ENV}", json.dumps(wanted_environment(), sort_keys=True)))
+    items = (policies or {}).get("branch_policies") if isinstance(policies, dict) else None
+    have = {(i.get("name"), i.get("type")) for i in items if isinstance(i, dict)} if isinstance(items, list) else set()
+    for n, t in DEPLOY_BRANCHES:
+        if (n, t) in have:
+            done.add(("POST", f"/environments/{DEPLOY_ENV}/deployment-branch-policies",
+                      json.dumps({"name": n, "type": t}, sort_keys=True)))
+    return done
+
+
+def read_back(api: ci.GitHub, profile: str = "strict") -> tuple[dict, list[str]]:
+    """GET every setting and compare it with the wanted state of `profile`. Returns (read-back, gaps)."""
+    enforce_admins = PROFILES[profile]
     gaps: list[str] = []
-    out: dict = {}
+    out: dict = {"profile": profile}
 
     repo, err = _get(api, "")
     out["repository"] = repo or {"error": err}
@@ -139,7 +184,7 @@ def read_back(api: ci.GitHub, enforce_admins: bool = True) -> tuple[dict, list[s
     if rec is None:
         gaps.append(f"records has no readable branch protection: {err} (the branch exists after the first record run)")
     else:
-        for k, want in (("allow_force_pushes", False), ("allow_deletions", False), ("enforce_admins", enforce_admins)):
+        for k, want in (("allow_force_pushes", False), ("allow_deletions", False), ("enforce_admins", True)):
             if _enabled(rec, k) is not want:
                 gaps.append(f"records `{k}` is {_enabled(rec, k)!r}, wanted {want!r}")
 
@@ -159,6 +204,32 @@ def read_back(api: ci.GitHub, enforce_admins: bool = True) -> tuple[dict, list[s
                     "first-time contributors\" in Settings > Actions (R-E-180)")
     elif ap.get("approval_policy") not in (APPROVAL_POLICY, "all_external_contributors"):
         gaps.append(f"first-run approval policy is {ap.get('approval_policy')!r}, wanted {APPROVAL_POLICY!r}")
+
+    env, err = _get(api, f"/environments/{DEPLOY_ENV}")
+    out["environment"] = env or {"error": err}
+    want_policy = wanted_environment()["deployment_branch_policy"]
+    if env is None:
+        gaps.append(f"the `{DEPLOY_ENV}` environment is unreadable: {err}")
+    elif env.get("deployment_branch_policy") != want_policy:
+        gaps.append(f"`{DEPLOY_ENV}` deployment branch policy is {env.get('deployment_branch_policy')!r}, wanted "
+                    f"{want_policy!r} (SEC-07: only `main` may deploy)")
+    pol, err = _get(api, f"/environments/{DEPLOY_ENV}/deployment-branch-policies")
+    out["deployment_branch_policies"] = pol or {"error": err}
+    if pol is None:
+        gaps.append(f"the `{DEPLOY_ENV}` deployment branch policies are unreadable: {err}")
+    else:
+        items = pol.get("branch_policies") if isinstance(pol.get("branch_policies"), list) else []
+        found = sorted((i.get("name"), i.get("type")) for i in items if isinstance(i, dict))
+        if found != sorted(DEPLOY_BRANCHES) or pol.get("total_count") != len(DEPLOY_BRANCHES):
+            gaps.append(f"`{DEPLOY_ENV}` deploys from {found} ({pol.get('total_count')!r} in all), wanted only "
+                        f"{DEPLOY_BRANCHES}")
+
+    pvr, err = _get(api, "/private-vulnerability-reporting")
+    out["private_vulnerability_reporting"] = pvr or {"error": err}
+    if pvr is None:
+        gaps.append(f"private vulnerability reporting is unreadable: {err} (R-D-253)")
+    elif pvr.get("enabled") is not True:
+        gaps.append(f"private vulnerability reporting is {pvr.get('enabled')!r}, wanted True (R-D-253)")
     try:
         caches = api.paginate("/actions/caches", key="actions_caches")
         out["actions_caches"] = len(caches)
@@ -175,21 +246,35 @@ def read_back(api: ci.GitHub, enforce_admins: bool = True) -> tuple[dict, list[s
     return out, gaps
 
 
-def run(api: ci.GitHub, apply: bool, enforce_admins: bool = True, out=sys.stdout) -> int:
+def run(api: ci.GitHub, apply: bool, profile: str = "strict", out=None) -> int:
+    out = sys.stdout if out is None else out
+    if profile not in PROFILES:
+        raise ValueError(f"profile must be one of {', '.join(PROFILES)}")
     print(f"repository {api.repo} ({'apply' if apply else 'dry run'})", file=out)
-    for method, path, body in plan(enforce_admins):
-        print(f"{'CALL' if apply else 'PLAN'} {method} /repos/{api.repo}{path} {json.dumps(body, sort_keys=True)}", file=out)
+    print(f"PROFILE {profile}", file=out)
+    env_now, _ = _get(api, f"/environments/{DEPLOY_ENV}")
+    pol_now, _ = _get(api, f"/environments/{DEPLOY_ENV}/deployment-branch-policies")
+    in_place = environment_in_place(env_now, pol_now)
+    for method, path, body in plan(profile):
+        line = f"{method} /repos/{api.repo}{path} {json.dumps(body, sort_keys=True)}"
+        if (method, path, json.dumps(body, sort_keys=True)) in in_place:
+            print(f"SKIP {line} (already in place; never written again)", file=out)
+            continue
+        print(f"{'CALL' if apply else 'PLAN'} {line}", file=out)
         if apply:
             try:
                 api.request(method, path, None, body)
                 print("  -> ok", file=out)
             except ci.APIError as exc:
                 print(f"  -> refused: {exc}", file=out)
-    back, gaps = read_back(api, enforce_admins)
+    back, gaps = read_back(api, profile)
     print("READ-BACK " + json.dumps(back, sort_keys=True, indent=2), file=out)
-    if enforce_admins:
+    if PROFILES[profile]:
         print("NOTE with enforce_admins and a required code-owner review, a PR by the only maintainer needs a "
               "second maintainer to approve it (human gate 8)", file=out)
+    else:
+        print("NOTE single-maintainer: administrators can merge into main without the required review; W10 accepts "
+              "this only with a DECISIONS entry naming `--profile single-maintainer`", file=out)
     for g in gaps:
         print(f"GAP {g}", file=out)
     print(f"{len(gaps)} gap(s)", file=out)
@@ -198,11 +283,11 @@ def run(api: ci.GitHub, apply: bool, enforce_admins: bool = True, out=sys.stdout
 
 def main(argv: list[str] | None = None, api: ci.GitHub | None = None, env=None) -> int:
     env = os.environ if env is None else env
-    ap = argparse.ArgumentParser(prog="lockdown.py", description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(prog="lockdown.py", description=__doc__.split("\n\n")[0], allow_abbrev=False)
     ap.add_argument("--repo", default=env.get("GITHUB_REPOSITORY", "hculap/Open-Physics-Problems"))
     ap.add_argument("--apply", action="store_true", help="make the calls (default: dry run)")
-    ap.add_argument("--no-enforce-admins", action="store_true",
-                    help="leave administrators able to bypass protection (only while there is one maintainer)")
+    ap.add_argument("--profile", choices=sorted(PROFILES), default="strict",
+                    help="strict (default), or single-maintainer: main does not enforce protection for administrators")
     a = ap.parse_args(argv)
     if api is None:
         token = env.get("GH_TOKEN") or env.get("GITHUB_TOKEN")
@@ -210,7 +295,7 @@ def main(argv: list[str] | None = None, api: ci.GitHub | None = None, env=None) 
             print("lockdown.py: set GH_TOKEN (for example GH_TOKEN=\"$(gh auth token)\")", file=sys.stderr)
             return 2
         api = ci.GitHub(a.repo, token)
-    return run(api, a.apply, not a.no_enforce_admins)
+    return run(api, a.apply, a.profile)
 
 
 if __name__ == "__main__":
