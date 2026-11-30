@@ -307,7 +307,7 @@ def test_replay_own_improvement_and_no_reference():
     ref = None
     x1 = o.Result("x", "sha256:" + "1" * 64, "2026-12-01T00:00:00Z", 1, E(F(10), F(10)))
     x2 = o.Result("x", "sha256:" + "2" * 64, "2026-12-02T00:00:00Z", 2, E(F(9), F(9)))
-    steps, holder = o.replay("minimize", [x1, x2], ref, F(0))
+    steps, holder = o.replay("minimize", [x1, x2], ref, F(0), reference_state="none")
     assert holder is x2 and [s.sets_record for s in steps] == [False, True]
 
 
