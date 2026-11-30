@@ -125,8 +125,8 @@
       "maxItems": 20,
       "items": {
         "type": "string",
-        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]{1,400}(?![\\s\\S])",
-        "description": "one plain-text gap, 1 to 400 characters, no control characters"
+        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]{1,1200}(?![\\s\\S])",
+        "description": "one plain-text gap, 1 to 1200 characters, no control characters"
       },
       "description": "D-040 (c): the reader-facing gaps the agent source check found (docs/build/evidence/content-check/*.yaml). The site shows them; they are never filled in. Optional, on any state."
     },

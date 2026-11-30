@@ -834,12 +834,12 @@ def test_published_by_sits_on_the_family_and_covers_its_instances():
                                        ("catalog", as_draft(o.load_yaml(REPO / "catalog" / "dark-matter.yaml")))])
 def test_known_gaps_is_an_optional_list_of_short_plain_strings_on_any_state(name, doc):
     """D-040 (c): the reader-facing gaps from the agent source check, shown by the site."""
-    gaps = ["The table gives no error bound for N = 470.", "x" * 400]
+    gaps = ["The table gives no error bound for N = 470.", "x" * 1200]
     assert "known_gaps" not in doc and accepts(doc, name), "optional"
     for state_doc in (doc, published(doc), dict(published(doc), state="reviewed")):
         assert accepts(dict(state_doc, known_gaps=gaps), name), state_doc["state"]
     assert accepts(dict(doc, known_gaps=["é, ℏ and a tab-free line"] * 20), name)
-    for bad in ([], ["x"] * 21, [""], ["x" * 401], ["two\nlines"], ["a\ttab"], ["nul\x00"], ["del\x7f"],
+    for bad in ([], ["x"] * 21, [""], ["x" * 1201], ["two\nlines"], ["a\ttab"], ["nul\x00"], ["del\x7f"],
                 ["c1\x85"], ["trailing newline\n"], [3], [None], "one string", {"gap": "x"}, None):
         assert errors_at(dict(doc, known_gaps=bad), name, "known_gaps"), bad
 
