@@ -53,16 +53,17 @@ def _spec(version: str, pid: str) -> str:
     return o.spec_id(TREES[version], pid)
 
 
-def _as_evaluation(rec: dict) -> dict:
-    """oppcore.reconcile reads spec_id, kind, outcome and score at the top level and only
-    run.run_id nested (tools/oppcore.py:662-690); a record file nests them under spec, run
-    and result (contracts/schemas/record.schema.json). This adapter bridges the two shapes."""
-    return {"spec_id": rec["spec"]["spec_id"], "kind": rec["run"]["kind"], "outcome": rec["result"]["outcome"],
-            "score": rec["result"]["score"], "run": {"run_id": rec["run"]["run_id"]}}
-
-
 def _reconcile(sub: str, spec: str) -> dict:
-    return o.reconcile([_as_evaluation(r) for r in _records(sub)], spec)
+    """oppcore.reconcile over one result's record files (one path per submission here)."""
+    recs = _records(sub)
+    assert len({r["submission"]["path"] for r in recs}) == 1
+    return o.reconcile(recs, spec)
+
+
+def _reference(pid: str, spec: str) -> tuple:
+    """reference_state with the instance's `reference` records (records/<f>/<i>/reference/)."""
+    refs = [r for p, r in _docs("records/").items() if p.startswith(f"records/{pid}/reference/")]
+    return o.reference_state(o.load_baseline(MAIN, pid), spec, refs)
 
 
 def _in_effect(pid: str, spec: str) -> list[o.Result]:
@@ -70,11 +71,11 @@ def _in_effect(pid: str, spec: str) -> list[o.Result]:
     out = []
     for sub in sorted({r["submission"]["sha256"] for r in _records() if r["problem"] == pid}):
         recs = _records(sub)
-        deciding = _reconcile(sub, spec)["deciding"]
-        if deciding and deciding["outcome"] == "accepted":
+        rc = _reconcile(sub, spec)
+        if rc["state"] == "in-effect":
             first = recs[0]["submission"]     # first_seen of the earliest record file (RULES 5.6)
             out.append(o.Result(first["author"], sub, first["first_seen"], first["pr"],
-                                o.Enclosure.of(deciding["score"]), {"path": first["path"]}))
+                                o.Enclosure.of(rc["deciding"]["result"]["score"]), path=first["path"]))
     return out
 
 
@@ -102,8 +103,8 @@ def test_problem_trees_load_and_the_bump_changes_every_spec_id():
         o.numeric_env(tree, R.FAMILY)                      # == pins and [tool.uv] exclude-newer (RULES 2.2)
         for pid in (N2, N4):
             b = o.load_baseline(tree, pid)
-            assert b["recomputed"] is None and b["published"] is None
-            assert o.reference_state(b, o.spec_id(tree, pid)) == (None, "none")
+            assert b["recomputed"] is None and b["published"] is None and b["reference_config"] is None
+            assert o.reference_state(b, o.spec_id(tree, pid), []) == (None, "none")
     v1, v2 = o.load_problem(MAIN, R.FAMILY), o.load_problem(MAIN_V2, R.FAMILY)
     assert v2["version"] > v1["version"]
     assert (MAIN / FAM / "verifier.py").read_bytes() != (MAIN_V2 / FAM / "verifier.py").read_bytes()
@@ -152,7 +153,8 @@ def test_records_validate_and_sit_at_their_contract_paths():
     for rel, rec in recs.items():
         assert o.validate(rec, "record") == [], rel
         sub, spec, run_id = rec["submission"]["sha256"], rec["spec"]["spec_id"], rec["run"]["run_id"]
-        assert rel == o.record_path(rec["problem"], sub, spec, run_id)
+        assert rec["reference"] is None                               # a submission record, not a reference one
+        assert rel == o.record_path(rec["problem"], sub, spec, run_id, rec["submission"]["path"])
         run = RUN[run_id]
         assert rec["run"]["kind"] == run.kind
         assert spec == _spec(run.version, rec["problem"])             # computed from the main tree
@@ -291,12 +293,14 @@ def test_f4_data_one_submission_two_specs_both_kept_and_retrievable():
     sub, v1, v2 = R.SUB_F4, _spec("v1", N2), _spec("v2", N2)
     kept = {(r["spec"]["spec_id"], r["run"]["run_id"]) for r in _records(sub)}
     assert kept == {(v1, _run_of("F4", "record")), (v2, _run_of("F4", "reverify"))}
+    path = R.solution_path("F4")
     for spec, run_id in kept:                                # retrievable by (submission, spec_id, run_id)
-        assert (RECORDS / o.record_path(N2, sub, spec, run_id)).is_file()
-    assert _reconcile(sub, v1)["deciding"]["kind"] == "record"
-    assert _reconcile(sub, v2)["deciding"]["kind"] == "reverify"
+        assert (RECORDS / o.record_path(N2, sub, spec, run_id, path)).is_file()
+    assert _reconcile(sub, v1)["deciding"]["run"]["kind"] == "record"
+    assert _reconcile(sub, v2)["deciding"]["run"]["kind"] == "reverify"
     for role in ("F8_EARLY", "F8_LATE", "F5", "F6"):         # under v2 the others are pending re-verification
-        assert _reconcile(R.submission_sha256(role), _spec("v2", R.ROLES[role].problem))["deciding"] is None
+        rc = _reconcile(R.submission_sha256(role), _spec("v2", R.ROLES[role].problem))
+        assert (rc["state"], rc["deciding"]) == ("none", None)
 
 
 def test_f5_f6_data_audits_flag_and_keep_the_acceptance():
@@ -306,13 +310,16 @@ def test_f5_f6_data_audits_flag_and_keep_the_acceptance():
         kinds = [(r["run"]["kind"], r["result"]["outcome"]) for r in _records(sub)]
         assert kinds == [("record", "accepted"), ("audit", outcome)]  # the audit comes later by run order
         rc = _reconcile(sub, spec)
-        assert rc["deciding"]["kind"] == "record" and rc["deciding"]["outcome"] == "accepted"
+        assert rc["state"] == "in-effect"
+        assert (rc["deciding"]["run"]["kind"], rc["deciding"]["result"]["outcome"]) == ("record", "accepted")
         assert rc["audit_flag"] == flag
 
 
 def test_n0004_data_f6_holds_and_the_open_pr_makes_it_provisional():
     spec = _spec("v1", N4)
-    steps, holder = o.replay("minimize", _in_effect(N4, spec), None, _delta(N4))
+    ref, state = _reference(N4, spec)
+    assert (ref, state) == (None, "none")
+    steps, holder = o.replay("minimize", _in_effect(N4, spec), ref, _delta(N4), reference_state=state)
     assert [(s.result.login, s.sets_record) for s in steps] == [("eve", False), ("sam", True)]  # D-015 seed
     assert holder.submission_sha256 == R.SUB_F6
     earliest = [f["earliest_run"] for pr in json.loads(PENDING.read_bytes())["prs"] for f in pr["files"]
@@ -326,8 +333,10 @@ def test_f8_data_priority_and_review_order_disagree():
     assert o.run_order(_run_of("F8_EARLY", "record")) > o.run_order(_run_of("F8_LATE", "record"))
     spec = _spec("v1", N2)
     results = _in_effect(N2, spec)
+    ref, state = _reference(N2, spec)
+    assert (ref, state) == (None, "none")
     for order in (results, results[::-1]):
-        steps, holder = o.replay("minimize", order, None, _delta(N2))
+        steps, holder = o.replay("minimize", order, ref, _delta(N2), reference_state=state)
         assert holder.submission_sha256 == R.SUB_F8_EARLY
         assert [(s.result.login, s.sets_record) for s in steps] == [("ada", False), ("early", True), ("late", False)]
     # RULES 5.4's own reading of F8: with ada's enclosure as the reference, the replay is
@@ -335,11 +344,12 @@ def test_f8_data_priority_and_review_order_disagree():
     ada = next(r for r in results if r.login == "ada")
     pair = [r for r in results if r is not ada]
     for order in (pair, pair[::-1]):
-        steps, holder = o.replay("minimize", order, ada.score, _delta(N2))
+        steps, holder = o.replay("minimize", order, ada.score, _delta(N2), reference_state="current")
         assert holder.submission_sha256 == R.SUB_F8_EARLY
         assert [(s.result.login if s.result else "literature", s.sets_record) for s in steps] == \
             [("literature", False), ("early", True), ("late", False)]
     # Ordered by review (merge time) instead of first_seen, late would hold: the data tells the rules apart.
     merged = {s.login: s.merged_at for s in R.SUBMISSIONS}
     by_review = [dataclasses.replace(r, first_seen=merged[r.login]) for r in results]
-    assert o.replay("minimize", by_review, None, _delta(N2))[1].submission_sha256 == R.SUB_F8_LATE
+    assert o.replay("minimize", by_review, ref, _delta(N2), reference_state=state)[1].submission_sha256 == \
+        R.SUB_F8_LATE
