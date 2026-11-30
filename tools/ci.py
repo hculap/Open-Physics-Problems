@@ -1240,6 +1240,8 @@ def cmd_verdict(a, env, api) -> int:
         ok_extra, why = False, "no gate result"
     elif gate.get("head_sha") != head_sha:
         ok_extra, why = False, "the gate ran on another revision"
+    elif gate.get("ok") is not True:
+        ok_extra, why = False, "the gate failed"
     for job, sub in (("numeric-judge", "numeric-reports"), ("lean-judge", "lean-reports")):
         reps = _read_reports(Path(a.reports) / sub)
         if len(reps) == 1:
@@ -1569,8 +1571,11 @@ def decision_route_check(base: Path, head: Path, ev: Event, changes: list[o.Chan
         new_entries = doc["entries"][len(old_entries):]
         try:
             o.get_instance(base, pid)
-        except o.ContractError:
+        except (o.ContractError, OSError):
             errors.append(f"{c.path}: {pid} does not exist on main")
+            continue
+        if want_sub is None and any(e.get("path") is not None for e in new_entries):
+            errors.append(f"{c.path}: an instance decision names no submission, so its entries cannot set `path`")
             continue
         if want_sub is not None:
             paths = _paths_with_hash(base, pid, want_sub)
@@ -1896,7 +1901,10 @@ def plan_reference(main: Path, reference: str, out: Path, fetch: Callable[[str, 
     if not isinstance(reference, str) or not PROBLEM_ID.fullmatch(reference):
         raise CIError("the `reference` input must be <family>/<instance>")
     policy = o.load_path_policy(main)
-    inst = o.get_instance(main, reference)
+    try:
+        inst = o.get_instance(main, reference)
+    except (o.ContractError, OSError):
+        raise CIError(f"{reference} is not an instance on main") from None
     if inst.problem["track"] != "numeric":
         raise CIError("reference configurations exist only on the numeric track")
     bl = o.load_baseline(main, reference)
