@@ -110,7 +110,7 @@ BUNDLE_REL = re.compile(r"[A-Za-z0-9._/-]{1,200}")    # the names build_site put
 LEAN_DIR = Path(".opp") / "lean"       # where `setup --lean --yes` installs the pinned toolchain
 MAX_TOOLCHAIN_BYTES = 2 * 1024 ** 3    # the pinned Lean 4.36.0 release tarballs are well under this
 # The PRD says Lean needs "about 10 GB of disk". One clean `setup --lean --yes` (Lean 4.36.0, Linux
-# aarch64, 2026-11-30) used 11.2 GiB, and the 0.6 GB release tarball sits beside it while it unpacks.
+# aarch64, 2026-11-30) used 11.7 GB (10.9 GiB), and the 0.6 GB release tarball sits beside it while it unpacks.
 LEAN_DISK_BYTES = 12 * 1024 ** 3
 _ID_TEXT = re.compile(r"([a-z0-9][a-z0-9-]{0,62})(?:/([a-z0-9][a-z0-9-]{0,62})|@([1-9][0-9]{0,3}))?")
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}")
@@ -1650,7 +1650,7 @@ def setup_lean(repo: Path, a, line, problems: list) -> None:
     to_install = bool(lake_why or pkg_why)
     disk_ok = free >= LEAN_DISK_BYTES
     line(disk_ok or not to_install, f"disk: {free // 1024 ** 3} GiB free (Lean needs about 10 GB; installing "
-         f"asks for {LEAN_DISK_BYTES // 1024 ** 3} GiB, since a clean install used 11.2 GiB)",
+         f"asks for {LEAN_DISK_BYTES // 1024 ** 3} GiB, since a clean install used 11.7 GB)",
          required=to_install)
     if a.yes and to_install and not disk_ok:
         print("not installing anything: there is not enough free disk")

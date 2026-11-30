@@ -106,7 +106,7 @@ exact CPython version in problem.yaml (`verifier.python`) and the verifier's pin
 Formal (Lean) track:
 
 - Lean needs `elan` and about 10 GB of disk. The figure is approximate: one clean install of
-  Lean 4.36.0 with its prebuilt dependencies used 11.2 GiB on Linux (aarch64).
+  Lean 4.36.0 with its prebuilt dependencies used 11.7 GB on Linux (aarch64).
 - `opp setup --lean` checks and changes nothing. It reports the pinned toolchain
   (`formal/lean-toolchain`), whether `lake` is exactly that version, whether the prebuilt
   dependencies are in place, whether the sandbox can start, and the free disk. For anything

@@ -17,7 +17,7 @@
 <section id="setup">
   <h2>Setup</h2>
   <p>The pinned toolchain, dependencies and comparator configuration live in <code>formal/</code>.</p>
-  <p id="lean-requirements">Requirements: Linux with Bubblewrap (<code>bwrap</code>), the Lean toolchain, installed with <code>elan</code> or by <code>opp setup --lean --yes</code> from the release pinned in <code>formal/lean-toolchain</code>, and about 10 GB of free disk. The disk figure is approximate: one clean <code>opp setup --lean --yes</code> of Lean 4.36.0 on Linux (aarch64) used 11.2 GiB on 2026-11-30, 3.1 GiB for the toolchain, 7.4 GiB for the prebuilt dependencies in <code>formal/.lake</code> and 0.4 GiB of Mathlib cache.</p>
+  <p id="lean-requirements">Requirements: Linux with Bubblewrap (<code>bwrap</code>), the Lean toolchain, installed with <code>elan</code> or by <code>opp setup --lean --yes</code> from the release pinned in <code>formal/lean-toolchain</code>, and about 10 GB of free disk. The disk figure is approximate: one clean <code>opp setup --lean --yes</code> of Lean 4.36.0 on Linux (aarch64) used 11.7 GB on 2026-11-30: 3.3 GB for the toolchain, 7.9 GB for the prebuilt dependencies in <code>formal/.lake</code> and 0.5 GB of Mathlib cache.</p>
   <p id="lean-setup"><code>opp setup --lean</code> checks and changes nothing. It reports the pinned version, whether <code>lake</code> is exactly that version, whether the prebuilt dependencies are at their pinned revisions, whether Bubblewrap can start a sandbox, and the free disk. For anything missing it says what it would download and where.</p>
   <p><code>opp setup --lean --yes</code> installs what is missing, in three steps:</p>
   <ol>
