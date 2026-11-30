@@ -1,39 +1,39 @@
 # Build state
 
-Re-read this file, PLAN.md and DECISIONS.md after any context compaction.
+Re-read this file, PLAN.md, DECISIONS.md and REVIEW.md after any context compaction.
 
-- **Goal turn:** 11 of 300
-- **Phase:** 4, parallel implementation, closing. Every wave 1 and 2 slice is merged except landing (running) and the cli follow-up. Phase 5 reviews come next.
+- **Goal turn:** 25 of 300
+- **Phase:** 5 review fixes in progress; Phase 6 live checks wired and run once (stale since). Main is green at b68db5d (61ca83c full suite: 1908 passed, 4 strict xfail).
 - **Mode:** build mode. Main is unprotected and the lead may push to it.
+- **PAUSED (2026-11-30 ~04:20 UTC):** the account hit its weekly usage limit; it resets **Dec 1, 7pm Europe/Warsaw**. Every running subagent stopped mid-task. Resume each by SendMessage to its agent id (it keeps its context), not a new agent.
 
 ## Done
-- **Phase 0:** environment report, subagent roster, settings.
-- **Phase 1:** 1,220 requirement rows; coverage confirmed (D-013).
-- **Phase 2:**
-  - contracts, schemas, oppcore, the Step 0 fixtures F1–F10;
-  - four re-review rounds (REVIEW P2*, P2R*, P2R2*, P2R3*, P2R4*);
-  - the W6 scan is closed-world since 18e854f;
-  - DECISIONS D-001..D-030.
-- **Phase 3:**
-  - plumbing spike PASS;
-  - numeric judge;
-  - Lean spike (run 46324481685).
-- **Phase 4, merged:**
-  - step0-fixtures, index, thomson, cli, site, docs, catalog;
-  - lean (hosted W7 run 46333436457, 11 passed);
-  - workflows (smoke runs 46335407107, 46335407162 and 46335407170).
+- **Phases 0–3** as before (requirements 1,220 rows; contracts frozen at the Phase 2 exit, later amended under D-024/D-030/D-033; plumbing and Lean spikes).
+- **Phase 4, merged:** step0-fixtures, index, thomson, cli, site, docs, catalog, lean, workflows, landing (b7023c4), cli-followup (0345a00), trace-coverage (05acc27), e2e (6e51a8d), formal-shortlist (4f84e21).
+- **Phase 5 reviews done:** conformance (CONF-01..22), security (SEC-01..12), red team (RT-01..04, fixtures in tests/redteam as strict xfail), design critic (DC-01..07, critic.yaml: tracks > orbits > lensing).
+- **Phase 6, run once live:** W1 W2 W4 W7 W8 I3 PASS at b53ba87 (e2e.json under docs/build/evidence/), W3 W5 W10 FAIL, W9 HUMAN. All stale against current main; rerun after sec-fixes in the order in the e2e report (i3, w1, w2, lean, w4, w3, w5, w8, w7).
+- **Hosted Lean judge with the 4 draft formal families:** run 46350864381, success, 14 min (job limit 30).
+- **Every accept check is wired**; S5 FAILs until a site is deployed (OPP_SITE_URL, Netlify secrets).
 
-## Running
-- Implementers: landing, cli-followup.
-- Phase 5: conformance reviewer, security reviewer (including the W6 grammar), red team.
+## Paused subagents (resume with SendMessage after the reset)
+| slice | agent id | worktree | branch state | owns |
+| --- | --- | --- | --- | --- |
+| sec-fixes | ac378c1224b3e806d | .claude/worktrees/agent-ac378c1224b3e806d | 14 commits pushed to origin/slice/sec-fixes (75d28cf), 1 dirty file | SEC-01..12, RT-01/02/04, E2E-01/02/04/05, R-E-32, R-D-253 lockdown |
+| site-followup | a992b8920ed0d5abe | .claude/worktrees/agent-a992b8920ed0d5abe | pushed origin/slice/site-followup (b6d2750), 3 dirty files | CONF-02/03/08/09/12/18/22, RT-03, D-034 d/e, R-F-93, R-D-199, R-A-68, R-D-94/101, R-D-69 |
+| landing-polish | a8b3719b6fca6d0d4 | .claude/worktrees/agent-a8b3719b6fca6d0d4 | no commits, 7 dirty files | DC-01..07, default variant tracks, R-F-52 |
+| contracts-followup | a272816d3b2728019 | .claude/worktrees/agent-a272816d3b2728019 | no commits, 3 dirty files | schema rows, human decision format, freeze commit (D-035 text), R-E-31, R-E-90, R-A-13, R-D-253 docs, R-B-66/67, R-E-167 |
 
-## Next three steps
-1. The cli follow-up slice, then Phase 5 reviews: conformance, security, red team and the fifth contract re-review.
-2. Phase 6 self-test PRs (W1–W5, W8, I3), the reference job for the Thomson baselines, and the Lean self-test (W7) from main.
-3. Phase 7 lock-down, HANDOVER.md, and the final fresh-clone verifier run.
+## Next steps after the reset
+1. Resume the four slices; merge each as it reports (suite on a committed tree, `--basetemp` in the scratchpad).
+2. New slice `lean-env-route` after sec-fixes: E2E-03 (the formal-env route can never pass), and prefetch scope (build only targeted formal families).
+3. Fresh re-reviewers on every fix (security, conformance, design critic on the new captures).
+4. Rerun the e2e scenarios on the final main; dispatch the reference chain for the 8 Thomson instances (CONF-07; copying into baselines needs a scientific reviewer, gate 8).
+5. Phase 7: lockdown.py --apply with read-back, HANDOVER.md, fresh-clone verifier run.
 
-## Open questions for Szymon (non-blocking)
-- **Netlify:** the repo secrets `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID` for `build-deploy` (DECISIONS D-001). S5 stays FAIL without them.
+## Open questions for Szymon
+- **Netlify (blocks S5 and the deploy half of W5; not a human gate):** (A) the lead uses the Netlify CLI login on this machine to create the site and set NETLIFY_AUTH_TOKEN, NETLIFY_SITE_ID and the repository variable OPP_SITE_URL; or (B) Szymon does it.
+- **Gate 7:** the landing variant (critic recommends tracks).
+- **Gate 8:** a scientific and a Lean reviewer, needed for any problem-route merge (D-035 e).
 
 ## Known deviations (go to HANDOVER)
 - **D-020:** no caches in jobs that run submission code, stricter than the PRD.
