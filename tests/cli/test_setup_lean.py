@@ -29,6 +29,9 @@ import judge_lean as jl
 import opp as cli
 
 
+SESSION_OPP_LAKE = os.environ.get("OPP_LAKE")
+
+
 @pytest.fixture(scope="module")
 def clone(tmp_path_factory):
     return make_clone(tmp_path_factory.mktemp("setup-lean") / "clone")
@@ -132,7 +135,8 @@ def test_the_installed_toolchain_is_what_verify_hands_the_judge(clone, tmp_path,
     version = jl.toolchain_version(clone)
     installed = cli.installed_lake(clone, jl)
     assert installed == clone / ".opp" / "lean" / jl.tarball(clone, platform.machine())["LEAN_DIRNAME"] / "bin" / "lake"
-    monkeypatch.delenv("OPP_LAKE", raising=False)
+    monkeypatch.setenv("OPP_LAKE", "unset-below")     # recorded first, so teardown restores the session's value
+    monkeypatch.delenv("OPP_LAKE")                     # (use_installed_lake writes os.environ itself)
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
     try:
         assert cli.judge_lake(clone, jl) == (None, "none")
@@ -153,6 +157,11 @@ def test_the_installed_toolchain_is_what_verify_hands_the_judge(clone, tmp_path,
         assert os.environ["OPP_LAKE"] == "/nonexistent/opp-test/lake"   # a set OPP_LAKE is never replaced
     finally:
         shutil.rmtree(clone / ".opp" / "lean", ignore_errors=True)
+
+
+def test_no_opp_lake_is_left_behind_in_this_session():
+    """Runs after the test above: whatever it set, teardown restored the session's own environment."""
+    assert os.environ.get("OPP_LAKE") in (None, SESSION_OPP_LAKE)
 
 
 # --- the download and unpacking, in process, against a local https server -------------------------
