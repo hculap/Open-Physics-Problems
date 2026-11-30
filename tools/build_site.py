@@ -954,22 +954,14 @@ class Site:
             derived = r["derived_from"]
         return chain
 
-    def names_merged_result(self, pid: str, r: dict) -> bool:
-        """DECISIONS D-031, as build_index counts it: `derived_from` names a merged result, a
-        solution file of the index (any instance) other than this one. `literature:` and a hash
-        that no file carries name none."""
-        m = DERIVED_RESULT.fullmatch(r["derived_from"] or "")
-        if not m:
-            return False
-        target = (m.group(1), "sha256:" + m.group(2))
-        return target != (pid, r["submission_sha256"]) and any(
-            iid == target[0] for iid, _ in self.results_by_sha.get(target[1], []))
-
-    def origin(self, pid: str, r: dict) -> tuple[str, str]:
-        """(data-origin, label): a copy is neither an original nor an improvement (D-033)."""
+    @staticmethod
+    def origin(r: dict) -> tuple[str, str]:
+        """(data-origin, label), as build_index counts them (DECISIONS D-031 as amended by D-039 a):
+        any declared derivation (a merged result, `literature:`, a hash no file carries) is an
+        improvement, and only a result with no `derived_from` is an original. A copy is neither (D-033)."""
         if r["duplicate_of"] is not None:
             return "copy", "Copy of an earlier file"
-        if self.names_merged_result(pid, r):
+        if r["derived_from"]:
             return "improvement", "Later improvement"
         return "original", "Original discovery"
 
@@ -980,7 +972,7 @@ class Site:
         return [{"login": p["login"], "originals": p["originals"], "improvements": p["improvements"]} for p in rows]
 
     def result_view(self, pid: str, r: dict, inst_lb: dict) -> dict:
-        origin_kind, origin_text = self.origin(pid, r)
+        origin_kind, origin_text = self.origin(r)
         return {
             "anchor": anchor_for(r),
             "login": r["login"],
@@ -1594,6 +1586,7 @@ def check_links(files: dict[str, bytes]) -> list[str]:
 # ---------------------------------------------------------------------------
 
 _HOST_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_NUMERIC_LABEL = re.compile(r"[0-9]+|0x[0-9a-f]*")   # a host ending in a number is an IPv4 address
 _PATH_SEGMENT = re.compile(r"[A-Za-z0-9._~-]{1,100}")
 
 
@@ -1601,7 +1594,8 @@ def normalize_base_url(base_url: str | None) -> str | None:
     """The deployed address as `https://host[/path]/` (DECISIONS D-032), or None when none is given.
     A missing final slash is added. Refused: any other scheme, credentials, a port, a query or a
     fragment, an empty string, and characters outside a lowercase DNS host and plain path segments.
-    The same rule as build_index.normalize_base_url (tests/site/test_base_url.py holds them equal)."""
+    The host is a DNS name, never an IP address (DECISIONS D-039 e). The same rule as
+    build_index.normalize_base_url (tests/site/test_refusals.py holds them equal)."""
     if base_url is None:
         return None
     if not isinstance(base_url, str) or len(base_url) > 300:
@@ -1610,9 +1604,10 @@ def normalize_base_url(base_url: str | None) -> str | None:
     labels = m.group(1).split(".") if m else []
     segments = m.group(2).split("/")[1:] if m else []
     if not m or len(labels) < 2 or not all(_HOST_LABEL.fullmatch(x) for x in labels) \
+            or _NUMERIC_LABEL.fullmatch(labels[-1]) \
             or not all(_PATH_SEGMENT.fullmatch(seg) and seg not in (".", "..") for seg in segments):
-        raise BuildError(f"--base-url must be https://host[/path]/ (lowercase host, no port, credentials, "
-                         f"query or fragment), got {base_url[:80]!r}")
+        raise BuildError(f"--base-url must be https://host[/path]/ (a lowercase DNS host name, not an IP "
+                         f"address; no port, userinfo, query or fragment), got {base_url[:80]!r}")
     return f"https://{m.group(1)}{m.group(2)}/"
 
 
