@@ -1,9 +1,11 @@
 """CODEOWNERS and the PR and issue templates (R-B-64, R-D-268, R-E-69)."""
 from __future__ import annotations
 
+import json
+
 import pytest
 import yaml
-from ci_helpers import REPO, ci
+from ci_helpers import REPO, ci, o
 
 TEMPLATES = REPO / ".github" / "ISSUE_TEMPLATE"
 
@@ -48,3 +50,34 @@ def test_the_issue_forms_parse_and_ask_for_what_they_need(name, label):
 def test_a_forgery_bug_can_be_reported_privately_first():
     doc = yaml.safe_load((TEMPLATES / "verifier-bug.yml").read_text())
     assert "reported privately first" in doc["body"][0]["attributes"]["value"]
+
+
+def _team() -> set[str]:
+    return {p["login"].casefold() for p in ci.load_roster(REPO)["people"]} | {"github-actions", "github-actions[bot]"}
+
+
+def _selftest(family: str) -> bool:
+    return o.load_problem(REPO, family).get("selftest") is True
+
+
+@pytest.mark.req("R-A-03")
+def test_no_solution_on_a_real_instance_is_by_the_team_or_a_build_agent():
+    """"We do not solve the problems": every committed solution file of a non-self-test family is by
+    someone outside the roster and the automation, and so is every record for one on `records` (when
+    this clone has the branch)."""
+    policy = o.load_path_policy(REPO)
+    files = ci.git(REPO, "ls-files", "-z", "problems").decode().split("\0")
+    for f in files:
+        parsed = o.parse_solution_path(f, policy) if f else None
+        if parsed and not _selftest(f.split("/")[1]):
+            assert parsed["login"].casefold() not in _team(), f
+    ref = ci.git(REPO, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/records", check=False).strip()
+    names = ci.git(REPO, "ls-tree", "-r", "--name-only", "refs/remotes/origin/records", "--", "records/",
+                   check=False).decode().split() if ref else []
+    for n in names:
+        if n.startswith("records/") and n.endswith(".json") and "/reference/" not in n:
+            if _selftest(n.split("/")[1]):
+                continue
+            doc = json.loads(ci.git(REPO, "show", f"refs/remotes/origin/records:{n}"))
+            login = (o.parse_solution_path(doc["submission"]["path"], policy) or {}).get("login", "")
+            assert login.casefold() not in _team(), n
