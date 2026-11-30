@@ -196,6 +196,16 @@ jobs:
         with:
           name: numeric-reports-7
           path: reports/numeric-reports
+      # The Lean rejudge's reports go to their own directory: a report counts only for a target of the
+      # track whose job directory holds it (SR2-01), and a formal target without one is counted missing
+      # like a numeric one (SR2-03).
+      - name: Download the Lean rejudge reports
+        if: needs.lean-rejudge.result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lean-reports
+          path: reports/lean-reports
       - name: Write the audit evaluations and issues
         env:
           GH_TOKEN: ${{ github.token }}

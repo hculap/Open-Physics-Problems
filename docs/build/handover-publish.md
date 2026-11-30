@@ -6,7 +6,7 @@ This page covers two paths:
 - **Reviewing and resolving** (`reviewed`, Lean `review: reviewed`, `resolved`). These stay person-only,
   through decision files. No agent and no waiver ever writes them.
 
-The lead copies this page into `HANDOVER.md`.
+`HANDOVER.md` section 9 holds a copy of the person's path.
 
 The format is in:
 - `contracts/RULES.md` 1.3, 1.4 and 3.3;
@@ -81,17 +81,10 @@ The tests on `main` also read the state from these files:
   family's `published_by` covers them.
 - **The agent check:** the file named in `agent_check` lands first, or in the same PR.
 
-### What a flip breaks today
+### What a flip broke, fixed before the publication
 
-A throwaway flip of Thomson, `lorentz-restricted-connected` and `catalog/dark-matter.yaml` (scratch
-clone, never pushed) showed two failures outside this slice:
-- **Catalog entry pages:** `tools/build_site.py` renders a published entry's page through
-  `site/templates/catalog-entry.html`, whose line 13 tests `entry.status_note`. An entry with `status: open` has no `status_note`, so the build stops with a
-  jinja2 `UndefinedError`. This breaks the `build-deploy` build step (`tests/ci/test_workflows.py`).
-- **The CLI tests' pending list:** `tests/cli/conftest.py` line 19 names `opp-test/open-physics-problems`
-  as the pending repository. Once an item is published, the index's `report_url` links name
-  `hculap/Open-Physics-Problems`. `build_site.repo_slug` then refuses two repositories, so every
-  `tests/cli` test that builds the real site fails.
+A throwaway flip showed two failures: the catalog entry page needed `status_note`, and the CLI tests
+named another pending repository. Both were fixed before the D-040 publication at 761706c.
 
 ### Not done yet
 
@@ -103,7 +96,6 @@ These are needed for the routes to hold the same line as the guard test. They ar
   - they check that `agent_check` exists there.
 
   `catalog_check.py` today leaves publication state to the reviewer (its line 32).
-- The site and the index show the D-040 label (`read_by_person: false`).
 
 ## Reviewing and resolving: a person's decision (later)
 

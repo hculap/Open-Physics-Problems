@@ -309,12 +309,15 @@ def test_unparseable_reports_are_rejected(judged, raw):
 
 @pytest.mark.req("R-E-149")
 def test_a_second_report_for_one_target_is_rejected(judged):
+    """SR2-01: a second report for one target no longer loses to the first: neither is used, nothing is
+    written for that target and an issue names it (tests/ci/test_security.py has the forged case)."""
     pl, plan_out, rdir = judged
     f = report_files(rdir)[0]
     shutil.copy(f, f.with_name("99.json"))
-    rc, env, _ = pl.write(plan_out, rdir)
-    assert rc == 1 and "a second report for one target" in summary_text(env)
-    assert len([k for k in pl.records() if k.startswith("records/")]) == 1
+    rc, env, api = pl.write(plan_out, rdir)
+    assert rc == 1 and "2 reports for one target" in summary_text(env)
+    assert [k for k in pl.records() if k.startswith("records/")] == []
+    assert any(i["title"].startswith("duplicate reports: selftest/n-0002 ") for i in api.posts("/issues"))
 
 
 def test_a_missing_report_writes_nothing_and_is_retried(judged):
