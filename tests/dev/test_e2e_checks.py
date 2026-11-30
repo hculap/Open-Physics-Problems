@@ -195,10 +195,16 @@ def test_w10_reads_back_the_profile_the_decision_allows():
     assert ec.w10_profile(None, CHOSEN) == "strict"
 
 
-def test_the_real_decisions_name_no_single_maintainer_profile_yet():
-    """Until Szymon chooses (D-041 is the lead's to write), the repository's decisions allow strict only."""
+def test_d041_is_the_decision_that_allows_the_single_maintainer_profile():
+    """Szymon chose the profile in D-041; that entry, and no earlier one, is what W10 accepts it on."""
     text = (REPO / "docs" / "build" / "DECISIONS.md").read_text(encoding="utf-8")
-    assert ec.single_maintainer_decision(text) in (None, "D-041")
+    assert ec.single_maintainer_decision(text) == "D-041"
+    status, lines, problems = ec.w10_decide(LOCKED, SINGLE, None, text)
+    assert status == "PASS" and any("chosen in D-041" in l for l in lines), problems
+    assert ec.w10_profile(SINGLE, text) == "single-maintainer"
+    before = text.split("\n## D-041 ", 1)[0]                  # the decisions as they stood before D-041
+    assert ec.single_maintainer_decision(before) is None
+    assert ec.w10_decide(LOCKED, SINGLE, None, before)[0] == "FAIL"
 
 
 def test_w10_unprotected_main_is_a_fail_not_a_human_gate():
