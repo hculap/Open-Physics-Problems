@@ -3,6 +3,7 @@ local bare remote, fake GitHub API for first_seen and issues). RULES 3.2, 4, 5.6
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -162,7 +163,9 @@ def test_a_later_run_only_adds_files(tmp_path):
     first = git(pl.remote, "rev-parse", "records")
     # a new specification (version bump and a changed verifier) makes the same path a reverify target
     yaml_p = pl.main.root / "problems" / "selftest" / "problem.yaml"
-    yaml_p.write_text(yaml_p.read_text().replace("\nversion: 1\n", "\nversion: 2\n"))
+    text = yaml_p.read_text()
+    cur = int(re.search(r"\nversion: (\d+)\n", text).group(1))   # the live family moves (e2e I3)
+    yaml_p.write_text(text.replace(f"\nversion: {cur}\n", f"\nversion: {cur + 1}\n", 1))
     ver = pl.main.root / "problems" / "selftest" / "verifier.py"
     ver.write_text(ver.read_text() + "\n# a change that moves spec_id\n")
     pl.main.commit("bump")

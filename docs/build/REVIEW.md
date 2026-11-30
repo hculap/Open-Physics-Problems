@@ -73,7 +73,7 @@ Findings from the conformance, security and integrity passes (Phase 5), and from
 | P2R4-13 | phase2-rereview-4 | nit | RULES 12 did not list the earlier-run lookup checks. | contracts/RULES.md 12 | fixed, awaiting re-review | 18e854f |  |
 | P2R4-14 | phase2-rereview-4 | nit | Cache and runtime service names passed the scan. | tools/dev/checks/w6.py | fixed, awaiting re-review | 18e854f |  |
 | P2R4-15 | phase2-rereview-4 | nit | STATE.md header stale. | docs/build/STATE.md | fixed, awaiting re-review | wave-2 follow-up |  |
-| CONF-01 | phase5-conformance | major | Landing not merged; placeholder served (64 landing rows, S2/S3). | site/templates | open | slice landing (running) |  |
+| CONF-01 | phase5-conformance | major | Landing not merged; placeholder served (64 landing rows, S2/S3). | site/templates | fixed, awaiting re-review | slice landing (merged b7023c4) | tests/landing (75), evidence/landing/ |
 | CONF-02 | phase5-conformance | major | The deployed agent line cannot be pasted: build-deploy passes no --base-url; AGENTS.md keeps `<site>`. | build-deploy.yml:112; build_site.py:740 | open | slice site-followup |  |
 | CONF-03 | phase5-conformance | major | S1 times build_site only, over a hand-written index; no scaled build_index+build_site over records. | tools/dev/checks/__init__.py; tests/site | open | slice site-followup (fixture) + lead (S1) |  |
 | CONF-04 | phase5-conformance | major | Workstream C shortlist and draft provisional challenges are not in the repository. | formal/; docs/build/briefs/lean.md | open | slice formal-shortlist |  |

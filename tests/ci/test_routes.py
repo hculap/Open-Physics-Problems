@@ -1,6 +1,8 @@
 """tools/ci.py route checks: problem, formal-env, catalog, decision and platform (RULES 3.3, 6; W3)."""
 from __future__ import annotations
 
+import re
+
 import shutil
 
 import pytest
@@ -31,11 +33,16 @@ def problem_check(tmp_path, pr, reviews=None, run_tests=False, check_approvals=T
                                   check_approvals=check_approvals)
 
 
-def bump(text: str, to: int = 2) -> str:
-    return text.replace("\nversion: 1\n", f"\nversion: {to}\n", 1)
-
-
 SELFTEST_YAML = (REPO / "problems" / "selftest" / "problem.yaml").read_text()
+# The live self-test family moves (e2e I3 bumps its version), so the tests read its current version.
+CUR_VERSION = int(re.search(r"\nversion: (\d+)\n", SELFTEST_YAML).group(1))
+
+
+def bump(text: str, to: int | None = None) -> str:
+    to = CUR_VERSION + 1 if to is None else to
+    out = text.replace(f"\nversion: {CUR_VERSION}\n", f"\nversion: {to}\n", 1)
+    assert out != text, "bump() found no version line"
+    return out
 VERIFIER = (REPO / "problems" / "selftest" / "verifier.py").read_text()
 EXISTING = solution_doc(note="merged")
 EXISTING_PATH = solution_path(EXISTING, "carol")
@@ -55,7 +62,7 @@ def with_solution(origin):
 def test_a_verifier_change_without_a_version_bump_fails(tmp_path):
     pr = make_pr(tmp_path, {"problems/selftest/verifier.py": VERIFIER + "\n# a change\n"}, prepare=with_solution)
     oks, errors, _ = problem_check(tmp_path, pr, check_approvals=False)
-    assert any("`version` must increase (is 1)" in e for e in errors), errors
+    assert any(f"`version` must increase (is {CUR_VERSION})" in e for e in errors), errors
 
 
 @pytest.mark.W3
@@ -96,8 +103,9 @@ def test_a_pr_may_not_remove_an_instance_or_delete_a_family(tmp_path):
     pr = make_pr(tmp_path, {"problems/selftest/problem.yaml": no_six}, prepare=with_solution)
     _, errors, _ = problem_check(tmp_path, pr, check_approvals=False)
     assert any("may not remove an instance (n-0006)" in e for e in errors), errors
-    files = {p.relative_to(REPO).as_posix(): None for p in (REPO / "problems" / "selftest").rglob("*")
-             if p.is_file() and "__pycache__" not in p.parts}
+    fam = REPO / "problems" / "selftest"
+    files = {p.relative_to(REPO).as_posix(): None for p in fam.rglob("*")
+             if p.is_file() and "__pycache__" not in p.parts and p.relative_to(fam).parts[0] != "solutions"}
     files[EXISTING_PATH] = None
     pr = make_pr(tmp_path / "del", files, prepare=with_solution)
     _, errors, _ = problem_check(tmp_path / "del", pr, check_approvals=False)

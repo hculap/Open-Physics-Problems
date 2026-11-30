@@ -1,0 +1,80 @@
+{
+ "variant": "lensing",
+ "viewport": [
+  390,
+  844
+ ],
+ "url": "/?bg=lensing",
+ "console_errors": [],
+ "third_party_requests": [],
+ "page_weight_bytes": 117587,
+ "requests": [
+  {
+   "url": "/?bg=lensing",
+   "status": 200,
+   "type": "document",
+   "bytes": 17192
+  },
+  {
+   "url": "/assets/site.css",
+   "status": 200,
+   "type": "stylesheet",
+   "bytes": 14865
+  },
+  {
+   "url": "/assets/fonts/ibm-plex-sans-latin-400-normal.woff2",
+   "status": 200,
+   "type": "font",
+   "bytes": 19156
+  },
+  {
+   "url": "/assets/fonts/ibm-plex-sans-latin-600-normal.woff2",
+   "status": 200,
+   "type": "font",
+   "bytes": 20356
+  },
+  {
+   "url": "/assets/fonts/ibm-plex-mono-latin-400-normal.woff2",
+   "status": 200,
+   "type": "font",
+   "bytes": 14812
+  },
+  {
+   "url": "/assets/field.js",
+   "status": 200,
+   "type": "script",
+   "bytes": 31206
+  }
+ ],
+ "contrast": {
+  "texts": 245,
+  "failures": [],
+  "min_ratio": 5.65
+ },
+ "cls": 0,
+ "field": {
+  "variant": "lensing",
+  "seed": 4143739729,
+  "mode": "live",
+  "frames": 381,
+  "steps": 622,
+  "particles": 20,
+  "target": 20,
+  "shed": 0,
+  "running": true,
+  "scale": 1,
+  "w": 390,
+  "h": 767,
+  "ready": true
+ },
+ "screenshot": "docs/build/evidence/landing/lensing/390x844.png",
+ "recording": [
+  "docs/build/evidence/landing/lensing/390x844-rec-00.png",
+  "docs/build/evidence/landing/lensing/390x844-rec-01.png",
+  "docs/build/evidence/landing/lensing/390x844-rec-02.png",
+  "docs/build/evidence/landing/lensing/390x844-rec-03.png",
+  "docs/build/evidence/landing/lensing/390x844-rec-04.png",
+  "docs/build/evidence/landing/lensing/390x844-rec-05.png"
+ ],
+ "recording_gap_ms": 450
+}
