@@ -142,10 +142,17 @@ def test_how_it_works_has_three_steps_in_order(rich):
     raw = section(landing(rich[0]), "how")
     steps = re.findall(r'<li data-step="([a-z]+)">\s*<h3>(.*?)</h3>', raw, re.S)
     assert steps == [("pick", "Pick a problem"), ("verify", "Verify locally"), ("pr", "Open a PR")]
-    # The commands named are the CLI's own (tools/opp.py).
-    for cmd in ("opp list", "opp show &lt;id&gt;", "opp verify &lt;id&gt; &lt;file&gt;", "opp submit &lt;id&gt; &lt;file&gt;"):
+    # The commands named are the CLI's own: each is a usage line of tools/opp.py.
+    usage = (REPO / "tools" / "opp.py").read_text(encoding="utf-8")
+    for cmd, line in (("opp list", "uv run tools/opp.py list "),
+                      ("opp show &lt;id&gt;", "uv run tools/opp.py show <id> "),
+                      ("opp verify &lt;id&gt; &lt;file&gt;", "uv run tools/opp.py verify [<id>] <file> "),
+                      ("opp submit &lt;id&gt; &lt;file&gt;", "uv run tools/opp.py submit [<id>] <file> ")):
         assert f"<code>{cmd}</code>" in raw, cmd
-    assert "tools/opp.py" in raw and (REPO / "tools" / "opp.py").is_file()
+        assert line in usage, line
+    # submit prints the commands and runs them only with --run (tools/opp.py docstring).
+    assert "runs them only with `--run`" in usage and "<code>--run</code>" in raw
+    assert "tools/opp.py" in raw
 
 
 @pytest.mark.req("R-D-38", "R-D-39", "R-F-20")

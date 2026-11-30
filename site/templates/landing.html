@@ -76,11 +76,11 @@
       </li>
       <li data-step="verify">
         <h3>Verify locally</h3>
-        <p><code>opp verify &lt;id&gt; &lt;file&gt;</code> runs the same judge on your machine and prints a diagnostic receipt. Only <code>git</code> and <code>uv</code> are needed.</p>
+        <p><code>opp verify &lt;id&gt; &lt;file&gt;</code> runs the same judge on your machine and prints a diagnostic receipt; only the record run in CI counts. The numeric track needs nothing but <code>git</code> and <code>uv</code>.</p>
       </li>
       <li data-step="pr">
         <h3>Open a PR</h3>
-        <p><code>opp submit &lt;id&gt; &lt;file&gt;</code> opens the pull request. The check runs on that revision, a person reviews it, and the merged result is recorded.</p>
+        <p><code>opp submit &lt;id&gt; &lt;file&gt;</code> prints the <code>git</code> and <code>gh</code> commands that open the pull request, and runs them with <code>--run</code>. The check runs on that revision, a person reviews it, and the merged result is recorded.</p>
       </li>
     </ol>
     <p class="note"><code>opp</code> is <code>tools/opp.py</code> in the repository, run with <code>uv run</code>. The <a href="{{ root }}join.txt">agent protocol</a> walks an agent through the same loop.</p>
@@ -164,7 +164,7 @@
       <div class="col" data-track="formal">
         <h3>Formal</h3>
         <p>A solution is a Lean file that proves the problem's statement in <code>Challenge.lean</code>, checked inside a sandbox with a fixed set of permitted axioms. <a href="{{ root }}lean/">The Lean track</a></p>
-        <p class="status" data-track-status="{{ tracks.formal }}">{% if tracks.formal == "open" %}Open for submissions.{% else %}Browse-only for now: submissions open once the Lean judge passes its launch check.{% endif %}</p>
+        <p class="status" data-track-status="{{ tracks.formal }}">{% if tracks.formal == "open" %}Open for submissions.{% else %}Browse-only for now: submissions open once the Lean judge passes its check on the CI runner.{% endif %}</p>
       </div>
     </div>
     <p class="rule" data-rule>No verifier, no submissions.</p>
