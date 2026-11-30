@@ -1299,6 +1299,7 @@ def source_state() -> dict:
 STILL_SEED = 1
 STILL_FREEZE = 900          # steps: 15 s of simulated time
 STILL_DPRS = (2, 1)
+IDEA_DPR = 2                # section 00 "The idea" (D-042), one still per evidence width; it has no canvas
 VIDEO_SIZE = (1440, 900)
 VIDEO_SECONDS = 12
 EVIDENCE_LIMIT_BYTES = 15_000_000
@@ -1402,12 +1403,27 @@ def evidence(site: Path, out: Path, frames: int = 6, gap_ms: int = 450, max_wait
                      "playwright": PLAYWRIGHT_PIN, "machine": platform.machine(), "install": INSTALL_CMD,
                      "fixture": "tests/site fixture index (synthetic data, not real problems)",
                      "stills": {"seed": STILL_SEED, "freeze": STILL_FREEZE, "dprs": list(STILL_DPRS)},
-                     "variants": {}, "videos": {}}
+                     "variants": {}, "videos": {}, "idea": []}
     field_js = (site / "assets" / "field.js").read_bytes()
     summary["script_gzip6_bytes"] = len(gzip.compress(field_js, compresslevel=6, mtime=0))
     with sync_playwright() as pw, serve(site) as base, tempfile.TemporaryDirectory(prefix="opp-video-") as vtmp:
         sess = Session(pw, base)
         summary["browser"] = sess.version
+        # Section 00 "The idea" (D-042): the section itself, at each evidence width, DPR 2. It is the
+        # same for every variant (no canvas), so it is shot once, on the default background.
+        idir = out / "idea"
+        if idir.exists():
+            shutil.rmtree(idir)
+        idir.mkdir(parents=True)
+        for (w, h) in VIEWPORTS:
+            ctx = sess.context(w, h, IDEA_DPR)
+            page, ilog = sess.open(ctx, f"?seed={STILL_SEED}&freeze={STILL_FREEZE}", settle_ms=300)
+            path = idir / f"{w}x{h}-dpr{IDEA_DPR}.png"
+            page.locator("#idea").screenshot(path=str(path))
+            summary["idea"].append({"path": rel(path), "viewport": [w, h], "dpr": IDEA_DPR,
+                                    "probe": {k: x for k, x in page.evaluate(JS_IDEA).items() if k != "text"},
+                                    "errors": ilog["console_errors"] + ilog["page_errors"]})
+            ctx.close()
         for v in variants or VARIANTS:
             vdir = out / v
             if vdir.exists():

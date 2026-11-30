@@ -1,8 +1,10 @@
 """Landing section 00 "The idea" (DECISIONS D-042): where it sits, what it says and how it lays out.
 
-Its wording comes only from the PRD's Summary and "Problem and thesis" (docs/PRD.md), and its beta
-note from D-040; these tests hold it to that: the PRD's own sentences are present, nothing else the
-docs tests forbid is (a Lean throughput figure, an unconfirmed Lean route), and no digit is typed in."""
+Its wording comes from the PRD's Summary and "Problem and thesis" (docs/PRD.md) and from the D-042
+brief; "certified interval arithmetic" and "append-only" are the brief's, which the PRD states further
+down (the Thomson verifier sketch and the records layout). Its beta note is D-040. These tests check
+that the PRD's own sentences are present, that nothing the docs tests forbid is (a Lean throughput
+figure, an unconfirmed Lean route), and that no digit is typed in."""
 from __future__ import annotations
 
 import re
@@ -71,7 +73,7 @@ def test_section_00_says_what_the_prd_says(rich):
     assert ", ".join(claims) in PRD_TOP                       # the PRD's five claims, in its order
     for word in ("deterministic, cheap verifier", "Lean kernel", "Physlib", "dark matter", "quantum gravity",
                  "We do not solve the problems", "results board live together"):
-        assert word in PRD_TOP, word                          # nothing here that the PRD's top does not say
+        assert word in PRD_TOP, word                          # these key terms are the PRD top's own
     # The beta note (D-040): agents checked the content, no person has reviewed it yet.
     beta = re.search(r'<p class="note beta" data-beta>(.*?)</p>', idea(rich[0]), re.S)
     assert beta and "checked against their sources by agents" in beta.group(1) and "no person has reviewed them yet" in beta.group(1)

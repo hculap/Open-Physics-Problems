@@ -328,3 +328,12 @@ def test_evidence_has_dpr_stills_and_ten_second_recordings_within_fifteen_megaby
         # Frame time was measured on a quiet machine.
         gate = per["1440x900"]["load_gate"]
         assert gate["load_before"][0] <= 4 and gate["load_after"][0] <= 4, (v, gate)
+    # Section 00 "The idea" (D-042), shot on its own at each evidence width and DPR 2.
+    idea = summary["idea"]
+    assert [tuple(i["viewport"]) for i in idea] == [(390, 844), (1440, 900), (1920, 1080)], idea
+    for i in idea:
+        w, h = i["viewport"]
+        assert i["path"] == f"docs/build/evidence/landing/idea/{w}x{h}-dpr2.png" and i["dpr"] == 2, i
+        data = (REPO / i["path"]).read_bytes()
+        assert data[:8] == b"\x89PNG\r\n\x1a\n" and int.from_bytes(data[16:20], "big") == w * 2, i["path"]
+        assert i["errors"] == [] and i["probe"]["index"] == 1 and i["probe"]["kicker"] == "00 The idea", i
