@@ -1,4 +1,5 @@
-"""docs/build/handover-publish.md: the decision files it tells a person to write are valid (RULES 3.3)."""
+"""docs/build/handover-publish.md: the files it tells the maintainer and a person to write are valid
+(RULES 1.3, 3.3, D-040)."""
 from __future__ import annotations
 
 import re
@@ -13,27 +14,34 @@ import oppcore as o  # noqa: E402
 DOC = REPO / "docs" / "build" / "handover-publish.md"
 
 
-def examples() -> list[dict]:
+def blocks() -> list[dict]:
     text = DOC.read_text(encoding="utf-8")
-    blocks = re.findall(r"```yaml\n(.*?)```", text, re.S)
-    docs = [o.load_yaml_text(b.replace("<github login>", "a-maintainer"), "handover-publish.md") for b in blocks]
-    return [d for d in docs if isinstance(d, dict) and "entries" in d]
+    found = re.findall(r"```yaml\n(.*?)```", text, re.S)
+    out = [o.load_yaml_text(textwrap.dedent(b).replace("<github login>", "a-reviewer"), "handover-publish.md")
+           for b in found]
+    return [d for d in out if isinstance(d, dict)]
 
 
 def test_every_decision_example_in_the_handover_validates():
-    found = examples()
+    found = [d for d in blocks() if "entries" in d]
     assert {d["problem"] for d in found} == {"thomson", "catalog/dark-matter"}, "a family and a catalog example"
     for d in found:
         assert o.validate(d, "decision") == [], (d["problem"], o.validate(d, "decision"))
     kinds = {e["kind"] for d in found for e in d["entries"]}
-    assert kinds == {"published", "reviewed", "statement-reviewed", "resolved"}, "every kind has an example"
+    assert kinds == {"reviewed", "statement-reviewed", "resolved"}, "every person-only kind has an example"
+
+
+def test_the_published_by_example_is_valid_on_a_family_and_on_a_catalog_entry():
+    [flip] = [d for d in blocks() if "published_by" in d]
+    assert flip["state"] == "published" and flip["published_by"]["decision"] == "D-040"
+    assert flip["published_by"]["read_by_person"] is False
+    for name, doc in (("problem", o.load_yaml(REPO / "problems" / "thomson" / "problem.yaml")),
+                      ("catalog", o.load_yaml(REPO / "catalog" / "dark-matter.yaml"))):
+        assert o.validate(dict(doc, **flip), name) == [], (name, o.validate(dict(doc, **flip), name))
 
 
 def test_the_roster_lines_the_handover_asks_for_match_the_schema_roles():
-    text = DOC.read_text(encoding="utf-8")
-    block = re.search(r"```yaml\n([ ]*published: .*?)```", text, re.S)
-    assert block, "the decision_roles lines are given"
-    lines = o.load_yaml_text(textwrap.dedent(block.group(1)), "handover-publish.md")
+    [lines] = [d for d in blocks() if "reviewed" in d and "entries" not in d]
     item = o.schema("decision")["properties"]["entries"]["items"]
     fixed = {}
     for c in item["allOf"]:
@@ -41,4 +49,4 @@ def test_the_roster_lines_the_handover_asks_for_match_the_schema_roles():
         role = c["then"].get("properties", {}).get("role", {})
         if kind and "const" in role:
             fixed[kind] = role["const"]
-    assert lines == fixed == {"published": "maintainer", "reviewed": "scientific", "statement-reviewed": "lean"}
+    assert lines == fixed == {"reviewed": "scientific", "statement-reviewed": "lean"}

@@ -1,115 +1,170 @@
-# Publishing, reviewing and resolving: what a person does
+# Publishing, reviewing and resolving
 
-This is the procedure a person follows to move a problem family, an instance or a catalog entry out of
-`draft`, to finish the review of a Lean statement, or to mark a catalog entry resolved. An agent never
-does any of it (RULES 1.3, 1.4; DECISIONS D-013 c). The lead copies this page into `HANDOVER.md`.
+This page covers two paths:
+- **Publishing** (`draft` → `published`), on a maintainer's recorded instruction (D-040). The lead uses it
+  today for the project's own content.
+- **Reviewing and resolving** (`reviewed`, Lean `review: reviewed`, `resolved`). These stay person-only,
+  through decision files. No agent and no waiver ever writes them.
 
-The format is in `contracts/RULES.md` 1.3, 1.4 and 3.3 and in `contracts/schemas/decision.schema.json`.
-`tests/contracts/test_no_agent_reviewed.py` enforces it on `main`: every `published`, `reviewed` or
-`resolved` value in a tracked data file must stand next to a valid decision by a person for exactly
-that target, or the test fails and names the file and the field.
+The lead copies this page into `HANDOVER.md`.
 
-## Before the first use
+The format is in:
+- `contracts/RULES.md` 1.3, 1.4 and 3.3;
+- `contracts/schemas/problem.schema.json` and `catalog.schema.json` (`published_by`);
+- `contracts/schemas/decision.schema.json`.
 
-These have to land first, and none of them is done yet:
+`tests/contracts/test_no_agent_reviewed.py` enforces it on `main`, and names the file and the field of
+every value that fails:
+- every `published` value stands next to a valid `published_by`;
+- every `reviewed` or `resolved` value stands next to a valid person's decision for exactly that target.
 
-1. **The roster names people** (human gate 8). Each reviewer is added to `contracts/roster.yaml`
-   `people` with the roles they hold. An agent never adds a person.
-2. **The roster names the role for each new kind.** Add these lines to `decision_roles` in
-   `contracts/roster.yaml`:
+## Publishing on a maintainer's instruction (D-040)
+
+D-040 lets the maintainer publish without a person's read:
+- the Thomson family and its instances;
+- the four formal families `lorentz-restricted-connected`, `solid-sphere-inertia-tensor`,
+  `qho-hamiltonian-essentially-self-adjoint` and `qho-number-operators-essentially-self-adjoint`;
+- the catalog's seed entries.
+
+Any other content needs a new DECISIONS entry first.
+
+### Before the flip
+
+1. Fresh reviewer agents, which wrote none of the content, run the source check (D-040 d):
+   - they re-fetch every source and compare each claim;
+   - they write one file per item under `docs/build/evidence/content-check/`, for example
+     `docs/build/evidence/content-check/thomson.yaml`.
+
+   An item that fails stays `draft` and is listed in HANDOVER. Gaps the check finds are shown on the
+   page and never filled in.
+2. The maintainer's login holds `maintainer` in `contracts/roster.yaml` `people` (today: `hculap`).
+
+### The flip, in one pull request per item or batch
+
+In the file that holds the state, set `state: published` and add `published_by`.
+
+```yaml
+# problems/thomson/problem.yaml, or catalog/<entry>.yaml
+state: published
+published_by:
+  login: hculap                 # holds `maintainer` in contracts/roster.yaml on the base commit
+  decision: D-040               # an entry in docs/build/DECISIONS.md
+  read_by_person: false         # no person read this content before it was published
+  agent_check: docs/build/evidence/content-check/thomson.yaml   # must exist in the repository
+```
+
+- **A family:** its `published_by` also covers every instance whose `state` is `published`. An instance
+  is never published under a draft family, and a draft never carries `published_by`.
+- **A catalog entry:** credit stays as RULES 9 and D-030 say. An entry with `added_by: agent` credits no
+  one.
+- **A Lean statement:** it stays `review: provisional` (RULES 1.4). Its formal claim is
+  `valid-provisional-statement` (RULES 1.2).
+- **`read_by_person: false`:** every published item with it carries the label on its page and its list
+  row, and in `problems.json` (D-040 c). That is the site's and the index's job, not this file's.
+- **Gates:**
+  - the `problem` and `catalog` routes validate the schema, so `published_by` must be well formed;
+  - the roster, DECISIONS and agent-check facts are checked by the guard test on `main`;
+  - nothing in the gate checks them yet (see "Not done yet").
+
+### Not done yet
+
+These are needed for the routes to hold the same line as the guard test. They are not in this slice:
+- `tools/ci.py`:
+  - the `problem` route and the `catalog` route (`tools/dev/catalog_check.py`) check that a new or
+    changed `published_by` login holds `maintainer` on the base commit's roster;
+  - they check that `decision` is a DECISIONS entry on the base commit;
+  - they check that `agent_check` exists there.
+
+  `catalog_check.py` today leaves publication state to the reviewer (its line 32).
+- The site and the index show the D-040 label (`read_by_person: false`).
+
+## Reviewing and resolving: a person's decision (later)
+
+These need a person. Each needs a decision file next to the change, in the same PR. Steps:
+1. Read what you approve:
+   - the sources and the status, for a family or a catalog entry;
+   - for a Lean statement, the assumptions, domains and definitions against the cited result, and that
+     it is not vacuous (PRD L851).
+2. Change the value in the data file:
+   - `state: reviewed` on a family, or under `instances[]` for one instance;
+   - `statement.review: reviewed`;
+   - or, in `catalog/<entry>.yaml`, `state: reviewed` or `status: resolved`.
+3. Append one entry to the decision file. Create the file if it does not exist. Never edit or remove
+   an earlier entry: the entries on `main` must stay an exact prefix.
+4. Every person named as `reviewer` in a new entry approves the PR's head commit, and approves again
+   after any new push.
+
+### Before the first use
+
+1. **The roster names the people** (human gate 8). An agent never adds a person to
+   `contracts/roster.yaml`.
+2. **`decision_roles` names the new kinds:**
 
    ```yaml
-   published: maintainer
    reviewed: scientific
    statement-reviewed: lean
    ```
 
-   The schema already fixes these roles per kind, and a catalog `resolved` uses the existing
-   `resolved: scientific`. The gate reads `decision_roles`. A kind it does not list fails, so until
-   these lines land the gate rejects every new entry.
-3. **The gate, the index and the site read the two new file paths.** Today they know only
-   `decisions/<family>/<instance>/<hex>.yaml` and `.../instance.yaml`:
-   - `tools/ci.py` `DECISION_PATH` (line 1587) and `decision_route_check` reject any other path.
-   - `tools/build_index.py` `DECISION` (line 80) skips them with a warning.
-   - `tools/build_site.py` `DECISION_PATH` (line 171) links only the old two.
+   The existing `resolved: scientific` covers a catalog `resolved`. The gate rejects a kind that
+   `decision_roles` does not list.
+3. **The gate, the index and the site read the two new paths:**
+   - `decisions/<family>/family.yaml`
+   - `decisions/catalog/<entry>.yaml`
 
-   The `decision` route has to accept `decisions/<family>/family.yaml` and
-   `decisions/catalog/<entry>.yaml`, then check:
-   - `problem` matches the path: `<family>`, or `catalog/<entry>`;
-   - `submission_sha256` is null;
-   - the entries on `main` are a prefix;
-   - the family or catalog entry exists on `main`;
-   - each new entry's `reviewer` holds the entry's `role` on the base commit's roster;
-   - that reviewer approved the head commit.
+   Today these still reject or skip anything but `decisions/<family>/<instance>/<hex>.yaml` and
+   `instance.yaml`:
+   - `tools/ci.py` `DECISION_PATH` and `decision_route_check`;
+   - `tools/build_index.py` `DECISION`;
+   - `tools/build_site.py` `DECISION_PATH`.
 
-   Until this lands the gate fails closed on these paths: no such decision can merge.
+   The route has to check:
+   - `problem` matches the path (`<family>`, or `catalog/<entry>`), and `submission_sha256` is null;
+   - the entries on `main` are a prefix of the new list;
+   - the target exists on `main`;
+   - each new reviewer holds the entry's `role` on the base commit's roster;
+   - each new reviewer approved the head commit.
 
-## The steps, in one pull request
+   Until then the gate fails closed on these paths.
 
-One PR carries both changes: the value in the data file and the decision that allows it. The PR takes
-the union of the routes of the paths it touches (RULES 6). A family's `problem.yaml` goes through the
-`problem` route, which needs a roster `scientific` approval besides the code owner, plus a `lean`
-approval for a formal family. A catalog file goes through the `catalog` route, and the decision file
-through the `decision` route.
-
-1. Read what you are approving:
-   - for a family: the verifier or `Challenge.lean`, the statement and the sources;
-   - for a catalog entry: the sources, the summary, the status and the status-checked date (PRD L838).
-
-   For a live numeric problem, check the six conditions in PRD "Admitting a problem" (L842).
-2. Change the value in the data file. That is `state: published` or `state: reviewed` in
-   `problems/<family>/problem.yaml`, the same under `instances[]` for one instance, or
-   `statement.review: reviewed` there. In `catalog/<entry>.yaml` it is `state`, or `status: resolved`.
-3. Append one entry to the decision file. Create the file if it does not exist. Never edit or remove an
-   earlier entry: the route requires the entries on `main` to be an exact prefix.
-4. Open the PR. Every person named as `reviewer` in a new entry approves the PR's head commit. After a
-   new push they approve again.
-
-### The decision file for a family: `decisions/<family>/family.yaml`
+### `decisions/<family>/family.yaml`
 
 ```yaml
 problem: thomson                # the family id; never `catalog`
 submission_sha256: null
 entries:
-  - kind: published             # sets the family's own `state: published`
-    date: 2026-12-01
+  - kind: reviewed              # sets the family's own `state: reviewed`
+    date: 2026-12-02
     reviewer: <github login>    # a login, not a name
-    role: maintainer            # fixed per kind: published -> maintainer
-    reason: I checked the sources, the statement and the verifier against PRD L842.
-  - kind: published             # sets one instance's `state: published`
+    role: scientific            # fixed per kind
+    reason: I confirmed the scientific status from the cited literature.
+  - kind: reviewed              # sets one instance's `state: reviewed`
     instance: n-0100
-    date: 2026-12-01
-    reviewer: <github login>
-    role: maintainer
-    reason: The instance's parameters and baseline match the cited source.
-  - kind: reviewed              # sets `state: reviewed` (family, or one instance with `instance:`)
     date: 2026-12-02
     reviewer: <github login>
-    role: scientific            # reviewed -> scientific
-    reason: I confirmed the scientific status from the cited literature.
-  - kind: statement-reviewed    # sets `statement.review: reviewed` for this statement version only
+    role: scientific
+    reason: The instance's baseline matches the cited source.
+  - kind: statement-reviewed    # sets `statement.review: reviewed`, for this statement version only
     statement_version: 1
     date: 2026-12-03
     reviewer: <github login>
-    role: lean                  # statement-reviewed -> lean
+    role: lean
     reason: Assumptions, domains and definitions match the cited result and it is not vacuous (PRD L851).
 ```
 
-A `statement-reviewed` entry covers only the `statement_version` it names. A new statement version
-(RULES 3.5) is `provisional` again until a new entry names it.
+A new statement version (RULES 3.5) is `provisional` again until an entry names it.
 
-### The decision file for a catalog entry: `decisions/catalog/<entry>.yaml`
+### `decisions/catalog/<entry>.yaml`
 
 ```yaml
 problem: catalog/dark-matter    # catalog/<the entry's id>
 submission_sha256: null
 entries:
-  - kind: published             # role maintainer
-    date: 2026-12-01
+  - kind: reviewed              # sets `state: reviewed`
+    date: 2026-12-04
     reviewer: <github login>
-    role: maintainer
-    reason: Sources checked; the summary, status and status-checked date are right.
-  - kind: resolved              # sets `status: resolved`; role scientific only
+    role: scientific
+    reason: I confirmed the scientific status and the status-checked date.
+  - kind: resolved              # sets `status: resolved`
     date: 2026-12-05
     reviewer: <github login>
     role: scientific
@@ -117,19 +172,19 @@ entries:
     evidence: [https://example.org/the-paper]
 ```
 
-`reviewed` on a catalog entry uses `role: scientific`.
+A family's `scientific_status: resolved` still uses a `resolved` entry under
+`decisions/<family>/<instance>/` (RULES 1.2).
 
-## What does not count
+### What does not count
 
-- An entry whose reviewer does not hold its role in `contracts/roster.yaml` `people`. Where the
-  roster's `decision_roles` names the kind, the role must be that one.
-- An entry for another target: another family, another instance, another statement version or another
-  catalog entry. Also a `reviewed` entry offered for a `published` value, or the reverse.
+- An entry whose reviewer does not hold its role in `contracts/roster.yaml` `people`. Where
+  `decision_roles` names the kind, the role must also be that one.
+- An entry for another target: another family, another instance, another statement version or
+  another catalog entry.
 - A file at any other path, a file whose `problem` does not match its path, a file with a
   `submission_sha256`, or a file that fails the schema. The schema rejects:
   - a name in place of a login;
   - a missing or wrong `role`;
-  - `instance` on a kind other than `published` or `reviewed`.
-- These kinds in a submission's decision file or in `instance.yaml`. A family's
-  `scientific_status: resolved` still uses a `resolved` entry under `decisions/<family>/<instance>/`
-  (RULES 1.2).
+  - `instance` on a kind other than `reviewed`;
+  - the kind `published`, which D-040 replaced with `published_by`.
+- `published_by` in place of any of these. It records a publication and never a review.
