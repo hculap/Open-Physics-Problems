@@ -80,7 +80,7 @@ def test_route_matches_the_ci_classification_of_the_same_commits(repo, tmp_path,
     commit_all(repo, "test: the change under test")
     base_sha = git(repo, "rev-parse", "opp-test-base").strip()
     policy = o.load_yaml_text(git(repo, "show", f"{base_sha}:contracts/path-policy.yaml"))
-    ci_route = ci.classify(o.git_changes(repo, base_sha, "HEAD"), policy)
+    ci_route = ci.o.classify(o.git_changes(repo, base_sha, "HEAD"), policy)
     r = check(repo, tmp_path)
     assert route_of(r) == ci_route.route == expected
     assert r.returncode == (0 if ci_route.ok else 1), r.stdout

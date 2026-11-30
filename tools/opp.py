@@ -1290,7 +1290,7 @@ def gate(repo: Path, base: str, login: str | None, committed: bool = False) -> d
         changes, clean = o.git_changes(repo, base_sha, "HEAD"), True
     else:
         changes, clean = working_changes(repo, base_sha)
-    route = ci_module().classify(changes, policy)      # the CI gate's own classification
+    route = o.classify(changes, policy)      # the CI gate's own classification (oppcore, the single source)
     fails = [] if route.ok else [route.message]
     if route.ok and route.route in ("solution-numeric", "solution-formal"):
         fails += solution_checks(repo, base_sha, changes[0].path, route.solution, policy, login, committed)

@@ -365,7 +365,7 @@ def test_catalog_readme_routes_as_platform(tmp_path, files, route):
     def prepare(origin):
         origin.write("catalog/README.md", "# The catalog\n")
     pr = make_pr(tmp_path, files, prepare=prepare)
-    r = ci.classify(changes(pr), POLICY)
+    r = ci.o.classify(changes(pr), POLICY)
     assert r.ok and r.route == route and r.routes == route.split("+"), r
     assert ci.REQUIREMENTS["platform"] == ("gate", "platform-checks")
 
@@ -374,7 +374,7 @@ def test_the_readme_rule_never_lifts_a_refusal(tmp_path):
     """A solution next to catalog/README.md is still a mixed-solution PR, as oppcore classifies it."""
     sol = solution_doc(note="readme")
     pr = make_pr(tmp_path, {"catalog/README.md": "# x\n", solution_path(sol, "alice"): sol})
-    r = ci.classify(changes(pr), POLICY)
+    r = ci.o.classify(changes(pr), POLICY)
     assert (r.ok, r.route, r.message) == (False, "mixed-solution", POLICY["messages"]["mixed-solution"])
 
 

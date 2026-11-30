@@ -736,24 +736,6 @@ def filename_date_ok(date_text: str, first_run: str) -> bool:
     return d <= limit
 
 
-# catalog/README.md describes the catalog and is not an entry. The frozen path policy routes every
-# catalog/ path as `catalog`, so the gate routes this one file as a platform file (DECISIONS D-030).
-PLATFORM_FILE_ROUTE = {"id": "platform", "pattern": r"^catalog/README\.md\Z"}
-
-
-def classify(changes: list[o.Change], policy: dict) -> o.Route:
-    """oppcore.classify, with catalog/README.md routed as `platform` (D-030). Every refusal (path
-    hygiene, links, solution rules) is oppcore's own and applies to that file as to any other.
-    `opp check-pr` calls this function, so the local and the CI route never differ."""
-    r = o.classify(changes, policy)
-    order = [x["id"] for x in policy["routes"]]
-    if not r.ok or r.solution is not None or not changes or "platform" not in order:
-        return r
-    adjusted = o.classify(changes, dict(policy, routes=[PLATFORM_FILE_ROUTE, *policy["routes"]]))
-    routes = sorted(adjusted.routes, key=order.index)
-    return o.Route(routes[0] if len(routes) == 1 else "+".join(routes), routes, True)
-
-
 def run_gate(base: Path, head: Path, ev: Event, api: GitHub | None, now: str | None = None) -> tuple[GateResult, bytes | None]:
     """Classify the PR and run its route's cheap checks. Returns (result, solution bytes)."""
     policy = o.load_path_policy(base)
@@ -765,7 +747,7 @@ def run_gate(base: Path, head: Path, ev: Event, api: GitHub | None, now: str | N
     if git(base, "rev-parse", "HEAD").decode().strip() != base_sha:
         raise CIError("the trusted checkout is not the PR's base commit")
     changes = o.git_changes(head, base_sha, head_sha)
-    r = classify(changes, policy)
+    r = o.classify(changes, policy)
     res = GateResult(r.route, list(r.routes), r.ok, r.message, head_sha=head_sha, base_sha=base_sha, pr=ev.pr)
     res.checks.append(f"{len(changes)} changed path(s); route {r.route}")
     data: bytes | None = None

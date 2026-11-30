@@ -7,6 +7,8 @@ and the CLI import.
 """
 from __future__ import annotations
 
+import re
+
 import hashlib
 import json
 import shutil
@@ -93,9 +95,14 @@ def test_the_manifest_holds_each_specification_input(check):
         assert m["env_id"] == o.env_id(env) == o.env_id(o.numeric_env(REPO, "selftest"))
 
 
+_SELFTEST_VERSION = int(re.search(r"^version: (\d+)$", (REPO / "problems/selftest/problem.yaml")
+                                .read_text(encoding="utf-8"), re.M).group(1))
+
 SPEC_CHANGES = {
     # id: (file under the copy, old text, new text)
-    "statement version": ("problems/selftest/problem.yaml", "version: 1\n", "version: 2\n"),
+    # the live canary's version moves (e2e I3 bumps it), so the edit adds one to whatever it is
+    "statement version": ("problems/selftest/problem.yaml", f"version: {_SELFTEST_VERSION}\n",
+                          f"version: {_SELFTEST_VERSION + 1}\n"),
     "instance params": ("problems/selftest/problem.yaml", "params: {n: 2}", "params: {n: 2, k: 1}"),
     "schema.json": ("problems/selftest/schema.json", '"minItems": 2', '"minItems": 1'),
     "verifier.py": ("problems/selftest/verifier.py", "PRECISION_BITS = (128, 192, 256)", "PRECISION_BITS = (128, 256)"),
