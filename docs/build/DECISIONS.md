@@ -462,6 +462,7 @@ Amendment to D-047 (2026-11-30, conformance finding CONF3-01): its third bullet 
   - **The writer** reads a merged PR's origin under `ORIGIN_CALLS`. Over the cap or the budget, the write job fails and writes nothing, and the next run retries (RULES 5.6).
   - **No D-016 filter in the duplicate check.** Skipping the PRs of an author over the limit would depart from RULES 2.1(b).
   - **Accepted availability risk.** Anyone can open more than 40 PRs, and every solution gate then refuses until a maintainer closes them. The gate fails closed and never accepts wrongly.
+  - **Correction (security re-review 4, SR4-02).** A refusal can also be targeted at one PR with far fewer: about 7 copy PRs from one account, each with a 10-commit path history, take a 1-commit original's gate to `GATE_CALLS` and it refuses at the read limit. It still fails closed, the victim keeps its runs, and it lasts until a maintainer closes the copies; a cheaper scan of other authors' copies is in LATER.
   - **RULES 6, catalog row.** "Publication state is a reviewer's call, not the gate's" stands for the decision to publish. The catalog and problem routes check only that the publication record is valid (D-040(b)), and they read the roster, DECISIONS and the check files from the base commit.
 - **Reason:** security re-review SR3 (SR3-01, SR3-04) and the sec-fixes round 4 questions.
 - **PRD section:** Rules for participants; Risks (flood of PRs); RULES 2.1, 5.6, 6.
