@@ -461,10 +461,26 @@ def check_w5(ctx, rep: Report):
                      f"the deployed leaderboard.json names main_sha {d.get('main_sha')} and records_sha {d.get('records_sha')}")
     else:
         errs = e2e.error_lines(api.raw(f"/actions/jobs/{dep['id']}/logs").decode("utf-8", "replace")) if dep.get("id") else []
+        hosting_only = bool(errs) and all(NO_HOSTING_MARK in e for e in errs)
+        if hosting_only and not rep.problems:
+            # Everything up to the deploy holds; the deploy stopped only because the hosting account was never
+            # connected. That is human gate 6 (D-001, D-036): the lead may not lift Szymon's Netlify credentials.
+            rep.ok(f"deploy job {dep.get('id')} stopped only on the missing hosting secrets: {' | '.join(errs)[:300]}")
+            Outcome, _, _, HUMAN = _t()
+            return Outcome(HUMAN, "everything up to the deploy holds; the deploy needs the hosting account (gate 6). "
+                                  + HOSTING_STEPS, evidence=rep.lines, runs=rep.runs)
         rep.bad(f"deploy job {dep.get('id')} concluded {dep.get('conclusion')}: nothing was deployed, so the deployed "
                 f"leaderboard.json cannot carry the commit ids ({' | '.join(errs)[:300]})")
     return finish(rep, "merged, recorded at the contract path, validated, first_seen from the API, both commit ids built "
                        "and deployed", "W5")
+
+
+# The deploy job's own message when the production environment has no Netlify secrets (build-deploy.yml).
+NO_HOSTING_MARK = "the production environment has no secret(s)"
+HOSTING_STEPS = ("Gate 6 steps: create a Netlify site (netlify sites:create, or the web UI); in the repository settings "
+                 "set the `production` environment secrets NETLIFY_AUTH_TOKEN (a personal access token) and "
+                 "NETLIFY_SITE_ID (the site's API id), and the repository variable OPP_SITE_URL to the site's https "
+                 "address; then rerun `uv run tools/dev/e2e.py w5` and `uv run tools/dev/accept.py --only W5,S5`.")
 
 
 # ---------------------------------------------------------------------------

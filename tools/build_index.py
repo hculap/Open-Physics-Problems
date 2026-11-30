@@ -5,6 +5,7 @@
 """Index builder (docs/build/PLAN.md section 2.4, contracts/RULES.md section 7).
 
     uv run tools/build_index.py --main DIR [--records DIR] --out DIR [--pending FILE] [--include-selftest]
+                                [--base-url https://host/path/]
 
 turns a `main` checkout and a `records` checkout (plus an optional pending.json snapshot of
 open PRs) into problems.json, leaderboard.json and feed.xml. It runs no judge and reads no
@@ -24,7 +25,8 @@ Reproducibility (check I1): `main_sha` and `records_sha` are `git rev-parse HEAD
 `generated` is the committer time of `records_sha` (of `main_sha` without records); the date
 of a "new problem" event is the committer time of the first commit in which the family's
 problem.yaml was published, so `main` must be a full clone. JSON is oppcore.canonical_json;
-the Atom feed is written in a fixed element order. Nothing reads the clock.
+the Atom 1.0 feed is written in a fixed element order, with links relative to the site root
+or, given --base-url, absolute under it. Nothing reads the clock.
 
 Everything in a solution file, a record, a decision or the pending snapshot is treated as
 hostile data: JSON through oppcore.load_untrusted_json, YAML through oppcore.load_yaml_text,
@@ -59,8 +61,13 @@ PROBLEMS_CONTRACT = "opp-problems/1"
 # The repository the "report an error" links point at. Moving the repository (DECISIONS D-002)
 # changes this constant; it is not read from the environment so that two builds stay identical.
 REPOSITORY = "hculap/Open-Physics-Problems"
-FEED_ID = "tag:openphysicsproblems.com,2026:recent-results"
-FEED_NS = "https://openphysicsproblems.com/ns/index/1"
+# The feed is Atom 1.0 (RFC 4287; DECISIONS D-029 as corrected). Its ids and the namespace of its
+# extension elements are tag: URIs (RFC 4151) minted under `hculap.github.io`, the host GitHub assigns
+# to the account that owns REPOSITORY, on the date the format was frozen. No domain has to be
+# registered, nothing has to resolve, and the ids stay the same when the repository or the site moves.
+FEED_TAG = "tag:hculap.github.io,2026-11-30:open-physics-problems"
+FEED_ID = f"{FEED_TAG}:recent-results"
+FEED_NS = f"{FEED_TAG}:ns:index:1"
 FEED_TYPES = ("record", "formalized", "resolved", "new-problem", "revoked")
 FEED_LIMIT = 200
 
@@ -610,7 +617,10 @@ def _derive_instance(it: Inst) -> None:
         for r in group[1:]:
             r.duplicate_of = group[0].path
 
-    eff = sorted((r for r in it.results if r.in_effect), key=Res.priority)
+    # RULES 2.1 as amended by D-033: a copy never sets or holds a record and is never credited, also
+    # once the earlier file is revoked by path. It stays in effect and visible with its evaluations,
+    # but it takes no part in the replay, the credit history or any count.
+    eff = sorted((r for r in it.results if r.in_effect and r.duplicate_of is None), key=Res.priority)
     setters, holder = _replay(it, eff)
     for r in eff:
         r.sets_record = r.key in setters
@@ -623,15 +633,16 @@ def _derive_instance(it: Inst) -> None:
     resolved_instance = bool(_applies(it.instance_decisions, "resolved"))
     for r in it.results:
         confirmed = bool(_applies(r.decisions, "literature-confirmed"))
+        credited = r.in_effect and r.duplicate_of is None     # D-033: a copy is valid and claims nothing more
         literature = "none"
-        if r.in_effect and it.ordered and r.score is not None:
+        if credited and it.ordered and r.score is not None:
             literature = o.literature_claim(it.objective, r.score, it.baseline, it.delta, confirmed,
                                             reference_current=it.reference_state == "current")
         formalized = "none"
-        if r.in_effect and it.track == "formal":
+        if credited and it.track == "formal":
             formalized = "formalized" if it.reviewed_statement else "valid-provisional-statement"
-        resolved = r.in_effect and (bool(_applies(r.decisions, "resolved"))
-                                    or (resolved_instance and r.holds_record and not it.ordered))
+        resolved = credited and (
+            bool(_applies(r.decisions, "resolved")) or (resolved_instance and r.holds_record and not it.ordered))
         if it.track == "formal" and not it.reviewed_statement:
             resolved = False          # PRD Formal track: no credit before the statement is reviewed
         r.claims = {"valid": r.in_effect, "platform_record": it.ordered and r.holds_record,
@@ -680,7 +691,7 @@ def _history(it: Inst, eff: list[Res], setters: set[tuple[str, str]]) -> None:
                                    "was recorded later but has priority"))
         before = now
     # revocations and reinstatements, and the credit they move
-    revoked = [r for r in it.results if r.revoked and r.score is not None]
+    revoked = [r for r in it.results if r.revoked and r.score is not None and r.duplicate_of is None]
     if revoked:
         with_all, _ = _replay(it, sorted(eff + revoked, key=Res.priority))
         gained = sorted((r for r in eff if r.key in setters - with_all), key=Res.priority)
@@ -746,10 +757,42 @@ def _instance_out(it: Inst) -> dict:
                                 if r.status == "awaiting-record"]}
 
 
+DERIVED_RESULT = re.compile(rf"({_ID}/{_ID})/({_HEX64})")
+
+
+def names_merged_result(r: Res, merged: set[tuple[str, str]]) -> bool:
+    """DECISIONS D-031: `derived_from` names a merged result, i.e. a solution file on main with that
+    hash on that instance (any instance), other than this result itself. `literature:<id>`, a
+    malformed value or a hash with no file on main names none, so the result counts as original."""
+    m = DERIVED_RESULT.fullmatch(r.derived_from or "")
+    if not m:
+        return False
+    key = (m.group(1), "sha256:" + m.group(2))
+    return key in merged and key != (r.pid, r.sha)
+
+
+def _origins(insts: list[Inst]) -> dict[str, dict[str, int]]:
+    """Original discovery and later improvement per login (DECISIONS D-031), after every instance has
+    been derived (a `derivative` decision may have replaced derived_from). Counted: in-effect results on
+    ranked instances (no warm-up, no self-test without the switch). A byte copy of an earlier file
+    (RULES 2.1, `duplicate_of`) is neither: it discovered nothing and improved nothing."""
+    merged = {(it.pid, r.sha) for it in insts for r in it.results}
+    out: dict[str, dict[str, int]] = {}
+    for it in insts:
+        if not it.ranked:
+            continue
+        for r in it.results:
+            if not r.in_effect or r.duplicate_of is not None:
+                continue
+            row = out.setdefault(r.login, {"originals": 0, "improvements": 0})
+            row["improvements" if names_merged_result(r, merged) else "originals"] += 1
+    return out
+
+
 def _counts(insts: list[Inst], fams: dict[str, dict], counted_fam: dict[str, bool], catalog: list[dict],
             per_sub: dict, per_inst: dict) -> tuple[list[dict], list[dict]]:
     zero = {"records_held": 0, "records_set": 0, "formalized": 0, "open_resolved": 0, "problems": 0,
-            "verifiers": 0, "statements": 0, "bugs": 0, "catalog": 0}
+            "verifiers": 0, "statements": 0, "bugs": 0, "catalog": 0, "originals": 0, "improvements": 0}
     people: dict[str, dict] = {}
     agents: dict[tuple[str, str], dict] = {}
 
@@ -782,6 +825,8 @@ def _counts(insts: list[Inst], fams: dict[str, dict], counted_fam: dict[str, boo
             agent(pair(it.holder), "formalized")
         for login in sorted({r.login for r in it.results if r.claims.get("resolved")}):
             person(login)["open_resolved"] += 1
+    for login, row in sorted(_origins(insts).items()):
+        person(login).update(row)
     for fam, prob in sorted(fams.items()):          # RULES 9
         if not counted_fam[fam]:
             continue
@@ -851,25 +896,53 @@ def _xml(text: str) -> str:
 
 
 def _event_page(e: dict) -> str:
-    """Site path of the page an event is about (ids: <pid>/..., decisions/<f>/<i>/..., <family>)."""
+    """Site-relative path of the page an event is about (build_site's layout: p/<family>/ and
+    p/<family>/<instance>/). Ids: <pid>/..., decisions/<f>/<i>/..., <family>."""
     parts = e["id"].split("/")
     if e["type"] == "new-problem":
-        return f"/problems/{parts[0]}/"
+        return f"p/{parts[0]}/"
     if parts[0] == "decisions":
         parts = parts[1:]
-    return f"/problems/{parts[0]}/{parts[1]}/"
+    return f"p/{parts[0]}/{parts[1]}/"
 
 
-def _feed(generated: str, main_sha: str, records_sha: str | None, events: list[dict]) -> bytes:
+_HOST_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_PATH_SEGMENT = re.compile(r"[A-Za-z0-9._~-]{1,100}")
+
+
+def normalize_base_url(base_url: str | None) -> str | None:
+    """The deployed address as `https://host[/path]/` (DECISIONS D-032), or None when none is given.
+    A missing final slash is added. Refused: any other scheme, credentials, a port, a query or a
+    fragment, an empty string, and characters outside a lowercase DNS host and plain path segments."""
+    if base_url is None:
+        return None
+    if not isinstance(base_url, str) or len(base_url) > 300:
+        raise IndexError_("--base-url must be https://host[/path]/")
+    m = re.fullmatch(r"https://([^/]+)((?:/[^/]+)*)/?", base_url)
+    labels = m.group(1).split(".") if m else []
+    segments = m.group(2).split("/")[1:] if m else []
+    if not m or len(labels) < 2 or not all(_HOST_LABEL.fullmatch(x) for x in labels) \
+            or not all(_PATH_SEGMENT.fullmatch(s) and s not in (".", "..") for s in segments):
+        raise IndexError_(f"--base-url must be https://host[/path]/ (lowercase host, no port, credentials, "
+                          f"query or fragment), got {base_url[:80]!r}")
+    return f"https://{m.group(1)}{m.group(2)}/"
+
+
+def _feed(generated: str, main_sha: str, records_sha: str | None, events: list[dict],
+          base_url: str | None = None) -> bytes:
+    """Atom 1.0. Links are absolute under `base_url`; without it they are relative to the feed's own
+    address, which is the site root where build_site publishes feed.xml. Ids never depend on it."""
     titles = {"record": "New platform record", "formalized": "Known result formalized",
               "resolved": "Open problem resolved", "new-problem": "New problem", "revoked": "Result revoked"}
+    base = base_url or ""
     lines = ['<?xml version="1.0" encoding="utf-8"?>',
              f'<feed xmlns="http://www.w3.org/2005/Atom" xmlns:opp="{FEED_NS}">',
              f"<id>{FEED_ID}</id>",
              "<title>Open Physics Problems: Recent results</title>",
              f"<updated>{generated}</updated>",
              "<author><name>Open Physics Problems</name></author>",
-             '<link rel="alternate" href="/"/>',
+             f'<link rel="alternate" type="text/html" href="{_xml(base or "./")}"/>',
+             f'<link rel="self" type="application/atom+xml" href="{_xml(base + "feed.xml")}"/>',
              f'<generator version="{INDEX_CONTRACT}">tools/build_index.py</generator>',
              f"<opp:main_sha>{main_sha}</opp:main_sha>",
              f"<opp:records_sha>{records_sha or ''}</opp:records_sha>"]
@@ -884,7 +957,7 @@ def _feed(generated: str, main_sha: str, records_sha: str | None, events: list[d
                   f'<category term="{_xml(e["type"])}"/>']
         if e.get("login"):
             lines.append(f"<author><name>{_xml(e['login'])}</name></author>")
-        lines += [f'<link rel="alternate" href="{_xml(_event_page(e))}"/>',
+        lines += [f'<link rel="alternate" type="text/html" href="{_xml(base + _event_page(e))}"/>',
                   f"<summary>{_xml(e['detail'] or titles[e['type']])}</summary>",
                   "</entry>"]
     lines.append("</feed>")
@@ -896,8 +969,12 @@ def _feed(generated: str, main_sha: str, records_sha: str | None, events: list[d
 # ---------------------------------------------------------------------------
 
 def build(main_dir: Path, records_dir: Path | None, pending: bytes | None = None,
-          include_selftest: bool = False) -> dict[str, bytes]:
-    """PLAN 2.4. Returns {"problems.json", "leaderboard.json", "feed.xml"} as bytes."""
+          include_selftest: bool = False, *, base_url: str | None = None) -> dict[str, bytes]:
+    """PLAN 2.4. Returns {"problems.json", "leaderboard.json", "feed.xml"} as bytes.
+
+    `base_url` (the deployed address, DECISIONS D-032) only makes the feed's links absolute; it
+    changes no byte of problems.json or leaderboard.json and no feed id."""
+    base_url = normalize_base_url(base_url)
     main = Checkout.open(Path(main_dir), "main", clean=READ_PATHS)
     if _git_text(main.root, "rev-parse", "--is-shallow-repository") == "true":
         raise IndexError_(f"main checkout {main.root} is shallow; the index needs its full history "
@@ -1007,7 +1084,7 @@ def build(main_dir: Path, records_dir: Path | None, pending: bytes | None = None
         if errs:
             raise IndexError_(f"{name} output does not validate: " + "; ".join(errs[:5]))
     return {"problems.json": o.canonical_json(problems), "leaderboard.json": o.canonical_json(leaderboard),
-            "feed.xml": _feed(generated, main.sha, records_sha, events)}
+            "feed.xml": _feed(generated, main.sha, records_sha, events, base_url)}
 
 
 def _problems_index(main: Checkout, generated: str, records_sha: str | None, policy: dict, fams: dict[str, dict],
@@ -1083,11 +1160,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--pending", type=Path, default=None, help="pending.json snapshot of open PRs")
     ap.add_argument("--include-selftest", action="store_true",
                     help="test only: count the self-test families in lists, counters and rankings")
+    ap.add_argument("--base-url", default=None,
+                    help="deployed address https://host[/path]/; makes the feed links absolute (nothing else)")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="build_index: %(message)s", stream=sys.stderr)
     try:
         pending = a.pending.read_bytes() if a.pending else None
-        out = build(a.main, a.records, pending, a.include_selftest)
+        out = build(a.main, a.records, pending, a.include_selftest, base_url=a.base_url)
     except (o.ContractError, OSError) as exc:
         print(f"build_index: {exc}", file=sys.stderr)
         return 1

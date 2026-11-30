@@ -1,0 +1,51 @@
+# Site test fixture: the frozen path policy, track switches fixed.
+# Route policy for the `verdict` required check (contracts/RULES.md section 6).
+# The gate always reads this file from the PR's BASE commit (main), never from the PR.
+# Patterns are anchored regular expressions over repository-relative POSIX paths.
+version: 1
+
+limits:
+  max_changed_files: 300          # larger PRs fail the gate (split them)
+  max_path_bytes: 200
+
+# Track switches (RULES 6, DECISIONS D-017). `browse-only` accepts no solution PR except for
+# self-test families. formal stays browse-only until check W7 passes on the hosted runner.
+tracks:
+  numeric: open
+  formal: browse-only
+
+login_pattern: '[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}'
+
+solution_patterns:
+  numeric: '^problems/(?P<family>[a-z0-9][a-z0-9-]{0,62})/solutions/(?P<instance>[a-z0-9][a-z0-9-]{0,62})/(?P<login>[A-Za-z0-9-]{1,39})/(?P<date>\d{4}-\d{2}-\d{2})-(?P<h7>[0-9a-f]{7})\.json$'
+  formal: '^problems/(?P<family>[a-z0-9][a-z0-9-]{0,62})/solutions/v(?P<version>[1-9][0-9]{0,3})/(?P<login>[A-Za-z0-9-]{1,39})\.lean$'
+
+# Any change under a solutions/ folder that is not a single added file matching a
+# solution pattern is routed to `invalid`.
+solutions_area: '^problems/[^/]+/solutions/'
+
+routes:
+  # order matters: the first matching route wins for each path
+  - id: problem
+    pattern: '^problems/'
+  - id: formal-env
+    pattern: '^formal/'
+  - id: catalog
+    pattern: '^catalog/'
+  - id: decision
+    pattern: '^decisions/'
+  - id: platform
+    pattern: '.*'
+
+messages:
+  mixed-solution: "This PR mixes a solution with other changes. Split it: one PR for the solution file only, one for everything else."
+  solution-modified: "Solution files are immutable once merged. A PR may not modify, rename or delete a file under a solutions/ folder."
+  bad-solution-path: "This file is under a solutions/ folder but its path does not match the solution naming rules (see CONTRIBUTING.md)."
+  too-many-files: "This PR changes too many files; split it."
+  path-hygiene: "A changed path contains '..', a hidden segment, non-ASCII characters or is too long."
+  symlink: "Symbolic links and submodules are not allowed."
+  duplicate-content: "This exact file was already submitted at another path for this instance; a copy cannot be submitted."
+  track-closed: "This track is browse-only for now: the judge has not passed its launch gate. See the Lean track page."
+  not-open: "This problem is not open for submissions yet."
+  pr-limit: "You already have the maximum number of open PRs (3 per author, at most one formal solution). Close or finish one first."
+  header-mismatch: "The Lean header's problem@version does not match the solution path."

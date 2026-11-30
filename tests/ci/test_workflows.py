@@ -493,11 +493,14 @@ def test_the_build_step_builds_the_site_from_a_clean_full_clone(tmp_path, with_r
     ci.write_json(pending, ci.pending_snapshot(api, "hculap/Open-Physics-Problems", o.load_path_policy(REPO),
                                                "2026-11-30T00:00:00Z"))
     env = {k: v for k, v in os.environ.items() if not k.startswith(("GITHUB_", "OPP_", "VIRTUAL_ENV"))}
+    site_url = "https://opp-ci.example.invalid/"          # vars.OPP_SITE_URL in the real job (D-032)
     p = subprocess.run(["bash", "-e", "-c", _build_script()], cwd=work, capture_output=True, text=True,
-                       env={**env, "MAIN_SHA": main_sha, "RECORDS_SHA": records_sha}, timeout=1200)
+                       env={**env, "MAIN_SHA": main_sha, "RECORDS_SHA": records_sha, "OPP_SITE_URL": site_url},
+                       timeout=1200)
     assert p.returncode == 0, p.stdout[-3000:] + p.stderr[-3000:]
     site = work / "site"
     assert (site / "index.html").is_file() and (site / "pending.json").read_bytes() == pending.read_bytes()
+    assert f"Read {site_url}join.txt and follow it." in (site / "index.html").read_text()
     lb = json.loads((site / "leaderboard.json").read_text())
     assert lb["pending_snapshot"] == o.sha256_id(pending.read_bytes())
     assert lb["main_sha"] == main_sha and lb["records_sha"] == (records_sha or None)

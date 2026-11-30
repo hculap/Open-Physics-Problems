@@ -2,6 +2,8 @@
 # Input to human gate 7, not the choice itself. Evidence: commit db46595 captures (DPR 1).
 ranking: ["tracks", "orbits", "lensing"]
 default: "tracks"
+# Human gate 7, decided by Szymon on 2026-11-30: tracks (DECISIONS D-037). The critic ranked it first too.
+chosen_by: "hculap"
 reasons:
   tracks:
     - "Closest to the brief's slow and sparse detector plate: evenly spread short curved tracks and tight energy-loss spirals (tracks/1440x900-rec-00..03, tracks/1920x1080-rec-00, -03)."

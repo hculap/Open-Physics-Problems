@@ -184,6 +184,8 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
 - **Reason:** the site slice's contract questions 1–11. The rest (prize shape, problems.json `url`/`bundle`, evaluation `env_id`, `issue` null, warm-up counts) are rendered as the frozen schemas give them.
 - **PRD section:** Site; Leaderboard.
 
+Note to D-029 (CONF-12): the feed is Atom 1.0 as `tools/build_index.py` writes it, not RSS 2.0; `build_site` accepts Atom only, and its ids are `tag:` URIs that need no registered domain.
+
 ## D-030 Answers to the workflows, lean and catalog slices' contract questions
 - **Decision:**
   - **Decision route (RULES 3.3, 4):** a path-bound entry needs a record for its own path, and the audit excludes revoked results. These readings stand.
@@ -246,3 +248,27 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
   - (e) Two self-test version bumps (PRs #4 and #22) were merged with `verdict` red on the missing scientific approval only. That happened before lock-down, and the PRs held self-test content only. After Phase 7 such a merge is impossible without a reviewer (gate 8).
 - **Reason:** e2e findings E2E-01 and E2E-05, and the W3 allowlist question.
 - **PRD section:** Workflows; Launch gates 3 and 8.
+
+## D-036 Hosting is gate 6: S5, and the deploy step of W5, may be HUMAN only while the hosting account is not connected
+- **Decision:**
+  - Brief section 8 gate 6 is "the domain, DNS and the custom domain on Pages; enabling Pages if you cannot". D-001 replaces Pages with Netlify, on Szymon's instruction. Connecting the hosting account means creating a site under Szymon's Netlify account and storing its token as a repository secret. That is outward-facing, and the lead may not lift Szymon's local Netlify login into the repository without his say-so (constraint recorded in STATE).
+  - So S5 returns HUMAN (gate 6) exactly when `OPP_SITE_URL` is unset, with the steps.
+  - W5 returns HUMAN (gate 6) exactly when every claim before the deploy holds and the deploy job's only error is the "production environment has no secret(s)" message. Any other failure is FAIL.
+  - Once Szymon connects the hosting account (option A or B in STATE), both run in full and must PASS.
+  - `accept.py` `HUMAN_ALLOWED` lists both with that condition.
+- **Reason:** the hosting decision is Szymon's (asked 2026-11-30, unanswered). The checks must neither fake a deploy nor fail on a step only a person may take.
+- **PRD section:** Hosting; BUILD_BRIEF section 8 gate 6.
+
+## D-037 Gate 7: the landing background is `tracks`
+- **Decision:** Szymon chose `tracks` on 2026-11-30, in this session: "wybieram tracks". The design critic ranked it first (critic.yaml). `orbits` and `lensing` stay selectable with `?bg=`. The landing-polish slice sets `DEFAULT_VARIANT` to `tracks`.
+- **Reason:** human gate 7 (brief section 8).
+- **PRD section:** Site, landing.
+
+## D-038 Who reviews what during testing
+- **Decision:**
+  - Szymon clarified on 2026-11-30, in Polish, that the agent's reviewer role means reviewing pull requests that submit results: new physics discoveries and proofs. It does not mean reviewing the project's own content.
+  - During the build and testing period the lead agent acts as the maintainer who reviews solution PRs: the self-test PRs and an outside account's PR under W9. It works through Szymon's account. GitHub forbids approving one's own PR, so a PR that the same account opened is merged without an approval and is never counted as reviewed.
+  - The agent never reviews the project's content: verifiers, statements, Lean challenges, baselines and catalog entries. It never moves anything to `reviewed`, `published` or `resolved`. Those stay human gates 3, 4 and 8.
+  - In production, people review solution PRs (gate 8).
+- **Reason:** Szymon's instruction; the goal's constraint that an agent marks nothing published or reviewed.
+- **PRD section:** Review; Launch gates; BUILD_BRIEF section 8.

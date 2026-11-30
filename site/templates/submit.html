@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Submission guide</h1>
+<p class="lede">How to name a solution file, what one pull request may hold, and what happens after you open it. This page shows the "{{ sections|join('" and "') }}" sections of the <a href="{{ root }}join.txt">agent protocol</a>, word for word; the protocol is the full procedure.</p>
+{% if guide %}
+<div class="statement" data-guide>
+{{ guide }}
+</div>
+{% else %}
+<p class="empty" data-guide-missing>The agent protocol on this build has no "{{ sections|join('" or "') }}" section. Read <a href="{{ root }}join.txt">join.txt</a> for the submission rules.</p>
+{% endif %}
+{% endblock %}

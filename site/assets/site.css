@@ -70,10 +70,11 @@ h3 { font-size: 1.05rem; margin: 1.5rem 0 0.5rem; }
 
 .site-header { border-bottom: 1px solid var(--line); }
 .site-header .nav { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 1.5rem; padding-top: 0.9rem; padding-bottom: 0.9rem; }
-.brand { font-weight: 600; color: var(--ink); text-decoration: none; }
+/* One accent colour for every link and action on every page (brief section 7, R-F-09, D-034 e). */
+.brand { font-weight: 600; color: var(--accent); text-decoration: none; }
 .site-header ul { display: flex; flex-wrap: wrap; gap: 0.25rem 1.1rem; list-style: none; margin: 0; padding: 0; }
-.site-header ul a { color: var(--ink); text-decoration: none; }
-.site-header ul a:hover { color: var(--accent); }
+.site-header ul a { color: var(--accent); text-decoration: none; }
+.site-header ul a:hover, .brand:hover { text-decoration: underline; text-decoration-thickness: 1px; }
 
 .site-footer { border-top: 1px solid var(--line); padding-top: 1.25rem; padding-bottom: 2rem; color: var(--muted); font-size: 0.9rem; }
 .footer-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0 2rem; }
@@ -101,7 +102,7 @@ h3 { font-size: 1.05rem; margin: 1.5rem 0 0.5rem; }
 table.list { width: 100%; border-collapse: collapse; font-size: 0.94rem; }
 table.list th, table.list td { text-align: left; vertical-align: top; padding: 0.45rem 0.75rem 0.45rem 0; border-bottom: 1px solid var(--line); }
 table.list th { font-weight: 600; color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
-table.list th button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+table.list th button { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; }
 table.list th[aria-sort="ascending"] button::after { content: " \2191"; }
 table.list th[aria-sort="descending"] button::after { content: " \2193"; }
 table.list tr[hidden] { display: none; }
@@ -144,6 +145,14 @@ table.list tr[hidden] { display: none; }
 .sources { padding-left: 1.1rem; }
 .sources li { overflow-wrap: anywhere; }
 
+/* The agent line's copy control (CONF-18): hidden until tables.js runs; the line itself stays
+   selectable text. Scoped to .agent-box so the landing section styles its own chip. No border
+   (D-034 b): the accent text and the focus ring carry the contrast. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.agent-box .copy { margin-left: 0.35rem; padding: 0.1rem 0.55rem; font: 600 0.85rem/1.4 var(--sans); color: var(--accent); background: var(--paper); border: 0; border-radius: 4px; cursor: pointer; }
+.agent-box .copy:hover { text-decoration: underline; text-underline-offset: 0.15em; }
+.agent-box .copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 @media (max-width: 40rem) {
   h1 { font-size: 1.6rem; }
   .facts li { white-space: normal; }
@@ -157,9 +166,6 @@ table.list tr[hidden] { display: none; }
 .page-landing main { max-width: none; margin: 0; padding: 0; }
 .page-landing .wrap { max-width: var(--measure); margin: 0 auto; padding: 0 1.25rem; }
 .page-landing .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* One accent colour for every link and action on the landing (brief section 7, R-F-09). */
-.page-landing .site-header ul a { color: var(--accent); }
-.page-landing .site-header .brand { color: var(--accent); }
 
 /* Hero: left-aligned text over a full-width decorative canvas. The canvas is absolutely
    positioned, so it never moves the layout, and takes no pointer events. */
