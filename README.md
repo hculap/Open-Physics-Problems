@@ -8,19 +8,23 @@ We do not solve the problems. We research and group the list, ship the verifiers
 instructions, and review what comes in. One rule defines the project: a problem accepts
 submissions only once it has a deterministic, cheap verifier.
 
-## Status: not yet published
+## Status: published without expert review
 
-Nothing is published yet. The project is preparing its first public beta, and every problem in it is a draft awaiting review.
+The first problems are published and accept submissions. No expert has read them yet. The
+maintainer published them (DECISIONS D-040) after fresh agents, which wrote none of the content,
+checked every claim against its sources. Each page shows the label "Not reviewed by a person" and
+lists the gaps the check found under "Known gaps". Please report an error when you find one.
 
-- Every family and every instance under `problems/` is `state: draft`. No problem accepts
-  submissions until a maintainer and a domain reviewer have approved it and a person publishes it.
-  Until then `opp list --open` lists nothing, and the gate refuses solution PRs.
-- The formal (Lean) track is browse-only (`contracts/path-policy.yaml`, `tracks`) until the Lean
-  judge has passed its launch gate.
+- Published: the Thomson family with its eight instances, four formal (Lean) families and 23
+  catalog entries. Two catalog entries stay drafts after the source check.
+- Lean statements stay `review: provisional`: no Lean reviewer has read them, so an accepted proof
+  counts as valid against a provisional statement.
+- Both tracks are open (`contracts/path-policy.yaml`, `tracks`). Every solution PR still goes
+  through the judge and a maintainer's review before it is merged.
 - Drafts appear only in the labeled draft queue and in no counter or ranking.
 
-You can already run the whole local loop on a draft: list, show, create a solution file and
-verify it. Local runs are diagnostics, so nothing is recorded.
+Run the whole local loop first: list, show, create a solution file and verify it. Local runs are
+diagnostics, so nothing is recorded; a result is recorded only after its PR is merged.
 
 ## The list
 

@@ -6,7 +6,18 @@ objective: satisfy
 fields: [quantum-mechanics]
 source: physlib
 difficulty: 3             # placeholder, not assessed; set by the curator at review
-state: draft              # agents write only draft (RULES 1.3); no submissions until published (RULES 6)
+state: published           # D-040: published by the maintainer without a person's read
+published_by:
+  login: hculap
+  decision: D-040
+  read_by_person: false
+  agent_check: docs/build/evidence/content-check/families.yaml
+known_gaps:
+  - "This statement is provisional. No Lean reviewer or physicist has read it."
+  - "Physlib's to-do item has no formal statement; the Lean statement was written by an agent."
+  - "The statement is for each coordinate's number operator separately, on the Schwartz functions. For d = 0 it is vacuous."
+  - "The page cites no textbook statement of the result. Physlib's number-operator file lists no references."
+  - "Difficulty 3 is a placeholder, not an assessment."
 version: 1                # equals statement.version (RULES 3.5)
 statement:
   version: 1

@@ -790,7 +790,8 @@ def as_draft(doc: dict) -> dict:
 
 @pytest.mark.req("R-A-83")
 @pytest.mark.parametrize("name, doc", [("problem", numeric_problem()), ("problem", formal_problem()),
-                                       ("catalog", as_draft(o.load_yaml(REPO / "catalog" / "dark-matter.yaml")))])
+                                       ("catalog", {k: v for k, v in as_draft(o.load_yaml(REPO / "catalog" / "dark-matter.yaml")).items()
+                                                   if k != "known_gaps"})])
 def test_published_requires_published_by_and_a_draft_has_none(name, doc):
     assert accepts(doc, name), "the draft itself is valid"
     assert doc["state"] == "draft" and "published_by" not in doc
@@ -833,7 +834,8 @@ def test_published_by_sits_on_the_family_and_covers_its_instances():
 
 
 @pytest.mark.parametrize("name, doc", [("problem", numeric_problem()), ("problem", formal_problem()),
-                                       ("catalog", as_draft(o.load_yaml(REPO / "catalog" / "dark-matter.yaml")))])
+                                       ("catalog", {k: v for k, v in as_draft(o.load_yaml(REPO / "catalog" / "dark-matter.yaml")).items()
+                                                   if k != "known_gaps"})])
 def test_known_gaps_is_an_optional_list_of_short_plain_strings_on_any_state(name, doc):
     """D-040 (c): the reader-facing gaps from the agent source check, shown by the site."""
     gaps = ["The table gives no error bound for N = 470.", "x" * 1200]

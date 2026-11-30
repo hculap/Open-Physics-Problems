@@ -7,7 +7,18 @@ assurance: certified        # the only level admitted; reproducible is reserved
 fields: [electromagnetism, statistical-physics]
 source: ccd
 difficulty: 3
-state: draft                # a person publishes the family (human gate 4); agents write only draft
+state: published           # D-040: published by the maintainer without a person's read
+published_by:
+  login: hculap
+  decision: D-040
+  read_by_person: false
+  agent_check: docs/build/evidence/content-check/families.yaml
+known_gaps:
+  - "The CCD table states no error bound. We read its 7 decimals as truncated, not rounded (D-026). Evidence: the N=10 file prints 32.7169494601, and for N=10, 32 and 282 our enclosure of the linked file truncates to the printed value but does not round to it. Five rows of the same table (N=14, 361, 367, 384, 432) match rounding of Deeter's longer values instead. No person has confirmed this reading."
+  - "The published energies are the table's printed values. They are not certified bounds."
+  - "The CCD coordinate files are not redistributed here; the table states no reuse terms. The baselines record each file's URL and SHA-256."
+  - "The warm-up records (N=10, 32) are described as most likely optimal, not proven optimal."
+  - "This page does not show the solution file format (problem, payload, meta) or where to put the file; see starter/n-0010.json and contracts/schemas/solution.schema.json."
 version: 1
 verifier:                   # part of spec_id
   entry: verifier.py
@@ -34,39 +45,39 @@ instances:
     params: {n: 10}
     kind: warmup
     baseline: baselines/n-0010.yaml
-    state: draft
+    state: published
   - id: n-0032              # warm-up: 496 pairs, icosahedral (I_h); a first optimisation task
     params: {n: 32}
     kind: warmup
     baseline: baselines/n-0032.yaml
-    state: draft
+    state: published
   - id: n-0100              # record: tetrahedral (T); the smallest record size, cheap for every participant
     params: {n: 100}
     kind: record
     baseline: baselines/n-0100.yaml
-    state: draft
+    state: published
   - id: n-0176              # record: no symmetry (C_1); fills the range between 100 and 200
     params: {n: 176}
     kind: record
     baseline: baselines/n-0176.yaml
-    state: draft
+    state: published
   - id: n-0200              # record: dihedral (D_2); mid-range size with low symmetry
     params: {n: 200}
     kind: record
     baseline: baselines/n-0200.yaml
-    state: draft
+    state: published
   - id: n-0282              # record: icosahedral (I); the PRD's worked example, shared with EinsteinArena
     params: {n: 282}
     kind: record
     baseline: baselines/n-0282.yaml
-    state: draft
+    state: published
   - id: n-0312              # record: C_2; a second low-symmetry size above 300
     params: {n: 312}
     kind: record
     baseline: baselines/n-0312.yaml
-    state: draft
+    state: published
   - id: n-0400              # record: tetrahedral (T); the largest size of the table's contiguous range 10-400
     params: {n: 400}
     kind: record
     baseline: baselines/n-0400.yaml
-    state: draft
+    state: published

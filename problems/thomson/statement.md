@@ -2,7 +2,7 @@
 
 Place N unit point charges on the unit sphere so that their Coulomb energy is as small as possible. Each instance fixes N. A submission is a configuration of N points. The judge returns a certified enclosure of its energy, and a result counts as a record only when it beats the best enclosure on record by a certified margin.
 
-**Status: draft.** The family and every instance are `state: draft`. No instance accepts submissions until a maintainer and a domain reviewer have approved the family and a person has confirmed the launch sizes (human gate 4).
+**Status: published, not reviewed by a person.** The family and every instance are `state: published` and accept submissions. The maintainer published them without an expert's read (DECISIONS D-040), after an agent checked this page against its sources; human gate 4, where a person confirms the launch sizes, was waived for the launch. The gaps the check found are listed on the problem page.
 
 ## Represented object
 
