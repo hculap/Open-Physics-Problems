@@ -2657,6 +2657,7 @@ def collected_ids(stdout: str) -> list[str]:
 # job limit and GitHub kept no log at all).
 PLATFORM_BUDGET_S = 50 * 60
 PLATFORM_TEST_STALL_S = 600       # pytest's faulthandler prints every thread's stack when one test runs this long
+RUN_KILL_WAIT_S = 10              # SR4-03: how long run_bounded waits for a killed process group to be reaped
 
 
 def platform_deadline() -> float:
@@ -2667,20 +2668,29 @@ def run_bounded(cmd: list[str], cwd: Path, deadline: float, capture: bool = Fals
                 env: dict | None = None) -> tuple[int | None, bytes]:
     """Run cmd in its own process group, stdin closed. At the deadline the whole group is killed (uv,
     pytest and whatever they started), so nothing is left holding the job's output. Returns (exit code,
-    or None when the deadline stopped it; captured stdout)."""
+    or None when the deadline stopped it; captured stdout).
+
+    SR4-03: the capture goes to a temporary file, never a pipe, and every wait has a timeout. A process
+    that left the group (setsid) is not killed with it and may still hold the output; reading a pipe
+    would wait for that process to exit, and reading a file does not."""
     left = deadline - time.monotonic()
     if left <= 0:
         return None, b""
-    p = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if capture else None,
-                         env=env, start_new_session=True)
-    try:
-        out, _ = p.communicate(timeout=left)
-        return p.returncode, out or b""
-    except subprocess.TimeoutExpired:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(p.pid, signal.SIGKILL)
-        out, _ = p.communicate()
-        return None, out or b""
+    with tempfile.TemporaryFile() as out:
+        p = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out if capture else None,
+                             env=env, start_new_session=True)
+        try:
+            rc: int | None = p.wait(timeout=left)
+        except subprocess.TimeoutExpired:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(p.pid, signal.SIGKILL)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                p.wait(timeout=RUN_KILL_WAIT_S)
+            rc = None
+        if not capture:
+            return rc, b""
+        out.seek(0)
+        return rc, out.read()
 
 
 def _stopped(what: str) -> str:

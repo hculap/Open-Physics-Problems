@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
 import time
 
 import pytest
@@ -108,6 +109,39 @@ def test_a_stuck_test_run_ends_at_the_budget_and_nothing_it_started_survives(sle
         time.sleep(0.1)
     else:
         pytest.fail(f"the stuck pytest process {pid} survived the budget")
+
+
+# SR4-03: a child that starts a process in a session of its own (setsid), which keeps the captured output
+# open for ESCAPEE_S, prints that process's pid and then sleeps for argv[1] seconds.
+ESCAPEE_S = 30
+ESCAPEE = ("import subprocess, sys, time\n"
+           f"p = subprocess.Popen([sys.executable, '-c', 'import os, time; os.setsid(); time.sleep({ESCAPEE_S})'])\n"
+           "print(p.pid, flush=True)\n"
+           "time.sleep(float(sys.argv[1]))\n")
+
+
+def _kill_escapee(out: bytes) -> None:
+    for word in out.split()[:1]:
+        try:
+            os.kill(int(word), 9)
+        except (ValueError, ProcessLookupError):
+            pass
+
+
+@pytest.mark.parametrize("child_s, want_rc", [(600, None), (0, 0)], ids=["stuck-child", "finished-child"])
+def test_a_process_that_left_the_group_never_holds_run_bounded_past_its_deadline(tmp_path, child_s, want_rc):
+    """SR4-03: run_bounded read its capture through a pipe, and after killing the group it waited on the
+    pipe with no timeout. A process that left the group with setsid still held the pipe, so a 3 s deadline
+    returned only when that process exited (30 s here). The capture now goes to a file: a stuck child
+    returns at its deadline, and a child that finished returns its own exit code at once."""
+    t0 = time.monotonic()
+    rc, out = ci.run_bounded([sys.executable, "-c", ESCAPEE, str(child_s)], tmp_path, time.monotonic() + 3,
+                             capture=True)
+    took = time.monotonic() - t0
+    _kill_escapee(out)
+    assert took < 3 + 5, f"returned {took:.1f} s after the start, the deadline was 3 s"
+    assert rc == want_rc, (rc, out)
+    assert out.split() and out.split()[0].isdigit(), out          # what the child printed is kept
 
 
 def test_a_slow_test_prints_every_threads_stack_and_the_run_goes_on(sleepy, tmp_path, monkeypatch, capfd):
