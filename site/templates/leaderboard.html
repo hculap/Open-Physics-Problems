@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Leaderboard</h1>
+<p class="lede">One view per kind of contribution, with counts and no points or weights, and no single ranking across them.</p>
+<nav class="views" aria-label="Views">
+  <ul>
+    {% for view in views if not view.secondary %}<li><a href="#{{ view.id }}">{{ view.title }}</a></li>{% endfor %}
+    <li><a href="#recent">Recent results</a></li>
+  </ul>
+  <p class="note">Also: {% for view in views if view.secondary %}<a href="#{{ view.id }}">{{ view.title }}</a>{% endfor %}.</p>
+</nav>
+
+{% for view in views if not view.secondary %}
+<section class="view" id="{{ view.id }}" data-view="{{ view.id }}">
+  <h2>{{ view.title }}</h2>
+  <p class="note">{{ view.note }}</p>
+  {% if view.rows %}
+  <div class="table-wrap">
+  <table class="list" data-sortable>
+    <thead><tr>{% for c in view.columns %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for row in view.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">No results yet.</p>
+  {% endif %}
+  {% if view.id == "records" %}
+  <h3 id="records-per-family">Per family</h3>
+  {% if per_family %}
+  <div class="table-wrap">
+  <table class="list" data-sortable>
+    <thead><tr><th scope="col">Family</th><th scope="col">Instances</th><th scope="col">Instances with a record</th><th scope="col">Record holders</th></tr></thead>
+    <tbody>
+    {% for f in per_family %}<tr><td><a href="{{ root }}{{ f.href }}">{{ f.family }}</a></td><td>{{ f.instances }}</td><td>{{ f.with_record }}</td><td>{{ f.holders|join(", ") or "—" }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">No record problems yet.</p>
+  {% endif %}
+  <h3 id="records-per-instance">Per instance</h3>
+  {% if per_instance %}
+  <div class="table-wrap">
+  <table class="list" data-sortable>
+    <thead><tr><th scope="col">Instance</th><th scope="col">Holder</th><th scope="col">Score</th><th scope="col">Literature</th></tr></thead>
+    <tbody>
+    {% for r in per_instance %}<tr><td><a href="{{ root }}{{ r.href }}"><code>{{ r.id }}</code></a></td><td>{{ r.holder or "—" }}{% if r.provisional %} <span class="badge">provisional</span>{% endif %}</td><td class="num">{{ r.score or "—" }}</td><td>{{ r.literature or "—" }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">No record problems yet.</p>
+  {% endif %}
+  {% endif %}
+</section>
+{% endfor %}
+
+<section class="view" id="recent" data-view="recent">
+  <h2>Recent results</h2>
+  <p class="note">New records, formalizations, resolved challenges, new problems and revoked results, as the index lists them.</p>
+  {% if recent %}
+  <div class="table-wrap">
+  <table class="list" data-sortable>
+    <thead><tr><th scope="col">Date</th><th scope="col">What</th><th scope="col">Entry</th><th scope="col">Login</th><th scope="col">Detail</th></tr></thead>
+    <tbody>
+    {% for e in recent %}<tr data-event="{{ e.type }}"><td>{{ e.date }}</td><td>{{ e.type_text }}</td><td>{% if e.href %}<a href="{{ root }}{{ e.href }}"><code>{{ e.id }}</code></a>{% else %}<code>{{ e.id }}</code>{% endif %}</td><td>{{ e.login or "—" }}</td><td>{{ e.detail or "" }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">No results yet.</p>
+  {% endif %}
+</section>
+
+{% for view in views if view.secondary %}
+<section class="view view-secondary" id="{{ view.id }}" data-view="{{ view.id }}">
+  <h2>{{ view.title }}</h2>
+  <p class="note" data-self-reported>{{ view.note }}</p>
+  {% if view.rows %}
+  <div class="table-wrap">
+  <table class="list" data-sortable>
+    <thead><tr>{% for c in view.columns %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for row in view.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">No results yet.</p>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}
+{% block scripts %}<script src="{{ root }}assets/tables.js" defer></script>{% endblock %}

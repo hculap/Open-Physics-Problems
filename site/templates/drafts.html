@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_macros.html" import filter_bar, row_attrs %}
+{% block main %}
+<h1>Draft queue</h1>
+<p class="banner banner-draft">Drafts: researched by an agent or proposed, and not yet read by a maintainer. They are outside every counter, accept no submissions, and are not part of the list or the catalog until a person publishes them.</p>
+{% if drafts.count is not none %}<p class="note">The index counts {{ drafts.count }} draft entries.</p>{% endif %}
+{{ filter_bar("draft-list", filters) }}
+
+<section id="draft-problems">
+  <h2>Draft problems</h2>
+  {% set rows = drafts.families + drafts.instances %}
+  {% if rows %}
+  <div class="table-wrap">
+  <table class="list" data-filterable="draft-list" data-sortable>
+    <thead><tr><th scope="col">Entry</th><th scope="col">State</th><th scope="col">Field</th><th scope="col">Track</th><th scope="col">Sources</th><th scope="col">Links</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr {{ row_attrs(r) }} data-draft="{{ r.what }}">
+        <td>{{ r.title }} <code class="id">{{ r.id }}</code></td>
+        <td><span class="badge badge-draft">Draft {{ r.what }}</span></td>
+        <td>{{ r.field_labels|join(", ") }}</td>
+        <td>{{ r.track }}</td>
+        <td>{% for s in r.sources %}{{ s }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+        <td><a href="{{ r.file_url }}">problem.yaml</a> · <a href="{{ r.report_url }}">Report an error</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">No draft problems.</p>
+  {% endif %}
+</section>
+
+<section id="draft-catalog">
+  <h2>Draft catalog entries</h2>
+  {% if drafts.catalog %}
+  <div class="table-wrap">
+  <table class="list" data-filterable="draft-list" data-sortable>
+    <thead><tr><th scope="col">Entry</th><th scope="col">State</th><th scope="col">Field</th><th scope="col">Verifiable slice</th><th scope="col">Links</th></tr></thead>
+    <tbody>
+    {% for r in drafts.catalog %}
+      <tr {{ row_attrs(r) }} data-draft="catalog">
+        <td>{{ r.title }} <code class="id">{{ r.id }}</code></td>
+        <td><span class="badge badge-draft">Draft</span></td>
+        <td>{{ r.field_labels|join(", ") }}</td>
+        <td>{{ r.slice }}</td>
+        <td>{% for s in r.sources %}<a href="{{ s }}" rel="nofollow">source {{ loop.index }}</a> · {% endfor %}<a href="{{ r.file_url }}">entry file</a> · <a href="{{ r.report_url }}">Report an error</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">No draft catalog entries.</p>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ root }}assets/tables.js" defer></script>{% endblock %}

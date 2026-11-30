@@ -1,0 +1,60 @@
+{# Shared pieces. Every value is autoescaped; URLs from data arrive already allowlisted (https only). #}
+
+{% macro filter_bar(target, filters) %}
+<form class="filters" data-filter-for="{{ target }}" hidden aria-label="Filter the list">
+  {% for key, label, values in filters %}
+  <label>{{ label }}
+    <select name="{{ key }}" data-filter="{{ key }}">
+      <option value="">any</option>
+      {% for value, text in values.items() %}
+      <option value="{{ value }}">{{ text }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% endfor %}
+  <output class="filter-status" data-filter-status></output>
+</form>
+{% endmacro %}
+
+{% macro row_attrs(r) -%}
+data-group="{{ r.group }}" data-field="{{ r.fields|join(' ') }}" data-source="{{ r.source }}" data-track="{{ r.track }}" data-difficulty="{{ r.difficulty }}" data-activity="{{ r.activity }}" data-status="{{ r.status }}" data-prize="{{ r.prize }}"
+{%- endmacro %}
+
+{% macro prize(info) %}
+{% if info %}
+<span class="prize">{% if info.url %}<a href="{{ info.url }}" rel="nofollow">{{ info.label }}</a>{% else %}{{ info.label }}{% endif %}. The prize is claimed on the poser's terms; this platform holds and pays out no money.</span>
+{% endif %}
+{% endmacro %}
+
+{% macro state_badge(state) %}
+{% if state == "reviewed" %}<span class="badge badge-reviewed" title="A person who knows the field confirmed the status">Scientifically reviewed</span>{% elif state == "draft" %}<span class="badge badge-draft">Draft</span>{% endif %}
+{% endmacro %}
+
+{% macro claim_lines(list) %}
+<dl class="claims">
+  {% for c in list %}
+  <div class="claim" data-claim="{{ c.field }}" data-value="{{ c.value }}">
+    <dt>{% if c.field == "valid" %}Valid{% elif c.field == "platform_record" %}Platform record{% elif c.field == "literature" %}Literature{% elif c.field == "formalized" %}Formalized{% else %}Resolved{% endif %}</dt>
+    <dd>{{ c.text }}
+      {% if c.prov %}
+      <span class="prov">
+      {% if c.field == "valid" %}checked by judge run {% if c.prov.run_url %}<a href="{{ c.prov.run_url }}">{{ c.prov.run }}</a>{% else %}<code>{{ c.prov.run }}</code>{% endif %} under spec {% if c.prov.manifest %}<a href="{{ c.prov.manifest }}"><code title="{{ c.prov.spec_id }}">{{ c.prov.spec_id|short }}</code></a>{% else %}<code title="{{ c.prov.spec_id }}">{{ c.prov.spec_id|short }}</code>{% endif %}{% if c.prov.env_id %}, environment <code title="{{ c.prov.env_id }}">{{ c.prov.env_id|short }}</code>{% endif %}
+      {% elif c.field == "platform_record" %}set by the index replay under policy <code title="{{ c.prov.policy_id }}">{{ c.prov.policy_id|short }}</code>
+      {% elif c.field == "formalized" %}statement review: {{ c.prov.review }}
+      {% else %}decision <a href="{{ c.prov.url }}"><code>{{ c.prov.path }}</code></a> by reviewer {{ c.prov.reviewer }}, {{ c.prov.date }}
+      {% endif %}
+      </span>
+      {% endif %}
+    </dd>
+  </div>
+  {% endfor %}
+</dl>
+{% endmacro %}
+
+{% macro sources_list(items) %}
+<ul class="sources">
+  {% for s in items %}
+  <li>{{ s }}</li>
+  {% endfor %}
+</ul>
+{% endmacro %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import prize, state_badge %}
+{% block main %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="{{ root }}catalog/">Catalog</a> › <code>{{ entry.id }}</code></nav>
+<h1>{{ entry.title }} {{ state_badge(entry.state) }}</h1>
+<ul class="facts">
+  <li>Group: Open · not yet verifiable</li>
+  <li>Field: {{ row.field_labels|join(", ") }}</li>
+  {% if entry.source_kind %}<li>Source: {{ row.source_label }}</li>{% endif %}
+  <li>Scientific status: {{ row.status_label }} (checked {{ entry.status_checked }})</li>
+</ul>
+{{ prize(row.prize_info) }}
+{% if entry.status_note %}<p class="note">{{ entry.status_note }}</p>{% endif %}
+<section id="summary">
+  <h2>Summary</h2>
+  <p>{{ entry.summary }}</p>
+</section>
+<section id="slice">
+  <h2>Verifiable slice</h2>
+  <p data-slice>{{ entry.verifiable_slice }}</p>
+</section>
+<section id="sources">
+  <h2>Sources</h2>
+  <ul class="sources">
+    {% for s in row.sources %}<li><a href="{{ s }}" rel="nofollow">{{ s }}</a></li>{% endfor %}
+  </ul>
+  <p>Added by {{ entry.added_by }} · <a href="{{ row.file_url }}">entry file in the repository</a></p>
+  <p><a class="report" href="{{ row.report_url }}">Report an error</a></p>
+</section>
+{% endblock %}
