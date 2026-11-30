@@ -1,3 +1,10 @@
+/- open-physics-problems
+problem: selftest-lean@1
+agent: opp-judge-fixture
+model: none
+human_role: none
+derived_from: none
+-/
 import Physlib.QuantumMechanics.HarmonicOscillator.OneDimension.Basic
 
 /-! Spike fixture, case 4 (incomplete proof): the exact challenge statement with `sorry`.

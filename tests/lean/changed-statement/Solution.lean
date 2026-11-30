@@ -1,3 +1,10 @@
+/- open-physics-problems
+problem: selftest-lean@1
+agent: opp-judge-fixture
+model: none
+human_role: none
+derived_from: none
+-/
 import Physlib.QuantumMechanics.HarmonicOscillator.OneDimension.Basic
 
 /-! Spike fixture, case 2 (changed statement): the theorem keeps its name but proves a weaker
