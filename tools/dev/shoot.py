@@ -276,6 +276,246 @@ JS_CANVAS = r"""async (boxes) => {
 
 JS_STATS = "() => window.OPPField && window.OPPField.page ? window.OPPField.page.stats() : null"
 
+# The canvas size and the hero's calm boxes in canvas coordinates, as the page measures them.
+JS_GEOMETRY = r"""() => {
+  const cv = document.querySelector('canvas[data-field]'), r0 = cv.getBoundingClientRect();
+  return { w: cv.clientWidth, h: cv.clientHeight, boxes: Array.from(document.querySelectorAll('#hero [data-calm]')).map((e) => {
+    const r = e.getBoundingClientRect(); return [r.left - r0.left, r.top - r0.top, r.right - r0.left, r.bottom - r0.top]; }) };
+}"""
+
+# The hero's counters and agent line as laid out (DC-01, DC-02). With `stress`, every counter
+# first shows a four-digit number, to see the row hold for larger counts than the fixture's.
+JS_HERO = r"""(stress) => {
+  const box = (r) => [r.left, r.top, r.right, r.bottom];
+  const lines = (rects) => { const tops = []; for (const r of rects) if (r.width > 0.5 && !tops.some((t) => Math.abs(t - r.top) < 2)) tops.push(r.top); return tops.length; };
+  const textRange = (root, start, end) => {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), r = document.createRange();
+    let pos = 0, started = false;
+    while (w.nextNode()) {
+      const n = w.currentNode, len = n.data.length;
+      if (!started && start <= pos + len) { r.setStart(n, start - pos); started = true; }
+      if (started && end <= pos + len) { r.setEnd(n, end - pos); return r; }
+      pos += len;
+    }
+    return null;
+  };
+  if (stress) for (const n of document.querySelectorAll('.hero-counts .n')) n.textContent = '9999';
+  const counters = Array.from(document.querySelectorAll('.hero-counts > li')).map((li) => {
+    const n = li.querySelector('.n'), a = li.querySelector('a');
+    return { box: box(li.getBoundingClientRect()), n_px: parseFloat(getComputedStyle(n).fontSize), n_lines: lines(n.getClientRects()),
+             href: a ? a.getAttribute('href') : null, text: li.textContent.trim().replace(/\s+/g, ' ') };
+  });
+  const tops = counters.map((c) => c.box[1]), lefts = counters.map((c) => c.box[0]);
+  const row = Math.max(...tops) - Math.min(...tops) <= 1;
+  const column = Math.max(...lefts) - Math.min(...lefts) <= 1 && counters.every((c, i) => i === 0 || c.box[1] >= counters[i - 1].box[3] - 1);
+  const code = document.querySelector('[data-agent-line]'), text = code.textContent, cs = getComputedStyle(code);
+  const m = /https?:\/\/\S+/.exec(text), url = m ? textRange(code, m.index, m.index + m[0].length) : null;
+  const out = { counters, row, column, agent_line: text, url: m ? m[0] : null, url_lines: url ? lines(url.getClientRects()) : null,
+                white_space: cs.whiteSpace, overflow_x: cs.overflowX, code_client_w: code.clientWidth, code_scroll_w: code.scrollWidth,
+                chip: box(document.querySelector('.agent-chip').getBoundingClientRect()), client: document.documentElement.clientWidth,
+                scroll_w: document.documentElement.scrollWidth, invisible_chars: /[­‑​⁠﻿]/.test(text) };
+  if (url) {   // the whole URL can be brought into view: scroll the line to its end, then back
+    const cr = code.getBoundingClientRect();
+    code.scrollLeft = code.scrollWidth;
+    const end = url.getBoundingClientRect();
+    out.url_end_reachable = end.right <= cr.right + 1 && end.right > cr.left;
+    code.scrollLeft = 0;
+    out.url_start_visible = url.getBoundingClientRect().left >= cr.left - 1;
+  }
+  return out;
+}"""
+
+# Pixel alpha along every straight grid line that runs into the calm zone (DC-03). The grid of
+# each variant at its native pitch is drawn alone, with the page's own calm boxes and one far,
+# negligible mass so that the lines are straight, at each device pixel ratio. Each profile runs
+# from the canvas edge towards the box, summing the three pixels across the line; pixels within
+# 3 px of a crossing grid line are left out. `rise` (any increase towards the box, gaps included),
+# `resumes` (ink again after a zero) and `drop` (the largest fall between two neighbouring pixels)
+# are in 8-bit alpha units; `full` is the line's own alpha at the canvas edge; `zero_px` is the
+# device pixel (column or row) where the line first reaches zero.
+JS_FADE = r"""(scales) => {
+  const F = window.OPPField, cv = F.page.canvas, r0 = cv.getBoundingClientRect();
+  const boxes = Array.from(document.querySelectorAll('#hero [data-calm]')).map((e) => {
+    const r = e.getBoundingClientRect(); return [r.left - r0.left, r.top - r0.top, r.right - r0.left, r.bottom - r0.top]; });
+  const W = cv.clientWidth, H = cv.clientHeight, out = { boxes, w: W, h: H, runs: {}, edges: [] };
+  // The calm zone's outline as computed: per row (every 2 CSS px), the leftmost and rightmost x
+  // where the field starts to fade (calm factor below 1), or null where the row is all field.
+  const zone = F.calmZone(boxes);
+  for (let y = 0; y <= H; y += 2) {
+    let l = null, r = null;
+    for (let x = 0; x <= W; x++) if (F.calmAt(zone, x, y) < 1) { l = x; break; }
+    if (l !== null) for (let x = W; x >= 0; x--) if (F.calmAt(zone, x, y) < 1) { r = x; break; }
+    out.edges.push([y, l, r]);
+  }
+  const stats = (p) => {   // p: [position, alpha sum] from the canvas edge towards the box
+    let full = 0, rise = 0, drop = 0, resumes = 0, firstZero = -1;
+    for (let i = 0; i < Math.min(p.length, 8); i++) full = Math.max(full, p[i][1]);
+    for (let i = 1; i < p.length; i++) {
+      const a = p[i - 1][1], b = p[i][1];
+      rise = Math.max(rise, b - a);
+      if (Math.abs(p[i][0] - p[i - 1][0]) === 1) drop = Math.max(drop, a - b);
+      if (a === 0 && b > 0 && firstZero >= 0) resumes++;
+      if (b === 0 && firstZero < 0) firstZero = i;
+    }
+    return { n: p.length, full, rise, drop, resumes, first_zero: firstZero, zero_px: firstZero >= 0 ? p[firstZero][0] : null };
+  };
+  for (const v of F.variants) for (const S of scales) {
+    const sim = F.create({ w: W, h: H, seed: 1, variant: v, calm: boxes, masses: [{ x: -1e5, y: -1e5, gm: 1 }], particles: 0 });
+    sim.nextPair = 1e12;
+    const c = document.createElement('canvas'); c.width = Math.round(W * S); c.height = Math.round(H * S);
+    const ctx = c.getContext('2d');
+    sim.render(ctx, S, { ripples: false, particles: false, tracks: false });
+    const d = ctx.getImageData(0, 0, c.width, c.height).data, cw = c.width, chh = c.height;
+    const g = Math.max(sim.params.grid * sim.scale, 30), ox = (W % g) / 2, oy = (H % g) / 2, xs = [], ys = [];
+    for (let x = ox - g; x <= W + g; x += g) xs.push(x);
+    for (let y = oy - g; y <= H + g; y += g) ys.push(y);
+    const A = (x, y) => (x >= 0 && y >= 0 && x < cw && y < chh ? d[(y * cw + x) * 4 + 3] : 0);
+    const near = (q, arr) => arr.some((a) => Math.abs(q - a * S) < 3);
+    const runs = [];
+    for (const y of ys) {
+      const hit = boxes.filter((b) => y >= b[1] && y <= b[3]);
+      if (!hit.length || y < 2 || y > H - 2) continue;
+      const row = Math.floor(y * S), L = Math.min(...hit.map((b) => b[0])), R = Math.max(...hit.map((b) => b[2]));
+      const at = (px) => A(px, row - 1) + A(px, row) + A(px, row + 1), left = [], right = [];
+      for (let px = 0; px < L * S; px++) if (!near(px, xs)) left.push([px, at(px)]);
+      for (let px = cw - 1; px > R * S; px--) if (!near(px, xs)) right.push([px, at(px)]);
+      runs.push({ line: 'h', at: y, from: 'left', ...stats(left) }, { line: 'h', at: y, from: 'right', ...stats(right) });
+    }
+    for (const x of xs) {
+      const hit = boxes.filter((b) => x >= b[0] && x <= b[2]);
+      if (!hit.length || x < 2 || x > W - 2) continue;
+      const col = Math.floor(x * S), T = Math.min(...hit.map((b) => b[1])), B = Math.max(...hit.map((b) => b[3]));
+      const at = (py) => A(col - 1, py) + A(col, py) + A(col + 1, py), top = [], bottom = [];
+      for (let py = 0; py < T * S; py++) if (!near(py, ys)) top.push([py, at(py)]);
+      for (let py = chh - 1; py > B * S; py--) if (!near(py, ys)) bottom.push([py, at(py)]);
+      runs.push({ line: 'v', at: x, from: 'top', ...stats(top) }, { line: 'v', at: x, from: 'bottom', ...stats(bottom) });
+    }
+    out.runs[v + '@' + S] = runs;
+  }
+  return out;
+}"""
+
+# The grid as computed: every segment the renderer hands to the canvas for the grid layer,
+# recorded from Path2D.moveTo/lineTo, chained into polylines (DC-04). Per variant: many seeds and
+# frames at 1440x900 with the page's calm boxes, plus constructed lensing cases with a fixed mass
+# on, and within a pixel of, a grid line.
+JS_LENS = r"""(cfg) => {
+  const F = window.OPPField;
+  const record = (sim) => {
+    const P = Path2D.prototype, mt = P.moveTo, lt = P.lineTo, cur = new WeakMap(), segs = [];
+    P.moveTo = function (x, y) { cur.set(this, [x, y]); return mt.call(this, x, y); };
+    P.lineTo = function (x, y) { const c = cur.get(this); if (c) segs.push([c[0], c[1], x, y]); cur.set(this, [x, y]); return lt.call(this, x, y); };
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64;
+    try { sim.render(cv.getContext('2d'), 1, { ripples: false, particles: false, tracks: false }); } finally { P.moveTo = mt; P.lineTo = lt; }
+    return segs;
+  };
+  const dist = (px, py, s) => {
+    const dx = s[2] - s[0], dy = s[3] - s[1], l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((px - s[0]) * dx + (py - s[1]) * dy) / l2)) : 0;
+    return Math.hypot(s[0] + t * dx - px, s[1] + t * dy - py);
+  };
+  const analyse = (sim) => {
+    const segs = record(sim), next = new Map();
+    segs.forEach((s, i) => next.set(s[0] + ',' + s[1], i));
+    let maxTurn = 0, joints = 0, worst = null, maxLen = 0;
+    for (const s of segs) {
+      maxLen = Math.max(maxLen, Math.hypot(s[2] - s[0], s[3] - s[1]));
+      const j = next.get(s[2] + ',' + s[3]);
+      if (j === undefined) continue;
+      const t = segs[j], ax = s[2] - s[0], ay = s[3] - s[1], bx = t[2] - t[0], by = t[3] - t[1];
+      const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+      if (la < 1e-9 || lb < 1e-9) continue;
+      const turn = Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)))) * 180 / Math.PI;
+      joints++;
+      if (turn > maxTurn) { maxTurn = turn; worst = [s.map((q) => Math.round(q * 100) / 100), t.map((q) => Math.round(q * 100) / 100)]; }
+    }
+    const clear = sim.masses.map((m) => { let best = Infinity; for (const s of segs) best = Math.min(best, dist(m.x, m.y, s)); return best / m.E; });
+    return { segments: segs.length, joints, max_turn: maxTurn, worst, max_len: maxLen, clear, E: sim.masses.map((m) => m.E) };
+  };
+  const out = { random: {}, constructed: [] };
+  for (const v of F.variants) {
+    const rows = [];
+    for (let seed = 1; seed <= cfg.seeds; seed++) {
+      const sim = F.create({ w: cfg.w, h: cfg.h, seed, variant: v, calm: cfg.boxes, particles: 0 });
+      sim.nextPair = 1e12;
+      let n = 0;
+      for (const f of cfg.frames) { while (n < f) { sim.step(); n++; } rows.push({ seed, frame: f, ...analyse(sim) }); }
+    }
+    out.random[v] = rows;
+  }
+  // Constructed: one fixed mass exactly on a vertical grid line, and off it by small amounts.
+  const W = 800, H = 800;
+  for (const v of F.variants) for (const off of cfg.offsets) {
+    const probe = F.create({ w: W, h: H, seed: 1, variant: v, masses: [{ x: 400, y: 400, gm: 2.2e5 }], particles: 0 });
+    const g = Math.max(probe.params.grid * probe.scale, 30), ox = (W % g) / 2, oy = (H % g) / 2;
+    const gx = ox + Math.round((400 - ox) / g) * g, gy = oy + (Math.round((400 - oy) / g) + 0.5) * g;
+    for (const [mx, my, kind] of [[gx + off, gy, 'line'], [gx + off, gy - 0.5 * g + off, 'crossing']]) {
+      const sim = F.create({ w: W, h: H, seed: 1, variant: v, masses: [{ x: mx, y: my, gm: 2.2e5 }], particles: 0 });
+      sim.nextPair = 1e12;
+      out.constructed.push({ variant: v, kind, offset: off, mass: [mx, my], ...analyse(sim) });
+    }
+  }
+  return out;
+}"""
+
+# Pair events over long runs on the page's own geometry (DC-05, DC-06), pooled over several
+# seeds: when they happen, how tight the tracks curl (the radius v/B at birth, in CSS px), where
+# they start and whether any recorded point leaves the canvas.
+JS_PAIRS = r"""(cfg) => {
+  const F = window.OPPField, C = F.constants, out = {};
+  for (const geo of cfg.geoms) for (const v of F.variants) {
+    const gaps = [], radii = [], starts = [];
+    let pairs = 0, tracks = 0, pts = 0, outside = 0, minEdge = Infinity;
+    for (const seed of cfg.seeds) {
+      const s = F.create({ w: geo.w, h: geo.h, seed, variant: v, calm: geo.boxes });
+      const born = [], seen = new Map();
+      for (let n = 0; n < cfg.steps; n++) {
+        const before = s.pairs;
+        s.step();
+        if (s.pairs > before) born.push(s.t);
+        for (const k of s.tracks) if (!seen.has(k)) seen.set(k, { x0: k.x0, y0: k.y0, sp: Math.hypot(k.vx, k.vy) });
+      }
+      for (const [k, r] of seen) {
+        radii.push(r.sp / Math.abs(s.params.pairB));
+        starts.push(Math.min(r.x0, r.y0, geo.w - r.x0, geo.h - r.y0));
+        for (let i = 0; i < k.pts.length; i += 2) {
+          const x = k.pts[i], y = k.pts[i + 1];
+          pts++;
+          if (x < 0 || y < 0 || x > geo.w || y > geo.h) outside++;
+          minEdge = Math.min(minEdge, x, y, geo.w - x, geo.h - y);
+        }
+      }
+      for (let i = 1; i < born.length; i++) gaps.push(born[i] - born[i - 1]);
+      pairs += s.pairs; tracks += seen.size;
+    }
+    gaps.sort((a, b) => a - b);
+    radii.sort((a, b) => a - b);
+    const seconds = cfg.steps * C.DT * cfg.seeds.length;
+    out[v + '|' + geo.name] = { seeds: cfg.seeds, seconds, pairs, tracks, points: pts, outside, min_edge: minEdge,
+      mean_gap: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null, median_gap: gaps.length ? gaps[gaps.length >> 1] : null,
+      rate: pairs / seconds, radius_min: radii[0], radius_median: radii[radii.length >> 1], start_edge_min: Math.min(...starts) };
+  }
+  // Drawn alpha of one pair's two tracks over their life (any later pair left out of the frame):
+  // the tracks layer alone, at DPR 2, every 3 steps.
+  const T = F.create({ w: 900, h: 600, seed: 12, variant: 'tracks', calm: [] });
+  let guard = 0;
+  while (T.tracks.length === 0 && guard++ < 6000) T.step();
+  const cvT = document.createElement('canvas'); cvT.width = 1800; cvT.height = 1200;
+  const ctT = cvT.getContext('2d'), series = [];
+  const first = T.tracks[0];
+  while (T.tracks.indexOf(first) >= 0) {
+    const all = T.tracks;
+    T.tracks = all.filter((k) => k.parent === first.parent);
+    try { T.render(ctT, 2, { grid: false, ripples: false, particles: false }); } finally { T.tracks = all; }
+    const d = ctT.getImageData(0, 0, 1800, 1200).data; let max = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] > max) max = d[i];
+    series.push([Math.round(first.age * 1000) / 1000, max, Math.round(F.trackAlpha(first.age) * 1e4) / 1e4]);
+    for (let j = 0; j < 3; j++) T.step();
+  }
+  out.drawn_alpha = series;
+  return out;
+}"""
+
 INIT_FLUSH = r"""(() => {
   const raf = window.requestAnimationFrame.bind(window);
   window.__ft = [];
@@ -481,6 +721,63 @@ def frame_time(sess: Session, variant: str, w: int = 1440, h: int = 900, dpr: fl
     return out
 
 
+HERO_VIEWPORTS = [(320, 640), (390, 844), (768, 1024), (1440, 900), (1920, 1080)]
+
+
+def hero_probe(sess: Session) -> dict:
+    """Counters and agent line as laid out at five widths, with the index's counts and with
+    four-digit counts (DC-01, DC-02)."""
+    out = {}
+    for (w, h) in HERO_VIEWPORTS:
+        for stress in (False, True):
+            ctx = sess.context(w, h)
+            page, log = sess.open(ctx, "")
+            rep = page.evaluate(JS_HERO, stress)
+            rep["errors"] = log["console_errors"] + log["page_errors"]
+            out[f"{w}x{h}|{'four-digit' if stress else 'index'}"] = rep
+            ctx.close()
+    return out
+
+
+def fade_probe(sess: Session) -> dict:
+    """Grid alpha profiles into the calm zone, per variant, viewport and device pixel ratio (DC-03)."""
+    out = {}
+    for (w, h) in VIEWPORTS:
+        ctx = sess.context(w, h)
+        page, _log = sess.open(ctx, "?seed=1&freeze=0", settle_ms=50)
+        out[f"{w}x{h}"] = page.evaluate(JS_FADE, [1, 2])
+        ctx.close()
+    return out
+
+
+def geometry(sess: Session, w: int, h: int) -> dict:
+    ctx = sess.context(w, h)
+    page, _log = sess.open(ctx, "?seed=1&freeze=0", settle_ms=50)
+    geo = page.evaluate(JS_GEOMETRY)
+    ctx.close()
+    return geo
+
+
+def lens_probe(sess: Session) -> dict:
+    """The computed grid's polylines: turn angle at every joint and clearance from each mass (DC-04)."""
+    geo = geometry(sess, 1440, 900)
+    ctx = sess.context(1440, 900)
+    page, _log = sess.open(ctx, "?seed=1&freeze=0", settle_ms=50)
+    res = page.evaluate(JS_LENS, {**geo, "seeds": 12, "frames": [0, 600, 1800, 3600], "offsets": [0, 0.3, 1, 3]})
+    ctx.close()
+    return {"geometry": geo, **res}
+
+
+def pairs_probe(sess: Session, seconds: int = 400, seeds: tuple[int, ...] = (21, 22, 23)) -> dict:
+    """Pair events over long runs on the 1440x900 and 390x844 geometry (DC-05, DC-06)."""
+    geoms = [{"name": f"{w}x{h}", **geometry(sess, w, h)} for (w, h) in ((1440, 900), (390, 844))]
+    ctx = sess.context(1440, 900)
+    page, _log = sess.open(ctx, "?seed=1&freeze=0", settle_ms=50)
+    res = page.evaluate(JS_PAIRS, {"geoms": geoms, "seeds": list(seeds), "steps": int(seconds * 60)})
+    ctx.close()
+    return res
+
+
 def progress(step: str, t_start: float) -> None:
     print(f"shoot: {time.monotonic() - t_start:6.1f} s  {step}", file=sys.stderr, flush=True)
 
@@ -566,17 +863,24 @@ def check(sites: dict[str, Path], dst: Path) -> dict:
         ctx.close()
         # The calm zone at several frames, every variant.
         progress("calm zone", t_start)
-        calm = {}
+        calm, above = {}, {}
         for v in VARIANTS:
             for f in (60, 300, 900, 2400):
                 for (w, h) in VIEWPORTS:
                     ctx = sess.context(w, h)
                     page, _log = sess.open(ctx, f"?bg={v}&seed=3&freeze={f}", settle_ms=50)
-                    boxes = page.evaluate(JS_LAYOUT)["boxes"]
+                    lay = page.evaluate(JS_LAYOUT)
+                    boxes, hero = lay["boxes"], lay["hero"]
                     calm[f"{v}|f{f}|{w}x{h}"] = canvas(page, boxes)["inside"]
+                    # Above the headline: across the whole width on a phone, over the headline's
+                    # own width elsewhere (DC-06).
+                    x0, x1 = (0, lay["client"]) if w < 640 else (boxes["h1"][0], boxes["h1"][2])
+                    above[f"{v}|f{f}|{w}x{h}"] = {"box": [x0, hero[1], x1, boxes["h1"][1]],
+                                                  "inked": canvas(page, {"above": [x0, hero[1], x1, boxes["h1"][1]]})["inside"]["above"]}
                     ctx.close()
         res["freeze"] = freeze
         res["calm_frozen"] = calm
+        res["calm_above"] = above
 
         # The pointer over the hero text (the pointer is a mass), live, every variant.
         progress("pointer", t_start)
@@ -748,6 +1052,16 @@ def check(sites: dict[str, Path], dst: Path) -> dict:
         res["sim"] = page.evaluate(JS_SIM)
         ctx.close()
 
+        # The design critic's defects DC-01 to DC-06, measured.
+        progress("hero layout", t_start)
+        res["hero"] = hero_probe(sess)
+        progress("calm fade", t_start)
+        res["fade"] = fade_probe(sess)
+        progress("lens grid", t_start)
+        res["lens"] = lens_probe(sess)
+        progress("pairs", t_start)
+        res["pairs"] = pairs_probe(sess)
+
         # Frame time per variant at 1440x900, DPR 2.
         progress("frame time", t_start)
         res["frame_time"] = {v: frame_time(sess, v) for v in VARIANTS}
@@ -889,14 +1203,18 @@ JS_SIM = r"""() => {
     return { inked, colours, holes }; };
   out.layers = { masses: L.masses.map((m) => [m.x, m.y, m.E]), none: layer({ grid: false, ripples: false, particles: false, tracks: false }),
                  grid: layer({ ripples: false, particles: false, tracks: false }), particles: layer({ grid: false, ripples: false, tracks: false }) };
+  // The tracks layer alone, once the first pair has faded in (age PAIR_IN, about its brightest);
+  // colours of pixels with alpha >= 64, where 8-bit un-premultiplying is off by at most 2.
   const T = F.create({ w: 900, h: 600, seed: 12, variant: 'tracks', calm: [] });
-  for (let n = 0; n < 1200 && T.tracks.length === 0; n++) T.step();
-  for (let n = 0; n < 30; n++) T.step();
+  for (let n = 0; n < 6000 && T.tracks.length === 0; n++) T.step();
+  while (T.tracks.length && T.tracks[0].age < C.PAIR_IN) T.step();
   const cvT = document.createElement('canvas'); cvT.width = 900; cvT.height = 600; const ctT = cvT.getContext('2d');
   T.render(ctT, 1, { grid: false, ripples: false, particles: false });
   const dT = ctT.getImageData(0, 0, 900, 600).data, colT = {};
-  for (let i = 0; i < dT.length; i += 4) if (dT[i + 3] >= 128) { const k = dT[i] + ',' + dT[i + 1] + ',' + dT[i + 2]; colT[k] = (colT[k] || 0) + 1; }
-  out.layers.tracks = { colours: colT, count: T.tracks.length };
+  let maxT = 0;
+  for (let i = 0; i < dT.length; i += 4) { if (dT[i + 3] > maxT) maxT = dT[i + 3];
+    if (dT[i + 3] >= 64) { const k = dT[i] + ',' + dT[i + 1] + ',' + dT[i + 2]; colT[k] = (colT[k] || 0) + 1; } }
+  out.layers.tracks = { colours: colT, count: T.tracks.length, age: T.tracks.length ? T.tracks[0].age : null, max_alpha: maxT };
   return out;
 }"""
 
