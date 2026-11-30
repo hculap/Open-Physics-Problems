@@ -159,6 +159,7 @@ Every deviation has a DECISIONS entry. The ones marked **confirm** wait for Szym
 | D-048 | The formal track launches without a public warm-up | A new family needs Szymon's word under D-040 |
 | D-049 | The gate's read limits fail closed (call budget, 20-commit cap, 40 open PRs scanned); routes check the publication record from the base | Security re-review SR3 |
 | D-050 | W5 checks the deployed ids on the fetch made right after its deploy, and live only that the site is at or after them | Every push to main redeploys the site (E2E-09) |
+| D-051 | Before its statement is reviewed, a formal instance has no credit holder; a proof shows as valid only | PRD L252, R-A-188 (CONF4-02) |
 | e928b2d (under D-040) | The recomputed Thomson reference values went to `main` directly, without the problem route's scientific approval | Project content, D-040 |
 
 **Open contacts (not gates).**
