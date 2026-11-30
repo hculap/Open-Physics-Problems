@@ -177,9 +177,19 @@ def test_families_and_shortlist_entries_name_each_other():
 
 
 @pytest.mark.req("R-D-195")
-def test_three_to_five_formal_challenges_and_one_warm_up():
+def test_three_to_five_formal_challenges_and_the_warm_up_or_its_recorded_cut():
+    """PRD L797: the formal track launches with 3 to 5 challenges and a warm-up. The challenges must be
+    published. A warm-up counts only if it is published and not a self-test; the hidden `selftest-lean`
+    does not. Until one exists, DECISIONS D-048 and HANDOVER section 8 must record the cut (CONF3-03)."""
     probs = [o.load_problem(REPO, f) for f in jl.formal_families(REPO)]
-    warmups = [p["id"] for p in probs if p["kind"] == "warmup"]
-    challenges = [p["id"] for p in probs if p["kind"] != "warmup"]
-    assert warmups == ["selftest-lean"]
+    public = [p for p in probs if p["state"] in ("published", "reviewed") and not p.get("selftest")]
+    warmups = [p["id"] for p in public if p["kind"] == "warmup"]
+    challenges = [p["id"] for p in public if p["kind"] != "warmup"]
     assert 3 <= len(challenges) <= 5, challenges
+    if not warmups:
+        decisions = (REPO / "docs" / "build" / "DECISIONS.md").read_text(encoding="utf-8")
+        handover = (REPO / "docs" / "build" / "HANDOVER.md").read_text(encoding="utf-8")
+        assert "## D-048 The formal track launches without a public warm-up" in decisions
+        cuts = handover[handover.index("## 8. What was cut"):]
+        assert "public formal warm-up" in cuts.split("\n## ")[0] and "D-048" in cuts.split("\n## ")[0]
+        assert "no public warm-up yet (DECISIONS D-048)" in (REPO / "AGENTS.md").read_text(encoding="utf-8")

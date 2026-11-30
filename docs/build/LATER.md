@@ -1,3 +1,18 @@
 # Later
 
-Ideas and work outside the PRD's launch scope. Nothing here is built during this run.
+Ideas and work outside the PRD's launch scope, and items deferred from this run. Nothing here is built during this run. Each line names where it was deferred.
+
+## Deferred from the build (2026-11-30)
+- **Lean error text in the judge reason.** A wrong proof's reason is only `error: Child exited with 1` (D-046(2)).
+- **A prefetch scoped to the targeted families** in the formal-env and lean-judge jobs (D-046(3)).
+- **An upstream-reachability check** for each changed revision in `formal-env-approvals`. Until it exists, no formal-env PR is merged before a `lean` reviewer is on the roster (D-046(5) amendment, SR2-04).
+- **A public formal warm-up** (D-048; steps there).
+- **Showing a baseline reproduction as "reproduction"** and counting the week-1 metric (R-A-25 display half, D-047).
+- **`generated` as the later of the main and records commit times.** Needs a RULES 7 amendment (note to RULES 7, CONF2-09).
+- **`read_by_person` in `problems.json`,** so the CLI label matches the site's for an item a person read (CONF2-10).
+- **Route checks of `published_by`:** a new `published_by` names a roster maintainer, an existing decision and an existing agent-check file (`docs/build/handover-publish.md`, "Not done yet").
+- **Landing polish** DC2-01 to DC2-14 and timed ripples in `tracks` and `orbits` (REVIEW DC2 rows, DC-06(e)).
+- **Review times on the site** (R-E-167, CONF-17; `tools/dev/review_times.py` measures them).
+- **Routes for a machine without Linux** (WSL2, a VM, `check-pr` in a fork): not confirmed (AGENTS.md item 3).
+- **KaTeX vendoring and EinsteinArena links** (D-029).
+- **An organization, a CODEOWNERS team and a push restriction on `records`** (note to D-041; HANDOVER gate 2).

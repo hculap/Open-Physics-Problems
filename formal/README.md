@@ -28,7 +28,7 @@ Each entry has these fields:
 - `kind`: `proof` when the statement exists upstream or can be written with declarations that exist at the pin, `formalize` when a definition, a hypothesis or the statement itself is still missing;
 - `status`: `candidate`, or `excluded` with a `reason`;
 - `reviewer: null`, until a Lean reviewer takes the entry;
-- `family`: the draft family made from the entry, or `null`.
+- `family`: the family made from the entry (published under D-040), or `null`.
 
 The to-do page follows Physlib's `master` branch, while the shortlist quotes the pinned files. The page's line numbers, and some module paths, differ from the pin. Two pinned TODOs (the spectrum of multiplication operators) are proved on `master` and no longer listed. Their entries say so, with links to the `master` lemmas.
 

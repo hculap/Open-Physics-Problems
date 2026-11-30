@@ -21,8 +21,8 @@ PRD "Launch gates": a track accepts submissions once gates 1, 3, 5 and 6 hold, p
 | # | Gate (PRD wording, shortened) | Status | Evidence |
 | --- | --- | --- | --- |
 | 1 | An outside account completes the loop | **Not shown. Waived by Szymon for launch (D-041(b)), not passed.** W9 is HUMAN (brief gate 1). The fork path has not run live; the first outside PRs are watched. | W9 prints the steps; see section 2, gate 1. |
-| 2 | Every live verifier passes its tests, hostile inputs, duplicates, near-threshold; every baseline has provenance, kind and uncertainty basis | **Holds for the live verifier, Thomson** (published under D-040). **Its review half is waived by Szymon (D-040(a)), not passed:** no person read the verifier. | N1–N8 PASS (`docs/build/evidence/N*/`). N8 re-fetched 12/12 baseline values from their sources. Reference runs 46377103435 to 46377175080 recomputed all eight baselines; each is `current` (CONF-07). |
-| 3 | Fork tests: code-owner approval, stale approval dismissed, skipped/cancelled/wrong-revision judge never satisfies `verdict`, a verifier change cannot ride an earlier green, catalog and decision PRs pass on their own route | **Partly shown.** The in-repo half ran live. **The fork half is not shown and is waived with gate 1 (D-041(b), which names PRD gates 1 and 3), not passed.** The settings half is W10, after the Phase 7 lock-down. | W2 and W4 live from in-repo branches (`evidence/W2`, `evidence/W4`). The route fixes for E2E-01 and E2E-03 are in code; W3 is re-recorded on the final main. W10 after the lock-down. |
+| 2 | Every live verifier passes its tests, hostile inputs, duplicates, near-threshold; every baseline has provenance, kind and uncertainty basis | **Holds for the live verifier, Thomson** (published under D-040). **The person's read that D-040(a) attaches to this gate ("the review half of 2") is waived by Szymon, not passed:** no person read the verifier. | N1–N8 PASS (`docs/build/evidence/N*/`). N8 re-fetched 12/12 baseline values from their sources. Reference runs 46377103435 to 46377175080 recomputed all eight baselines; each is `current` (CONF-07). |
+| 3 | Fork tests: code-owner approval, stale approval dismissed, skipped/cancelled/wrong-revision judge never satisfies `verdict`, a verifier change cannot ride an earlier green, catalog and decision PRs pass on their own route | **Partly shown.** The in-repo half ran live. **The fork half is not shown, and it is not passed.** It needs the outside account that D-041(b) launches without (D-041 lists PRD gates 1 and 3 as its PRD sections). The settings half is W10, after the Phase 7 lock-down. | W2 and W4 live from in-repo branches (`evidence/W2`, `evidence/W4`). The route fixes for E2E-01 and E2E-03 are in code; W3 is re-recorded on the final main. W10 after the lock-down. |
 | 4 | The Lean judge passes Step 1 on the runner | **Holds.** On it, Szymon opened the formal track (D-040(e)): `contracts/path-policy.yaml` says `formal: open`. | W7 hosted runs 46333436457 and 46345017126; run 46350864381 built the four formal families' challenges (prefetch 413 s, fixtures 247 s, 30 min limit). |
 | 5 | No job that executes submission code holds write or publish permission | **Holds statically and live.** | W6: 5 workflows, 0 violations. W5 judge job log: `Contents: read`, `Metadata: read`. |
 | 6 | A person has read every live verifier and every live Lean statement | **Waived by Szymon (D-040), not passed.** No person read them. Fresh reviewer agents checked them against their sources instead, and every published page carries the "Not reviewed by a person" label. | `docs/build/evidence/content-check/`. |
@@ -63,7 +63,7 @@ PRD "Launch gates": a track accepts submissions once gates 1, 3, 5 and 6 hold, p
 - CODEOWNERS cannot name a team (R-E-196); it names `@hculap`.
 - Pushes to `records` cannot be limited to the automation (R-E-202). Branch protection still forbids force-push and deletion, and only the record job holds `contents: write`.
 
-**Later, to close them:** transfer the repository to an organization (Settings → General → Transfer), name the team and the second maintainer in `.github/CODEOWNERS`, add the record automation as the only allowed pusher to `records`, and re-run step 3 with `--profile strict` (or without `--profile`). In the same PR, change the slug in `REPOSITORY` (`tools/build_index.py`, line 63) and in the `REPOSITORY:` line of `AGENTS.md` (D-029); the site reads the name from `pending.json`. Then nobody merges their own PR alone, and W10 checks `enforce_admins` true.
+**Later, to close them:** transfer the repository to an organization (Settings → General → Transfer), name the team and the second maintainer in `CODEOWNERS` (at the repository root), add the record automation as the only allowed pusher to `records`, and re-run step 3 with `--profile strict` (or without `--profile`). In the same PR, change the slug in the `REPOSITORY` constant of `tools/build_index.py` and in the `REPOSITORY:` line of `AGENTS.md` (D-029); the site reads the name from `pending.json`. Then nobody merges their own PR alone, and W10 checks `enforce_admins` true.
 
 ### Gate 3: read every live verifier and every Lean statement; move a statement to `reviewed`
 **Status:** waived for publication by Szymon (D-040), not passed. Moving a statement to `reviewed` still needs a person; until then every Lean statement stays `provisional`. The steps below are for when a reviewer exists.
@@ -154,7 +154,9 @@ Every deviation has a DECISIONS entry. The ones marked **confirm** wait for Szym
 | D-044 | Answers to the sec-fixes contract questions (version decrease refused; split problem route; RULES 2.1 wording; unpinned Chromium download accepted) | Contract questions |
 | D-045 | The contracts-followup amendments to the frozen contracts (problem fields, record score and review, decision files, `derived_from`, index rules) | Contract follow-up |
 | D-046 | The formal-env route builds the PR head's environment; `lean_project.py` pinned; formal-env PRs not merged until a `lean` reviewer exists (amendment, SR2-04) | E2E-03 |
-| D-047 | A result that set no record (a baseline reproduction) counts in no ranking; amends D-039(a) | PRD L674, R-A-25, R-C-149 |
+| D-016 | At most 3 open PRs per author, one of them formal; roster members are exempt, so platform work is not blocked | The PRD names no mechanism and no exemption |
+| D-047 | A result that set no record (a baseline reproduction) counts in no ranking; on proofs and constructions only the first-wins holder counts, and on the formal track only once the statement is reviewed (amendment, CONF3-01) | PRD L674, L252; RULES 5.7; R-A-25, R-C-149 |
+| D-048 | The formal track launches without a public warm-up | A new family needs Szymon's word under D-040 |
 | e928b2d (under D-040) | The recomputed Thomson reference values went to `main` directly, without the problem route's scientific approval | Project content, D-040 |
 
 **Open contacts (not gates).**
@@ -223,6 +225,8 @@ The source check is in `docs/build/evidence/content-check/` (`families.yaml`, `c
 | Review times on the site | Needs real reviews; `tools/dev/review_times.py` measures them | R-E-167, CONF-17 |
 | Routes for a machine without Linux (WSL2, a VM, `check-pr` in a fork) | Not confirmed; AGENTS.md says not to rely on them | AGENTS.md item 3 |
 | Landing polish DC2-01 to DC2-14, ripples on a timer in `tracks` | Minor or nit; a later landing round | REVIEW.md DC2 rows; DC-06(e) |
+| A public formal warm-up | New content needs Szymon's word under D-040; the steps are in D-048 | D-048; PRD L797 |
+| Showing a baseline reproduction as "reproduction", and counting the week-1 "baseline reproductions" metric | The index cannot tell a reproduction from a near miss; such a result is labelled as counted in no ranking | R-A-25 (display half); D-047 |
 
 ## 9. Reviewing and resolving: a person's decision (copied from `docs/build/handover-publish.md`)
 

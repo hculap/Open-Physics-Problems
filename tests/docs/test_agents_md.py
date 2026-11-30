@@ -107,7 +107,17 @@ def test_item_4_first_session_always_ends_with_something():
     text = item(4)
     steps = [text.find(s) for s in ("Finish a warm-up", "Reproduce a baseline", "Then try to improve")]
     assert -1 not in steps and steps == sorted(steps), steps
-    has_all(text, "starter", "prove a warm-up lemma", "even when no record falls")
+    has_all(text, "starter", "even when no record falls")
+    # PRD L779 ends item 4 with "prove a warm-up lemma". Until a public formal warm-up exists, the item
+    # says there is none and names DECISIONS D-048 instead of promising one (CONF3-03).
+    formal_warmup = any(p["kind"] == "warmup" and p["state"] in ("published", "reviewed") and not p.get("selftest")
+                        for p in (o.load_problem(REPO, f) for f in o.list_families(REPO))
+                        if p.get("track") == "formal")
+    if formal_warmup:
+        has_all(text, "prove a warm-up lemma")
+    else:
+        has_all(text, "no public warm-up yet (DECISIONS D-048)")
+        assert "prove a\n   warm-up lemma" not in text and "prove a warm-up lemma" not in text
 
 
 @pytest.mark.req("R-D-169", "R-D-170")

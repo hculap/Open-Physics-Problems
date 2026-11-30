@@ -438,7 +438,7 @@ Note to D-043 (2026-11-30, from the site-followup slice): `reviewed_by_person` i
 - **Decision:**
   - On a record instance (objective `minimize` or `maximize`), a result counts as an *original* or an *improvement* only if it set a record in the priority-order replay: at its priority time it was certified better than the frontier (RULES 5.2).
   - An accepted result that set no record counts in no ranking. This covers a baseline reproduction and any result not certified better than the frontier at its time. It still appears in Recent results and on the problem page.
-  - On `satisfy`, theorem and formalize instances, every accepted result in effect counts, as before. There is no baseline to reproduce there.
+  - On `satisfy`, theorem and formalize instances, every accepted result in effect counts, as before. There is no baseline to reproduce there. **Amended below (CONF3-01): this bullet contradicted RULES 5.7.**
   - Warm-ups count in no ranking, as before.
   - `derived_from` still decides between original and improvement, as D-039(a) says.
   - Consequences, accepted: on an instance with no baseline, the first result seeds the frontier without a record (D-015), so it counts in no ranking. While an instance's reference is stale or unverified, no result sets a record (RULES 5.3), so none counts until the reference is recomputed. Every published record instance (Thomson) has a current reference.
@@ -447,3 +447,12 @@ Note to D-043 (2026-11-30, from the site-followup slice): `reviewed_by_person` i
 - **PRD section:** Leaderboard, counting rules (L674); Goals (L59, L76).
 
 Note to RULES 7 (2026-11-30, CONF2-09): `generated` and the feed's `<updated>` stay the records commit time, as RULES 7 and PLAN 2 fix them, even when `main` is newer. The conformance nit that asked for the later of the two is declined; a change needs a contract amendment (LATER).
+
+Amendment to D-047 (2026-11-30, conformance finding CONF3-01): its third bullet contradicted the frozen RULES 5.7 and PRD L252, which win. On a `satisfy`, theorem or formalize instance, only the first-wins holder (RULES 5.7, `oppcore.first_wins`) can count as an original or an improvement; later valid results count in no ranking. On the formal track the holder counts only once the statement is `reviewed`: a proof of a `provisional` statement is valid and counts in no ranking (PRD L252, RULES 1.2, R-A-188). The site's origin label shows exactly what the index counts; every other result gets a neutral label (CONF3-02).
+
+## D-048 The formal track launches without a public warm-up
+- **Decision:** the formal track launches with its four published challenges and no public warm-up. The self-test `selftest-lean` stays a hidden self-test. AGENTS.md item 4 says so, and HANDOVER section 8 lists the cut with the steps to add one.
+- **Reason:** PRD L797 asks for "3 to 5 reviewed challenges and a warm-up". A public warm-up would be new project content. D-040 lets the lead publish only the content it names: the Thomson family, four named formal families and the catalog's seed entries. Publishing a fifth formal family needs Szymon's own word. The conformance re-review (CONF3-03) found that the R-D-195 test passed only by counting the hidden self-test.
+- **To add one:** pick a short, proven Physlib theorem at the pinned commit, in a module an existing formal family already imports; make a `kind: warmup` formal family from the template; build it with the Lean judge on the hosted runner; run a fresh agent source check; publish it on Szymon's word, as D-040 does.
+- **PRD section:** Launch set (L797); Agent protocol item 4 (L779).
+

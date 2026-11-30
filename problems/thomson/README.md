@@ -14,7 +14,7 @@ The family and its eight instances are `state: published`, without a person's re
 | `tools/dev/baselines.py` | thomson slice | creates, re-fetches and recomputes the baselines |
 | `tools/reference_convert.py` | thomson slice | turns a reference configuration into the solution document the judge runs |
 
-## Launch instances (proposed; human gate 4)
+## Launch instances (published as proposed, D-040; human gate 4 waived, not passed)
 
 The PRD asks for 5 to 10 selected record instances plus warm-ups. Each one is assessed for baseline quality, the compute a participant needs, verification cost, scientific interest and a plausible chance of progress, and "a larger N is not by itself a better target". The proposal has 6 record instances and 2 warm-ups, 8 sizes in all.
 

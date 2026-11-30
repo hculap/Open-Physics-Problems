@@ -94,8 +94,8 @@ setup: ready
 into another directory. `opp get <family> --site <site URL>` downloads the family's zip bundle from
 the site over https instead, without git: it refuses a bundle with any entry outside
 `<family>/`, a link or a duplicate name, and records the download's SHA-256 next to the folder.
-The site serves a bundle only for a published family, and none is published yet, so you need
-the clone either way.
+The site serves a bundle for every published family (and for the self-test families the checks
+use), so `--site` works for each family `opp list` shows.
 
 ```
 $ uv run tools/opp.py get thomson --dir <dir>
@@ -177,8 +177,8 @@ opp verify: diagnostic receipt written to .opp/receipts/thomson-n-0010-<run id>.
    tables are not redistributed without their maintainers' consent.
 
 3. Then try to improve: start from the starter in `problems/<family>/starter/` (for Thomson,
-   `optimize.py` is a sketch of a local optimizer), or on the formal track, once it opens, prove
-   a warm-up lemma.
+   `optimize.py` is a sketch of a local optimizer), or on the formal track prove a
+   challenge's theorem. The formal track has no public warm-up yet (DECISIONS D-048).
 
 ```
 $ mkdir -p .opp/work
