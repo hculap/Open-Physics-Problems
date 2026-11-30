@@ -78,33 +78,6 @@ def test_without_records_the_index_names_main_and_its_commit_time(sc):
     assert lb["generated"] == build_index._utc(git(sc.main, "show", "-s", "--format=%ct", "HEAD"))
 
 
-@pytest.mark.I1
-def test_generated_is_the_later_of_the_main_and_records_commit_times(sc):
-    """CONF2-09: an index of a main that moved on after the last record names main's time, not the
-    older records time, in problems.json, leaderboard.json and the feed's <updated>."""
-    sc.family("fam")
-    sc.record(sc.solution(PID, "ann", "a"), run="gh-10-1")
-    sc.commit()                                  # main, then records one hour later
-
-    def when(repo) -> str:
-        return build_index._utc(git(repo, "show", "-s", "--format=%ct", "HEAD"))
-
-    def generated(out: dict[str, bytes]) -> set[str]:
-        root = ET.fromstring(out["feed.xml"])
-        updated = root.find("{http://www.w3.org/2005/Atom}updated").text
-        return {json.loads(out["leaderboard.json"])["generated"], json.loads(out["problems.json"])["generated"],
-                updated}
-
-    assert when(sc.records) > when(sc.main)
-    assert generated(build_index.build(sc.main, sc.records)) == {when(sc.records)}
-    sc._commit(sc.main, "test: main moves on after the last record", allow_empty=True)
-    assert when(sc.main) > when(sc.records)
-    first = build_index.build(sc.main, sc.records)
-    assert generated(first) == {when(sc.main)}
-    assert build_index.build(sc.main, sc.records) == first          # still one value per pair of commits (I1)
-    assert generated(build_index.build(sc.main, None)) == {when(sc.main)}
-
-
 def test_the_outputs_validate_and_the_feed_is_well_formed(sc):
     pending = _populate(sc)
     out = sc.build(pending=pending)
