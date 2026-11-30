@@ -42,7 +42,7 @@ Only the owner edits a path. The lead owns integration and anything not listed.
 - `run_lean(repo, problem_id, solution_path, kind, sandbox=True) -> dict` (judge-output). Cheap gate first (size, header, banned tokens `sorry`, `axiom`, `native_decide`, `unsafe`, plus `implemented_by`, `extern`, `#eval`, `run_cmd`, `elab`, `macro`, `syntax`, `open ... in` misuse per lean-spike findings), then `lake comparator --paranoid` per the lean-spike recipe. `sandbox=False` only from `opp verify --unsandboxed`.
 
 ### 2.4 Index builder (`tools/build_index.py`)
-- `build(main_dir: Path, records_dir: Path | None, pending: dict | None = None, include_selftest: bool = False) -> dict[str, bytes]` with keys `problems.json`, `leaderboard.json`, `feed.xml`.
+- `build(main_dir: Path, records_dir: Path | None, pending: bytes | None = None, include_selftest: bool = False) -> dict[str, bytes]` with keys `problems.json`, `leaderboard.json`, `feed.xml`. `pending` is the exact bytes of the `pending.json` snapshot. `leaderboard.pending_snapshot` is `sha256:` of those bytes, or null without a snapshot.
 - CLI: `uv run tools/build_index.py --main DIR --records DIR --out DIR [--pending FILE] [--include-selftest]`.
 - `main_sha`/`records_sha` from `git -C <dir> rev-parse HEAD`; `generated` = committer time of `records_sha` (or of `main_sha` when there are no records).
 - `leaderboard.json` instance objects carry, in addition to the schema's required fields, `results`: one per submission with `submission_sha256`, `login`, `path`, `pr`, `first_seen`, `in_effect`, `evaluations` (every record file: `spec_id`, `run_id`, `kind`, `outcome`, `score`, `url`), `claims`, `audit_flag`.
