@@ -163,7 +163,7 @@ HASHED_SCRIPTS: dict[str, tuple[frozenset[str], bool]] = {
     "08206b25a6ef1a59ff9ab674119bb73f4371785a9bf6ac6552aec0e3e48521f6": (_LJ, False),
     # lean-judge.yml: judging the targets, and the W7 fixtures through run_lean (submission code)
     "c81e1c149abb03c7ff796f80911e30810f9637d69beccf8e97a29bae9bc330c8": (_LJ, True),
-    "b047406207dad1ec9291f447489f80ae8face6f4d6af4e3549197b076edde57c": (_LJ, True),
+    "dfd42057d45c33a585f3f9076fe86eeb27cbdad8afd22e6df05a02e6e63fac0f": (_LJ, True),
     # build-deploy.yml build: build_index and build_site from main at the pinned commit
     "9f5dd599d91b34f6699a1944c17a6d48a840bba94fe0155da1daec80db440776": (frozenset({"build-deploy.yml:build"}), False),
     # build-deploy.yml deploy: the secret check, the site digest check (SEC-11), the Netlify deploy

@@ -182,7 +182,7 @@ jobs:
           OPP_W7_OUT: ${{ runner.temp }}/lean-out
           OPP_W7_MARKER_FILE: ${{ runner.temp }}/opp-marker
         run: |
-          uv run pytest tests/lean_judge/hosted_w7.py -v -p no:cacheprovider
+          uv run pytest tests/lean_judge/hosted_w7.py -vv -p no:cacheprovider
 
       - name: Keep the logs
         if: always()

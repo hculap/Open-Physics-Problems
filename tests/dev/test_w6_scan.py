@@ -617,7 +617,7 @@ def test_records_checkout_must_come_from_a_trusted_pin():
 @pytest.mark.W6
 def test_a_pinned_script_runs_only_where_it_is_listed(monkeypatch):
     script = "echo pinned\n"
-    text = GOOD_RECORD.replace("      - name: write\n", f"      - run: |\n          echo pinned\n      - name: write\n", 1)
+    text = GOOD_RECORD.replace("      - name: write\n", "      - run: |\n          echo pinned\n      - name: write\n", 1)
     digest = __import__("hashlib").sha256(script.encode()).hexdigest()
     found = w6.scan_text(text, "record.yml")
     assert any(v.rule == "R13" and digest in v.message for v in found), "an unlisted script prints its hash"
