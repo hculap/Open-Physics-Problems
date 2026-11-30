@@ -272,3 +272,14 @@ Note to D-029 (CONF-12): the feed is Atom 1.0 as `tools/build_index.py` writes i
   - In production, people review solution PRs (gate 8).
 - **Reason:** Szymon's instruction; the goal's constraint that an agent marks nothing published or reviewed.
 - **PRD section:** Review; Launch gates; BUILD_BRIEF section 8.
+
+## D-039 Site follow-up contract answers (amends D-031)
+- **Decision:**
+  - (a) **Originals and improvements, amending D-031.** PRD L864 calls building on "a merged result or a published configuration" derivative work. So a result counts as an *original* only when `derived_from` is `none` and no `derivative` decision replaced it. Every declared derivation counts as an *improvement*: a merged result, `literature:<family>/<instance>`, or a hash with no file on main. The last of these breaks the open-PR rule, but the result still declared that it built on something. A byte copy is neither (D-033).
+  - (b) **`problems.json` URLs.** `url` is the absolute page address under the build's `--base-url`: `<base>p/<family>/<instance>/` for an instance and `<base>catalog/<id>/` for a catalog entry. The old `/problems/<family>/<instance>/` matched no route in the PRD's table and gave 404 on the deployed site.
+  - (c) **`/submit/`.** The submission guide page is kept as an addition to the PRD route table. It renders AGENTS.md word for word, so it adds no rule of its own, and `join.txt` remains the protocol.
+  - (d) **Feed ids.** The `tag:` authority is the fixed constant `hculap.github.io,2026-11-30`, not a value derived from the repository owner. A repository transfer would otherwise change every entry id. RFC 4151 pins the authority to the date the minter held it.
+  - (e) **Base URL.** It must be https with a DNS host name. IP-address hosts, userinfo, query and fragment are refused.
+  - (f) **Formal bundles.** The per-family `comparator.json` and a buildable lake layout go to the lean-env-route slice. The shared `formal/comparator.json` names the warm-up theorem, so bundles for the other families would carry the wrong theorem name.
+- **Reason:** contract questions from the site-followup slice, checked against PRD L643, L673, L706 and L864 and against the deployed site.
+- **PRD section:** Derivative work; Landing and problem pages; Leaderboard.
