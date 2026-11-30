@@ -1,0 +1,386 @@
+{
+  "catalog": [
+    {
+      "fields": [
+        "quantum-mechanics"
+      ],
+      "id": "fixture-cat-open",
+      "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20catalog%2Ffixture-cat-open",
+      "sources": [
+        "https://example.invalid/site-fixture/fixture-cat-open"
+      ],
+      "state": "published",
+      "status": "claimed-resolution",
+      "status_checked": "2026-11-20",
+      "title": "Site fixture catalog entry (published)",
+      "url": "catalog/fixture-cat-open/"
+    },
+    {
+      "fields": [
+        "quantum-mechanics"
+      ],
+      "id": "fixture-cat-reviewed",
+      "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20catalog%2Ffixture-cat-reviewed",
+      "sources": [
+        "https://example.invalid/site-fixture/fixture-cat-reviewed"
+      ],
+      "state": "reviewed",
+      "status": "claimed-resolution",
+      "status_checked": "2026-11-20",
+      "title": "Site fixture catalog entry (reviewed)",
+      "url": "catalog/fixture-cat-reviewed/"
+    }
+  ],
+  "contract": "opp-problems/1",
+  "counts": {
+    "catalog_published": 2,
+    "drafts": 3,
+    "families": 3,
+    "instances": 7
+  },
+  "generated": "2026-11-08T03:30:00Z",
+  "groups": [
+    {
+      "accepts_submissions": true,
+      "families": 1,
+      "id": "open-record",
+      "instances": 4,
+      "title": "Open · record"
+    },
+    {
+      "accepts_submissions": true,
+      "families": 1,
+      "id": "open-object",
+      "instances": 1,
+      "title": "Open · object"
+    },
+    {
+      "accepts_submissions": true,
+      "families": 0,
+      "id": "open-theorem",
+      "instances": 0,
+      "title": "Open · theorem"
+    },
+    {
+      "accepts_submissions": true,
+      "families": 1,
+      "id": "known-formalize",
+      "instances": 1,
+      "title": "Known result · formalize"
+    },
+    {
+      "accepts_submissions": false,
+      "families": 2,
+      "id": "open-unverifiable",
+      "instances": 2,
+      "title": "Open · not yet verifiable"
+    },
+    {
+      "accepts_submissions": true,
+      "families": 1,
+      "id": "warmup",
+      "instances": 1,
+      "title": "Warm-up"
+    }
+  ],
+  "main_sha": "241fb9f37ae70cda71ff8428c250212b034b7a7c",
+  "problems": [
+    {
+      "accepts_submissions": true,
+      "activity": "has-results",
+      "baseline": {
+        "discrepancy_note": null,
+        "published": {
+          "decimals": 3,
+          "quote": "synthetic fixture text",
+          "retrieved": "2026-11-20",
+          "source": "Synthetic fixture source for fixture-alpha/a-0001 (not a publication)",
+          "uncertainty": {
+            "basis": "assumed-rounding",
+            "half_width": "0.0005"
+          },
+          "url": "https://example.invalid/site-fixture/fixture-alpha/a-0001",
+          "value": "12.345"
+        },
+        "published_interval": {
+          "hi": "12.345500",
+          "lo": "12.344500"
+        },
+        "recomputed": {
+          "hi": "12.3447",
+          "lo": "12.3446"
+        },
+        "reference_state": "current"
+      },
+      "bundle": "bundles/fixture-alpha.zip",
+      "difficulty": 2,
+      "family": "fixture-alpha",
+      "fields": [
+        "classical-mechanics",
+        "statistical-physics"
+      ],
+      "group": "open-record",
+      "id": "fixture-alpha/a-0001",
+      "kind": "record",
+      "policy_id": "sha256:8992adc8c2d310fa742d1484f22467d7172a4557379a96fe9441ef29d85abf00",
+      "prize": true,
+      "record": {
+        "first_seen": "2026-11-12T10:00:00Z",
+        "login": "alice",
+        "provisional": true,
+        "score": {
+          "hi": "12.3001",
+          "lo": "12.3000"
+        }
+      },
+      "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20fixture-alpha%2Fa-0001",
+      "scientific_status": "open",
+      "source": "community",
+      "spec_id": "sha256:796a2606b83dc5bec3bf89f36f3a613c814e48ece13b33c9890b87b7b9f759e9",
+      "state": "reviewed",
+      "statement_review": null,
+      "title": "Site fixture alpha (synthetic record family)",
+      "track": "numeric",
+      "url": "p/fixture-alpha/a-0001/"
+    },
+    {
+      "accepts_submissions": true,
+      "activity": "has-results",
+      "baseline": {
+        "discrepancy_note": null,
+        "published": {
+          "decimals": 2,
+          "quote": "synthetic fixture text",
+          "retrieved": "2026-11-20",
+          "source": "Synthetic fixture source for fixture-alpha/a-0002 (not a publication)",
+          "uncertainty": {
+            "basis": "assumed-rounding",
+            "half_width": "0.005"
+          },
+          "url": "https://example.invalid/site-fixture/fixture-alpha/a-0002",
+          "value": "20.50"
+        },
+        "published_interval": {
+          "hi": "20.505000",
+          "lo": "20.495000"
+        },
+        "recomputed": {
+          "hi": "20.502",
+          "lo": "20.501"
+        },
+        "reference_state": "stale"
+      },
+      "bundle": "bundles/fixture-alpha.zip",
+      "difficulty": 2,
+      "family": "fixture-alpha",
+      "fields": [
+        "classical-mechanics",
+        "statistical-physics"
+      ],
+      "group": "open-record",
+      "id": "fixture-alpha/a-0002",
+      "kind": "record",
+      "policy_id": "sha256:917acfe47f644eae7474986e750ca57656300b47b426b2c44c9942b3fbfc90b2",
+      "prize": true,
+      "record": null,
+      "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20fixture-alpha%2Fa-0002",
+      "scientific_status": "open",
+      "source": "community",
+      "spec_id": "sha256:0a6d5d1d08186f0d0d787448f9e8bce2b2b5507a907e862ca4594d8ad9b18c27",
+      "state": "reviewed",
+      "statement_review": null,
+      "title": "Site fixture alpha (synthetic record family)",
+      "track": "numeric",
+      "url": "p/fixture-alpha/a-0002/"
+    },
+    {
+      "accepts_submissions": true,
+      "activity": "has-results",
+      "baseline": null,
+      "bundle": "bundles/fixture-alpha.zip",
+      "difficulty": 2,
+      "family": "fixture-alpha",
+      "fields": [
+        "classical-mechanics",
+        "statistical-physics"
+      ],
+      "group": "warmup",
+      "id": "fixture-alpha/a-0003",
+      "kind": "warmup",
+      "policy_id": "sha256:0c521776abfc07e8f60dca1744894239668f544de73934d9aa7ae068309b202b",
+      "prize": true,
+      "record": {
+        "first_seen": "2026-11-13T11:00:00Z",
+        "login": "judy",
+        "provisional": false,
+        "score": {
+          "hi": "1.001",
+          "lo": "1.000"
+        }
+      },
+      "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20fixture-alpha%2Fa-0003",
+      "scientific_status": "open",
+      "source": "community",
+      "spec_id": "sha256:4adee882cfbde2f834cd6f287d068f1670090bff12dc314c78c87fd6c8d07351",
+      "state": "reviewed",
+      "statement_review": null,
+      "title": "Site fixture alpha (synthetic record family)",
+      "track": "numeric",
+      "url": "p/fixture-alpha/a-0003/"
+    },
+    {
+      "accepts_submissions": true,
+      "activity": "has-results",
+      "baseline": {
+        "discrepancy_note": null,
+        "published": {
+          "decimals": 2,
+          "quote": "synthetic fixture text",
+          "retrieved": "2026-11-20",
+          "source": "Synthetic fixture source for fixture-alpha/a-0004 (not a publication)",
+          "uncertainty": {
+            "basis": "assumed-rounding",
+            "half_width": "0.005"
+          },
+          "url": "https://example.invalid/site-fixture/fixture-alpha/a-0004",
+          "value": "30.00"
+        },
+        "published_interval": {
+          "hi": "30.005000",
+          "lo": "29.995000"
+        },
+        "recomputed": {
+          "hi": "29.901",
+          "lo": "29.900"
+        },
+        "reference_state": "current"
+      },
+      "bundle": "bundles/fixture-alpha.zip",
+      "difficulty": 2,
+      "family": "fixture-alpha",
+      "fields": [
+        "classical-mechanics",
+        "statistical-physics"
+      ],
+      "group": "open-record",
+      "id": "fixture-alpha/a-0004",
+      "kind": "record",
+      "policy_id": "sha256:80aae32438c79438943d4092b38a1419e27bf38510211a8336035da41c3d38cf",
+      "prize": true,
+      "record": {
+        "first_seen": "2026-11-13T12:00:00Z",
+        "login": "kim",
+        "provisional": false,
+        "score": {
+          "hi": "29.001",
+          "lo": "29.000"
+        }
+      },
+      "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20fixture-alpha%2Fa-0004",
+      "scientific_status": "open",
+      "source": "community",
+      "spec_id": "sha256:d79908e3979c48b2e53f69232b8627c64d6196abd9eae65a8fb59418d800fe7b",
+      "state": "reviewed",
+      "statement_review": null,
+      "title": "Site fixture alpha (synthetic record family)",
+      "track": "numeric",
+      "url": "p/fixture-alpha/a-0004/"
+    },
+    {
+      "accepts_submissions": true,
+      "activity": "untouched",
+      "baseline": {
+        "discrepancy_note": null,
+        "published": null,
+        "published_interval": null,
+        "recomputed": null,
+        "reference_state": "unverified"
+      },
+      "bundle": "bundles/fixture-alpha.zip",
+      "difficulty": 2,
+      "family": "fixture-alpha",
+      "fields": [
+        "classical-mechanics",
+        "statistical-physics"
+      ],
+      "group": "open-record",
+      "id": "fixture-alpha/a-0006",
+      "kind": "record",
+      "policy_id": "sha256:9ef95f26371e844d355ddb8973459cd9db9f6c2a874559be88dd2f99c52963e0",
+      "prize": true,
+      "record": null,
+      "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20fixture-alpha%2Fa-0006",
+      "scientific_status": "open",
+      "source": "community",
+      "spec_id": "sha256:09a14129f58bb2f2703c1a4c12b7d5f3724a629364d84da212931ff3c141c270",
+      "state": "reviewed",
+      "statement_review": null,
+      "title": "Site fixture alpha (synthetic record family)",
+      "track": "numeric",
+      "url": "p/fixture-alpha/a-0006/"
+    },
+    {
+      "accepts_submissions": false,
+      "activity": "has-results",
+      "baseline": null,
+      "bundle": "bundles/fixture-beta.zip",
+      "difficulty": 3,
+      "family": "fixture-beta",
+      "fields": [
+        "mathematical-physics"
+      ],
+      "group": "known-formalize",
+      "id": "fixture-beta/v1",
+      "kind": "formalize",
+      "policy_id": null,
+      "prize": false,
+      "record": {
+        "first_seen": "2026-11-14T10:00:00Z",
+        "login": "lena",
+        "provisional": false,
+        "score": null
+      },
+      "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20fixture-beta%2Fv1",
+      "scientific_status": "open",
+      "source": "physlib",
+      "spec_id": "sha256:5cdfeca3f4653f8631a309b44f69f0cd4f67ba08f5a02afbfc7d1f9eaf5dc5a1",
+      "state": "published",
+      "statement_review": "provisional",
+      "title": "Site fixture beta (synthetic formal family)",
+      "track": "formal",
+      "url": "p/fixture-beta/v1/"
+    },
+    {
+      "accepts_submissions": true,
+      "activity": "has-results",
+      "baseline": null,
+      "bundle": "bundles/fixture-delta.zip",
+      "difficulty": 4,
+      "family": "fixture-delta",
+      "fields": [
+        "quantum-information"
+      ],
+      "group": "open-object",
+      "id": "fixture-delta/d-0001",
+      "kind": "object",
+      "policy_id": "sha256:f6fd3e4ee5b2a7ea6b573a604b4c03c619b74c5dcd87461729df4c046fd6ad11",
+      "prize": false,
+      "record": {
+        "first_seen": "2026-11-14T12:00:00Z",
+        "login": "nina",
+        "provisional": false,
+        "score": null
+      },
+      "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20fixture-delta%2Fd-0001",
+      "scientific_status": "open",
+      "source": "published-list",
+      "spec_id": "sha256:291afd588dedc1b47b293ec7b97d67e05f2e2336ca12875de53733ba596f6883",
+      "state": "published",
+      "statement_review": null,
+      "title": "Site fixture delta (synthetic object family)",
+      "track": "numeric",
+      "url": "p/fixture-delta/d-0001/"
+    }
+  ],
+  "records_sha": "365210a030848e16bbde12d6e2229debbf268f8c"
+}

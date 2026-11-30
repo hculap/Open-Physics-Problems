@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_macros.html" import prize, state_badge, sources_list %}
+{% block main %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="{{ root }}problems/">Problems</a> › <code>{{ fam.id }}</code></nav>
+{% if selftest %}
+<p class="banner banner-selftest">Pipeline self-test: not a scientific problem. It is excluded from every list, counter and ranking, and results on it earn no credit.</p>
+{% endif %}
+<h1>{{ fam.prob.title }} {{ state_badge(meta.state) }}</h1>
+<ul class="facts">
+  <li>Track: {{ meta.track }}</li>
+  <li>Field: {{ meta.fields|join(", ") }}</li>
+  <li>Source: {{ meta.source }}</li>
+  <li>Difficulty: {{ meta.difficulty }}</li>
+  {% if meta.status %}<li>Scientific status: {{ meta.status }}{% if meta.status_checked %} (checked {{ meta.status_checked }}){% endif %}</li>{% endif %}
+  {% if meta.statement_review %}<li>Lean statement review: {{ meta.statement_review }}</li>{% endif %}
+  <li>License: {{ meta.license }}</li>
+</ul>
+{{ prize(meta.prize) }}
+
+<section id="instances">
+  <h2>Instances</h2>
+  {% if inst_rows %}
+  <div class="table-wrap">
+  <table class="list" data-sortable>
+    <thead><tr><th scope="col">Instance</th><th scope="col">Kind</th><th scope="col">Parameters</th><th scope="col">Record</th></tr></thead>
+    <tbody>
+    {% for r in inst_rows %}
+      <tr>
+        <td><a href="{{ r.href }}"><code>{{ r.id }}</code></a></td>
+        <td>{{ r.kind }}</td>
+        <td><code>{% for k, v in r.params|dictsort %}{{ k }}={{ v }}{% if not loop.last %}, {% endif %}{% endfor %}</code></td>
+        <td>{% if r.record %}{% if r.record.score %}<span class="num">{{ r.record.score }}</span> {% endif %}{{ r.record.login }}{% if r.record.provisional %} <span class="badge">provisional</span>{% endif %}{% else %}No record yet{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">No published instances yet.</p>
+  {% endif %}
+  <p><a href="{{ root }}{{ bundle }}">Download the bundle</a> · <a href="{{ verifier_url }}">{% if meta.track == "numeric" %}View the verifier{% else %}View the Lean challenge{% endif %}</a> · <a href="{{ meta.issue[0] }}">{{ meta.issue[1] }}</a></p>
+</section>
+
+<section id="statement" class="statement">
+  <h2>Statement</h2>
+  {{ statement }}
+</section>
+
+<section id="sources">
+  <h2>Sources</h2>
+  {{ sources_list(sources) }}
+  <p><a class="report" href="{{ report_url }}">Report an error</a></p>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ root }}assets/tables.js" defer></script>{% endblock %}

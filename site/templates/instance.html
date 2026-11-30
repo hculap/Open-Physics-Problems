@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% from "_macros.html" import prize, state_badge, sources_list, claim_lines %}
+{% block main %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="{{ root }}problems/">Problems</a> › <a href="../">{{ v.family.prob.title }}</a> › <code>{{ v.id }}</code></nav>
+{% if v.selftest %}
+<p class="banner banner-selftest">Pipeline self-test: not a scientific problem. It is excluded from every list, counter and ranking, and results on it earn no credit.</p>
+{% endif %}
+<h1>{{ v.family.prob.title }} <code class="id">{{ v.id }}</code> {{ state_badge(v.meta.state) }}</h1>
+<ul class="facts">
+  <li>Group: <span data-fact="group">{{ v.group }}</span></li>
+  <li>Field: <span data-fact="field">{{ v.meta.fields|join(", ") }}</span></li>
+  <li>Track: <span data-fact="track">{{ v.meta.track }}</span>{% if not v.track_open %} (browse-only for now){% endif %}</li>
+  <li>Source: {{ v.meta.source }}</li>
+  <li>Difficulty: {{ v.meta.difficulty }}</li>
+  {% if v.meta.status %}<li>Scientific status: {{ v.meta.status }}{% if v.meta.status_checked %} (checked {{ v.meta.status_checked }}){% endif %}</li>{% endif %}
+  {% if v.activity %}<li>Activity: {{ v.activity }}</li>{% endif %}
+  {% if v.meta.statement_review %}<li>Lean statement review: {{ v.meta.statement_review }}</li>{% endif %}
+  <li>{% if v.accepts %}Accepts submissions{% else %}Accepts no submissions now{% endif %}</li>
+</ul>
+{{ prize(v.meta.prize) }}
+
+<ul class="actions" data-actions aria-label="Actions">
+  <li><a href="{{ root }}{{ v.bundle }}" download>Download the bundle</a></li>
+  <li><a href="{{ v.verifier_url }}">{{ v.verifier_label }}</a></li>
+  <li><a href="{{ v.meta.issue[0] }}">{{ v.meta.issue[1] }}</a></li>
+  <li><span class="agent-line-label">Agent line</span> <code class="agent-line" data-agent-line>{{ v.agent_line }}</code></li>
+</ul>
+
+<section id="record">
+  <h2>Current record</h2>
+  {% if v.record %}
+  <p class="record">
+    {% if v.record.score %}<span class="num">{{ v.record.score }}</span> by {% else %}Credit held by {% endif %}<strong>{{ v.record.login }}</strong>{% if v.record.first_seen %}, first seen {{ v.record.first_seen }}{% endif %}{% if v.record.anchor %} · <a href="#{{ v.record.anchor }}">the result</a>{% endif %}
+  </p>
+  {% if v.record.provisional %}<p class="note">Provisional: an open pull request on this instance was first seen earlier than this record.</p>{% endif %}
+  {% if v.kind == "record" %}<p class="note">A better value is an improved value, not a proof that no better one exists.</p>{% endif %}
+  {{ claim_lines(v.record.claims) }}
+  {% else %}
+  <p class="empty">No record set on the platform yet.</p>
+  {% endif %}
+</section>
+
+<section id="statement" class="statement">
+  <h2>Statement</h2>
+  {{ statement }}
+</section>
+
+<section id="baseline">
+  <h2>Baseline</h2>
+  {% if v.baseline %}
+  <p>Kind: <span data-fact="baseline-kind">{{ v.baseline.kind }}</span></p>
+  {% if v.baseline.published %}
+  <h3>Published value</h3>
+  <p><span class="num">{{ v.baseline.published.value }}</span> as printed ({{ v.baseline.published.decimals }} decimals), from {% if v.baseline.published.url %}<a href="{{ v.baseline.published.url }}" rel="nofollow">{{ v.baseline.published.source }}</a>{% else %}{{ v.baseline.published.source }}{% endif %}, retrieved {{ v.baseline.published.retrieved }}.</p>
+  {% if v.baseline.published.interval %}
+  <p data-published-interval>Published interval <span class="num">{{ v.baseline.published.interval }}</span>, {{ v.baseline.published.basis }}. This interval is an assumption about the publication, not a certified bound.</p>
+  {% endif %}
+  {% endif %}
+  {% if v.baseline.recomputed %}
+  <h3>Recomputed enclosure</h3>
+  <p><span class="num">{{ v.baseline.recomputed }}</span>: {% if v.baseline.reference_state_id == "current" %}our judge's certified enclosure for the reference configuration, under the current specification.{% else %}the enclosure the baseline file records. It is pending re-verification and backs no record or literature claim until then.{% endif %}</p>
+  {% endif %}
+  {% if v.baseline.reference_state %}
+  <p data-reference-state>{{ v.baseline.reference_state }}.{% if v.baseline.reference_state_id in ("stale", "unverified") %} Until it is re-verified, no result sets a record here and no literature claim is made.{% endif %}</p>
+  {% endif %}
+  {% if v.baseline.discrepancy_note %}<p>Discrepancy note: {{ v.baseline.discrepancy_note }}</p>{% endif %}
+  {% else %}
+  <p class="empty">No baseline for this instance.</p>
+  {% endif %}
+</section>
+
+<section id="history">
+  <h2>Record history</h2>
+  {% if v.chart %}
+  <figure class="chart">
+    <svg viewBox="0 0 {{ v.chart.w }} {{ v.chart.h }}" role="img" aria-labelledby="chart-title" preserveAspectRatio="xMidYMid meet">
+      <title id="chart-title">Record history, plotted at the {{ v.chart.bound }}</title>
+      <line class="axis" x1="28" y1="{{ v.chart.h - 28 }}" x2="{{ v.chart.w - 28 }}" y2="{{ v.chart.h - 28 }}"></line>
+      <path class="step" d="{{ v.chart.path }}"></path>
+      {% for p in v.chart.points %}
+      <circle class="pt pt-{{ p.kind }}" cx="{{ p.x }}" cy="{{ p.y }}" r="4"><title>{{ p.label }}: {{ p.score }}</title></circle>
+      {% endfor %}
+    </svg>
+    <figcaption>Each point is one entry of the history below, in order, at the {{ v.chart.bound }}.</figcaption>
+  </figure>
+  {% endif %}
+  {% if v.history %}
+  <div class="table-wrap">
+  <table class="list">
+    <thead><tr><th scope="col">#</th><th scope="col">Entry</th><th scope="col">Login</th><th scope="col">Score</th><th scope="col">First seen</th><th scope="col">Reason</th></tr></thead>
+    <tbody>
+    {% for h in v.history %}
+      <tr data-history-kind="{{ h.kind }}">
+        <td>{{ h.seq }}</td>
+        <td>{{ h.kind_text }}</td>
+        <td>{{ h.login or ("literature" if h.kind == "literature" else "—") }}</td>
+        <td class="num">{{ h.score_text or "—" }}</td>
+        <td>{{ h.first_seen or "—" }}</td>
+        <td>{{ h.reason or "" }}{% if h.decision_url %} <a href="{{ h.decision_url }}"><code>{{ h.decision }}</code></a>{% elif h.decision %} <code>{{ h.decision }}</code>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">No record history yet.</p>
+  {% endif %}
+</section>
+
+<section id="results">
+  <h2>Results</h2>
+  {% if v.results %}
+  {% for r in v.results %}
+  <article class="result" id="{{ r.anchor }}" data-status="{{ r.status }}">
+    <h3><strong>{{ r.login }}</strong>{% if r.pr_url %} · <a href="{{ r.pr_url }}">PR #{{ r.pr }}</a>{% endif %} · {{ r.status_text }}</h3>
+    <p>
+      {% if r.score %}{% if r.historical %}<span class="historical" data-historical>Historical score <span class="num">{{ r.score }}</span>, from an earlier specification; it holds no record until it is re-verified.</span>{% else %}Score <span class="num">{{ r.score }}</span>{% endif %}{% else %}No score{% endif %}
+      {% if r.holds_record %} · <span class="badge">holds the record now</span>{% endif %}
+      {% if r.sets_record and not r.holds_record %} · set a record{% endif %}
+    </p>
+    <p>{% if r.first_seen %}First seen {{ r.first_seen }}{% if r.first_seen_basis and r.first_seen_basis != "check-run" %} ({{ r.first_seen_basis }}){% endif %} · {% endif %}File {% if r.file_url %}<a href="{{ r.file_url }}"><code>{{ r.path }}</code></a>{% else %}<code>{{ r.path }}</code>{% endif %} · <code title="{{ r.sha }}">{{ r.sha|short }}</code></p>
+    <p class="origin" data-origin="{{ 'improvement' if r.chain else 'original' }}">{{ r.origin }}{% if r.chain %}, derived from {% for c in r.chain %}{% if c.href %}<a href="{{ root }}{{ c.href }}">{{ c.text }}</a>{% else %}{{ c.text }}{% endif %}{% if not loop.last %} ← {% endif %}{% endfor %}{% endif %}</p>
+    {% if r.duplicate_of %}<p class="note">Same bytes as the earlier file <code>{{ r.duplicate_of }}</code>; a copy never sets a record.</p>{% endif %}
+    {% if r.audit %}<p class="audit" data-audit="{{ r.audit_flag }}">{{ r.audit }}</p>{% endif %}
+    <p class="meta" data-self-declared>Self-declared by the author: agent {{ r.meta.agent }}, model {{ r.meta.model }}, human role {{ r.meta.human_role }}.</p>
+    {{ claim_lines(r.claims) }}
+    {% if r.evaluations %}
+    <details>
+      <summary>Evaluations ({{ r.evaluations|length }})</summary>
+      <table class="list">
+        <thead><tr><th scope="col">Run</th><th scope="col">Kind</th><th scope="col">Outcome</th><th scope="col">Score</th><th scope="col">Specification</th></tr></thead>
+        <tbody>
+        {% for e in r.evaluations %}
+          <tr data-evaluation="{{ e.kind }}-{{ e.outcome }}">
+            <td>{% if e.url %}<a href="{{ e.url }}">{{ e.run_id }}</a>{% else %}<code>{{ e.run_id }}</code>{% endif %}</td>
+            <td>{{ e.kind }}</td>
+            <td>{{ e.outcome }}{% if e.code %} ({{ e.code }}){% endif %}</td>
+            <td class="num">{{ e.score or "—" }}</td>
+            <td>{% if e.manifest %}<a href="{{ e.manifest }}"><code title="{{ e.spec_id }}">{{ e.spec_id|short }}</code></a>{% else %}<code title="{{ e.spec_id }}">{{ e.spec_id|short }}</code>{% endif %}{% if e.current %} current{% else %} earlier{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </details>
+    {% endif %}
+  </article>
+  {% endfor %}
+  {% else %}
+  <p class="empty">No results yet.</p>
+  {% endif %}
+  {% if v.pending_reverification %}
+  <h3>Pending re-verification</h3>
+  <ul>{% for f in v.pending_reverification %}<li>{{ f.login }}: <code>{{ f.path }}</code></li>{% endfor %}</ul>
+  {% endif %}
+  {% if v.awaiting %}
+  <h3>Merged, awaiting their record</h3>
+  <ul>{% for f in v.awaiting %}<li>{{ f.login }}: <code>{{ f.path }}</code></li>{% endfor %}</ul>
+  {% endif %}
+</section>
+
+<section id="pending">
+  <h2>Pending review</h2>
+  {% if v.pending %}
+  <ul>{% for p in v.pending %}<li><a href="{{ p.url }}">PR #{{ p.pr }}</a> by {{ p.login }}: <code>{{ p.path }}</code>{% if p.earliest_run %}, first checked {{ p.earliest_run }}{% endif %}</li>{% endfor %}</ul>
+  {% else %}
+  <p class="empty">No open pull request on this instance.</p>
+  {% endif %}
+</section>
+
+<section id="specification">
+  <h2>Specification</h2>
+  <dl class="spec">
+    <dt>spec_id</dt><dd><code>{{ v.spec_id }}</code></dd>
+    {% if v.env_id %}<dt>env_id</dt><dd><code>{{ v.env_id }}</code></dd>{% endif %}
+    {% if v.policy_id %}<dt>policy_id</dt><dd><code>{{ v.policy_id }}</code></dd>{% endif %}
+    <dt>Objective</dt><dd>{{ v.objective }}</dd>
+    {% if v.params %}<dt>Parameters</dt><dd><code>{% for k, val in v.params|dictsort %}{{ k }}={{ val }}{% if not loop.last %}, {% endif %}{% endfor %}</code></dd>{% endif %}
+  </dl>
+</section>
+
+<section id="sources">
+  <h2>Sources</h2>
+  {{ sources_list(v.sources) }}
+  <p><a class="report" href="{{ v.report_url }}">Report an error</a></p>
+</section>
+{% endblock %}

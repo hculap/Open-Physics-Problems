@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Lean track</h1>
+{% if tracks.formal == "browse-only" %}
+<p class="banner banner-browse" data-track-formal="browse-only">The formal track is browse-only for now: no formal solution pull request is accepted, except for the pipeline self-test. It opens once the Lean judge has passed its launch check on the GitHub-hosted runner.</p>
+{% else %}
+<p class="banner" data-track-formal="open">The formal track accepts submissions: one Lean file per pull request, judged by the Lean judge when a maintainer applies the <code>judge</code> label.</p>
+{% endif %}
+<p class="lede">Formal problems are Lean statements in <code>Challenge.lean</code>. A solution is a Lean file that proves the challenge's theorem, checked by the comparator inside a sandbox.</p>
+
+<section id="axioms">
+  <h2>Permitted axioms</h2>
+  <p>A proof may depend only on these axioms, and each problem names which of them it permits:</p>
+  <ul>{% for a in axioms %}<li><code>{{ a }}</code></li>{% endfor %}</ul>
+</section>
+
+<section id="setup">
+  <h2>Setup</h2>
+  <p>The pinned toolchain, dependencies and comparator configuration live in <code>formal/</code>. <code>opp setup --lean</code> installs the toolchain, fetches prebuilt dependencies and reports whether the sandbox can start. <code>opp verify</code> judges a Lean file only inside the sandbox.</p>
+</section>
+
+{% if lean_track_include %}
+{% include "lean-track.html" %}
+{% endif %}
+
+<section id="formal-problems">
+  <h2>Formal problems</h2>
+  {% if formal %}
+  <div class="table-wrap">
+  <table class="list" data-sortable>
+    <thead><tr><th scope="col">Problem</th><th scope="col">Statement review</th><th scope="col">Permitted axioms</th></tr></thead>
+    <tbody>
+    {% for p in formal %}<tr><td><a href="{{ root }}{{ p.href }}">{{ p.title }}</a> <code class="id">{{ p.id }}</code></td><td>{{ p.review }}</td><td>{% for a in p.axioms %}<code>{{ a }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">No published formal problems yet.</p>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ root }}assets/tables.js" defer></script>{% endblock %}
