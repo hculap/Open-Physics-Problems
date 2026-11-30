@@ -95,7 +95,7 @@
   }
 
   function create(opt) {
-    var V = VARIANTS[opt.variant] || VARIANTS[DEFAULT_VARIANT];
+    var V = Object.prototype.hasOwnProperty.call(VARIANTS, opt.variant) ? VARIANTS[opt.variant] : VARIANTS[DEFAULT_VARIANT];
     var W = opt.w, H = opt.h, calm = opt.calm || [];
     var R = rng(opt.seed);
     var s = Math.min(Math.max(Math.min(W, H) / 700, 0.5), 1.2);   // size scale
@@ -388,12 +388,16 @@
         if (!first) seg(px, py, pc, lp[0], lp[1], c, 1);
         first = false;
         px = lp[0]; py = lp[1]; pc = c;
-        var near = false;
-        for (var i = 0; i < sim.masses.length && !near; i++) {
-          var M = sim.masses[i];
-          near = Math.abs(x - M.x) < 20 * M.E && Math.abs(y - M.y) < 20 * M.E;
+        // Step with the bending: a lensed line curves on the scale of its distance to the mass,
+        // so a fifth of that distance keeps it smooth (6 px at least, 26 px far away).
+        var step = 26;
+        for (var i = 0; i < sim.masses.length; i++) {
+          var M = sim.masses[i], d = Math.max(Math.abs(x - M.x), Math.abs(y - M.y)) / 5;
+          if (d < step) step = d;
         }
-        t += near ? 8 : c < 1 ? 12 : 26;
+        if (step < 6) step = 6;
+        if (c < 1 && step > 12) step = 12;
+        t += step;
       }
     }
 
@@ -535,7 +539,7 @@
     if (!ctx) return;
     var q = new URLSearchParams(location.search);
     var variant = q.get("bg");
-    if (!(variant in VARIANTS)) variant = DEFAULT_VARIANT;
+    if (!Object.prototype.hasOwnProperty.call(VARIANTS, variant)) variant = DEFAULT_VARIANT;
     var seed = intParam(q, "seed", 0, 4294967295);
     var freeze = intParam(q, "freeze", 0, MAX_FREEZE);
     var reduce = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
@@ -671,12 +675,24 @@
     }
 
     api.page = { stats: function () { return JSON.parse(JSON.stringify(stats)); }, canvas: canvas };
+    // Start once the fonts are in, so the calm zone is measured on the final text boxes. If they
+    // take longer than 3 s, start anyway and measure again when they arrive.
     var fonts = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
-    api.ready = fonts.then(function () {
+    var booted = false;
+    function boot() {
       build();
-      stats.ready = true;
-      update();
+      if (!booted) { booted = true; stats.ready = true; update(); }
       return api.page.stats();
+    }
+    api.ready = new Promise(function (resolve) {
+      var timer = setTimeout(function () { timer = 0; resolve(boot()); }, 3000);
+      fonts.then(function () {
+        var late = !timer;
+        clearTimeout(timer);
+        timer = 0;
+        var s = boot();
+        if (!late) resolve(s);
+      });
     });
   }
 
