@@ -1995,7 +1995,8 @@ def test_the_gate_refuses_reviews_well_before_the_writer_stops_reading_them():
 # ---------------------------------------------------------------------------
 
 def _p_a1(between: int = 100) -> list[dict]:
-    """The reviewer's probe P-a1: GitHub lists reviews as they were created. A draft created first and
+    """The reviewer's probe P-a1, assuming GitHub lists reviews in creation order (unconfirmed; it agrees
+    with submission order unless a draft is submitted late). A draft created first and
     submitted after the merge, `between` COMMENTED reviews of the merge, then the maintainer's approval."""
     from ci_helpers import review
     items = [review("attacker", "COMMENTED", "c" * 40, AFTER_MERGE)]

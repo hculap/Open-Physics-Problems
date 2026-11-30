@@ -911,9 +911,10 @@ def merge_approvals(api: GitHub, pr: int, merged_at: str) -> dict[str, str]:
     the PR that merged the solution file", so only reviews submitted by `merged_at` count: anyone can post
     reviews on a public PR, and reviews cannot be deleted, so a flood after the merge must not make the
     listing too long to read. The read stops at the end of the listing or at the first page that holds a
-    review submitted after the merge and none submitted by it (SR7-02: GitHub lists reviews as they were
-    created, so a draft created early and submitted after the merge sits among the earlier reviews; a page
-    with any review submitted by the merge is read on). A review without a valid `submitted_at` (a
+    review submitted after the merge and none submitted by it. SR7-02: the listing is assumed to be in
+    creation order (unconfirmed; it agrees with submission order unless a draft is submitted late), so a
+    draft created early and submitted after the merge can sit among the earlier reviews, and a page with
+    any review submitted by the merge is read on. A review without a valid `submitted_at` (a
     PENDING one has none) is skipped and decides nothing. Otherwise as `approvals`: the latest non-comment
     review of each login counts, as an approval when it is APPROVED on a valid commit id. A listing still
     going on after REVIEW_PAGES full pages, or a read past REVIEW_PAGES calls, raises ReadLimit (the gate
