@@ -298,11 +298,27 @@ def test_a_browse_only_track_refuses_solutions_except_for_self_test_families(tmp
 
 @pytest.mark.req("R-A-07", "R-E-118", "R-E-129")
 def test_the_formal_track_is_browse_only_for_a_real_family(tmp_path):
+    """A `browse-only` switch refuses a real family's Lean solution. The repository's own switch is
+    `open` since D-040(e), so this test sets `browse-only` in the base itself."""
+    def prepare(origin):
+        add_formal_family(origin, selftest=False, state="published", name="realthm")
+        policy = (origin.root / "contracts" / "path-policy.yaml").read_text(encoding="utf-8")
+        assert "  formal: open\n" in policy
+        origin.write("contracts/path-policy.yaml", policy.replace("  formal: open\n", "  formal: browse-only\n"))
+    path = "problems/realthm/solutions/v1/alice.lean"
+    res, *_ = gate(tmp_path, {path: lean_solution(family="realthm")}, prepare=prepare)
+    assert not res.ok and res.message == MSG["track-closed"]
+
+
+def test_an_open_formal_track_takes_a_real_published_familys_solution(tmp_path):
+    """D-040(e): with the repository's own switch (`formal: open`) a published real family's Lean
+    solution passes the cheap gate and goes to the Lean judge."""
     def prepare(origin):
         add_formal_family(origin, selftest=False, state="published", name="realthm")
     path = "problems/realthm/solutions/v1/alice.lean"
     res, *_ = gate(tmp_path, {path: lean_solution(family="realthm")}, prepare=prepare)
-    assert not res.ok and res.message == MSG["track-closed"]
+    assert res.ok, res.message
+    assert res.route == "solution-formal" and res.judge == "lean"
 
 
 @pytest.mark.req("R-C-57", "R-C-83", "R-E-177")
