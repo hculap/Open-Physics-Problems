@@ -29,7 +29,7 @@ entry, a decision file or one comment line (W3). Real Thomson instances get no r
 Every scenario writes docs/build/evidence/<check>/e2e*.json with the run URLs, job ids, conclusions, head
 SHAs, the main SHA it ran against and `trusted_sha256` (see `fingerprint`). Unless --keep is given it
 closes the PRs and deletes the branches it opened; merged self-test results stay, as the canary.
-Polling is at most once every 15 s, with a 30-minute cap per run.
+Polling is at most once every 15 s, with a 75-minute cap per run (RUN_CAP_S).
 
 Helpers used by tools/dev/checks/e2e_checks.py (no GitHub writes):
 
@@ -1295,6 +1295,10 @@ def scenario_w3(s: Session) -> None:
                     unexpected += [f"{name}: {l}" for l in w3_unexpected(name, lines, log)]
                 else:
                     unexpected += [f"{name}: {l}" for l in lines]
+                if jobs_by.get(name) == "failure" and not lines:
+                    # a red job with no red line in its report: a step outside the report failed (W3 run
+                    # 46513479567: the bubblewrap download after a PASS report); accept's W3 rejects it too
+                    unexpected.append(f"{name}: failed with no FAIL line in its report")
         results[route] = {"pr": pr["number"], "head": head, "files": sorted(cases[route]), "run": run["id"],
                           "gate": gate and {k: gate.get(k) for k in ("route", "routes", "ok", "message", "head_sha")},
                           "jobs": jobs_by, "route_fail_lines": fails[:20], "unexpected_fail_lines": unexpected[:20],
