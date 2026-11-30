@@ -78,6 +78,26 @@ def test_item_3_requirements_and_setup_per_track():
     has_all(text, "setup --lean", "browse-only")
 
 
+def test_item_3_says_what_setup_lean_does():
+    """CONF-05: `setup --lean` changes nothing and `setup --lean --yes` installs, as tools/opp.py does
+    (tests/cli/test_setup_lean.py); the figure for the disk is labelled approximate."""
+    text = item(3)
+    has_all(text, "`opp setup --lean` checks and changes nothing", "`opp setup --lean --yes` installs what is missing",
+            "checked against the SHA-256 that `tools/judge_lean.py` pins", "`tools/judge_lean.py prefetch`",
+            "Ask your owner before you pass `--yes`", "The figure is approximate")
+    assert "installs nothing" not in text and "lake exe cache get" not in text
+
+
+def test_status_says_nothing_is_published_yet():
+    """CONF-15: while no family is published, AGENTS.md (and so /join.txt) claims no public beta: it says
+    the project is not yet published and every problem is a draft."""
+    text = read("AGENTS.md")
+    status = next(" ".join(p.split()) for p in re.split(r"\n\s*\n", text) if p.startswith("Status:"))
+    assert status.startswith("Status: not yet published. Nothing is published yet: every problem is a draft")
+    has_all(status, "browse-only", "This problem is not open for submissions yet.")
+    assert "beta" not in text.lower()
+
+
 @pytest.mark.req("R-D-168")
 def test_item_4_first_session_always_ends_with_something():
     text = item(4)

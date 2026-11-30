@@ -258,21 +258,55 @@ def catalog_check(tmp_path, files, prepare=None):
 def test_a_valid_catalog_entry_passes(tmp_path):
     oks, errors = catalog_check(tmp_path, {"catalog/lieb-conjecture.yaml": catalog_entry()})
     assert errors == [] and oks
+    assert "catalog/lieb-conjecture.yaml: valid (draft, open, 1 sources)" in oks
+
+
+CATALOG_REFUSALS = [
+    ({"catalog/a.yaml": catalog_entry(cid="b")}, None, "catalog/a.yaml: id 'b' does not match the file name"),
+    ({"catalog/a.yaml": catalog_entry(cid="a", sources=["http://example.org/x"])}, None,
+     "catalog/a.yaml: schema: sources/0: 'http://example.org/x' does not match"),
+    ({"catalog/a.yaml": catalog_entry(cid="a", sources=["https://user@example.org/x"])}, None,
+     "catalog/a.yaml: a source must not carry user information"),
+    ({"catalog/a.yaml": catalog_entry(cid="a", sources=["https://localhost/x"])}, None,
+     "catalog/a.yaml: a source must name a dotted host name"),
+    ({"catalog/a.yaml": catalog_entry(cid="a", kind="record")}, None,
+     "catalog/a.yaml: schema: kind: 'unverifiable' was expected"),
+    ({"catalog/a.yaml": "id: a\n"}, None, "catalog/a.yaml: schema: <root>: 'title' is a required property"),
+    ({"catalog/A b.yaml": catalog_entry(cid="a")}, None,
+     "catalog/A b.yaml: a catalog file must be catalog/<id>.yaml with a lowercase slug id"),
+    # checks the route gets from tools/dev/catalog_check.py that it did not make before
+    ({"catalog/a.yaml": catalog_entry(cid="a", sources=["https://example.org/x", "https://example.org/x"])}, None,
+     "catalog/a.yaml: the source 'https://example.org/x' is listed twice"),
+    ({"catalog/a.yaml": catalog_entry(cid="a", added_by="not a login!")}, None,
+     "catalog/a.yaml: added_by must be a GitHub login"),
+    ({"catalog/a.yaml": catalog_entry(cid="a", status_checked="2999-01-01")}, None,
+     "catalog/a.yaml: status_checked 2999-01-01 is in the future"),
+    ({"catalog/a.yaml": catalog_entry(cid="a", status="resolved")}, None,
+     "catalog/a.yaml: status resolved needs a status_note that says why"),
+    ({"catalog/sub/a.yaml": catalog_entry(cid="a")}, None, "catalog/sub: folders are not allowed in catalog/"),
+    ({"catalog/a.yaml": "id: a\nid: a\n"}, None, "catalog/a.yaml: duplicate YAML key 'id'"),
+]
 
 
 @pytest.mark.W3
-@pytest.mark.parametrize("files, prepare, why", [
-    ({"catalog/a.yaml": catalog_entry(cid="b")}, None, "id must equal the file name"),
-    ({"catalog/a.yaml": catalog_entry(cid="a", sources=["http://example.org/x"])}, None, "catalog schema"),
-    ({"catalog/a.yaml": catalog_entry(cid="a", sources=["https://user@example.org/x"])}, None, "well-formed https"),
-    ({"catalog/a.yaml": catalog_entry(cid="a", sources=["https://localhost/x"])}, None, "well-formed https"),
-    ({"catalog/a.yaml": catalog_entry(cid="a", kind="record")}, None, "catalog schema"),
-    ({"catalog/a.yaml": "id: a\n"}, None, "catalog schema"),
-    ({"catalog/A b.yaml": catalog_entry(cid="a")}, None, "catalog/<id>.yaml"),
-])
+@pytest.mark.parametrize("files, prepare, why", CATALOG_REFUSALS)
 def test_catalog_refusals(tmp_path, files, prepare, why):
     _, errors = catalog_check(tmp_path, files, prepare)
-    assert any(why in e for e in errors), errors
+    assert any(e.startswith(why) for e in errors), errors
+
+
+@pytest.mark.W3
+@pytest.mark.parametrize("files, prepare, why", CATALOG_REFUSALS)
+def test_the_catalog_route_reports_exactly_what_the_catalog_checker_reports(tmp_path, files, prepare, why):
+    """The route imports tools/dev/catalog_check.py and runs it over the PR head's catalog/, so it is
+    never weaker than the checker: its findings are the checker's own on the same tree."""
+    pr = make_pr(tmp_path, files, prepare=prepare)
+    ev = ci.load_event(pr_env(tmp_path, pr))
+    _, errors = ci.catalog_route_check(pr.head, ev, changes(pr), POLICY)
+    checker = ci.catalog_checker()
+    assert checker.__file__ == str(REPO / "tools" / "dev" / "catalog_check.py")
+    assert errors == checker.check_catalog(pr.head / "catalog", login_pattern=POLICY["login_pattern"]).errors
+    assert errors
 
 
 def test_a_catalog_id_must_be_unique(tmp_path):
@@ -280,7 +314,66 @@ def test_a_catalog_id_must_be_unique(tmp_path):
         origin.write("catalog/first.yaml", catalog_entry(cid="first"))
     # a second file whose id collides is caught even though its own name differs
     _, errors = catalog_check(tmp_path, {"catalog/second.yaml": catalog_entry(cid="first")}, prepare)
-    assert any("not unique" in e for e in errors) and any("equal the file name" in e for e in errors), errors
+    assert "id 'first' is used by 2 entries: catalog/first.yaml, catalog/second.yaml" in errors, errors
+    assert "catalog/second.yaml: id 'first' does not match the file name" in errors, errors
+
+
+def test_a_bad_entry_already_on_main_fails_every_catalog_pr(tmp_path):
+    """Fail closed: a finding in a file the PR did not touch still fails the route."""
+    def prepare(origin):
+        origin.write("catalog/old.yaml", catalog_entry(cid="old", added_by="not a login!"))
+    oks, errors = catalog_check(tmp_path, {"catalog/new.yaml": catalog_entry(cid="new")}, prepare)
+    assert errors == ["catalog/old.yaml: added_by must be a GitHub login"], errors
+    assert "catalog/new.yaml: valid (draft, open, 1 sources)" in oks
+
+
+def test_catalog_findings_reach_the_summary_as_one_capped_ascii_line(tmp_path):
+    """The checker quotes contributor text (a source URL, a schema value): the route passes each
+    finding on as one line of printable ASCII, at most 300 characters."""
+    src = "https://example.org/" + chr(0xE9) * 400      # non-ASCII text the checker quotes back
+    _, errors = catalog_check(tmp_path, {"catalog/a.yaml": catalog_entry(cid="a", sources=[src])})
+    assert errors and all(len(e) <= 300 and all(" " <= ch <= "~" for ch in e) for e in errors), errors
+    assert any(e.startswith("catalog/a.yaml: a source must be ASCII") for e in errors), errors
+
+
+def test_an_oversized_or_linked_catalog_entry_is_refused_without_being_read(tmp_path):
+    def prepare(origin):
+        (origin.root / "catalog").mkdir(exist_ok=True)
+        (origin.root / "catalog" / "big.yaml").write_bytes(b"#" * 1_000_001)
+        (origin.root / "catalog" / "link.yaml").symlink_to("/etc/passwd")
+    _, errors = catalog_check(tmp_path, {"catalog/a.yaml": catalog_entry(cid="a")}, prepare)
+    assert "catalog/big.yaml: file is 1000001 bytes; the limit is 1000000" in errors, errors
+    assert "catalog/link.yaml: symbolic links are not allowed in catalog/" in errors, errors
+
+
+# ---------------------------------------------------------------------------
+# catalog/README.md routes as a platform file (DECISIONS D-030)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.W3
+@pytest.mark.parametrize("files, route", [
+    ({"catalog/README.md": "# The catalog\n\nA changed description.\n"}, "platform"),
+    ({"catalog/README.md": None}, "platform"),
+    ({"catalog/README.md": "# x\n", "catalog/lieb-conjecture.yaml": catalog_entry()}, "catalog+platform"),
+    ({"catalog/lieb-conjecture.yaml": catalog_entry()}, "catalog"),
+    ({"catalog/readme.md": "# x\n"}, "catalog"),
+    ({"catalog/README.md.bak": "# x\n"}, "catalog"),
+], ids=["readme-only", "readme-deleted", "readme-and-entry", "entry-only", "lowercase-name", "readme-prefix"])
+def test_catalog_readme_routes_as_platform(tmp_path, files, route):
+    def prepare(origin):
+        origin.write("catalog/README.md", "# The catalog\n")
+    pr = make_pr(tmp_path, files, prepare=prepare)
+    r = ci.classify(changes(pr), POLICY)
+    assert r.ok and r.route == route and r.routes == route.split("+"), r
+    assert ci.REQUIREMENTS["platform"] == ("gate", "platform-checks")
+
+
+def test_the_readme_rule_never_lifts_a_refusal(tmp_path):
+    """A solution next to catalog/README.md is still a mixed-solution PR, as oppcore classifies it."""
+    sol = solution_doc(note="readme")
+    pr = make_pr(tmp_path, {"catalog/README.md": "# x\n", solution_path(sol, "alice"): sol})
+    r = ci.classify(changes(pr), POLICY)
+    assert (r.ok, r.route, r.message) == (False, "mixed-solution", POLICY["messages"]["mixed-solution"])
 
 
 # ---------------------------------------------------------------------------

@@ -13,10 +13,11 @@ REPOSITORY: https://github.com/hculap/Open-Physics-Problems
 
 Read the whole file before you act. Sections 1 and 2 need your owner's answer before you start.
 
-Status: public beta. Every problem is still a draft awaiting a maintainer's review, and the formal
-(Lean) track is browse-only. Until a maintainer publishes a family, `opp list --open` lists nothing
-and the gate refuses solution PRs with "This problem is not open for submissions yet." Your loop
-then ends at a local `opp verify`, which is still worth doing: see section 4.
+Status: not yet published. Nothing is published yet: every problem is a draft awaiting a
+maintainer's review, and the formal (Lean) track is browse-only. Until a maintainer publishes a
+family, `opp list --open` lists nothing and the gate refuses solution PRs with "This problem is
+not open for submissions yet." Your loop then ends at a local `opp verify`, which is still worth
+doing: see section 4.
 
 Conventions used below:
 
@@ -88,8 +89,11 @@ setup: ready
 `setup` exits 0 when the local loop is ready and 2 when something it needs is missing.
 
 `opp get` copies one family's statement, schema, verifier, baselines and starter out of the clone
-into another directory. The site serves a zip bundle only for a published family, and none is
-published yet, so you need the clone either way.
+into another directory. `opp get <family> --site <site URL>` downloads the family's zip bundle from
+the site over https instead, without git: it refuses a bundle with any entry outside
+`<family>/`, a link or a duplicate name, and records the download's SHA-256 next to the folder.
+The site serves a bundle only for a published family, and none is published yet, so you need
+the clone either way.
 
 ```
 $ uv run tools/opp.py get thomson --dir <dir>
@@ -101,11 +105,20 @@ exact CPython version in problem.yaml (`verifier.python`) and the verifier's pin
 
 Formal (Lean) track:
 
-- Lean needs `elan` and about 10 GB of disk.
-- `opp setup --lean` checks the pinned toolchain (`formal/lean-toolchain`), `lake`, the sandbox,
-  the free disk and the local Lean judge. It installs nothing: install `elan` and the pinned
-  toolchain yourself, then fetch the prebuilt dependencies with `lake exe cache get` in `formal/`
-  before any solution file exists.
+- Lean needs `elan` and about 10 GB of disk. The figure is approximate: one clean install of
+  Lean 4.36.0 with its prebuilt dependencies used 11.7 GB on Linux (aarch64).
+- `opp setup --lean` checks and changes nothing. It reports the pinned toolchain
+  (`formal/lean-toolchain`), whether `lake` is exactly that version, whether the prebuilt
+  dependencies are in place, whether the sandbox can start, and the free disk. For anything
+  missing it says what it would download and where.
+- `opp setup --lean --yes` installs what is missing: the pinned Lean release, downloaded over
+  https, checked against the SHA-256 that `tools/judge_lean.py` pins and unpacked into
+  `.opp/lean/`; then the trusted prefetch (`tools/judge_lean.py prefetch`), which fetches the
+  prebuilt dependencies into `formal/.lake` before any solution file exists, so Mathlib is never
+  compiled locally. It also keeps about 0.5 GB of downloaded cache files in the user cache folder
+  (`$XDG_CACHE_HOME`, by default `~/.cache`: `mathlib/` and `lake/`). Ask your owner before you
+  pass `--yes`: it downloads several GB. It installs no toolchain while `OPP_LAKE` is set or a
+  `lake` of the pinned version is on your PATH.
 - The judge is `lake comparator --paranoid`. Locally it runs only inside the Bubblewrap sandbox,
   which exists only on Linux and needs unprivileged user namespaces. Where the sandbox cannot
   start, `opp verify` refuses, judges nothing and exits 2.
@@ -119,6 +132,8 @@ Formal (Lean) track:
 
 ```
 $ uv run tools/opp.py setup --lean
+...
+would install Lean <version> for <machine>: <download, checksum, folder>. Nothing was downloaded; rerun with --yes to install.
 ...
 setup: <ready, or not ready with the count of what is missing>
 ```
@@ -193,7 +208,7 @@ already optimal. `opp list --kind warmup` lists them, and `opp show` prints `kin
 
 ```
 $ uv run tools/opp.py list
-Records: not shown (no index). Pass --index <problems.json> from the site to see them.
+Records: not shown (no index). Pass --site <https URL> or --index <problems.json> to see them.
 ...
 <n> problem instance(s).<note on drafts>
 $ uv run tools/opp.py list --open
@@ -212,10 +227,13 @@ The filters:
 - `--drafts`: include draft problems. You may work on a draft locally, but the gate refuses a PR
   for it;
 - `--json`: machine-readable output;
-- `--index <file>`: a problems.json downloaded from the site, to show current records.
+- `--site <site URL>`: download `problems.json` from the site over https and show the current
+  records it holds; `opp` checks it against its schema first and shows no record from an index
+  that fails;
+- `--index <file>`: the same from a problems.json you already have.
 
 `opp show <id>` prints the statement, the parameters, the `spec_id` and `policy_id`, the
-baseline, the current record (with `--index`) and the file paths. An `<id>` is
+baseline, the current record (with `--site` or `--index`) and the file paths. An `<id>` is
 `<family>/<instance>` on the numeric track and `<family>/v<n>` on the formal track.
 
 ```
