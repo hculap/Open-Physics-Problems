@@ -584,9 +584,31 @@ def test_the_writer_stops_on_an_api_error_and_writes_nothing(tmp_path):
 
 def test_too_many_pr_commits_fail_closed(tmp_path):
     pl = Pipeline(tmp_path)
-    api = pl.api(commits=[f"{i:040x}" for i in range(250)])
-    with pytest.raises(ci.APIError, match="250 or more commits"):
+    for count in (250, ci.PR_COMMIT_CAP + 1):      # SR3-01: one page of commits; the gate refuses more
+        api = pl.api(commits=[f"{i:040x}" for i in range(count)])
+        with pytest.raises(ci.APIError, match=f"more than {ci.PR_COMMIT_CAP} commits"):
+            origin_of(pl, api)
+
+
+def test_a_merged_prs_origin_is_read_within_its_budget_and_a_cut_writes_nothing(tmp_path):
+    """SR3-01: run listings are kept by commit, so anyone can lengthen those of a merged PR's commits
+    (here 800 runs on each of 20). The origin is read in at most ORIGIN_CALLS calls; past them the write
+    job fails (RULES 5.6: it is retried on the next run) and nothing is written, so nobody is credited."""
+    pl = Pipeline(tmp_path)
+    (path, data), = pl.solutions.items()
+    blob = ci.git_blob_sha(data)
+    commits = [f"{i:040x}" for i in range(ci.PR_COMMIT_CAP - 1)] + [pl.pr_head]
+    runs = {c: [check_run(1 + 10_000 * k + j, c, FIRST_RUN) for j in range(800)] for k, c in enumerate(commits)}
+    contents = {(c, path): blob for c in commits}
+    api = pl.api(runs=runs, commits=commits, contents=contents)
+    with pytest.raises(ci.ReadLimit, match="budget is spent"):
         origin_of(pl, api)
+    assert api.calls == ci.ORIGIN_CALLS, api.calls
+    plan_out, _ = pl.plan()
+    rdir = pl.judge(plan_out)
+    rc, env, _ = pl.write(plan_out, rdir, api=pl.api(runs=runs, commits=commits, contents=contents))
+    assert rc == 1 and "budget is spent" in summary_text(env)
+    assert pl.records() == {}
 
 
 # ---------------------------------------------------------------------------

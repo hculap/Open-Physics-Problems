@@ -737,3 +737,172 @@ def test_every_retry_attempt_is_counted_and_a_budget_stops_the_retries(monkeypat
         assert len(srv.seen) == 5 and gh.calls == 5, (len(srv.seen), gh.calls)
     finally:
         srv.close()
+
+
+# ---------------------------------------------------------------------------
+# SR3-01: the gate reads the API within a fixed budget, and no cut ever passes anything
+# ---------------------------------------------------------------------------
+
+MINE_RUN, LATER = "2026-11-20T09:00:00Z", "2026-11-21T09:00:00Z"
+
+
+def _gate_world(tmp_path, commits: int = 1, others=(), copies=(), copy_history: int = 0):
+    """Alice's gate on a valid solution in a PR of `commits` commits, each holding the file with one check
+    run at MINE_RUN. `others` are open PRs (number, author, [(path, blob)]) holding other bytes; `copies`
+    are open PRs (number, author) adding Alice's bytes at their author's path, each with `copy_history`
+    earlier commits that change it, every one of them holding the bytes with one run at LATER."""
+    data = solution_doc(note="sr3")
+    mine = solution_path(data, "alice")
+    pr = make_pr(tmp_path, {mine: data})
+    blob = ci.git_blob_sha(data)
+    mine_commits = [f"d{i:039x}" for i in range(commits - 1)] + [pr.head_sha]
+    runs = {c: [check_run(10 + i, c, MINE_RUN)] for i, c in enumerate(mine_commits)}
+    contents = {(c, mine): blob for c in mine_commits}
+    files, path_commits, open_prs = {}, {}, []
+    for n, author, fl in others:
+        open_prs.append(pr_obj(n, author, _head(n)))
+        files[n] = [{"filename": p, "status": "added", "sha": b} for p, b in fl]
+    for k, (n, author) in enumerate(copies):
+        path = solution_path(data, author, date=f"2026-11-1{k % 10}")
+        head = _head(n)
+        open_prs.append(pr_obj(n, author, head))
+        files[n] = [{"filename": path, "status": "added", "sha": blob}]
+        history = [f"e{n:019x}{j:020x}" for j in range(copy_history)]
+        path_commits[head] = [{"sha": c} for c in history]
+        for j, c in enumerate([head] + history):
+            runs[c] = [check_run(1000 * n + j, c, LATER)]
+            contents[(c, path)] = blob
+    api = gate_api(pr, open_prs=open_prs, files=files, runs=runs, commits=mine_commits, contents=contents,
+                   blobs={blob: data}, path_commits=path_commits)
+    return pr, api
+
+
+def _run_gate(tmp_path, pr, api):
+    return ci.run_gate(pr.base, pr.head, ci.load_event(pr_env(tmp_path, pr)), api)[0]
+
+
+def _calls_to(api, path: str) -> int:
+    return sum(1 for _, p, _, _ in api.log if p == path)
+
+
+def _single(n: int) -> list[tuple[str, str]]:
+    """One added solution path naming the PR's author u<n>, with bytes of its own."""
+    return [(f"problems/selftest/solutions/n-0002/u{n}/2026-11-20-{n:07x}.json", "b" + f"{n:039x}")]
+
+
+HEAVY = range(20, 30)
+
+
+def test_ten_open_prs_of_3000_files_cost_one_call_each(tmp_path):
+    """SR3-01, the reviewer's first shape: ten open PRs of 3,000 changed files each, and every gate run
+    read all 30 pages of every one of them (315 calls a run). Only a PR whose one changed file is an
+    added solution path can merge as it stands, so the first entries of its listing are enough."""
+    pr, api = _gate_world(tmp_path, others=[(n, f"h{n}", _sol_files(n, 3000)) for n in HEAVY])
+    res = _run_gate(tmp_path, pr, api)
+    assert res.ok, res.message
+    assert api.calls <= 15, api.calls
+    assert all(_calls_to(api, f"/pulls/{n}/files") == 1 for n in HEAVY)
+    assert _calls_to(api, "/pulls") == 1        # one open-PR listing serves the PR limits and the duplicates
+
+
+def test_a_249_commit_solution_pr_is_refused_after_one_page_of_commits(tmp_path):
+    """SR3-01, the reviewer's second shape: the gate walked the PR's own 249 commits one by one (255
+    calls a run). A solution PR adds one file; more than PR_COMMIT_CAP commits is refused with a reason."""
+    pr, api = _gate_world(tmp_path, commits=249)
+    res = _run_gate(tmp_path, pr, api)
+    assert not res.ok and res.judge == "none", (res.message, api.calls)
+    assert f"at most {ci.PR_COMMIT_CAP} commits" in res.message and "squash" in res.message, res.message
+    assert api.calls <= 3, api.calls
+
+
+def test_the_two_shapes_together_stay_within_the_budget(tmp_path):
+    pr, api = _gate_world(tmp_path, commits=249, others=[(n, f"h{n}", _sol_files(n, 3000)) for n in HEAVY])
+    res = _run_gate(tmp_path, pr, api)
+    assert not res.ok and f"at most {ci.PR_COMMIT_CAP} commits" in res.message, (res.message, api.calls)
+    assert api.calls <= 3, api.calls
+    pr, api = _gate_world(tmp_path / "cap", commits=ci.PR_COMMIT_CAP,
+                          others=[(n, f"h{n}", _sol_files(n, 3000)) for n in HEAVY])
+    res = _run_gate(tmp_path / "cap", pr, api)
+    assert res.ok, res.message
+    assert api.calls <= 3 + ci.PR_COMMIT_CAP + len(HEAVY), api.calls
+
+
+def test_the_legitimate_worst_case_passes_within_the_gate_budget(tmp_path):
+    """SR3-01: GATE_CALLS is pinned by this shape. Alice's PR is at the commit cap and OPEN_PR_SCAN other
+    open solution PRs are read; three of them (D-016's limit for one author) copy her bytes with the
+    longest path history SEC-03 reads, every run of theirs later than hers. The gate passes."""
+    copies = [(40, "mallory"), (41, "mallory"), (42, "mallory")]
+    others = [(n, f"u{n}", _single(n)) for n in range(100, 100 + ci.OPEN_PR_SCAN - len(copies))]
+    pr, api = _gate_world(tmp_path, commits=ci.PR_COMMIT_CAP, others=others, copies=copies,
+                          copy_history=ci.PATH_COMMIT_CAP)
+    res = _run_gate(tmp_path, pr, api)
+    assert res.ok, (res.message, api.calls)
+    assert api.calls <= ci.GATE_CALLS, api.calls
+
+
+def test_over_the_budget_the_gate_refuses_and_says_why(tmp_path):
+    """SR3-01: a fourth worst-case copy (a second author) takes the same gate over GATE_CALLS. Every
+    lookup it could not make might have shown an earlier copy, so the gate refuses (RULES 2.1 b) and
+    nothing is accepted; it never passes on what it did not read."""
+    copies = [(40, "mallory"), (41, "mallory"), (42, "mallory"), (43, "trudy")]
+    others = [(n, f"u{n}", _single(n)) for n in range(100, 100 + ci.OPEN_PR_SCAN - len(copies))]
+    pr, api = _gate_world(tmp_path, commits=ci.PR_COMMIT_CAP, others=others, copies=copies,
+                          copy_history=ci.PATH_COMMIT_CAP)
+    res = _run_gate(tmp_path, pr, api)
+    assert not res.ok and res.judge == "none", (res.message, api.calls)
+    assert "read limit" in res.message and "nothing was accepted" in res.message, res.message
+    assert api.calls == ci.GATE_CALLS, api.calls
+
+
+def test_a_budget_cut_anywhere_refuses_the_gate(tmp_path):
+    """SR3-01: whatever the budget cuts (the PR, its commits, its runs, the listing), the gate refuses."""
+    for cut in range(1, 6):
+        pr, api = _gate_world(tmp_path / str(cut), copies=[(40, "mallory")])
+        with ci.call_budget(api, cut):
+            res = _run_gate(tmp_path / str(cut), pr, api)
+        assert not res.ok and res.judge == "none", (cut, res.message)
+        assert "read limit" in res.message, (cut, res.message)
+    pr, api = _gate_world(tmp_path / "full", copies=[(40, "mallory")])
+    assert _run_gate(tmp_path / "full", pr, api).ok
+
+
+def test_more_open_solution_prs_than_the_scan_reads_refuse_the_gate(tmp_path):
+    """SR3-01: past OPEN_PR_SCAN other open PRs the gate cannot order them all, so it refuses before
+    reading any of their files."""
+    others = [(n, f"u{n}", _single(n)) for n in range(100, 101 + ci.OPEN_PR_SCAN)]
+    pr, api = _gate_world(tmp_path, others=others)
+    res = _run_gate(tmp_path, pr, api)
+    assert not res.ok and f"more than {ci.OPEN_PR_SCAN} other open pull requests" in res.message, res.message
+    assert not any(p.endswith("/files") for _, p, _, _ in api.log), api.calls
+
+
+def test_an_author_over_the_pr_limit_is_not_read(tmp_path):
+    """SR3-01, D-016: an author not on the roster with four or more open PRs fails the gate on each of
+    them as things stand, so their PRs are neither read nor counted against OPEN_PR_SCAN."""
+    flood = [(n, "flooder", _single(n)) for n in range(200, 210 + ci.OPEN_PR_SCAN)]
+    pr, api = _gate_world(tmp_path, others=flood)
+    res = _run_gate(tmp_path, pr, api)
+    assert res.ok, res.message
+    assert not any(p.endswith("/files") for _, p, _, _ in api.log), api.calls
+
+
+def test_a_long_run_listing_on_the_original_never_lets_a_later_copy_pass(tmp_path):
+    """SR3-01: check runs are kept by commit, so anyone can lengthen the run listing of another PR's
+    head (a PR of their own from that commit). Bob's file came first, but his head has 5,100 runs with
+    the earliest on the last page, past the 50 pages a listing reads. That stop was read as "unknown,
+    never earlier" and Alice's later copy passed; a read stopped by a limit now refuses the gate."""
+    data = solution_doc(note="shared")
+    mine, theirs = solution_path(data, "alice"), solution_path(data, "bob")
+    other_sha = "b" * 40
+    pr = make_pr(tmp_path, {mine: data})
+    blob = ci.git_blob_sha(data)
+    their_runs = [check_run(100 + j, other_sha, LATER) for j in range(5099)]
+    their_runs.append(check_run(99, other_sha, "2026-11-19T09:00:00Z"))
+    api = gate_api(pr, open_prs=[pr_obj(3, "bob", other_sha)],
+                   files={3: [{"filename": theirs, "status": "added", "sha": blob}]},
+                   runs={pr.head_sha: [check_run(1, pr.head_sha, MINE_RUN)], other_sha: their_runs},
+                   contents={(pr.head_sha, mine): blob, (other_sha, theirs): blob}, blobs={blob: data},
+                   path_commits={other_sha: [{"sha": other_sha}]})
+    res = _run_gate(tmp_path, pr, api)
+    assert not res.ok and res.judge == "none", res.message
+    assert "read limit" in res.message, res.message
