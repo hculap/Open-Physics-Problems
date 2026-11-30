@@ -62,6 +62,10 @@ PASS, FAIL, NOT_RUN, HUMAN, FALLBACK = "PASS", "FAIL", "NOT-RUN", "HUMAN", "FALL
 HUMAN_ALLOWED = {
     "W9": "gate 1: outside-account loop and fork tests, when no second token was provided",
     "W10": "gate 2: repository settings, when admin rights are missing",
+    # gate 6 (domain, DNS and the hosting, "enabling Pages if you cannot"; Netlify replaces Pages, D-001, D-036):
+    # only when the hosting account was never connected, and only after everything before the deploy holds
+    "S5": "gate 6: the hosting account (Netlify site and secrets), when it was never connected",
+    "W5": "gate 6: the deploy step only, when the hosting account was never connected and everything else holds",
 }
 FALLBACK_ALLOWED = {"W7": "PRD fallback: the formal track is browse-only until the Lean judge passes Step 1"}
 

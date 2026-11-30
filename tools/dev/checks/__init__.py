@@ -421,8 +421,14 @@ def check_s5(ctx):
     Outcome, PASS, FAIL = _types()
     base = _site_url(ctx)
     if not base:
-        return Outcome(FAIL, "no deployed site: the repository variable OPP_SITE_URL is unset or not an https URL "
-                             "(needs the Netlify site and secrets, D-001, D-032)")
+        import os
+        if os.environ.get("OPP_SITE_URL", "").strip():
+            return Outcome(FAIL, "OPP_SITE_URL is set but is not an https URL")
+        from checks.e2e_checks import HOSTING_STEPS
+        import __main__
+        HUMAN = getattr(__main__, "HUMAN", "HUMAN")
+        return Outcome(HUMAN, "no deployed site: the hosting account was never connected (OPP_SITE_URL unset). "
+                              + HOSTING_STEPS)
     w5 = REPO / "docs" / "build" / "evidence" / "W5" / "e2e.json"
     if not w5.is_file():
         return Outcome(FAIL, "no W5 evidence: run tools/dev/e2e.py w5 first")
