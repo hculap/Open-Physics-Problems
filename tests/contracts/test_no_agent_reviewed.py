@@ -43,6 +43,7 @@ sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import oppcore as o  # noqa: E402
 import published_by  # noqa: E402  (tests/contracts/published_by.py)
+from publication import CONTENT_CHECKS, FAMILIES_CHECK, GAP_CHANGES, NOTE_REFERENCE  # noqa: E402
 
 DATA_SUFFIXES = (".yaml", ".yml", ".json")
 MAX_BYTES = 5_000_000
@@ -520,34 +521,9 @@ def test_a_catalog_review_or_resolved_status_needs_a_person_s_decision_on_that_e
 # are the item's known_gaps, never filled in (CONF2-06)
 # ---------------------------------------------------------------------------
 
-CONTENT_CHECKS = "docs/build/evidence/content-check/"
-FAMILIES_CHECK = CONTENT_CHECKS + "families.yaml"
-# Every change of a gap between the agent check and the published file, one line each, keyed by
-# (agent check file, item, the gap as the check gives it) -> (the gap as published, None when it was
-# dropped; words of that check file's `lead_notes` entry that records the change).
-NOTE_REFERENCE = "The published Thomson gaps drop 'no instance has a recomputed reference'."   # lead_notes[2]
-NOTE_BUILD = "So the published gap text drops 'no build is recorded'"                         # lead_notes[0]
-GAP_CHANGES = {
-    (FAMILIES_CHECK, "problems/thomson",
-     "No instance has a recomputed reference yet (recomputed: null in every baseline). Until the record workflow's "
-     "reference job runs on the pinned runner and a maintainer copies its result into the baseline, results are "
-     "recorded as valid but none sets a platform record and no literature claim is made."): (None, NOTE_REFERENCE),
-    (FAMILIES_CHECK, "problems/lorentz-restricted-connected",
-     "Challenge.lean has not been built in this repository; no build log is recorded here. Its signature is "
-     "Physlib's, which Physlib type-checks at the pinned commit."): (None, NOTE_BUILD),
-    (FAMILIES_CHECK, "problems/solid-sphere-inertia-tensor",
-     "The statement comes from a Physlib doc string. Physlib never type-checks those, and no build of Challenge.lean "
-     "is recorded in this repository. The shortlist says it elaborates at the pinned commit, but no log backs that."):
-        ("The statement comes from a Physlib doc string. Physlib never type-checks those.", NOTE_BUILD),
-    (FAMILIES_CHECK, "problems/qho-hamiltonian-essentially-self-adjoint",
-     "Physlib gives no formal statement for this item; the Lean statement was written by an agent. No build of "
-     "Challenge.lean is recorded in this repository, and nothing in the repository says it elaborates."):
-        ("Physlib gives no formal statement for this item; the Lean statement was written by an agent.", NOTE_BUILD),
-    (FAMILIES_CHECK, "problems/qho-number-operators-essentially-self-adjoint",
-     "Physlib's to-do item has no formal statement; the Lean statement was written by an agent. No build of "
-     "Challenge.lean is recorded in this repository, and nothing in the repository says it elaborates."):
-        ("Physlib's to-do item has no formal statement; the Lean statement was written by an agent.", NOTE_BUILD),
-}
+# GAP_CHANGES, every change of a gap between the agent check and the published file, and the notes
+# that record them (CONTENT_CHECKS, FAMILIES_CHECK, NOTE_REFERENCE, NOTE_BUILD) live in
+# tools/publication.py, where the problem and catalog routes read them too (SR3-04).
 AGAINST_CHECK = "against its agent check (D-040 c, d): "
 
 
