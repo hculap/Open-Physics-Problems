@@ -41,21 +41,29 @@ PRD "Launch gates": a track accepts submissions once gates 1, 3, 5 and 6 hold, p
 7. `uv run tools/dev/accept.py --only W9` must print PASS.
 
 ### Gate 2: repository settings (W10); organization, team and CODEOWNERS
-**Status:** the repository stays at `hculap/Open-Physics-Problems` and is made public at launch (D-041). The lock-down profile is `single-maintainer` (D-041): the strict profile with `enforce_admins: false`, so you can merge platform fixes alone, while outside PRs still need your approval. The lead applies it in Phase 7 with `uv run tools/dev/lockdown.py --apply --profile single-maintainer`.
-1. **Decide the organization.** Transfer the repository: Settings → General → Transfer. Then update `.github/CODEOWNERS`, which today names only `@hculap`, with the team and the second maintainer.
-2. **Apply the lock-down:** `uv run tools/dev/lockdown.py --apply`. It sets:
+**Status:** the repository stays at `hculap/Open-Physics-Problems` and is made public at launch (D-041). The lock-down profile is `single-maintainer` (D-041): the strict profile with `enforce_admins: false` on `main`, so you can merge platform fixes alone, while outside PRs still need `verdict` and your code-owner approval. `records` keeps `enforce_admins: true`.
+
+**Order (note to D-041).** Private vulnerability reporting and the first-run approval policy can be read and set only on a public repository; while private they return 404 and 422. So the lead runs, in this order:
+1. a fresh secret scan of every ref;
+2. make the repository public;
+3. `GH_TOKEN="$(gh auth token)" uv run tools/dev/lockdown.py --apply --profile single-maintainer`. It sets:
    - squash merges only and auto-merge off;
-   - `verdict` as a required check;
+   - `verdict` as a required check on `main`;
    - code-owner review required and stale approvals dismissed;
-   - `enforce_admins`;
+   - `enforce_admins` false on `main` (the profile) and true on `records`;
    - protection on `records` (no force-push, no deletion);
    - the `production` environment restricted to `main`;
    - private vulnerability reporting enabled;
    - first-run approval for outside contributors.
 
    It reads every setting back.
-3. `uv run tools/dev/accept.py --only W10` must print PASS.
-4. After this, nobody can merge their own PR alone. With one maintainer, every merge needs a second person (gate 8).
+4. `uv run tools/dev/accept.py --only W10` must print PASS.
+
+**What a user-owned repository cannot have (note to D-041).** `lockdown.py` reports these as `GAP HUMAN-2` lines, and it keeps reporting them while the repository is user-owned:
+- CODEOWNERS cannot name a team (R-E-196); it names `@hculap`.
+- Pushes to `records` cannot be limited to the automation (R-E-202). Branch protection still forbids force-push and deletion, and only the record job holds `contents: write`.
+
+**Later, to close them:** transfer the repository to an organization (Settings → General → Transfer), name the team and the second maintainer in `.github/CODEOWNERS`, add the record automation as the only allowed pusher to `records`, and re-run step 3 with `--profile strict` (or without `--profile`). Then nobody merges their own PR alone, and W10 checks `enforce_admins` true.
 
 ### Gate 3: read every live verifier and every Lean statement; move a statement to `reviewed`
 **Status:** waived for publication by Szymon (D-040), not passed. Moving a statement to `reviewed` still needs a person; until then every Lean statement stays `provisional`. The steps below are for when a reviewer exists.
@@ -139,12 +147,15 @@ Every deviation has a DECISIONS entry. The ones marked **confirm** wait for Szym
 | D-040 | Project content published without a person's read, after an agent source check, with a visible label; gates 3, 4 and 8 waived for it | Szymon's instruction: no team to review |
 | D-041 | Public on `hculap`; launch without the outside-account test (W9 HUMAN); single-maintainer lock-down (`enforce_admins: false`) | Szymon's instruction |
 | D-042 | Landing section 00 (the idea and how it works), text from the PRD | Szymon's request |
+| D-041 note | User-owned repository: CODEOWNERS names `@hculap`, not a team; `records` pushes are not limited to the automation (R-E-196, R-E-202) | Follows from staying on `hculap` |
+| D-044 | Answers to the sec-fixes contract questions (version decrease refused; split problem route; RULES 2.1 wording; unpinned Chromium download accepted) | Contract questions |
 
 **Other known gaps, to be closed or recorded by Phase 7:**
 - **Lean:** a wrong proof's judge reason is only `error: Child exited with 1`, with no Lean message. The memory cap is enforced by polling. `opp setup --lean` asks for 12 GiB, against the brief's "about 10 GB"; one measured install took 11.7 GB.
 - **Formal-env route (E2E-03):** it cannot pass until the Lean environment build is wired into check-pr. The lean-env-route slice covers it.
 - **Catalog live test:** it can flake on third-party outages. It passes on rerun.
 - **Review times (R-E-167):** measured by `tools/dev/review_times.py`, not shown on the site.
+- **Browser download without a hash pin (D-044(5)):** Playwright's Chromium and the `--with-deps` apt packages are fetched without a hash pin. They run only in `platform-checks`, a job with a read-only token and no secret, which never writes or deploys.
 
 ## 4. Landing variants (gate 7, chosen: tracks, D-037)
 
@@ -162,4 +173,10 @@ The three variants are selectable with `?bg=orbits|tracks|lensing`. The design c
 - **Later, the person path:** `reviewed` and `resolved` need a person, through the decision kinds in `docs/build/handover-publish.md`. No agent ever writes one.
 
 ## 6. Content left as draft after the agent source check
-Filled in once the source check reports.
+The source check is in `docs/build/evidence/content-check/` (`families.yaml`, `catalog.yaml`, `catalog-recheck.yaml`; the lead's decisions in `catalog-lead-notes.md`). An item that failed the check stays `draft` (D-040(d)).
+
+| Item | Check result | Why it stays draft | To publish it |
+| --- | --- | --- | --- |
+| `catalog/kochen-specker-3d-minimum.yaml` | fail, then gaps after the fix (`catalog-recheck.yaml`) | Its verifiable-slice sentence was wrong for 24 directions. The sentence is fixed and a second reviewer found it right, but a failed item stays draft under D-040(d). | Your word that the corrected entry may be published; the lead then publishes it with the re-check's gaps, including the arXiv 2611.35799v1 lower-bound claim. |
+| `catalog/physlib-restricted-lorentz-group-connected.yaml` | fail | Every source claim checks out, but the same problem is already the Lean family `problems/lorentz-restricted-connected`. The catalog holds problems without a verifier or Lean statement. | None needed: the Lean family is the published form. |
+
