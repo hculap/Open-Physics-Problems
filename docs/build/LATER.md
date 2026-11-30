@@ -16,3 +16,5 @@ Ideas and work outside the PRD's launch scope, and items deferred from this run.
 - **Routes for a machine without Linux** (WSL2, a VM, `check-pr` in a fork): not confirmed (AGENTS.md item 3).
 - **KaTeX vendoring and EinsteinArena links** (D-029).
 - **An organization, a CODEOWNERS team and a push restriction on `records`** (note to D-041; HANDOVER gate 2).
+- **Digest-bound report artifacts** (SR3-03): export each report upload's `artifact-digest` as a job output, check it before `write` reads the report, and bind each artifact name to one job in W6 R15.
+- **W6 text rules R9 and R11 are advisory** (SR3-06): R13, the hashed-script rule, is what holds. Document it, and require a second reviewer for any `HASHED_SCRIPTS` change.
