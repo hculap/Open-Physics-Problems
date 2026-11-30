@@ -87,8 +87,9 @@ PATH_COMMIT_CAP = 10                 # SEC-03: commits read per path when orderi
 # repository, shared with the hourly pending snapshot's SNAPSHOT_CALLS). A solution PR adds one file and
 # may have at most PR_COMMIT_CAP commits (read in one call; the gate refuses more), and the duplicate
 # check reads at most OPEN_PR_SCAN other open PRs. GATE_CALLS is pinned by a test of the legitimate
-# worst case (a PR at the commit cap, OPEN_PR_SCAN other open PRs, three copies with the longest path
-# history SEC-03 reads: 153 calls); five such runs and one snapshot stay under 1,000 an hour. A typical
+# worst case (a PR at the commit cap with GATE_REVIEW_PAGES * 100 - 1 reviews, OPEN_PR_SCAN other open
+# PRs, three copies with the longest path history SEC-03 reads: 158 calls, 5 of them the review count of
+# SR7-01); five such runs and one snapshot stay under 1,000 an hour. A typical
 # gate makes fewer than ten. ORIGIN_CALLS is three times a merged PR's origin at the commit cap (45).
 PR_COMMIT_CAP = 20
 OPEN_PR_SCAN = 40
@@ -118,6 +119,13 @@ LEAN_LOOKUP_CALLS = 40
 # SR5 sweep: anyone can review a public PR, so the route checks read at most REVIEW_PAGES pages of a PR's
 # reviews (100 a page), once a job and within as many calls; a longer listing is a read limit.
 REVIEW_PAGES = 10
+# SR7-01: the writer reads a merged solution PR's reviews up to its merge, at most REVIEW_PAGES pages
+# (merge_approvals), and anyone can review a public PR. The gate of a solution PR refuses once the PR's
+# review listing reaches GATE_REVIEW_PAGES full pages, strictly fewer. Every review starts a check-pr run
+# whose gate counts the listing again, so to reach the writer's limit by the merge, more than
+# (REVIEW_PAGES - GATE_REVIEW_PAGES) * 100 reviews would have to come after the last green run, each one
+# starting a run that turns the head red.
+GATE_REVIEW_PAGES = 5
 # SR5-03: the writer lists its own open issues (opened by BOT_NAME) once a run, at most ISSUE_PAGES pages.
 ISSUE_PAGES = 10
 BOT_NAME = "github-actions[bot]"
@@ -1128,6 +1136,10 @@ def _solution_checks(base: Path, head: Path, head_sha: str, change: o.Change, pa
             raise GateFail(f"a solution pull request may have at most {PR_COMMIT_CAP} commits; squash them into "
                            "one commit and push again") from None
         res.checks.append(f"{count} commit(s) in the pull request (at most {PR_COMMIT_CAP})")
+    if ev.pr is not None:
+        if prio is None:
+            raise GateFail("the gate needs the GitHub API to count the reviews of a pull request")
+        _review_count_check(prio.api, ev.pr, res)
     entry = tree_entry(head, head_sha, path)
     if entry is None or entry[1] != "blob" or entry[0] not in ("100644", "100755"):
         raise GateFail(msgs["symlink"])
@@ -1242,6 +1254,29 @@ def record_first_seen(api: GitHub, problem_id: str, sha256: str, path: str,
                 and sub["sha256"] == sha256:
             return v_utc(sub["first_seen"], "first_seen")
     return None
+
+
+def _review_count_check(api: GitHub, pr: int, res: GateResult) -> None:
+    """SR7-01: a solution PR whose review listing reaches GATE_REVIEW_PAGES full pages is refused. The
+    listing is read page by page, at most GATE_REVIEW_PAGES pages within as many calls (a separate budget
+    inside GATE_CALLS), and every entry counts whatever its state. An API error, or a budget spent on
+    retries, fails the gate closed like any other read."""
+    count = 0
+    with call_budget(api, GATE_REVIEW_PAGES):
+        for page in range(1, GATE_REVIEW_PAGES + 1):
+            items = api.get(f"/pulls/{pr}/reviews", {"per_page": 100, "page": page})
+            if not isinstance(items, list):
+                raise APIError(f"GET /pulls/{pr}/reviews: expected a list")
+            count += len(items)
+            if len(items) < 100:
+                break
+        else:
+            raise GateFail(f"this pull request has {GATE_REVIEW_PAGES * 100} or more reviews (its review listing "
+                           f"reached {GATE_REVIEW_PAGES} full pages), and a solution pull request with that many is "
+                           "refused: once merged, the trusted writer could not read the review of its merge "
+                           "(RULES 3.2). Close it and open a new pull request with the same file; maintainers can "
+                           "set interaction limits on the repository to stop a flood of reviews")
+    res.checks.append(f"{count} review(s) on the pull request (fewer than {GATE_REVIEW_PAGES * 100})")
 
 
 def _base_copies(prio: Priority | None, ev: Event, path: str, data: bytes, pid: str, res: GateResult,
