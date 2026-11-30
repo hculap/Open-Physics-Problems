@@ -76,6 +76,7 @@ TEST_INPUTS = {
     ("tests/catalog/test_catalog_check.py", "exämple"): "a non-ASCII catalog id the check rejects",
     ("tests/ci/test_gate.py", "äl"): "a non-ASCII path segment the gate rejects",
     ("tests/thomson/test_reference_convert.py", "synthétique"): "a non-ASCII label the converter must handle",
+    ("tests/contracts/test_contract_schemas.py", "é"): "a non-ASCII letter in a known_gaps item, which the schema allows",
 }
 POLISH = {
     "jest", "nie", "się", "sie", "żeby", "zeby", "czyli", "albo", "tylko", "przez", "który", "która",
