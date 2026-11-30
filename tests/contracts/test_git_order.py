@@ -101,13 +101,12 @@ FIRST_SLICE_MERGES = ("22e04b6", "9cc19e4", "bc5d0f6", "4f05b43")
 
 # Every commit after the freeze that changed contracts/, with the DECISIONS entries that amend the
 # contracts by it. A new contract change fails this test until it names its D entry here.
-# D-044 is the entry the lead writes for the contracts-followup amendments (the brief planned
-# D-035, and D-035 to D-043 went to other decisions); it also has to cover 7b225b7, which no entry
-# names (RULES 3.3 `instance.yaml` path null and the RULES 7 index rules). Until D-044 exists
-# this test fails.
+# D-045 records the contracts-followup amendments (the brief planned D-035, and D-035 to D-044 went
+# to other decisions). It also covers 7b225b7, which no earlier entry names (RULES 3.3
+# `instance.yaml` path null and the RULES 7 index rules).
 AMENDED_BY = {
     "fb1905f9b95bffe18a739e4c2fb79430d05c9c03": ("D-023", "D-024"),   # named in D-024
-    "7b225b77e2039e435ce8a2e64577a4b8d93978e4": ("D-044",),           # index contract questions
+    "7b225b77e2039e435ce8a2e64577a4b8d93978e4": ("D-045",),           # index contract questions
     "1bdc2ebb628691a5a398d92a78e1e76c379f2189": ("D-024",),           # named in D-024
     "18e854fe25cca5807372e0481f814c473d07c316": ("D-024",),           # "the P2R4 fix commit"
     "e519fa0f442ad1b594eb53d8c18e40c850a6048d": ("D-024",),           # the Lean runner's first pin
@@ -117,14 +116,15 @@ AMENDED_BY = {
     "61ca83c1ef1725358e1ce7dbb827f2cede66e5ba": ("D-030",),           # catalog/README.md as platform
     "b68db5d65fd9045a92267492f49b409d26213535": ("D-030",),           # formal docs as platform, per D-030
     "c433ebc68190da147d13917d27e9b834f4e23a6c": ("D-031",),           # leaderboard: origin and improvement
-    "817230f59fb3a7697a30eda2a1a8d4ebbe199370": ("D-044",),           # contracts-followup: problem.yaml
-    "09a01a7a06dc06cc31f25ab9043b47968c1f693a": ("D-044",),           # contracts-followup: record
-    "61507c9a0b557478b648284e039ce84bb0c137e4": ("D-044",),           # contracts-followup: decisions
-    "36ddb6017076c331d23c078c34d5f14f9f43c170": ("D-044",),           # contracts-followup: satisfy score
-    "5b460fd22767f3cf521386e872dfe8ed439d5167": ("D-040", "D-044"),   # published_by; no `published` kind
+    "817230f59fb3a7697a30eda2a1a8d4ebbe199370": ("D-045",),           # contracts-followup: problem.yaml
+    "09a01a7a06dc06cc31f25ab9043b47968c1f693a": ("D-045",),           # contracts-followup: record
+    "61507c9a0b557478b648284e039ce84bb0c137e4": ("D-045",),           # contracts-followup: decisions
+    "36ddb6017076c331d23c078c34d5f14f9f43c170": ("D-045",),           # contracts-followup: satisfy score
+    "5b460fd22767f3cf521386e872dfe8ed439d5167": ("D-040", "D-045"),   # published_by; no `published` kind
     "c4ae205a3c787174a8c233e915f6b2a09d5239a2": ("D-040",),           # known_gaps (D-040 c)
     "86d0566b5cb1a104e9fa306e11e3eca9358ecbe8": ("D-040",),           # published_by: the two rules only
     "b1fcc7a5d01bc9af392c6ad132034bbab8e5d89a": ("D-040",),           # known_gaps items up to 1200 chars
+    "91673ac345fa652e7d4fbbc6d2c8311ac37a1e91": ("D-024", "D-044"),   # sec-fixes runner re-pin (D-044 7)
 }
 
 
