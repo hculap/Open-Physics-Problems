@@ -332,6 +332,28 @@ JS_HERO = r"""(stress) => {
   return out;
 }"""
 
+# Section 00 "The idea" (D-042) as laid out: where it sits, whether each step of its flow row
+# stays on one line and points at a section of the page, and whether anything in it is wider
+# than the page.
+JS_IDEA = r"""() => {
+  const sec = document.getElementById('idea');
+  if (!sec) return null;
+  const lines = (el) => { const tops = []; for (const r of el.getClientRects()) if (r.width > 0.5 && !tops.some((t) => Math.abs(t - r.top) < 2)) tops.push(r.top); return tops.length; };
+  const order = Array.from(document.querySelectorAll('main > section[id]')).map((s) => s.id);
+  const client = document.documentElement.clientWidth;
+  const flow = Array.from(sec.querySelectorAll('.flow a')).map((a) => {
+    const href = a.getAttribute('href'), target = href && href.startsWith('#') ? document.getElementById(href.slice(1)) : null;
+    const r = a.getBoundingClientRect();
+    return { text: a.textContent.trim(), href, target: target ? target.tagName.toLowerCase() + '#' + target.id : null,
+             lines: lines(a), box: [r.left, r.top, r.right, r.bottom] };
+  });
+  let widest = 0;
+  for (const el of sec.querySelectorAll('*')) { const r = el.getBoundingClientRect(); if (r.width > 0) widest = Math.max(widest, r.right); }
+  return { index: order.indexOf('idea'), order, kicker: sec.querySelector('.kicker').textContent.replace(/\s+/g, ' ').trim(),
+           flow, widest, client, scroll_w: document.documentElement.scrollWidth, text: sec.innerText };
+}"""
+
+
 # Pixel alpha along every straight grid line that runs into the calm zone (DC-03). The grid of
 # each variant at its native pitch is drawn alone, with the page's own calm boxes and one far,
 # negligible mass so that the lines are straight, at each device pixel ratio. Each profile runs
@@ -746,6 +768,20 @@ def hero_probe(sess: Session) -> dict:
     return out
 
 
+def idea_probe(sess: Session) -> dict:
+    """Section 00 at five widths (D-042)."""
+    out = {}
+    for (w, h) in HERO_VIEWPORTS:
+        ctx = sess.context(w, h)
+        page, log = sess.open(ctx, "")
+        rep = page.evaluate(JS_IDEA)
+        if rep is not None:
+            rep["errors"] = log["console_errors"] + log["page_errors"]
+        out[f"{w}x{h}"] = rep
+        ctx.close()
+    return out
+
+
 def fade_probe(sess: Session) -> dict:
     """Grid alpha profiles into the calm zone, per variant, viewport and device pixel ratio (DC-03)."""
     out = {}
@@ -1062,6 +1098,7 @@ def check(sites: dict[str, Path], dst: Path) -> dict:
         # The design critic's defects DC-01 to DC-06, measured.
         progress("hero layout", t_start)
         res["hero"] = hero_probe(sess)
+        res["idea"] = idea_probe(sess)
         progress("calm fade", t_start)
         res["fade"] = fade_probe(sess)
         progress("lens grid", t_start)

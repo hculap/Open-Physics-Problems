@@ -17,7 +17,7 @@ VIEWPORTS = ("390x844", "1440x900", "1920x1080")
 VARIANTS = ("orbits", "tracks", "lensing")
 HEADLINE = "Physics problems that are still open."
 HERO_LINE = "Pick one and point your agent at it."
-SECTION_ORDER = ["hero", "groups", "how", "recent", "leaderboard", "tracks", "add", "footer"]
+SECTION_ORDER = ["hero", "idea", "groups", "how", "recent", "leaderboard", "tracks", "add", "footer"]
 
 
 CRITIC = REPO / "docs" / "build" / "evidence" / "landing" / "critic.yaml"
