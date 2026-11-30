@@ -28,11 +28,14 @@ from sitecheck import BASE_URL, Doc, Site
 # Word for word from the D-040 direction; written out here, never read from the templates.
 LABEL = ("Not reviewed by a person. Published by the maintainer without expert review (D-040); "
          "checked by agents against its sources. Report an error.")
-MAINTAINER = "fixture-maintainer"            # a synthetic login; the builders read no roster
+MAINTAINER = "hculap"                        # the roster maintainer (contracts/roster.yaml); the builders read no roster
 UNREAD_FAMILIES = ("fixture-beta", "fixture-delta")   # published: formal, and numeric object
 UNREAD_CATALOG = "fixture-cat-open"                   # published
 READ_CATALOG = "fixture-cat-read"                     # published, read by a person: no label, not reviewed
 DRAFT_INSTANCE = "fixture-delta/d-0002"               # a draft instance inside an unread family
+# D-043: reviewed items that still carry an older `published_by` block saying no person read them
+# before publication. Review supersedes it: no label, reviewed_by_person true.
+REVIEWED_OLD_BLOCK = ("fixture-alpha", "fixture-cat-reviewed")
 # known_gaps (D-040 c): synthetic test strings, one hostile, one that would be Markdown if rendered.
 GAPS = {
     "fixture-delta": ["Synthetic gap: the source gives no uncertainty for d-0001.",
@@ -61,9 +64,9 @@ def _gaps(name: str) -> str:
     return "known_gaps:\n" + "".join(f"  - {json.dumps(g)}\n" for g in gaps) if gaps else ""
 
 
-def _write_checked(path: Path, text: str, schema: str, pb: dict) -> None:
+def _write_checked(path: Path, text: str, schema: str, pb: dict, state: str = "published") -> None:
     doc = yaml.safe_load(text)
-    assert doc["published_by"] == pb and doc["state"] == "published", path
+    assert doc["published_by"] == pb and doc["state"] == state, path
     assert doc.get("known_gaps") == GAPS.get(doc["id"]), path
     assert o.validate(doc, schema) == [], (path.name, o.validate(doc, schema))   # the contract takes the D-040 field
     path.write_text(text, encoding="utf-8")
@@ -83,7 +86,15 @@ def unread(tmp_path_factory):
             assert text.endswith("    kind: object\n")
             text += "  - id: d-0002\n    params: {n: 2}\n    kind: object\n    state: draft\n"
         _write_checked(path, text, "problem", published_by(fid, False))
+    path = main / "problems/fixture-alpha/problem.yaml"
+    text = path.read_text(encoding="utf-8")
+    assert "\nstate: reviewed\n" in text and "published_by" not in text
+    _write_checked(path, text.replace("\nstate: reviewed\n", "\nstate: reviewed\n" + _block(published_by(
+        "fixture-alpha", False)), 1), "problem", published_by("fixture-alpha", False), "reviewed")
     cat = main / "catalog"
+    old = (cat / "fixture-cat-reviewed.yaml").read_text(encoding="utf-8")
+    _write_checked(cat / "fixture-cat-reviewed.yaml", old + _block(published_by("fixture-cat-reviewed", False)),
+                   "catalog", published_by("fixture-cat-reviewed", False), "reviewed")
     text = (cat / f"{UNREAD_CATALOG}.yaml").read_text(encoding="utf-8")
     _write_checked(cat / f"{UNREAD_CATALOG}.yaml", text + _block(published_by(UNREAD_CATALOG, False)) + _gaps(UNREAD_CATALOG),
                    "catalog",
@@ -93,7 +104,7 @@ def unread(tmp_path_factory):
                    published_by(READ_CATALOG, True))
     checks = main / "docs/build/evidence/content-check"
     checks.mkdir(parents=True, exist_ok=True)
-    for name in (*UNREAD_FAMILIES, UNREAD_CATALOG, READ_CATALOG):
+    for name in (*UNREAD_FAMILIES, UNREAD_CATALOG, READ_CATALOG, *REVIEWED_OLD_BLOCK):
         (checks / f"{name}.yaml").write_text(f"# Site test fixture: a synthetic agent check of {name}.\n"
                                              f"target: {name}\nverdict: synthetic\n", encoding="utf-8")
     repos.git(main, "add", "-A")
@@ -181,6 +192,8 @@ def test_problems_json_carries_reviewed_by_person_from_the_file(unread):
     assert got == want
     for k in ("fixture-beta/v1", "fixture-delta/d-0001", f"catalog/{UNREAD_CATALOG}", f"catalog/{READ_CATALOG}"):
         assert items[k]["state"] == "published" and items[k]["reviewed_by_person"] is False, k
+    for k in ("fixture-alpha/a-0001", "catalog/fixture-cat-reviewed"):     # D-043: review supersedes the block
+        assert items[k]["state"] == "reviewed" and items[k]["reviewed_by_person"] is True, k
     assert DRAFT_INSTANCE not in items                    # a draft is never listed, labelled or not
 
 
@@ -236,6 +249,12 @@ def test_no_draft_and_no_read_or_reviewed_item_carries_the_label(unread):
     for page in ("p/fixture-alpha/index.html", f"catalog/{READ_CATALOG}/index.html",
                  "catalog/fixture-cat-reviewed/index.html"):
         assert page in site.pages() and page not in labelled, page
+    # D-043: a reviewed item keeps its older published_by block, and its pages show the reviewed
+    # badge and never the label, so no page says both
+    reviewed = ["catalog/fixture-cat-reviewed/index.html"] + [p for p in site.pages() if p.startswith("p/fixture-alpha/")]
+    assert len(reviewed) > 2
+    for page in reviewed:
+        assert "Scientifically reviewed" in site.text(page) and page not in labelled, page
 
 
 def test_the_label_is_plain_markup_visible_without_javascript_and_unlike_the_draft_label(unread):
@@ -325,7 +344,7 @@ def test_both_builders_read_the_same_rule_from_the_file():
         ("published", {}, (False, False)),
         ("reviewed", {}, (False, True)),
         ("reviewed", {"published_by": {"read_by_person": True}}, (False, True)),
-        ("reviewed", {"published_by": {"read_by_person": False}}, (True, False)),
+        ("reviewed", {"published_by": {"read_by_person": False}}, (False, True)),    # D-043
         ("draft", {"published_by": {"read_by_person": False}}, (False, False)),
         ("published", {"published_by": {"read_by_person": "false"}}, (False, False)),   # only the boolean counts
         ("published", {"published_by": "read_by_person: false"}, (False, False)),
@@ -333,9 +352,8 @@ def test_both_builders_read_the_same_rule_from_the_file():
     ]
     for state, doc, (label, reviewed) in cases:
         assert build_site.unread_label(state, doc) is label, (state, doc)
-        assert build_site.reviewed_by_person(state, doc) is reviewed, (state, doc)
-        assert build_index.reviewed_by_person(state, doc) is reviewed, (state, doc)
-        assert build_index.read_by_no_person(doc) is build_site.read_by_no_person(doc), (state, doc)
+        assert build_site.reviewed_by_person(state) is reviewed, (state, doc)
+        assert build_index.reviewed_by_person(state) is reviewed, (state, doc)
         if doc is not None and isinstance(doc.get("published_by", {}), dict):   # the fixture's own oracle
             assert fd.reviewed_by_person(dict(doc, state=state)) is reviewed, (state, doc)
 
