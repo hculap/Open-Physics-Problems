@@ -362,7 +362,8 @@ def test_an_open_issue_with_the_same_title_gets_a_comment(judged):
     api = pl.api()
     sha = json.loads(report_files(rdir)[0].read_text())["submission_sha256"]
     title = f"record: the record run rejected selftest/n-0002 {o.bare_hex(sha)[:12]}"
-    api.on("GET", "/issues", [{"number": 5, "title": title}])
+    # the writer's own open issue (SR5-03: only an issue github-actions[bot] opened is the writer's)
+    api.on("GET", "/issues", [{"number": 5, "title": title, "user": {"login": ci.BOT_NAME}}])
     api.on("POST", "/issues/5/comments", {"id": 1})
     rc, env, api = pl.write(plan_out, rdir, api=api)
     assert rc == 0 and api.posts("/issues") == [] and len(api.posts("/issues/5/comments")) == 1

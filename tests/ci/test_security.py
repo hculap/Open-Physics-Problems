@@ -7,6 +7,7 @@ import base64
 import http.server
 import importlib.util
 import json
+import re
 import sys
 import threading
 from pathlib import Path
@@ -1191,3 +1192,429 @@ def test_a_records_folder_listed_at_the_contents_apis_cap_is_a_read_limit(tmp_pa
     others = [{"type": "file", "name": f"{spec}.gh-{7000 + k}-1.{k:012x}.json", "sha": f"{k:040x}"} for k in range(999)]
     res, api = rec.gate(tmp_path, extra_listing=others)
     assert not res.ok and res.judge == "none" and "read limit" in res.message, res.message
+
+
+# ---------------------------------------------------------------------------
+# SR5-01: one target whose origin stops at a read limit never stops the others from being written
+# ---------------------------------------------------------------------------
+
+OTHER_INSTANCE = "selftest/n-0003"
+EARLIEST = "2026-11-18T00:00:00Z"        # path A's true first_seen: its earliest run, on `early`
+
+
+def _flooded_and_clean(tmp_path, held: str = "later", with_a: bool = True):
+    """Three merged paths of PR #12 (the reviewer's writer_blast.py, with a third instance). Path A's
+    bytes first appear at `early`; path B's (A's instance, n-0002) and path C's (n-0003) only at the
+    head, which carries one run. `held` puts B's report before or after A's in the run (the judge names
+    reports by target order, which is path order: the date in the file name sets it). Without `with_a`
+    the first commit adds B and C only."""
+    a, b = solution_doc(note="flooded"), solution_doc(note="clean")
+    c = solution_doc(OTHER_INSTANCE, "other", [["1", "0", "0"], ["0", "1", "0"], ["0", "0", "1"]])
+    pa = solution_path(a, "alice")
+    pb = solution_path(b, "alice", date="2026-11-19" if held == "first" else "2026-11-21")
+    pc = solution_path(c, "alice", instance="n-0003")
+    pl = Pipeline(tmp_path, solutions={pa: a, pb: b, pc: c} if with_a else {pb: b, pc: c})
+    contents = {(pl.early, pa): ci.git_blob_sha(a), (pl.pr_head, pa): ci.git_blob_sha(a),
+                (pl.pr_head, pb): ci.git_blob_sha(b), (pl.pr_head, pc): ci.git_blob_sha(c)}
+    return pl, (pa, a), (pb, b), (pc, c), contents
+
+
+def _held_line(pid: str, path: str, waits_for: str, commit: str) -> str:
+    return (f"- STUCK (nothing written, nobody credited, retried on the next run) held back: {pid} {path} "
+            f"waits for {waits_for} (PR #{PR_N}, commit {commit})")
+
+
+def _records_of(pl: Pipeline) -> dict[str, dict]:
+    return {json.loads(v)["submission"]["path"]: json.loads(v) for k, v in pl.records().items()
+            if k.startswith("records/")}
+
+
+def _records_head(pl: Pipeline) -> str:
+    from ci_helpers import git
+    return git(pl.remote, "rev-parse", "records")
+
+
+def _stuck_write(pl: Pipeline, plan_out, rdir, contents):
+    """A write with `early` flooded: 2,500 runs, GitHub serves the newest 1,000, so path A's origin
+    stops at a read limit."""
+    api = pl.api(runs={pl.early: _capped_runs(pl.early, FIRST_RUN, EARLIEST),
+                       pl.pr_head: [check_run(2, pl.pr_head, FIRST_RUN)]}, contents=contents)
+    return pl.write(plan_out, rdir, api=api)
+
+
+def _targets(plan_out) -> dict[str, str]:
+    return {t["path"]: t["kind"] for t in json.loads((plan_out / "plan" / "targets.json").read_text())["targets"]}
+
+
+@pytest.mark.parametrize("held", ["first", "later"])
+def test_a_flooded_target_holds_back_its_instance_and_never_stops_another(tmp_path, held):
+    """SR5-01: build_writes read every target's origin with no handler, so one ReadLimit (`early` carries
+    2,500 runs) failed the whole write and every later run. Isolating the flooded target A then opened a
+    credit window: B, on A's instance with a later first_seen, was recorded and shown as the holder
+    (not provisional) while A waited. Now A and every record target of its instance are left unwritten
+    (no fallback first_seen), whether B's report comes before A's in the run or after it; C, on another
+    instance, is written and pushed with its manifest. The job fails; one STUCK line names A, another names
+    B as held back for A with A's PR and commit, the FAIL line names both, and one alert issue names A's
+    PR, commit and path and lists B."""
+    pl, (pa, a), (pb, b), (pc, c), contents = _flooded_and_clean(tmp_path, held)
+    plan_out, out = pl.plan()
+    assert out["count"] == "3"
+    order = list(_targets(plan_out))
+    assert (order.index(pb) < order.index(pa)) == (held == "first"), order
+    rc, env, api = _stuck_write(pl, plan_out, pl.judge(plan_out), contents)
+    text = summary_text(env)
+    assert rc == 1, text
+    recs = _records_of(pl)
+    assert set(recs) == {pc}, text
+    assert (recs[pc]["problem"], recs[pc]["result"]["outcome"]) == (OTHER_INSTANCE, "accepted")
+    assert recs[pc]["submission"]["first_seen"] == FIRST_RUN
+    files = pl.records()
+    assert o.manifest_path(o.spec_id(pl.main.root, OTHER_INSTANCE)) in files
+    assert o.manifest_path(o.spec_id(pl.main.root, "selftest/n-0002")) not in files   # no record, no manifest
+    assert outputs(env)["records_sha"] == _records_head(pl)
+    lines = text.splitlines()
+    assert _held_line("selftest/n-0002", pb, pa, pl.early) in lines, text
+    assert [x for x in lines if x.startswith("- STUCK") and pa in x and "held back" not in x], text
+    assert "1 record(s)" in text and "0 planned target(s) without a valid report" in text, text
+    fail = [line for line in lines if line.startswith("**FAIL**")]
+    assert len(fail) == 1 and f"pull request #{PR_N}" in fail[0] and pl.early in fail[0], fail
+    assert pa in fail[0] and pb in fail[0] and "held back" in fail[0] and pc not in fail[0], fail
+    assert "the most GitHub serves" in text, text
+    (issue,) = api.posts("/issues")
+    assert issue["title"] == f"record write stopped: selftest/n-0002 {o.bare_hex(o.sha256_id(a))[:12]}"
+    assert f"#{PR_N}" in issue["body"] and f"the read stopped on commit `{pl.early}`" in issue["body"]
+    assert f"`{pa}`" in issue["body"] and "a read limit" in issue["body"]
+    assert f"`{pb}` (record, submission `{o.sha256_id(b)}`)" in issue["body"] and pc not in issue["body"]
+    assert "the most GitHub serves" not in issue["body"]          # validated values only, no error text
+
+
+def test_a_reverify_target_on_the_stuck_instance_is_held_back_too(tmp_path):
+    """SR5-01 credit window, reverify: B (n-0002) and C (n-0003) are recorded; then a new specification
+    makes both reverify targets, and A, merged with it, has the earliest first_seen on n-0002 but its
+    origin stops at a read limit. B's reverify record would put B in effect under the new spec, the
+    holder while A waits, so it is held back (its report comes before A's in the run); C's reverify is
+    written. After the runs are removed the retry writes A's record and B's reverify."""
+    pl, (pa, a), (pb, b), (pc, c), contents = _flooded_and_clean(tmp_path, "first", with_a=False)
+    plan_out, out = pl.plan()
+    assert out["count"] == "2"
+    assert pl.write(plan_out, pl.judge(plan_out))[0] == 0
+    before = pl.records()
+    yaml_p = pl.main.root / "problems" / "selftest" / "problem.yaml"
+    text = yaml_p.read_text()
+    cur = int(re.search(r"\nversion: (\d+)\n", text).group(1))
+    yaml_p.write_text(text.replace(f"\nversion: {cur}\n", f"\nversion: {cur + 1}\n", 1))
+    ver = pl.main.root / "problems" / "selftest" / "verifier.py"
+    ver.write_text(ver.read_text() + "\n# a change that moves spec_id\n")
+    pl.main.write(pa, a)
+    pl.solutions[pa] = a
+    added = pl.main.commit("A new specification and a solution (#12)")
+    plan2, out2 = pl.plan("plan2")
+    assert _targets(plan2) == {pa: "record", pb: "reverify", pc: "reverify"}
+    order = list(_targets(plan2))
+    assert order.index(pb) < order.index(pa), order
+    rdir2 = pl.judge(plan2, "reports2")
+    pl.run = 7001
+    pulls = [pr_obj(PR_N, "alice", pl.pr_head, merged_at="2026-11-24T12:00:00Z", merge_commit_sha=added,
+                    merged_by="hculap")]
+
+    def api_with(runs):
+        api = pl.api(runs=runs, contents=contents)
+        api.on("GET", f"/commits/{added}/pulls", pulls)
+        return api
+    head_runs = [check_run(2, pl.pr_head, FIRST_RUN)]
+    rc, env, api = pl.write(plan2, rdir2, api=api_with({pl.early: _capped_runs(pl.early, FIRST_RUN, EARLIEST),
+                                                         pl.pr_head: head_runs}))
+    text = summary_text(env)
+    assert rc == 1, text
+    new = {k: json.loads(v) for k, v in pl.records().items() if k not in before}
+    new_recs = [r for k, r in new.items() if k.startswith("records/")]
+    assert [(r["submission"]["path"], r["run"]["kind"]) for r in new_recs] == [(pc, "reverify")], text
+    assert o.manifest_path(o.spec_id(pl.main.root, OTHER_INSTANCE)) in new
+    assert o.manifest_path(o.spec_id(pl.main.root, "selftest/n-0002")) not in pl.records()
+    assert _held_line("selftest/n-0002", pb, pa, pl.early) in text.splitlines(), text
+    (fail,) = [line for line in text.splitlines() if line.startswith("**FAIL**")]
+    assert pa in fail and pb in fail and pc not in fail, fail
+    (issue,) = api.posts("/issues")
+    assert f"`{pb}` (reverify, submission `{o.sha256_id(b)}`)" in issue["body"], issue["body"]
+    # the retry, the runs deleted: A's record with its earliest run, and B's reverify with B's own first_seen
+    plan3, _ = pl.plan("plan3")
+    assert _targets(plan3) == {pa: "record", pb: "reverify"}
+    rdir3 = pl.judge(plan3, "reports3")
+    pl.run = 7002
+    rc, env, api = pl.write(plan3, rdir3, api=api_with({pl.early: [check_run(1, pl.early, EARLIEST)],
+                                                         pl.pr_head: head_runs}))
+    assert rc == 0, summary_text(env)
+    recs = [json.loads(v) for k, v in pl.records().items() if k.startswith("records/")]
+    got = sorted((r["submission"]["path"], r["run"]["kind"], r["submission"]["first_seen"]) for r in recs)
+    assert got == sorted([(pb, "record", FIRST_RUN), (pc, "record", FIRST_RUN), (pc, "reverify", FIRST_RUN),
+                          (pa, "record", EARLIEST), (pb, "reverify", FIRST_RUN)]), got
+    assert api.posts("/issues") == []
+
+
+@pytest.mark.parametrize("held", ["first", "later"])
+def test_the_retry_writes_the_stuck_target_and_those_it_held_back_with_their_own_first_seen(tmp_path, held):
+    """SR5-01 credit window: once the runs on `early` are deleted, the next run plans A and B (C is
+    recorded), reads A's earliest run, and writes both: A with its earlier first_seen, so it takes the
+    instance's priority it would have lost had B been recorded alone."""
+    pl, (pa, a), (pb, b), (pc, c), contents = _flooded_and_clean(tmp_path, held)
+    plan_out, _ = pl.plan()
+    assert _stuck_write(pl, plan_out, pl.judge(plan_out), contents)[0] == 1
+    plan2, out2 = pl.plan("plan2")
+    assert out2["count"] == "2" and _targets(plan2) == {pa: "record", pb: "record"}
+    rdir2 = pl.judge(plan2, "reports2")
+    pl.run = 7001
+    api = pl.api(runs={pl.early: [check_run(1, pl.early, EARLIEST)],
+                       pl.pr_head: [check_run(2, pl.pr_head, FIRST_RUN)]}, contents=contents)
+    rc, env, api = pl.write(plan2, rdir2, api=api)
+    assert rc == 0, summary_text(env)
+    recs = _records_of(pl)
+    assert set(recs) == {pa, pb, pc}
+    fa, fb = recs[pa]["submission"], recs[pb]["submission"]
+    assert (fa["first_seen"], fa["first_seen_basis"], fa["pr"]) == (EARLIEST, "check-run", PR_N)
+    assert (fb["first_seen"], fb["first_seen_basis"], fb["pr"]) == (FIRST_RUN, "check-run", PR_N)
+    assert fa["first_seen"] < fb["first_seen"]
+    assert {r["run"]["run_id"] for p, r in recs.items() if p != pc} == {"gh-7001-1"}
+    assert api.posts("/issues") == []
+
+
+@pytest.mark.parametrize("where", ["contents", "pulls-of-commit"])
+def test_an_api_error_on_one_targets_origin_is_isolated_and_named(tmp_path, where):
+    """SR5-01: an API error isolates the same way. A 502 on path A's contents stops A, naming PR #12 and
+    the commit it read, holds back B on A's instance and writes C on another; a 502 on the merge commit's
+    pull listing stops all three (that commit added them) before any PR is known, and the alerts name the
+    adding commit."""
+    pl, (pa, a), (pb, b), (pc, c), contents = _flooded_and_clean(tmp_path)
+    plan_out, _ = pl.plan()
+    rdir = pl.judge(plan_out)
+    api = pl.api(contents=contents)
+    if where == "contents":
+        api.on("GET", f"/contents/{pa}", Resp(502, {"message": "bad gateway"}))
+    else:
+        api.on("GET", f"/commits/{pl.merge_sha}/pulls", Resp(502, {"message": "bad gateway"}))
+    rc, env, api = pl.write(plan_out, rdir, api=api)
+    text = summary_text(env)
+    assert rc == 1, text
+    issues = api.posts("/issues")
+    assert issues and all("an API error (HTTP 502)" in i["body"] for i in issues), issues
+    if where == "contents":
+        assert set(_records_of(pl)) == {pc}
+        assert _held_line("selftest/n-0002", pb, pa, pl.early) in text.splitlines(), text
+        (issue,) = issues
+        assert f"#{PR_N}" in issue["body"] and f"the read stopped on commit `{pl.early}`" in issue["body"]
+        assert f"`{pb}` (record" in issue["body"]
+    else:
+        assert pl.records() == {}                 # nothing written, no manifest without a record either
+        assert len(issues) == 3 and "held back" not in text, text
+        assert all("not identified" in i["body"] and pl.merge_sha in i["body"] for i in issues), issues
+        assert "pull request not identified" in text and pl.merge_sha in text, text
+
+
+def test_one_issue_that_cannot_be_posted_never_drops_the_others():
+    """SR5 sweep: write_run opened its issues in a loop after the push, and the first API error dropped
+    the rest (and the records_sha output). Each issue is posted on its own now; the failures come back
+    so the job fails."""
+    api = FakeGitHub().on("GET", "/issues", [])
+    api.on("POST", "/issues", lambda p, body: Resp(502, {"message": "bad gateway"}) if body["title"] == "first"
+           else {"number": 9})
+    failed = ci.open_issues(api, [("first", ["- a"]), ("second", ["- b"])])
+    assert [i["title"] for i in api.posts("/issues")] == ["first", "second"]
+    assert len(failed) == 1 and failed[0].startswith("first: ") and "502" in failed[0], failed
+
+
+# ---------------------------------------------------------------------------
+# SR5-03: the writer comments only on an issue it opened itself
+# ---------------------------------------------------------------------------
+
+def test_an_outsiders_issue_with_the_writers_title_is_never_commented_on():
+    """SR5-03 (the reviewer's issue_title.py): open_issue commented on any open issue whose title equalled
+    the writer's, whoever opened it, so an outsider's issue caught the writer's alerts. Only an issue
+    github-actions[bot] opened counts now, and GitHub is asked for those only."""
+    title = "record: the record run rejected selftest/n-0002 0123456789ab"
+    api = FakeGitHub()
+    api.on("GET", "/issues", [{"number": 5, "title": title, "user": {"login": "mallory"}, "author_association": "NONE"},
+                              {"number": 4, "title": title, "user": ci.BOT_NAME}])      # not an object: not the bot's
+    api.on("POST", "/issues", {"number": 99})
+    ci.open_issue(api, title, ["- body"])
+    assert [(m, p) for m, p, _, _ in api.log] == [("GET", "/issues"), ("POST", "/issues")]
+    assert api.log[0][2] == {"state": "open", "creator": ci.BOT_NAME}
+    # the writer's own open issue of that title gets the comment
+    api.on("GET", "/issues", [{"number": 5, "title": title, "user": {"login": "mallory"}},
+                              {"number": 3, "title": title, "user": {"login": ci.BOT_NAME}}])
+    api.on("POST", "/issues/3/comments", {"id": 2})
+    ci.open_issue(api, title, ["- body"])
+    assert len(api.posts("/issues/3/comments")) == 1 and len(api.posts("/issues")) == 1
+
+
+def test_the_writers_issue_listing_is_bounded_and_fails_closed():
+    """SR5-03, SR5 sweep: the writer's open issues are listed once a run within ISSUE_PAGES calls. Past
+    that no issue is posted (none could be matched to the writer's open one) and each is reported."""
+    many = [{"number": n, "title": f"t{n}", "user": {"login": ci.BOT_NAME}} for n in range(1, 1501)]
+    api = FakeGitHub().on("GET", "/issues", many)
+    failed = ci.open_issues(api, [("a", ["- a"]), ("b", ["- b"])])
+    assert len(failed) == 2 and all("could not be listed" in f for f in failed), failed
+    assert api.posts() == [] and api.calls <= ci.ISSUE_PAGES
+
+
+# ---------------------------------------------------------------------------
+# SR5-02: the verdict's lookup of an earlier Lean judge run is bounded
+# ---------------------------------------------------------------------------
+
+OTHER_HEAD = "2" * 40
+
+
+def _minutes_before(m: int) -> str:
+    from datetime import datetime, timedelta, timezone
+    t = datetime(2026, 11, 20, 23, 0, tzinfo=timezone.utc) - timedelta(minutes=m)
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class _CountedArtifactAPI(FakeGitHub):
+    """lean_api's artifact downloads, each counted as the real client counts it."""
+
+    def __init__(self, blobs: dict[str, bytes]):
+        super().__init__()
+        self.blobs = blobs
+
+    def download(self, url, limit=20 * 1024 * 1024):
+        self._spend("artifact download")
+        self.log.append(("DOWNLOAD", url, {}, None))
+        return self.blobs[url]
+
+
+def _crowded(rep: dict, n: int, judge_at: int | None, jobs_pages: int | None = None) -> _CountedArtifactAPI:
+    """`n` check-pr runs on HEAD, newest first, all awaiting approval (no jobs) but, at position
+    `judge_at` (0 is the newest), an earlier run whose gate and lean-judge passed with a matching report
+    (lean_api's run 4001). With `jobs_pages`, the newest run's job listing is that many full pages (a
+    PR's own workflow file can define many jobs)."""
+    from test_verdict import ART, _artifact_zip
+    g = gate_doc(rep, route="solution-formal")
+    api = _CountedArtifactAPI({ART.format(8): _artifact_zip([g], "gate.json"), ART.format(9): _artifact_zip([rep])})
+    runs = [check_run(20_000 + n - i, HEAD, _minutes_before(i)) for i in range(n)]
+    if judge_at is not None:
+        runs[judge_at] = check_run(4001, HEAD, _minutes_before(judge_at))
+    api.on("GET", "/actions/runs", lambda p, b: runs_payload(runs if p.get("head_sha") == HEAD else []))
+    for r in runs:
+        api.on("GET", f"/actions/runs/{r['id']}/jobs", {"total_count": 0, "jobs": []})
+    if judge_at is not None:
+        jobs = [{"name": "gate", "conclusion": "success"}, {"name": "lean-judge / judge", "conclusion": "success"}]
+        arts = [{"id": 8, "name": "gate", "expired": False, "archive_download_url": ART.format(8)},
+                {"id": 9, "name": "lean-reports", "expired": False, "archive_download_url": ART.format(9)}]
+        api.on("GET", "/actions/runs/4001/jobs", {"total_count": 2, "jobs": jobs})
+        api.on("GET", "/actions/runs/4001/artifacts", {"total_count": 2, "artifacts": arts})
+    if jobs_pages is not None:
+        page = [{"name": f"job {k}", "conclusion": "success"} for k in range(100)]
+        api.on("GET", f"/actions/runs/{runs[0]['id']}/jobs",
+               lambda p, b: {"total_count": 100 * jobs_pages, "jobs": page})
+    return api
+
+
+def _review_verdict(tmp_path, numeric_report, api):
+    gate_ = gate_doc(lean_report(numeric_report), route="solution-formal")
+    return run_verdict(tmp_path, gate_, {}, needs_of(FORMAL_NEEDS), event="pull_request_review",
+                       action="submitted", api=api)
+
+
+def _jobs_listings(api) -> int:
+    return sum(1 for _, p, _, _ in api.log if p.endswith("/jobs"))
+
+
+@pytest.mark.W4
+@pytest.mark.parametrize("judge_at, ok", [(None, False), (0, True), (ci.LEAN_LOOKUP_RUNS - 1, True),
+                                          (ci.LEAN_LOOKUP_RUNS, False), (998, False)])
+def test_a_review_on_a_head_with_999_runs_stays_within_the_lookup_budget(tmp_path, numeric_report, judge_at, ok):
+    """SR5-02 (the reviewer's verdict_calls.py): one review on a head with 999 runs listed them and read
+    every run's jobs, 1,009 calls, about the token's hourly budget. The lookup now examines the newest
+    LEAN_LOOKUP_RUNS runs within LEAN_LOOKUP_CALLS calls. An earlier judge run among them is still
+    reused (W4); one further back is not found and the verdict fails closed."""
+    api = _crowded(lean_report(numeric_report), 999, judge_at)
+    rc, text = _review_verdict(tmp_path, numeric_report, api)
+    assert (rc == 0) is ok, text
+    if not ok:
+        assert "**FAIL**" in text and "required job `lean-judge` is skipped" in text, text
+    assert api.calls <= ci.LEAN_LOOKUP_CALLS, api.calls
+    assert _jobs_listings(api) <= ci.LEAN_LOOKUP_RUNS
+
+
+def test_a_lookup_past_its_call_budget_fails_the_verdict_closed(tmp_path, numeric_report):
+    """SR5-02: a run whose job listing runs past the lookup's budget stops the lookup at a read limit,
+    and the verdict fails and says why."""
+    api = _crowded(lean_report(numeric_report), 3, judge_at=1, jobs_pages=45)
+    rc, text = _review_verdict(tmp_path, numeric_report, api)
+    assert rc == 1 and "**FAIL**" in text, text
+    assert "the lookup of an earlier `lean-judge` run stopped" in text and "budget is spent" in text, text
+    assert api.calls == ci.LEAN_LOOKUP_CALLS
+
+
+def test_a_head_at_githubs_run_cap_still_refuses_the_reuse(tmp_path, numeric_report):
+    """SR5-02 keeps SR4-01: the lookup still reads the capped run listing, so a head at GitHub's
+    1,000-run cap refuses as before, even when the judge run is the newest."""
+    api = _crowded(lean_report(numeric_report), 1000, judge_at=0)
+    rc, text = _review_verdict(tmp_path, numeric_report, api)
+    assert rc == 1 and "the most GitHub serves" in text, text
+    assert _jobs_listings(api) == 0 and api.calls == 10
+
+
+@pytest.mark.parametrize("case", ["gate-failed", "gate-job-failed", "other-head"])
+def test_no_lookup_is_made_when_the_verdict_fails_anyway(tmp_path, numeric_report, case):
+    """SR5-02: the lookup can only turn `lean-judge` green, so it is skipped when anything else already
+    fails the verdict (cmd_verdict fails it in each of these cases)."""
+    rep = lean_report(numeric_report)
+    api = _crowded(rep, 999, judge_at=0)
+    gate_ = gate_doc(rep, route="solution-formal", ok=case != "gate-failed",
+                     head=OTHER_HEAD if case == "other-head" else HEAD)
+    needs = dict(FORMAL_NEEDS, gate="failure" if case == "gate-job-failed" else "success")
+    rc, text = run_verdict(tmp_path, gate_, {}, needs_of(needs), event="pull_request_review", action="submitted",
+                           api=api)
+    assert rc == 1 and "**FAIL**" in text, text
+    assert api.log == [], api.log
+
+
+# ---------------------------------------------------------------------------
+# SR5 sweep: a route check reads a PR's reviews once, within REVIEW_PAGES calls
+# ---------------------------------------------------------------------------
+
+def _review_listings(api) -> int:
+    return sum(1 for _, p, _, _ in api.log if p.endswith("/reviews"))
+
+
+def test_a_problem_pr_reads_its_reviews_once_whatever_its_families_and_roles(tmp_path):
+    """SR5 sweep: problem_route_check listed the reviews once per family and role, each up to 50 pages,
+    on every review and push. A formal family needs two roles; the listing is read once."""
+    from ci_helpers import add_formal_family, review
+    from test_routes import LEAN_REV, SCI, _formal_env, roster_with_reviewers
+
+    def prepare(origin):
+        roster_with_reviewers(origin)
+        _formal_env(origin)
+        add_formal_family(origin)
+    pr = make_pr(tmp_path, {"problems/selftest-lean/statement.md": "# reworded\n"}, prepare=prepare)
+    api = gate_api(pr, reviews=[review(u, "APPROVED", pr.head_sha) for u in (SCI, LEAN_REV)])
+    ev = ci.load_event(pr_env(tmp_path, pr))
+    changed = o.git_changes(pr.head, pr.base_sha, pr.head_sha)
+    _, errors, _ = ci.problem_route_check(pr.base, pr.head, ev, changed, POLICY, api, run_tests=False)
+    assert errors == [], errors
+    assert _review_listings(api) == 1
+
+
+@pytest.mark.parametrize("route", ["problem-checks", "decision-checks", "formal-env-checks"])
+def test_a_review_listing_past_its_pages_fails_the_route_check_closed(tmp_path, route):
+    """SR5 sweep: anyone can review a public PR. A listing longer than REVIEW_PAGES pages is a read limit:
+    the check fails within REVIEW_PAGES calls and never reads what it did not see as no approval needed."""
+    from ci_helpers import review
+    from test_routes import DEC_PATH, RECORDS, SCI, dec_prepare, decision, entry, with_solution
+    if route == "decision-checks":
+        pr = make_pr(tmp_path, {DEC_PATH: decision([entry()])}, prepare=dec_prepare(), records=RECORDS)
+    else:
+        files = {"problem-checks": {"problems/selftest/statement.md": "# new\n"},
+                 "formal-env-checks": {"formal/lean-toolchain": "leanprover/lean4:v9\n"}}[route]
+        pr = make_pr(tmp_path, files, prepare=with_solution)
+    reviews = [review(SCI, "APPROVED", pr.head_sha)] + [review("someone", "COMMENTED", pr.head_sha)] * 1500
+    api = gate_api(pr, reviews=reviews)
+    env = pr_env(tmp_path, pr)
+    args = [route, "--base", str(pr.base), "--head", str(pr.head)]
+    if route != "decision-checks":
+        args += ["--out", str(tmp_path / "o")] + (["--no-tests"] if route == "problem-checks" else [])
+    rc = ci.main(args, api=api, env=env)
+    text = summary_text(env)
+    assert rc == 1 and "**FAIL**" in text and f"more than {ci.REVIEW_PAGES} pages" in text, text
+    assert _review_listings(api) == ci.REVIEW_PAGES and api.calls <= ci.REVIEW_PAGES
