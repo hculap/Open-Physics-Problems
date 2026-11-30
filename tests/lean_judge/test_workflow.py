@@ -157,3 +157,19 @@ def test_the_sandbox_recipe_of_the_spike():
 
 def test_the_credential_marker_is_never_written_whole_in_the_workflow():
     assert "OPPCRED" not in TEXT and "p1=OPPCR; p2=ED" in TEXT
+
+
+def test_the_hosted_w7_log_names_each_fixture():
+    """E2E-04: the W7 step's pytest flags, under the repository's addopts (`-q`), print one line per
+    test, so the hosted log names each fixture and its outcome. Run here with the step's own flags on
+    one small test of this file instead of the hosted fixtures."""
+    runs = [s["run"] for s in STEPS if "hosted_w7.py" in s.get("run", "")]
+    assert len(runs) == 1, runs
+    words = runs[0].split()
+    assert words[:3] == ["uv", "run", "pytest"] and words.count("tests/lean_judge/hosted_w7.py") == 1, words
+    node = "tests/lean_judge/test_workflow.py::test_the_credential_marker_is_never_written_whole_in_the_workflow"
+    args = [node if w == "tests/lean_judge/hosted_w7.py" else w for w in words[3:]]
+    p = subprocess.run(["uv", "run", "--frozen", "pytest", *args], cwd=REPO, capture_output=True, text=True,
+                       timeout=600)
+    assert p.returncode == 0, p.stdout[-2000:] + p.stderr[-2000:]
+    assert re.search(r"^" + re.escape(node) + r" PASSED\b", p.stdout, re.M), p.stdout[-2000:]
