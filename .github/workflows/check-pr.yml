@@ -107,23 +107,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  # Placeholder until the lean slice lands .github/workflows/lean-judge.yml on main. Then this job becomes
-  #   uses: ./.github/workflows/lean-judge.yml
-  #   with: {kind: pr-check}
-  # with the same `if:`, permissions `contents: read`, and no `secrets:` line.
+  # The Lean judge (lean-judge.yml): read-only token, no secrets passed, runner and judge from main.
   lean-judge:
     needs: gate
     if: >-
       needs.gate.outputs.judge == 'lean' && (github.event_name == 'workflow_dispatch'
       || (github.event.action == 'labeled' && github.event.label.name == 'judge'))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - name: formal track browse-only
-        run: |
-          echo "::error::formal track browse-only: the Lean judge workflow is not on main yet, so no formal solution is judged"
-          exit 1
+    permissions:
+      contents: read
+    uses: ./.github/workflows/lean-judge.yml
+    with:
+      kind: pr-check
 
   problem-checks:
     needs: gate

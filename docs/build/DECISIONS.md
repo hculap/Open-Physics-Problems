@@ -139,6 +139,7 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
   - 9cc19e4 added `tools/reference_convert.py`, which only the `reference` kind runs; no reference record exists.
   - 1bdc2eb added the `source` argument (reference kind only), the reference disagreement branch of `reference_state` (index side) and the judge-output `path` limit 300→520, above every solution path the path policy allows (about 210 characters).
   - The P2R4 fix scopes that disagreement branch to the configuration in force (index side only).
+  - The lean merge (2e18fbd) gave `opp-judge-lean/1` its first runner content (`tools/judge_lean.py`); no Lean record exists.
 - **Reason:** RULES 11 requires this confirmation when a fingerprint moves without a bump (re-review P2R2-10).
 - **PRD section:** Verification model (spec identity).
 

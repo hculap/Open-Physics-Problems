@@ -101,18 +101,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  # Placeholder until .github/workflows/lean-judge.yml is on main (then `uses:` it with kind: audit).
+  # The Lean judge (lean-judge.yml): read-only token, no secrets passed, runner and judge from main.
   lean-rejudge:
     needs: plan
     if: needs.plan.outputs.lean == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - name: formal track browse-only
-        run: |
-          echo "::error::formal track browse-only: the Lean judge workflow is not on main yet, so no formal result is audited"
-          exit 1
+    permissions:
+      contents: read
+    uses: ./.github/workflows/lean-judge.yml
+    with:
+      kind: audit
 
   report:
     needs: [plan, rejudge, lean-rejudge]
