@@ -147,7 +147,9 @@ CI_SUBCOMMANDS = {"gate", "judge", "verdict", "problem-checks", "formal-env-chec
                   "decision-checks", "platform-checks", "plan-record", "plan-reference", "write-records",
                   "audit-report", "first-seen", "pending-snapshot", "resolve-pins", "stage-site", "audit-plan",
                   "browser-setup"}
-CI_EXECUTING = {"judge", "platform-checks"}         # and problem-checks without --no-tests
+# and problem-checks without --no-tests; browser-setup runs code fetched at run time (Playwright, its
+# Chromium, apt packages through sudo), so it is held to the same rule: no write permission, no secret
+CI_EXECUTING = {"judge", "platform-checks", "browser-setup"}
 # R13 (b): every other script, pinned by the sha256 of its exact text to the `<file>:<job>` places it
 # may run in, and whether it runs submission code. A change to one of these scripts is a review item:
 # the scanner prints the new hash in its violation.

@@ -575,6 +575,8 @@ JOB_PROBES = {
     "PR tests in the token job": ("run: uv run base/tools/ci.py gate --base base --head head --out gate-out",
                                   "run: uv run base/tools/ci.py problem-checks --base base --head head --out o --no-approvals",
                                   "R13"),
+    "the browser setup in the token job": ("run: uv run base/tools/ci.py gate --base base --head head --out gate-out",
+                                           "run: uv run base/tools/ci.py browser-setup", "R13"),
     "setup-uv without its version": ('          version: "0.13.4"\n', "", "R11"),
     "skip-decompress outside the deploy of the site": (
         "          name: targets\n          path: targets\n", "          name: targets\n          path: targets\n"
