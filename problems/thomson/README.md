@@ -12,6 +12,7 @@ Everything here is a **draft**. The family and every instance are `state: draft`
 | `starter/` | thomson slice | optimizer sketch, drawing script, an example submission |
 | `verifier.py`, `schema.json`, `tests/` | numeric-judge slice | the judge's family files |
 | `tools/dev/baselines.py` | thomson slice | creates, re-fetches and recomputes the baselines |
+| `tools/reference_convert.py` | thomson slice | turns a reference configuration into the solution document the judge runs |
 
 ## Launch instances (proposed; human gate 4)
 

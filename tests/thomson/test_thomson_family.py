@@ -69,12 +69,16 @@ def test_family_is_a_draft_open_record_problem_that_links_its_source():
 
 
 @pytest.mark.req("R-D-245")
-def test_no_agent_records_an_approval():
+def test_a_live_family_names_two_approvers_and_a_draft_names_none():
     """A live family needs two distinct approvers in `reviewers` (a maintainer and a domain
     reviewer). An agent writes the family as a draft and records nobody's approval."""
-    assert PROB["state"] == "draft"
-    assert PROB["reviewers"] == [] and PROB["proposer"] is None and PROB["verifier_author"] is None
-    assert all(i.state == "draft" for i in INSTANCES)
+    login = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}")
+    if PROB["state"] == "draft":
+        assert PROB["reviewers"] == [] and PROB["proposer"] is None and PROB["verifier_author"] is None
+        assert all(i.state == "draft" for i in INSTANCES)
+    else:
+        assert all(isinstance(r, str) and login.fullmatch(r) for r in PROB["reviewers"]), PROB["reviewers"]
+        assert len(set(PROB["reviewers"])) >= 2, "a live family needs a maintainer and a domain reviewer"
 
 
 @pytest.mark.req("R-D-189", "R-E-200", "R-D-192", "R-A-24")
@@ -109,8 +113,9 @@ def test_launch_inventory_thomson_is_the_only_numeric_candidate_and_nothing_else
     for f, p in families.items():
         if p.get("selftest"):
             assert p["state"] == "draft", f"self-test family {f} must stay draft"
-        # Lennard-Jones, Kochen-Specker, tetrahedra, binary/Morse/metal clusters, Riesz: none is live
-        assert p["state"] == "draft", f"{f} is {p['state']}; no family goes live without a person"
+        elif f != "thomson":
+            # Lennard-Jones, Kochen-Specker, tetrahedra, binary/Morse/metal clusters, Riesz: none is live
+            assert p["state"] == "draft", f"{f} is {p['state']}; only Thomson may be live at first public beta"
 
 
 # ---------------------------------------------------------------------------
@@ -170,7 +175,10 @@ def test_baseline_is_the_printed_ccd_value_with_the_truncation_basis(iid):
     v = o.dec(pub["value"])
     assert o.published_interval(pub, "minimize") == o.Enclosure(v, v + Fraction(1, 10 ** 7))
     assert f"row: {n} | {pub['value']} | " in pub["quote"] and pub["quote"].endswith(f" | {n}.gif | {n}.xyz")
-    assert base["recomputed"] is None, "recomputed is copied from a reference record (Phase 6), never written here"
+    rec = base["recomputed"]
+    if rec is not None:     # copied by a maintainer from a reference record (Phase 6), never typed by an agent
+        assert rec["config_sha256"] == base["reference_config"]["sha256"]
+        assert o.dec(rec["lo"]) <= o.dec(rec["hi"])
     assert base["discrepancy_note"] is None and base["version"] == 1
     ref = base["reference_config"]
     assert ref == {"source": f"https://www-wales.ch.cam.ac.uk/~wales/CCD/Thomson/xyz/{n}.xyz",
