@@ -155,6 +155,17 @@ def test_refuses_a_listed_problem_that_is_a_draft_on_main(plain):
     _refuses(main, index, out, r"problems\.json lists fixture-delta/d-0001, which is a draft or self-test on main")
 
 
+def test_refuses_a_bound_value_that_is_markup_not_decimal_text(plain):
+    """RULES 1.6: a bound's value is exact decimal text, so marked-up text never reaches a page."""
+    main, index, out = plain
+    p = main / "problems/fixture-alpha/problem.yaml"
+    text = p.read_text()
+    assert "\nbound:" not in text and "\nproposer:" in text
+    p.write_text(text.replace("\nproposer:", '\nbound:\n  kind: lower\n  value: "<b>1.5</b>"\n'
+                              '  source: "https://example.invalid/site-fixture/bound"\nproposer:', 1))
+    _refuses(main, index, out, r"problems/fixture-alpha/problem\.yaml: bound: ")
+
+
 def test_refuses_a_listed_problem_missing_on_main(plain):
     main, index, out = plain
     shutil.rmtree(main / "problems/fixture-delta")
