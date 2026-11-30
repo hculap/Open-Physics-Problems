@@ -130,3 +130,18 @@ def test_a_result_naming_itself_is_not_an_improvement():
     for bad in (None, "", f"literature:{PID}", f"{PID}/{'b' * 63}", f"{PID}/{'B' * 64}", f"{PID}/{'b' * 64}\n"):
         r.derived_from = bad
         assert build_index.names_merged_result(r, {(PID, "sha256:" + "b" * 64)}) is False, bad
+
+
+def test_a_copy_is_never_credited_even_by_a_decision_on_its_bytes(sc):
+    """D-033: a `resolved` entry without `path` applies to every file with those bytes (RULES 3.3), but
+    only the original earns the resolution; the copy stays in effect and earns nothing."""
+    sc.family("obj", kind="object", objective="satisfy")
+    pid = "obj/n-0001"
+    ann = _rec(sc, sc.solution(pid, "ann", "a"), "gh-10-1", None)
+    cat = _rec(sc, sc.copy(ann, "cat"), "gh-11-1", None, "2026-11-03T00:00:00Z", 3)
+    sc.decision(pid, ann.sha, "resolved", reason="The construction settles the claim (index test).")
+    out = sc.build()
+    assert out.result(cat)["in_effect"] and out.result(cat)["duplicate_of"] == ann.path
+    assert out.result(ann)["claims"]["resolved"] is True and out.result(cat)["claims"]["resolved"] is False
+    assert out.person("ann")["open_resolved"] == 1 and out.person("cat") is None
+    assert [e["login"] for e in out.events("resolved")] == ["ann"]
