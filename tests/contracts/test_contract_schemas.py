@@ -798,7 +798,9 @@ def test_published_requires_published_by_and_a_draft_has_none(name, doc):
     assert accepts(published(doc, read_by_person=True), name)
     assert o.validate(dict(doc, state="published"), name), "published without published_by"
     assert o.validate(dict(doc, published_by=PUBLISHED_BY), name), "a draft carries no published_by"
+    # on `reviewed` the record is allowed and means nothing: a person's review decides (D-043)
     assert accepts(dict(published(doc), state="reviewed"), name), "a reviewed item keeps its publication record"
+    assert accepts(dict(doc, state="reviewed"), name), "a reviewed item needs no publication record"
     for key in PUBLISHED_BY:
         assert o.validate(with_(published(doc), f"published_by/{key}", DELETE), name), key
     assert o.validate(with_(published(doc), "published_by/reviewed_by", "hculap"), name)
