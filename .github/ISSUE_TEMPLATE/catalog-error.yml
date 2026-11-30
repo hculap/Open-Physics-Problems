@@ -1,0 +1,26 @@
+name: Catalog error
+description: Report a wrong status, summary or source in a catalog entry or a problem card.
+title: "Catalog error: "
+labels: ["catalog-error"]
+body:
+  - type: input
+    id: entry
+    attributes:
+      label: Entry
+      description: The catalog id or the problem family.
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What is wrong
+      description: For example the problem was resolved, a source moved, or the summary misstates it.
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Sources
+      description: https links that support the correction.
+    validations:
+      required: true
