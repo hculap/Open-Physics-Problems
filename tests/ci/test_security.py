@@ -1305,3 +1305,54 @@ def test_no_lookup_is_made_when_the_verdict_fails_anyway(tmp_path, numeric_repor
                            api=api)
     assert rc == 1 and "**FAIL**" in text, text
     assert api.log == [], api.log
+
+
+# ---------------------------------------------------------------------------
+# SR5 sweep: a route check reads a PR's reviews once, within REVIEW_PAGES calls
+# ---------------------------------------------------------------------------
+
+def _review_listings(api) -> int:
+    return sum(1 for _, p, _, _ in api.log if p.endswith("/reviews"))
+
+
+def test_a_problem_pr_reads_its_reviews_once_whatever_its_families_and_roles(tmp_path):
+    """SR5 sweep: problem_route_check listed the reviews once per family and role, each up to 50 pages,
+    on every review and push. A formal family needs two roles; the listing is read once."""
+    from ci_helpers import add_formal_family, review
+    from test_routes import LEAN_REV, SCI, _formal_env, roster_with_reviewers
+
+    def prepare(origin):
+        roster_with_reviewers(origin)
+        _formal_env(origin)
+        add_formal_family(origin)
+    pr = make_pr(tmp_path, {"problems/selftest-lean/statement.md": "# reworded\n"}, prepare=prepare)
+    api = gate_api(pr, reviews=[review(u, "APPROVED", pr.head_sha) for u in (SCI, LEAN_REV)])
+    ev = ci.load_event(pr_env(tmp_path, pr))
+    changed = o.git_changes(pr.head, pr.base_sha, pr.head_sha)
+    _, errors, _ = ci.problem_route_check(pr.base, pr.head, ev, changed, POLICY, api, run_tests=False)
+    assert errors == [], errors
+    assert _review_listings(api) == 1
+
+
+@pytest.mark.parametrize("route", ["problem-checks", "decision-checks", "formal-env-checks"])
+def test_a_review_listing_past_its_pages_fails_the_route_check_closed(tmp_path, route):
+    """SR5 sweep: anyone can review a public PR. A listing longer than REVIEW_PAGES pages is a read limit:
+    the check fails within REVIEW_PAGES calls and never reads what it did not see as no approval needed."""
+    from ci_helpers import review
+    from test_routes import DEC_PATH, RECORDS, SCI, dec_prepare, decision, entry, with_solution
+    if route == "decision-checks":
+        pr = make_pr(tmp_path, {DEC_PATH: decision([entry()])}, prepare=dec_prepare(), records=RECORDS)
+    else:
+        files = {"problem-checks": {"problems/selftest/statement.md": "# new\n"},
+                 "formal-env-checks": {"formal/lean-toolchain": "leanprover/lean4:v9\n"}}[route]
+        pr = make_pr(tmp_path, files, prepare=with_solution)
+    reviews = [review(SCI, "APPROVED", pr.head_sha)] + [review("someone", "COMMENTED", pr.head_sha)] * 1500
+    api = gate_api(pr, reviews=reviews)
+    env = pr_env(tmp_path, pr)
+    args = [route, "--base", str(pr.base), "--head", str(pr.head)]
+    if route != "decision-checks":
+        args += ["--out", str(tmp_path / "o")] + (["--no-tests"] if route == "problem-checks" else [])
+    rc = ci.main(args, api=api, env=env)
+    text = summary_text(env)
+    assert rc == 1 and "**FAIL**" in text and f"more than {ci.REVIEW_PAGES} pages" in text, text
+    assert _review_listings(api) == ci.REVIEW_PAGES and api.calls <= ci.REVIEW_PAGES

@@ -115,6 +115,9 @@ CONTENTS_LISTING_CAP = 1000
 # artifact downloads, one compare). Not finding the report within them fails the verdict.
 LEAN_LOOKUP_RUNS = 5
 LEAN_LOOKUP_CALLS = 40
+# SR5 sweep: anyone can review a public PR, so the route checks read at most REVIEW_PAGES pages of a PR's
+# reviews (100 a page), once a job and within as many calls; a longer listing is a read limit.
+REVIEW_PAGES = 10
 BOT_NAME = "github-actions[bot]"
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
 
@@ -839,11 +842,12 @@ def _submission_origin(api: GitHub, prio: Priority, main: Path, main_sha: str, p
             "pr_author": pr_author}
 
 
-def approvals(api: GitHub, pr: int, commit: str | None = None) -> dict[str, str]:
+def approvals(api: GitHub, pr: int, commit: str | None = None, pages: int = 50) -> dict[str, str]:
     """login -> commit id of that login's standing approval (latest non-comment review is APPROVED).
-    With `commit`, only approvals on that commit count."""
+    With `commit`, only approvals on that commit count. A listing longer than `pages` pages raises
+    ReadLimit."""
     latest: dict[str, dict] = {}
-    for r in api.paginate(f"/pulls/{pr}/reviews"):
+    for r in api.paginate(f"/pulls/{pr}/reviews", max_pages=pages):
         if not isinstance(r, dict) or r.get("state") == "COMMENTED":
             continue
         user = (r.get("user") or {}).get("login")
@@ -857,6 +861,21 @@ def approvals(api: GitHub, pr: int, commit: str | None = None) -> dict[str, str]
             if commit is None or cid == commit:
                 out[user] = cid
     return out
+
+
+def head_approvals(api: GitHub, ev: Event, seen: dict | None = None) -> dict[str, str]:
+    """SR5 sweep: the approvals on the PR's head commit as a route check reads them. Anyone can review a
+    public PR and every review starts a check-pr run, so the listing is read once a job (`seen` keeps it
+    for the next family or role) and at most REVIEW_PAGES pages within as many calls; a longer listing
+    raises ReadLimit and the check fails closed."""
+    key = (ev.pr, ev.head_sha)
+    if seen is not None and key in seen:
+        return seen[key]
+    with call_budget(api, REVIEW_PAGES):
+        got = approvals(api, v_int(ev.pr, "pull request number"), ev.head_sha, pages=REVIEW_PAGES)
+    if seen is not None:
+        seen[key] = got
+    return got
 
 
 # ---------------------------------------------------------------------------
@@ -1970,14 +1989,15 @@ def _report(env, title: str, ok_lines: list[str], errors: list[str]) -> int:
     return 0 if not errors else 1
 
 
-def _role_approval(api: GitHub | None, ev: Event, roster: dict, role: str, errors: list[str], what: str) -> None:
+def _role_approval(api: GitHub | None, ev: Event, roster: dict, role: str, errors: list[str], what: str,
+                   seen: dict | None = None) -> None:
     if ev.pr is None:
         errors.append(f"{what}: a manual run has no reviews; the PR's own run checks the {role} approval")
         return
     if api is None:
         errors.append("the approval check needs the GitHub API")
         return
-    approved = approvals(api, ev.pr, ev.head_sha)
+    approved = head_approvals(api, ev, seen)
     if not any(role in roster_roles(roster, u) for u in approved):
         errors.append(f"{what} needs an approving review on this head commit from a roster reviewer with role `{role}`")
 
@@ -1994,6 +2014,7 @@ def problem_route_check(base: Path, head: Path, ev: Event, changes: list[o.Chang
     errors: list[str] = []
     reverify: dict = {"results": [], "stale_references": []}
     families = sorted({c.path.split("/")[1] for c in changes if c.path.startswith("problems/") and c.path.count("/") >= 2})
+    seen: dict = {}       # SR5 sweep: the reviews are read once, not once per family and role
     with tempfile.TemporaryDirectory() as td:
         tree = Path(td) / "head"
         tree.mkdir()
@@ -2079,7 +2100,7 @@ def problem_route_check(base: Path, head: Path, ev: Event, changes: list[o.Chang
                         (oks if rc == 0 else errors).append(f"`{fam}`: family tests exit {rc}")
             if check_approvals:
                 for role in PROBLEM_ROLES[new["track"]]:
-                    _role_approval(api, ev, roster, role, errors, f"`{fam}`")
+                    _role_approval(api, ev, roster, role, errors, f"`{fam}`", seen)
     return oks, errors, reverify
 
 
@@ -2601,7 +2622,7 @@ def decision_route_check(base: Path, head: Path, ev: Event, changes: list[o.Chan
         if ev.pr is None or api is None:
             errors.append("named reviewers' approvals can only be checked on a pull request")
         else:
-            approved = {u.casefold() for u in approvals(api, ev.pr, ev.head_sha)}
+            approved = {u.casefold() for u in head_approvals(api, ev)}
             for r in sorted(reviewers):
                 if r.casefold() not in approved:
                     errors.append(f"reviewer `{r}` named in a new entry has not approved this head commit")
