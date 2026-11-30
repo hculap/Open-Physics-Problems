@@ -148,20 +148,17 @@ def _pep723(path) -> dict:
     return tomllib.loads("\n".join(line[2:] for line in m.group(1).splitlines()))
 
 
-# Owned by site-followup (docs/build/PLAN.md path ownership); the lead adds the same two header lines.
-_HEADER_ELSEWHERE = {"tools/build_index.py", "tools/build_site.py"}
-
-
 def test_every_tool_a_workflow_runs_resolves_no_newer_than_the_verifiers():
     """SEC-06: the PEP 723 block of each tool a workflow runs (and of W6, which platform-checks runs, and
     of the two runners) pins `[tool.uv] exclude-newer` to the verifiers' date, so the transitive
-    dependencies of a write or build job cannot float."""
+    dependencies of a write or build job cannot float. build_index and build_site run in build-deploy's
+    `build` job, whose output is deployed, so they are covered like every other tool."""
     want = {_pep723(REPO / "problems" / fam / "verifier.py")["tool"]["uv"]["exclude-newer"] for fam in ("thomson",)}
     assert len(want) == 1
     ran = {m.group(1) for n in (*NAMES, "lean-judge") for m in
            re.finditer(r"uv run (?:[a-z]+/)?(tools/[A-Za-z0-9_/]+\.py)", text(n))}
-    assert {"tools/ci.py", "tools/judge_lean.py"} <= ran and _HEADER_ELSEWHERE <= ran
-    tools = (ran - _HEADER_ELSEWHERE) | {"tools/dev/checks/w6.py", "tools/judge_numeric.py", "tools/dev/lockdown.py"}
+    assert {"tools/ci.py", "tools/judge_lean.py", "tools/build_index.py", "tools/build_site.py"} <= ran
+    tools = ran | {"tools/dev/checks/w6.py", "tools/judge_numeric.py", "tools/dev/lockdown.py"}
     for t in sorted(tools):
         meta = _pep723(REPO / t)
         assert meta.get("tool", {}).get("uv", {}).get("exclude-newer") in want, t
@@ -581,6 +578,20 @@ def test_audit_rejudge_is_a_read_only_matrix_and_report_reads_every_partition():
     import ci
     assert names == [f"numeric-reports-{i}" for i in range(ci.MAX_PARTITIONS)]
     assert "audit-report" in runs(js["report"])
+
+
+@pytest.mark.W8
+def test_audit_report_reads_the_lean_rejudge_reports():
+    """SR2-03: lean-rejudge uploads `lean-reports`; the report job downloads it into reports/lean-reports,
+    the one directory whose reports count for a formal target (SR2-01)."""
+    js = jobs("audit")
+    assert "lean-rejudge" in js["report"]["needs"]
+    lean = [s for s in steps(js["report"]) if str(s.get("uses", "")).startswith("actions/download-artifact@")
+            and (s.get("with") or {}).get("name") == "lean-reports"]
+    assert len(lean) == 1, lean
+    (s,) = lean
+    assert s["with"] == {"name": "lean-reports", "path": "reports/lean-reports"}
+    assert s["if"] == "needs.lean-rejudge.result != 'skipped'" and s["continue-on-error"] is True
 
 
 @pytest.mark.req("R-B-128")

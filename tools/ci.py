@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import datetime as _dt
 import hashlib
 import importlib.util
@@ -81,6 +82,11 @@ MAX_REFERENCE_BYTES = 50 * 1024 * 1024
 MAX_TARGETS = 5000
 PR_COMMIT_LIMIT = 250                # the pulls/{n}/commits listing stops at 250 commits
 PATH_COMMIT_CAP = 10                 # SEC-03: commits read per path when ordering another author's PR
+# SR2-02: API calls one pending snapshot may make (GITHUB_TOKEN: 1,000 per hour per repository), and
+# calls per open PR: its file listing, the blob, the path's commits, then /contents and /actions/runs
+# for the head and each of those commits.
+SNAPSHOT_CALLS = 150
+PR_SNAPSHOT_CALLS = 2 * PATH_COMMIT_CAP + 5
 MAX_RECORD_FILES = 500               # RULES 2.1: record files read per (path, hash) by the gate
 BOT_NAME = "github-actions[bot]"
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
@@ -267,6 +273,7 @@ class GitHub:
         self.base = base.rstrip("/")
         self.timeout = timeout
         self.calls = 0
+        self.limit: int | None = None       # SR2-02: set only by call_budget
 
     @classmethod
     def from_env(cls, env) -> "GitHub":
@@ -322,8 +329,14 @@ class GitHub:
                 raise APIError(f"{method} {path}: network error ({type(exc).__name__})") from None
         raise APIError(f"{method} {path}: no response")
 
-    def request(self, method: str, path: str, params: dict | None = None, body: Any = None) -> Any:
+    def _spend(self, what: str) -> None:
+        """Count one API call; past `limit` (call_budget) the call is refused before it is sent."""
+        if self.limit is not None and self.calls >= self.limit:
+            raise APIError(f"{what}: the API call budget is spent")
         self.calls += 1
+
+    def request(self, method: str, path: str, params: dict | None = None, body: Any = None) -> Any:
+        self._spend(f"{method} {path}")
         status, payload = self._request(method, path, params, body)
         if status == 404:
             raise APIError(f"{method} {path}: HTTP 404", 404)
@@ -377,7 +390,7 @@ class GitHub:
         """Artifact archives: the API answers with one redirect to signed storage. It is followed only to
         GitHub's artifact storage (`artifact_location_ok`), without the token, and a second redirect is
         never followed (SEC-11)."""
-        self.calls += 1
+        self._spend("artifact download")
         headers = {"Accept": "application/vnd.github+json", "User-Agent": "opp-ci"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
@@ -2973,12 +2986,16 @@ def _issue_lines(pid: str, path: str | None, sha: str | None, spec: str, outcome
     return lines
 
 
-def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[Any], records: list[tuple[str, dict]],
-                 run_id: str, run_url: str, run_created_at: str, api: GitHub | None,
-                 recomputed: dict[str, str] | None = None) -> Writes:
+def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[tuple[str | None, Any]],
+                 records: list[tuple[str, dict]], run_id: str, run_url: str, run_created_at: str,
+                 api: GitHub | None, recomputed: dict[str, str] | None = None) -> Writes:
     """Everything one record/audit/reference run adds, validated, before anything is pushed. An API
     error raises (first_seen never falls back). For a reference run, `recomputed` maps each problem id
-    to the payload hash the write job computed itself from a fresh download (RULES 3.2)."""
+    to the payload hash the write job computed itself from a fresh download (RULES 3.2).
+
+    `reports` pairs each report with the track of the job directory it came from (`_gather_reports`).
+    SR2-01: a report counts only for a target of that track, and a target named by two or more such
+    reports gets nothing written and an issue, whichever of them would validate."""
     if not RUN_ID.fullmatch(run_id):
         raise CIError("records are written only by GitHub runs (run_id gh-<run>-<attempt>)")
     if tdoc["kind"] == "pr-check":
@@ -2987,24 +3004,40 @@ def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[Any], reco
         raise CIError("a reference record needs the payload hash recomputed by the write job")
     w = Writes()
     by_key = {(_report_path(main, tdoc["kind"], t), t["sha256"]): t for t in tdoc["targets"]}
-    done = set()
     prio = Priority(api) if api is not None else None
     existing = {p for p, _ in records}
-    for n, rep in enumerate(reports):
+    bound: dict[tuple, list[int]] = {}
+    for n, (track, rep) in enumerate(reports):
         key = (rep.get("path"), rep.get("submission_sha256")) if isinstance(rep, dict) else None
         t = by_key.get(key) if key else None
         if t is None:
             w.rejected.append(f"report {n}: names no planned target")
             continue
-        if key in done:
-            w.rejected.append(f"report {n}: a second report for one target")
+        if track != t["track"]:
+            w.rejected.append(f"report {n} ({t['problem_id']}): not from the job that judges {t['track']} targets")
             continue
+        bound.setdefault(key, []).append(n)
+    single: dict[int, dict] = {}
+    for key, ns in bound.items():
+        t = by_key[key]
+        if len(ns) == 1:
+            single[ns[0]] = t
+            continue
+        w.rejected.append(f"reports {', '.join(map(str, ns))} ({t['problem_id']}): {len(ns)} reports for one "
+                          "target; nothing is written for it")
+        w.issues.append((f"duplicate reports: {t['problem_id']} {o.bare_hex(t['sha256'])[:12]}", [
+            f"- problem: `{t['problem_id']}`", f"- target path: `{t['path']}`", f"- submission: `{t['sha256']}`",
+            f"- {len(ns)} reports from the {t['track']} judge job name this target; none of them was used",
+            f"- run: {run_url}",
+            "\nOpened by the trusted writing job from validated data only. Nothing was written for this "
+            "target; the next run plans it again."]))
+    for n in sorted(single):
+        t, rep = single[n], reports[n][1]
         try:
             check_report(rep, t, tdoc["kind"], main, main_sha, tdoc["head_sha"])
         except Rejected as exc:
             w.rejected.append(f"report {n} ({t['problem_id']}): {exc}")
             continue
-        done.add(key)
         stored = o.stored_manifest(main, t["problem_id"], main_sha)
         spec = stored["spec_id"]
         w.manifests[o.manifest_path(spec)] = stored
@@ -3110,15 +3143,30 @@ def _issues_for(w: Writes, doc: dict, rpath: str, records: list[tuple[str, dict]
                              _issue_lines(pid, sub["path"], sub["sha256"], spec, res["outcome"], res.get("code"), run_url, rpath)))
 
 
-def _gather_reports(d: Path) -> list[Any]:
-    out = []
+# SR2-01: the directories under --reports that the judge jobs' artifacts are downloaded into, and the
+# track whose targets their reports may name (record.yml `write`, audit.yml `report`; cmd_verdict reads
+# the same two). lean-reports is uploaded by a job that runs submission code, so its reports never
+# count for a numeric target, and no other directory counts at all.
+REPORT_DIRS = ((re.compile(r"numeric-reports(?:-[0-9]{1,2})?"), "numeric"), (re.compile(r"lean-reports"), "formal"))
+
+
+def _report_track(rel: Path) -> str | None:
+    top = rel.parts[0] if len(rel.parts) > 1 else ""
+    return next((track for pat, track in REPORT_DIRS if pat.fullmatch(top)), None)
+
+
+def _gather_reports(d: Path) -> list[tuple[str | None, Any]]:
+    """Every report file under `d`, with the track of the job directory it lies in (None: no judge
+    job's directory). An unparseable report is None."""
+    out: list[tuple[str | None, Any]] = []
     if d.is_dir():
         for f in sorted(d.rglob("*.json")):
             if f.is_file() and not f.is_symlink():
+                track = _report_track(f.relative_to(d))
                 try:
-                    out.append(o.load_untrusted_json(f.read_bytes(), MAX_REPORT_BYTES))
+                    out.append((track, o.load_untrusted_json(f.read_bytes(), MAX_REPORT_BYTES)))
                 except o.ContractError:
-                    out.append(None)
+                    out.append((track, None))
     return out
 
 
@@ -3154,7 +3202,7 @@ def write_run(a, env, api, expect_kinds: tuple[str, ...], title: str) -> int:
         for t in tdoc["targets"]:
             _, payload = reference_payload(main, t["problem_id"], a.fetch, a.converter)
             recomputed[t["problem_id"]] = o.sha256_id(payload)
-    writes = build_writes(main, main_sha, tdoc, [r if r is not None else {} for r in reports], records,
+    writes = build_writes(main, main_sha, tdoc, [(tr, r if r is not None else {}) for tr, r in reports], records,
                           ev.run_id, ev.run_url, created, api, recomputed)
     planned = {(t["path"], t["sha256"]) for t in tdoc["targets"]}
     missing = len(planned) - (len(writes.files))
@@ -3199,60 +3247,123 @@ STATUS = {"added": "A", "removed": "D", "modified": "M", "renamed": "R", "copied
           "unchanged": "M"}
 
 
+@contextlib.contextmanager
+def call_budget(api: GitHub, calls: int):
+    """SR2-02: inside the block `api` makes at most `calls` more calls, and never more than an
+    enclosing budget still allows; a call past it raises APIError before it is sent."""
+    outer = api.limit
+    end = api.calls + calls
+    api.limit = end if outer is None else min(outer, end)
+    try:
+        yield
+    finally:
+        api.limit = outer
+
+
+def _pr_files_head(api: GitHub, pr: int, width: int) -> list:
+    """SR2-02: the first `width` entries of a PR's file listing, in at most ceil(width / 100) calls. The
+    gate refuses a PR with more changed files (too-many-files), so the rest is never needed."""
+    out: list = []
+    for page in range(1, -(-width // 100) + 1):
+        data = api.get(f"/pulls/{pr}/files", {"per_page": 100, "page": page})
+        if not isinstance(data, list):
+            raise APIError(f"GET /pulls/{pr}/files: expected a list")
+        out.extend(data)
+        if len(data) < 100:
+            break
+    return out[:width]
+
+
+def _gate_could_accept(files: list, policy: dict) -> bool:
+    """SR2-02: the gate accepts a PR that touches a solutions/ folder only when its one changed file is
+    an added solution path (oppcore.classify, RULES 6: anything more is `mixed-solution` or `invalid`
+    on every revision that has it). Only such a PR can merge as it stands, so only its file is looked up."""
+    if len(files) != 1 or not isinstance(files[0], dict):
+        return False
+    path, status, prev = files[0].get("filename"), STATUS.get(files[0].get("status")), files[0].get("previous_filename")
+    if not isinstance(path, str) or status is None:
+        return False
+    r = o.classify([o.Change(status, path, old_path=prev if isinstance(prev, str) else None)], policy)
+    return r.ok and r.route in ("solution-numeric", "solution-formal")
+
+
+def _snapshot_pr(api: GitHub, prio: Priority, p: dict, n: int, author: str, head: str, created: str,
+                 policy: dict, errors: list[str]) -> dict | None:
+    """One open PR's pending.json entry, or None when it touches no solutions/ folder. A failed file
+    listing raises; a failed lookup leaves that file's earliest_run null and is appended to `errors`."""
+    width = policy["limits"]["max_changed_files"]
+    files = _pr_files_head(api, n, width)
+    sol_area = re.compile(policy["solutions_area"])
+    if not any(isinstance(f, dict) and isinstance(f.get("filename"), str) and sol_area.match(f["filename"])
+               for f in files):
+        return None
+    lookups = _gate_could_accept(files, policy)
+    entries = []
+    for f in files:
+        if not isinstance(f, dict):
+            continue
+        path = f.get("filename")
+        status = STATUS.get(f.get("status"))
+        if not isinstance(path, str) or status is None or len(path) > 200 or not _hygienic(path, policy):
+            continue
+        parsed = o.parse_solution_path(path, policy) if status == "A" else None
+        problem = problem_id_of(parsed) if parsed else None
+        sha256 = er = None
+        blob = f.get("sha")
+        if lookups and parsed and isinstance(blob, str) and SHA40.fullmatch(blob):
+            try:
+                b = api.get(f"/git/blobs/{blob}")
+                if isinstance(b, dict) and isinstance(b.get("content"), str) \
+                        and isinstance(b.get("size"), int) and b["size"] <= 5_000_000:
+                    sha256 = o.sha256_id(base64.b64decode(b["content"]))
+                    er = prio.earliest_run_bounded(path, blob, head)
+            except (CIError, ValueError) as exc:
+                er = None
+                errors.append(f"#{n} {path}: earliest run unknown ({str(exc)[:200]})")
+        entries.append({"path": path, "status": status, "sha256": sha256, "problem": problem, "earliest_run": er})
+    labels = [x.get("name") for x in p.get("labels") or [] if isinstance(x, dict)]
+    return {"number": n, "author": author, "head_sha": head, "created_at": created,
+            "draft": p.get("draft") is True, "judge_label": JUDGE_LABEL in labels,
+            "files": sorted(entries, key=lambda e: e["path"])}
+
+
 def pending_snapshot(api: GitHub, repo_name: str, policy: dict, fetched_at: str,
                      errors: list[str] | None = None) -> dict:
     """pending.json (contracts/schemas/pending.schema.json): open PRs that touch a solutions/ folder,
-    with each solution file's sha256 and RULES 5.6 earliest_run. SEC-03: every PR is read on its own
-    within a fixed API budget. A lookup that fails or runs over the budget leaves that file's
-    earliest_run null (unknown, never earlier) and a PR whose files cannot be read is left out; each
-    such case is appended to `errors` (the job summary) and the file never fails for one PR. Only the
-    open-PR listing itself failing fails the snapshot."""
+    with each solution file's problem (from its path), sha256 and RULES 5.6 earliest_run.
+
+    The API budget is fixed (SEC-03, SR2-02). The whole snapshot makes at most SNAPSHOT_CALLS calls and
+    each PR at most PR_SNAPSHOT_CALLS; PRs are read in number order. A PR's file listing reads at most
+    max_changed_files entries, and sha256 and earliest_run are looked up only for a PR whose one changed
+    file is an added solution path (`_gate_could_accept`): any other PR touching solutions/ fails the
+    gate on that revision, so it is listed with both null. A lookup that fails or runs over a budget
+    leaves earliest_run null, and a PR whose files cannot be read (or that the snapshot's budget no
+    longer reaches) is left out. A null or missing earliest_run never makes a held record provisional
+    (RULES 5.4.7 needs one earlier than the holder's first_seen), so the snapshot is only ever later,
+    never earlier. Each such case is appended to `errors` (the job summary); only the open-PR listing
+    failing fails the snapshot."""
     errors = errors if errors is not None else []
     prio = Priority(api)
-    sol_area = re.compile(policy["solutions_area"])
     prs = []
-    for p in sorted((x for x in api.paginate("/pulls", {"state": "open"}) if isinstance(x, dict)),
-                    key=lambda x: x.get("number") if isinstance(x.get("number"), int) else 0):
-        try:
-            n = v_int(p.get("number"), "pull request number")
-            author = v_login((p.get("user") or {}).get("login"), "PR author")
-            head = v_sha40((p.get("head") or {}).get("sha"), "head sha")
-            created = v_utc(p.get("created_at"), "created_at")
-        except CIError:
-            continue
-        try:
-            files = _pr_files(api, n)
-        except CIError as exc:
-            errors.append(f"#{n}: its files could not be read ({str(exc)[:200]}); left out of the snapshot")
-            continue
-        if not any(isinstance(f.get("filename"), str) and sol_area.match(f["filename"]) for f in files):
-            continue
-        entries = []
-        for f in files[:policy["limits"]["max_changed_files"]]:
-            path = f.get("filename")
-            status = STATUS.get(f.get("status"))
-            if not isinstance(path, str) or status is None or len(path) > 200 or not _hygienic(path, policy):
+    with call_budget(api, SNAPSHOT_CALLS):
+        listing = api.paginate("/pulls", {"state": "open"})
+        for p in sorted((x for x in listing if isinstance(x, dict)),
+                        key=lambda x: x.get("number") if isinstance(x.get("number"), int) else 0):
+            try:
+                n = v_int(p.get("number"), "pull request number")
+                author = v_login((p.get("user") or {}).get("login"), "PR author")
+                head = v_sha40((p.get("head") or {}).get("sha"), "head sha")
+                created = v_utc(p.get("created_at"), "created_at")
+            except CIError:
                 continue
-            parsed = o.parse_solution_path(path, policy) if status == "A" else None
-            sha256 = problem = er = None
-            if parsed:
-                blob = f.get("sha")
-                if isinstance(blob, str) and SHA40.fullmatch(blob):
-                    try:
-                        b = api.get(f"/git/blobs/{blob}")
-                        if isinstance(b, dict) and isinstance(b.get("content"), str) \
-                                and isinstance(b.get("size"), int) and b["size"] <= 5_000_000:
-                            sha256 = o.sha256_id(base64.b64decode(b["content"]))
-                            problem = problem_id_of(parsed)
-                            er = prio.earliest_run_bounded(path, blob, head)
-                    except (CIError, ValueError) as exc:
-                        er = None
-                        errors.append(f"#{n} {path}: earliest run unknown ({str(exc)[:200]})")
-            entries.append({"path": path, "status": status, "sha256": sha256, "problem": problem, "earliest_run": er})
-        labels = [x.get("name") for x in p.get("labels") or [] if isinstance(x, dict)]
-        prs.append({"number": n, "author": author, "head_sha": head, "created_at": created,
-                    "draft": p.get("draft") is True, "judge_label": JUDGE_LABEL in labels,
-                    "files": sorted(entries, key=lambda e: e["path"])})
+            try:
+                with call_budget(api, PR_SNAPSHOT_CALLS):
+                    entry = _snapshot_pr(api, prio, p, n, author, head, created, policy, errors)
+            except CIError as exc:
+                errors.append(f"#{n}: its files could not be read ({str(exc)[:200]}); left out of the snapshot")
+                continue
+            if entry is not None:
+                prs.append(entry)
     doc = {"contract": o.CONTRACT_PENDING, "repo": repo_name, "fetched_at": v_utc(fetched_at), "prs": prs}
     errs = o.validate(doc, "pending")
     if errs:
@@ -3266,7 +3377,8 @@ def cmd_pending_snapshot(a, env, api) -> int:
     doc = pending_snapshot(api, env.get("GITHUB_REPOSITORY", ""), policy, now_utc(), errors)
     data = write_json(Path(a.out), doc)
     summary(env, ["## pending snapshot", "", f"- {len(doc['prs'])} open solution PR(s)", f"- sha256:{o.sha256_hex(data)}",
-                  f"- {len(errors)} lookup(s) left unknown (shown with no earliest run, never as earlier)"]
+                  f"- {api.calls} of at most {SNAPSHOT_CALLS} API call(s)",
+                  f"- {len(errors)} PR(s) left out or lookup(s) left unknown (never shown as earlier)"]
             + [f"- {md(e)}" for e in errors[:200]])
     return 0
 
@@ -3387,12 +3499,14 @@ def cmd_audit_report(a, env, api) -> int:
     code = write_run(a, env, api, ("audit",), "audit report")
     policy = o.load_path_policy(Path(a.main))
     tdoc = load_targets(Path(a.plan), policy, check_files=False)
-    got = {(r.get("path"), r.get("submission_sha256")) for r in _gather_reports(Path(a.reports)) if isinstance(r, dict)}
-    missing = [t for t in tdoc["targets"] if t["track"] == "numeric"
-               and (_report_path(Path(a.main), tdoc["kind"], t), t["sha256"]) not in got]
+    # SR2-03: every track counts, and a report counts only from its track's job directory (SR2-01)
+    got = {(r.get("path"), r.get("submission_sha256"), track) for track, r in _gather_reports(Path(a.reports))
+           if isinstance(r, dict)}
+    missing = [t for t in tdoc["targets"]
+               if (_report_path(Path(a.main), tdoc["kind"], t), t["sha256"], t["track"]) not in got]
     if missing:
         summary(env, [f"- environment failure: {len(missing)} audit target(s) have no report "
-                      "(a partition did not finish); nothing is revoked"])
+                      "(a partition or the Lean rejudge did not finish); nothing is revoked"])
         return 1
     return code
 
