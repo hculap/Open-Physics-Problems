@@ -128,6 +128,7 @@ REQUIREMENTS = {
 # SEC-01: what the gate job exports (check-pr.yml `gate.outputs`). verdict authorizes on these values
 # only; the `gate` artifact must equal them field by field.
 GATE_OUTPUTS = ("route", "routes", "judge", "ok", "head_sha", "main_sha", "problem_id", "path", "sha256")
+GATE_OUTPUTS_REQUIRED = ("route", "routes", "ok")      # never empty, so never left out by GitHub
 GATE_BOUND = ("route", "routes", "judge", "ok", "head_sha", "base_sha", "problem_id", "path", "sha256")
 SPLIT_PLATFORM = ("This PR mixes a decision or formal/ change with a platform change. Split it: one PR for the "
                   "decision or formal/ change, one for everything else.")
@@ -1752,8 +1753,14 @@ def trusted_gate(needs: Any) -> tuple[dict | None, str]:
     out = g.get("outputs") if isinstance(g, dict) else None
     if not isinstance(out, dict) or not out:
         return None, "the gate job exported no outputs"
-    if any(not isinstance(out.get(k), str) for k in GATE_OUTPUTS):
+    # GitHub leaves an output whose value is empty out of needs.<job>.outputs, so an absent key is the
+    # empty string the gate wrote (problem_id, path and sha256 on every non-solution route). Only the
+    # gate job sets these outputs; the checks below and in verdict_decision fail closed on any value a
+    # route needs that is empty.
+    if any(k in out and not isinstance(out[k], str) for k in GATE_OUTPUTS) \
+            or any(not out.get(k) for k in GATE_OUTPUTS_REQUIRED):
         return None, "the gate job's outputs are incomplete"
+    out = {k: out.get(k, "") for k in GATE_OUTPUTS}
     try:
         routes = load_api_json(out["routes"].encode("utf-8"), 100_000)
     except CIError:

@@ -117,11 +117,9 @@ def gate_doc(rep: dict, route="solution-numeric", head=HEAD, ok=True) -> dict:
 
 
 def outputs_of(gate: dict) -> dict[str, str]:
-    """needs.gate.outputs as check-pr.yml's gate job exports them (job outputs are strings; null is "")."""
-    return {"route": gate["route"], "routes": json.dumps(gate["routes"]), "judge": gate["judge"],
-            "ok": "true" if gate["ok"] is True else "false", "head_sha": gate["head_sha"] or "",
-            "main_sha": gate["base_sha"] or "", "problem_id": gate["problem_id"] or "",
-            "path": gate["path"] or "", "sha256": gate["sha256"] or ""}
+    """needs.gate.outputs as GitHub hands them to the verdict job: the gate's outputs (ci.gate_outputs,
+    strings, null is ""), with every empty value left out, as GitHub leaves it out (run 46422639788)."""
+    return {k: v for k, v in ci.gate_outputs(gate).items() if v != ""}
 
 
 def run_verdict(tmp_path, gate, reports, needs, event="pull_request", action="synchronize", label=None, api=None,
@@ -371,3 +369,56 @@ def test_a_push_or_a_judge_label_never_reuses_an_earlier_run(tmp_path, numeric_r
                            api=api)
     assert rc == 1, text
     assert api.log == []       # no lookup was made
+
+
+# ---------------------------------------------------------------------------
+# Non-solution routes: GitHub leaves the empty gate outputs out (W3 run 46422639788)
+# ---------------------------------------------------------------------------
+
+def route_gate_doc(route: str, ok: bool = True) -> dict:
+    return {"contract": "opp-gate/1", "route": route, "routes": [route], "ok": ok, "message": None, "checks": [],
+            "head_sha": HEAD, "base_sha": "3" * 40, "pr": 7, "problem_id": None, "path": None, "sha256": None,
+            "track": None, "judge": "none"}
+
+
+ROUTE_NEEDS = {"gate": "success", "numeric-judge": "skipped", "lean-judge": "skipped",
+               "problem-approvals": "skipped", "problem-tests": "skipped", "formal-env-approvals": "skipped",
+               "formal-env-checks": "skipped", "catalog": "skipped", "decision": "skipped",
+               "platform-checks": "skipped"}
+
+
+@pytest.mark.W3
+@pytest.mark.parametrize("route,jobs", [("catalog", ("catalog",)), ("decision", ("decision",)),
+                                        ("platform", ("platform-checks",)),
+                                        ("problem", ("problem-approvals", "problem-tests")),
+                                        ("formal-env", ("formal-env-approvals", "formal-env-checks"))])
+def test_a_non_solution_route_passes_when_github_leaves_the_empty_outputs_out(tmp_path, route, jobs):
+    """On a non-solution route the gate's problem_id, path and sha256 are empty, and GitHub drops them
+    from needs.gate.outputs. The verdict reads an absent output as the empty string the gate wrote, so a
+    catalog PR whose catalog job passed gets a green verdict."""
+    gate = route_gate_doc(route)
+    outputs = outputs_of(gate)
+    assert not {"problem_id", "path", "sha256"} & set(outputs), "the fixture must match GitHub's shape"
+    rc, text = run_verdict(tmp_path, gate, {}, needs_of(dict(ROUTE_NEEDS, **{j: "success" for j in jobs})))
+    assert rc == 0, text
+    assert "outputs are incomplete" not in text and "**PASS**" in text
+    rc, text = run_verdict(tmp_path, gate, {}, needs_of(dict(ROUTE_NEEDS, **{jobs[0]: "failure"})))
+    assert rc == 1, text
+
+
+@pytest.mark.W3
+@pytest.mark.parametrize("missing", ["route", "routes", "ok"])
+def test_a_gate_output_that_is_never_empty_still_fails_closed_when_absent(tmp_path, missing):
+    gate = route_gate_doc("catalog")
+    outputs = {k: v for k, v in outputs_of(gate).items() if k != missing}
+    rc, text = run_verdict(tmp_path, gate, {}, needs_of(dict(ROUTE_NEEDS, catalog="success")), outputs=outputs)
+    assert rc == 1 and "the gate job's outputs are incomplete" in text, text
+
+
+@pytest.mark.W4
+def test_a_solution_route_whose_hash_output_is_absent_still_fails(tmp_path, numeric_report):
+    gate = gate_doc(numeric_report)
+    outputs = {k: v for k, v in outputs_of(gate).items() if k != "sha256"}
+    rc, text = run_verdict(tmp_path, gate, {"numeric-reports": [numeric_report]}, needs_of(NUMERIC_NEEDS),
+                           outputs=outputs)
+    assert rc == 1, text
