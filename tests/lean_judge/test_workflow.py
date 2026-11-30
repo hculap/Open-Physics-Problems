@@ -46,6 +46,13 @@ def test_the_job_shape():
     assert DOC[True]["workflow_dispatch"] is None, "workflow_dispatch takes no inputs"
 
 
+def test_the_triggers_are_the_call_and_a_manual_dispatch():
+    """Called by check-pr, record and audit; dispatched by hand for the fixtures. No push, pull_request
+    or pull_request_target trigger (the branch push used while building the slice is gone)."""
+    assert set(DOC[True]) == {"workflow_call", "workflow_dispatch"}
+    assert "pull_request" not in TEXT
+
+
 def test_actions_are_pinned_and_allowlisted():
     for s in STEPS:
         if "uses" in s:

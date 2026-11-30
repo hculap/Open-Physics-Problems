@@ -3,7 +3,7 @@
 # Two modes, one job:
 # - workflow_call (from check-pr, record and audit, without `secrets: inherit`): judge the formal
 #   targets of the caller's `targets` artifact with the runner on main, upload `lean-reports`.
-# - workflow_dispatch (no inputs) and the temporary branch push: judge the five tests/lean fixtures
+# - workflow_dispatch (no inputs): judge the five tests/lean fixtures
 #   through run_lean and assert their outcomes (brief check W7, production path).
 #
 # The job executes submission code, so it holds a read-only token and no secret, writes no cache,
@@ -19,15 +19,6 @@ on:
         required: true
         type: string
   workflow_dispatch:
-  push:
-    branches: [slice/lean]
-    paths:
-      - .github/workflows/lean-judge.yml
-      - tools/judge_lean.py
-      - tests/lean/**
-      - tests/lean_judge/**
-      - formal/**
-      - problems/selftest-lean/**
 
 permissions: {}
 
