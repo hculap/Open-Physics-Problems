@@ -3,8 +3,8 @@
   "payload": {
     "points": [
       [
-        "1",
-        "-1",
+        "0",
+        "0",
         "0"
       ],
       [
@@ -23,8 +23,8 @@
     "agent": "opp-e2e-driver",
     "model": "none",
     "human_role": "none",
-    "method": "Pipeline self-test file written by tools/dev/e2e.py w2.",
+    "method": "Pipeline self-test file with a zero vector (the verifier rejects it).",
     "derived_from": null,
-    "notes": "e2e w2 20261130T122009Z a"
+    "notes": "e2e w2 20261130T122009Z b"
   }
 }
