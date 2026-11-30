@@ -5,7 +5,10 @@ and no agent reviews or resolves.
 family's `state` (it covers the family's instances with `state: published`) or a catalog entry's
 `state`. Valid means the schema's shape, a `login` that holds the roster role `maintainer`, a
 `decision` that is an entry in docs/build/DECISIONS.md, and an `agent_check` file that exists
-(tests/contracts/published_by.py). A `published` value anywhere else is never exempt.
+(tests/contracts/published_by.py). That check must also name the family or entry exactly once, with
+a verdict other than `fail` (D-040 d), and give the gaps that are its `known_gaps`, word for word
+and in order (D-040 c); the only differences allowed are the changes in GAP_CHANGES, each recorded
+in that check file's `lead_notes`. A `published` value anywhere else is never exempt.
 
 `reviewed`, a Lean statement's `review: reviewed` and `resolved` stay person-only. Such a value is
 exempt only together with a person's decision for exactly that target (RULES 1.2-1.4, 3.3), valid
@@ -192,6 +195,10 @@ def violations(repo: Path, files: list[str]) -> list[str]:
                 if why:
                     out.append(f"{rel}: {path} is {value!r} without a valid `published_by` (RULES 1.3, D-040 b): "
                                + "; ".join(why))
+                elif path == "$.state":         # the family or the catalog entry the agent check names
+                    why = published_by.agent_check_problems(repo, rel, doc, GAP_CHANGES)
+                    if why:
+                        out.append(f"{rel}: {path} is {value!r} {AGAINST_CHECK}" + "; ".join(why))
                 continue
             if decided_by_a_person(repo, rel, doc, path, value):
                 continue
@@ -303,7 +310,11 @@ PEOPLE = ("  - login: maint\n    roles: [maintainer]\n  - login: physicist\n    
 def _publication_repo(tmp_path: Path) -> None:
     _roster(tmp_path, PEOPLE)
     _plant(tmp_path, "docs/build/DECISIONS.md", "# Decisions\n\n## D-040 A maintainer publishes\n- text\n")
-    _plant(tmp_path, CHECK, "checked: true\n")
+    # an agent check in the format of docs/build/evidence/content-check/catalog.yaml, naming both items
+    _plant(tmp_path, CHECK, json.dumps([{"item": "problems/fam", "verdict": "pass", "checked": [], "gaps": [],
+                                         "problems": []},
+                                        {"item": "catalog/entry.yaml", "verdict": "gaps", "checked": [], "gaps": [],
+                                         "problems": []}]))
 
 
 def _published(tmp_path: Path, rel: str, doc: dict) -> None:
@@ -500,3 +511,153 @@ def test_a_catalog_review_or_resolved_status_needs_a_person_s_decision_on_that_e
     (tmp_path / "decisions/catalog/entry.yaml").unlink()
     _decision_file(tmp_path, "decisions/catalog/else.yaml", "catalog/else", *entries)
     assert _paths(violations(tmp_path, [rel])) == every
+
+
+# ---------------------------------------------------------------------------
+# D-040 (c) and (d): the agent check names every published item, did not fail it, and its gaps
+# are the item's known_gaps, never filled in (CONF2-06)
+# ---------------------------------------------------------------------------
+
+CONTENT_CHECKS = "docs/build/evidence/content-check/"
+FAMILIES_CHECK = CONTENT_CHECKS + "families.yaml"
+# Every change of a gap between the agent check and the published file, one line each, keyed by
+# (agent check file, item, the gap as the check gives it) -> (the gap as published, None when it was
+# dropped; words of that check file's `lead_notes` entry that records the change).
+NOTE_REFERENCE = "The published Thomson gaps drop 'no instance has a recomputed reference'."   # lead_notes[2]
+NOTE_BUILD = "So the published gap text drops 'no build is recorded'"                         # lead_notes[0]
+GAP_CHANGES = {
+    (FAMILIES_CHECK, "problems/thomson",
+     "No instance has a recomputed reference yet (recomputed: null in every baseline). Until the record workflow's "
+     "reference job runs on the pinned runner and a maintainer copies its result into the baseline, results are "
+     "recorded as valid but none sets a platform record and no literature claim is made."): (None, NOTE_REFERENCE),
+    (FAMILIES_CHECK, "problems/lorentz-restricted-connected",
+     "Challenge.lean has not been built in this repository; no build log is recorded here. Its signature is "
+     "Physlib's, which Physlib type-checks at the pinned commit."): (None, NOTE_BUILD),
+    (FAMILIES_CHECK, "problems/solid-sphere-inertia-tensor",
+     "The statement comes from a Physlib doc string. Physlib never type-checks those, and no build of Challenge.lean "
+     "is recorded in this repository. The shortlist says it elaborates at the pinned commit, but no log backs that."):
+        ("The statement comes from a Physlib doc string. Physlib never type-checks those.", NOTE_BUILD),
+    (FAMILIES_CHECK, "problems/qho-hamiltonian-essentially-self-adjoint",
+     "Physlib gives no formal statement for this item; the Lean statement was written by an agent. No build of "
+     "Challenge.lean is recorded in this repository, and nothing in the repository says it elaborates."):
+        ("Physlib gives no formal statement for this item; the Lean statement was written by an agent.", NOTE_BUILD),
+    (FAMILIES_CHECK, "problems/qho-number-operators-essentially-self-adjoint",
+     "Physlib's to-do item has no formal statement; the Lean statement was written by an agent. No build of "
+     "Challenge.lean is recorded in this repository, and nothing in the repository says it elaborates."):
+        ("Physlib's to-do item has no formal statement; the Lean statement was written by an agent.", NOTE_BUILD),
+}
+AGAINST_CHECK = "against its agent check (D-040 c, d): "
+
+
+def published_items(repo: Path) -> dict[str, tuple[str, dict]]:
+    """item name as the agent checks write it -> (file, document), for every `state: published`
+    family and catalog entry tracked in `repo`."""
+    out = {}
+    for rel in tracked_files(repo):
+        item = published_by.agent_check_item(rel)
+        if item is not None:
+            doc = load(repo, rel)
+            if isinstance(doc, dict) and doc.get("state") == "published":
+                out[item] = (rel, doc)
+    return out
+
+
+@pytest.mark.req("R-A-83", "R-B-143")
+def test_every_published_item_is_named_by_a_check_that_did_not_fail_it_with_its_gaps():
+    items = published_items(REPO)
+    # not vacuous: the five families and the 23 catalog entries D-040 published
+    assert sum(i.startswith("problems/") for i in items) >= 5 and sum(i.startswith("catalog/") for i in items) >= 23
+    for item, (rel, doc) in sorted(items.items()):
+        assert published_by.agent_check_problems(REPO, rel, doc, GAP_CHANGES) == [], item
+
+
+def test_every_gap_change_is_used_and_cited_in_the_check_s_lead_notes():
+    items = published_items(REPO)
+    for (check, item, original), (published, note) in GAP_CHANGES.items():
+        assert any(note in n for n in published_by.lead_notes(REPO, check)), (check, note)
+        [entry] = [e for e in published_by.check_report(REPO, check) if e.get("item") == item]
+        assert original in entry["gaps"], (item, original)
+        _rel, doc = items[item]
+        assert doc["published_by"]["agent_check"] == check, item
+        assert original not in doc["known_gaps"], item
+        assert published is None or published in doc["known_gaps"], item
+
+
+def _real_publication_repo(tmp_path: Path) -> None:
+    """The roster, DECISIONS.md and agent checks of this repository, copied byte for byte."""
+    for rel in ["contracts/roster.yaml", "docs/build/DECISIONS.md"] + \
+            [f for f in tracked_files(REPO) if f.startswith(CONTENT_CHECKS) and f.endswith(".yaml")]:
+        dest = tmp_path / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes((REPO / rel).read_bytes())
+
+
+def test_publishing_an_entry_the_agent_check_failed_is_named(tmp_path):
+    """catalog.yaml fails kochen-specker-3d-minimum; it stays draft (D-040 d), whatever its gaps say."""
+    rel = "catalog/kochen-specker-3d-minimum.yaml"
+    check = CONTENT_CHECKS + "catalog.yaml"
+    [entry] = [e for e in published_by.check_report(REPO, check) if e.get("item") == rel]
+    assert entry["verdict"] == "fail"
+    _real_publication_repo(tmp_path)
+    doc = load(REPO, rel)
+    assert doc["state"] == "draft"
+    doc.update(state="published", known_gaps=entry["gaps"],
+               published_by={"login": "hculap", "decision": "D-040", "read_by_person": False, "agent_check": check})
+    _plant(tmp_path, rel, json.dumps(doc))
+    [msg] = violations(tmp_path, [rel])
+    assert msg == (f"{rel}: $.state is 'published' {AGAINST_CHECK}{check} gives {rel} the verdict 'fail'; "
+                   "an item that fails stays draft"), msg
+
+
+GAPPED = sorted(i for i, (_r, d) in published_items(REPO).items() if d.get("known_gaps"))
+
+
+def _one_character(gaps: list[str]) -> list[str]:
+    g = list(gaps)
+    g[-1] = g[-1][:-1] + ("!" if g[-1][-1] != "!" else ".")
+    return g
+
+
+@pytest.mark.parametrize("edit", [_one_character, lambda g: g[:-1], lambda g: g + ["An invented gap."],
+                                  lambda g: g[::-1] if len(g) > 1 else g + g, lambda g: []],
+                         ids=["one-character", "dropped", "invented", "reordered", "emptied"])
+@pytest.mark.parametrize("item", GAPPED)
+def test_a_known_gap_that_is_not_the_check_s_is_named(tmp_path, item, edit):
+    assert len(GAPPED) >= 13, GAPPED            # Thomson, the four formal families, 8 catalog entries
+    rel, doc = published_items(REPO)[item]
+    _real_publication_repo(tmp_path)
+    _plant(tmp_path, rel, json.dumps(dict(doc, known_gaps=edit(doc["known_gaps"]))))
+    assert violations(tmp_path, [rel]) == [f"{rel}: $.state is 'published' {AGAINST_CHECK}its known_gaps are not "
+                                           f"the gaps {doc['published_by']['agent_check']} gives {item}; gaps are "
+                                           "shown as the check found them and never filled in"]
+
+
+def test_a_gap_change_stands_only_with_its_lead_note(tmp_path):
+    rel = "problems/thomson/problem.yaml"
+    _real_publication_repo(tmp_path)
+    _plant(tmp_path, rel, (REPO / rel).read_text(encoding="utf-8"))
+    assert violations(tmp_path, [rel]) == []
+    checks = o.load_yaml(REPO / FAMILIES_CHECK)
+    checks["lead_notes"] = [n for n in checks["lead_notes"] if NOTE_REFERENCE not in n]
+    _plant(tmp_path, FAMILIES_CHECK, json.dumps(checks))
+    [msg] = violations(tmp_path, [rel])
+    assert "its known_gaps are not the gaps" in msg, msg
+
+
+@pytest.mark.parametrize("check, says", [
+    ([{"item": "catalog/other.yaml", "verdict": "pass", "gaps": []}], "does not name catalog/entry.yaml"),
+    ([{"item": "catalog/entry.yaml", "verdict": "pass", "gaps": []}] * 2, "names catalog/entry.yaml 2 times"),
+    ([{"item": "catalog/entry.yaml", "verdict": "fail", "gaps": []}], "gives catalog/entry.yaml the verdict 'fail'"),
+    ([{"item": "catalog/entry.yaml", "verdict": "unsure", "gaps": []}], "the verdict 'unsure', not pass or gaps"),
+    ([{"item": "catalog/entry.yaml", "verdict": "pass"}], "has no list of gap texts for catalog/entry.yaml"),
+    ([{"item": "catalog/entry.yaml", "verdict": "pass", "gaps": [1]}], "has no list of gap texts for"),
+    ({"checked_at": "2026-11-30"}, "is not an agent check report"),
+    ("checked: true", "is not an agent check report"),
+], ids=["not-named", "named-twice", "failed", "unknown-verdict", "no-gaps", "gap-not-text", "no-report", "not-yaml-report"])
+def test_an_agent_check_that_does_not_back_the_item_is_named(tmp_path, check, says):
+    _publication_repo(tmp_path)
+    _plant(tmp_path, CHECK, check if isinstance(check, str) else json.dumps(check))
+    _published(tmp_path, "catalog/entry.yaml", {"id": "entry", "state": "published", "status": "open",
+                                                "published_by": PUBLISHED_BY})
+    [msg] = violations(tmp_path, ["catalog/entry.yaml"])
+    assert msg.startswith(f"catalog/entry.yaml: $.state is 'published' {AGAINST_CHECK}{CHECK} ") and says in msg, msg
