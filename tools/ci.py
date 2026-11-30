@@ -315,6 +315,7 @@ class GitHub:
                     raise APIError(f"{method} {path}: HTTP {exc.code} redirect refused", exc.code) from None
                 raw = exc.read(MAX_API_BYTES + 1) if exc.fp else b""
                 if exc.code in (502, 503, 504) and attempt < 2:
+                    self._spend(f"{method} {path} (retry)")      # SR3-07: every attempt is a call
                     time.sleep(2 * (attempt + 1))
                     continue
                 try:
@@ -324,6 +325,7 @@ class GitHub:
                 return exc.code, payload
             except (urllib.error.URLError, TimeoutError, OSError) as exc:
                 if attempt < 2:
+                    self._spend(f"{method} {path} (retry)")
                     time.sleep(2 * (attempt + 1))
                     continue
                 raise APIError(f"{method} {path}: network error ({type(exc).__name__})") from None
