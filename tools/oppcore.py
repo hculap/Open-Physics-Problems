@@ -636,6 +636,13 @@ def literature_claim(objective: str, score: Enclosure, baseline: dict | None, de
     return "eligible-pending-review"
 
 
+def _same_enclosure(score: Any, rec: dict) -> bool:
+    try:
+        return Enclosure.of(score) == Enclosure.of(rec)
+    except (ContractError, KeyError, TypeError):
+        return False
+
+
 def reference_state(baseline: dict | None, current_spec: str,
                     reference_records: list[dict] | None = None) -> tuple[Enclosure | None, str]:
     """RULES 5.3/5.4.2. The recomputed reference anchors the replay only if it was
@@ -654,7 +661,7 @@ def reference_state(baseline: dict | None, current_spec: str,
                  and r.get("run", {}).get("run_id") == rec.get("run_id")
                  and (r.get("reference") or {}).get("config_sha256") == rec.get("config_sha256")
                  and r.get("result", {}).get("outcome") == "accepted"
-                 and r.get("result", {}).get("score") == {"lo": rec["lo"], "hi": rec["hi"]}
+                 and _same_enclosure(r.get("result", {}).get("score"), rec)
                  for r in reference_records)
         if not ok:
             return None, "unverified"
@@ -764,6 +771,8 @@ def replay(objective: str, results: Iterable[Result], reference: Enclosure | Non
         raise ContractError(f"unknown reference state {reference_state!r}")
     if reference_state == "none" and reference is not None:
         raise ContractError("reference given with state 'none'")
+    if reference_state == "current" and reference is None:
+        raise ContractError("state 'current' needs a reference; pass reference_state='none' when there is none")
     steps: list[ReplayStep] = []
     bound: Fraction | None = None      # min lo (minimize) / max hi (maximize) seen so far
     best: Enclosure | None = None

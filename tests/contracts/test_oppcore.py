@@ -186,6 +186,23 @@ def test_reconcile_on_real_record_files():
     assert o.reconcile([old], SPEC_C)["state"] == "none"
 
 
+def test_replay_without_reference_needs_state_none():
+    a = o.Result("a", "sha256:" + "1" * 64, "2026-12-01T00:00:00Z", 1, E(F(99), F(99)))
+    with pytest.raises(o.ContractError):
+        o.replay("minimize", [a], None, F(0))
+    steps, holder = o.replay("minimize", [a], None, F(0), reference_state="none")
+    assert holder is None and steps[-1].result is a
+
+
+def test_reference_backing_compares_values_not_digits():
+    base = {"recomputed": {"lo": "1.0", "hi": "2.00", "spec_id": SPEC_C, "run_id": "gh-9-1",
+                           "config_sha256": "sha256:" + "f" * 64}}
+    ref = _rec("reference", "accepted", "gh-9-1", "1", "2")
+    ref["submission"] = None
+    ref["reference"] = {"config_sha256": "sha256:" + "f" * 64, "config_source": "https://example.org/x"}
+    assert o.reference_state(base, SPEC_C, [ref])[1] == "current"
+
+
 def test_replay_sets_no_record_while_reference_is_stale():
     a = o.Result("a", "sha256:" + "1" * 64, "2026-12-01T00:00:00Z", 1, E(F(99), F(99)))
     b = o.Result("b", "sha256:" + "2" * 64, "2026-12-02T00:00:00Z", 2, E(F(98), F(98)))

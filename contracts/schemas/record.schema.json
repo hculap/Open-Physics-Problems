@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.opp.invalid/record.schema.json",
-  "title": "verification record on the records branch: records/<family>/<instance>/<sub hex>/<spec hex>.<run_id>.json",
+  "title": "verification record on the records branch: records/<family>/<instance>/<sub hex>/<spec hex>.<run_id>.<p12>.json (or records/<family>/<instance>/reference/<spec hex>.<run_id>.json for kind reference)",
   "type": "object",
   "additionalProperties": false,
   "required": [
