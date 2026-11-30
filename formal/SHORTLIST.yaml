@@ -191,10 +191,14 @@ candidates:
         link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Momentum.lean#L117
       - name: "QuantumMechanics.momentumSqOperator"
         link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/Operators/Momentum.lean#L161
+      - name: "QuantumMechanics.SpaceDHilbertSpace.SobolevSubmodule"
+        link: https://github.com/leanprover-community/physlib/blob/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HilbertSpaces/SpaceD/SobolevSubmodule.lean#L50
     missing_work: >-
       The TODO says it relies on 15310236534648318597, the to-do tag (physlib.io/todo) of the TODO
       two lines above, Momentum.lean:48, "Extend the domain of the momentum operator to the Sobolev
-      space `H¹`." That extension does not exist at the pin.
+      space `H¹`." At the pin `momentumOperator` has domain `SchwartzSubmodule d`. `SobolevSubmodule
+      d s`, the Sobolev space `H^s` as a submodule of `SpaceDHilbertSpace d`, exists, and no other
+      file refers to it.
     kind: formalize
     status: candidate
     reviewer: null
