@@ -14,3 +14,4 @@ name = "Challenge"
 
 [[lean_lib]]
 name = "Solution"
+# route self-test 20261130T125117Z (W3); this PR is closed without merging
