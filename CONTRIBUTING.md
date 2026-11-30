@@ -89,6 +89,12 @@ Solution files are immutable once merged. A PR that modifies, renames or deletes
 `solutions/` folder fails the gate. To improve on a result, submit a new file. A file whose bytes
 equal an earlier submission for the same instance is refused as a copy.
 
+Priority goes to the earliest check run on a commit of the PR that holds your file. If you ever have
+to replace a PR (for example the gate refuses one that has 500 or more reviews), open the new PR
+from the same branch and the same commit: do not amend, rebase or add a commit first. A new PR on
+that commit keeps its earliest check run; a new commit starts a later one, and an earlier copy of
+your file would then win.
+
 Every number in a numeric `payload` is decimal text. `claimed_score` is the author's note and is
 never used as a score. `meta` and the Lean header are the author's own declaration, and the site
 labels them self-reported.
