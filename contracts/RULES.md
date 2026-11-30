@@ -219,7 +219,7 @@ derived_from: none | <family>/<instance>/<submission sha256> | literature:<famil
 ```
 `agent` and `model` are printable ASCII without `-/`. The header's `<family>@<version>` must equal the family and version in the solution path. The header is the author's declaration and is labeled self-reported on the site. `literature:<family>/<instance>` names the published configuration of that instance's baseline (also allowed in a numeric solution's `meta.derived_from`).
 
-The gate checks only the format of `derived_from` (the solution schema's pattern and this header). The index resolves it, on `main` at index time (D-031): `<family>/<instance>/<sha256 hex>` resolves when a solution file of that instance on `main` has that sha256; `literature:<family>/<instance>` resolves when that instance exists and its baseline names a `reference_config`. An unresolved value never makes the result an improvement (D-031) and never fails the gate or the index; it stays the author's self-reported declaration.
+The gate checks only the format of `derived_from` (the solution schema's pattern and this header). The index resolves it, on `main` at index time (D-031): `<family>/<instance>/<sha256 hex>` resolves when a solution file of that instance on `main` has that sha256; `literature:<family>/<instance>` resolves when that instance exists and its baseline names a `reference_config`. An unresolved value still counts as a declared derivation, so an in-effect result that counts at all counts as an improvement (D-039(a), D-047), and it never fails the gate or the index; it stays the author's self-reported declaration.
 
 ## 9. Attribution of curation counts
 
