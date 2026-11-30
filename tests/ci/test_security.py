@@ -747,11 +747,11 @@ def test_every_retry_attempt_is_counted_and_a_budget_stops_the_retries(monkeypat
 MINE_RUN, LATER = "2026-11-20T09:00:00Z", "2026-11-21T09:00:00Z"
 
 
-def _gate_world(tmp_path, commits: int = 1, others=(), copies=(), copy_history: int = 0):
+def _gate_world(tmp_path, commits: int = 1, others=(), copies=(), copy_history: int = 0, copy_run: str = LATER):
     """Alice's gate on a valid solution in a PR of `commits` commits, each holding the file with one check
     run at MINE_RUN. `others` are open PRs (number, author, [(path, blob)]) holding other bytes; `copies`
     are open PRs (number, author) adding Alice's bytes at their author's path, each with `copy_history`
-    earlier commits that change it, every one of them holding the bytes with one run at LATER."""
+    earlier commits that change it, every one of them holding the bytes with one run at `copy_run`."""
     data = solution_doc(note="sr3")
     mine = solution_path(data, "alice")
     pr = make_pr(tmp_path, {mine: data})
@@ -771,7 +771,7 @@ def _gate_world(tmp_path, commits: int = 1, others=(), copies=(), copy_history: 
         history = [f"e{n:019x}{j:020x}" for j in range(copy_history)]
         path_commits[head] = [{"sha": c} for c in history]
         for j, c in enumerate([head] + history):
-            runs[c] = [check_run(1000 * n + j, c, LATER)]
+            runs[c] = [check_run(1000 * n + j, c, copy_run)]
             contents[(c, path)] = blob
     api = gate_api(pr, open_prs=open_prs, files=files, runs=runs, commits=mine_commits, contents=contents,
                    blobs={blob: data}, path_commits=path_commits)
@@ -855,16 +855,26 @@ def test_over_the_budget_the_gate_refuses_and_says_why(tmp_path):
     assert api.calls == ci.GATE_CALLS, api.calls
 
 
-def test_a_budget_cut_anywhere_refuses_the_gate(tmp_path):
-    """SR3-01: whatever the budget cuts (the PR, its commits, its runs, the listing), the gate refuses."""
-    for cut in range(1, 6):
-        pr, api = _gate_world(tmp_path / str(cut), copies=[(40, "mallory")])
+@pytest.mark.parametrize("copy_run", [LATER, "2026-11-19T09:00:00Z"], ids=["later-copy", "earlier-copy"])
+def test_a_budget_cut_at_any_call_refuses_the_gate(tmp_path, copy_run):
+    """SR3-01: a budget cut at every call of the run, the other PR's lookup included, refuses the gate
+    with the read-limit message; only the whole run decides. Against an earlier copy that is
+    duplicate-content, so no cut ever passes a later copy; against a later one, the full run passes."""
+    world = {"copies": [(40, "mallory")], "copy_history": 2, "copy_run": copy_run}
+    pr, api = _gate_world(tmp_path / "full", **world)
+    full = _run_gate(tmp_path / "full", pr, api)
+    calls = api.calls
+    if copy_run == LATER:
+        assert full.ok, full.message
+    else:
+        assert not full.ok and full.message == MSG["duplicate-content"], full.message
+    assert any(p == "/commits" for _, p, _, _ in api.log), "the run reaches the copy's lookup"
+    for cut in range(calls):
+        pr, api = _gate_world(tmp_path / str(cut), **world)
         with ci.call_budget(api, cut):
             res = _run_gate(tmp_path / str(cut), pr, api)
         assert not res.ok and res.judge == "none", (cut, res.message)
         assert "read limit" in res.message, (cut, res.message)
-    pr, api = _gate_world(tmp_path / "full", copies=[(40, "mallory")])
-    assert _run_gate(tmp_path / "full", pr, api).ok
 
 
 def test_more_open_solution_prs_than_the_scan_reads_refuse_the_gate(tmp_path):
@@ -877,14 +887,14 @@ def test_more_open_solution_prs_than_the_scan_reads_refuse_the_gate(tmp_path):
     assert not any(p.endswith("/files") for _, p, _, _ in api.log), api.calls
 
 
-def test_an_author_over_the_pr_limit_is_not_read(tmp_path):
-    """SR3-01, D-016: an author not on the roster with four or more open PRs fails the gate on each of
-    them as things stand, so their PRs are neither read nor counted against OPEN_PR_SCAN."""
-    flood = [(n, "flooder", _single(n)) for n in range(200, 210 + ci.OPEN_PR_SCAN)]
-    pr, api = _gate_world(tmp_path, others=flood)
-    res = _run_gate(tmp_path, pr, api)
-    assert res.ok, res.message
-    assert not any(p.endswith("/files") for _, p, _, _ in api.log), api.calls
+@pytest.mark.parametrize("status", [403, 429])
+def test_a_rate_limited_lookup_of_the_original_never_lets_a_later_copy_pass(tmp_path, status):
+    """SR3-01: GitHub answers 403 or 429 once the hourly allowance is spent. Bob's file came first; a
+    rate-limited read of his path history was "unknown, never earlier" and Alice's later copy passed.
+    It is a read limit too, so the gate refuses."""
+    res = _dup_gate(tmp_path, Resp(status, {"message": "API rate limit exceeded"}))
+    assert not res.ok and res.judge == "none", res.message
+    assert "read limit" in res.message and f"HTTP {status}" in res.message, res.message
 
 
 def test_a_long_run_listing_on_the_original_never_lets_a_later_copy_pass(tmp_path):

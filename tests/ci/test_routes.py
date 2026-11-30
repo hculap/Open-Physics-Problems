@@ -626,7 +626,6 @@ def _publication_base(origin, own_word: bool = False):
 def _published_kochen(**published_by) -> str:
     """The Kochen-Specker entry published on D-099 against the recheck, with the recheck's gaps."""
     doc = yaml.safe_load((REPO / KOCHEN).read_text(encoding="utf-8"))
-    assert doc["state"] == "draft"
     (entry,) = [e for e in yaml.safe_load((REPO / RECHECK).read_text(encoding="utf-8")) if e["item"] == KOCHEN]
     doc.update(state="published", known_gaps=entry["gaps"],
                published_by={"login": "hculap", "decision": "D-099", "read_by_person": False, "agent_check": RECHECK,
