@@ -79,6 +79,21 @@ def test_a_versioned_verifier_change_passes_and_lists_every_result_to_reverify(t
 
 
 @pytest.mark.req("R-C-62")
+def test_a_version_only_bump_gives_every_instance_a_new_spec_and_lists_every_result(tmp_path):
+    """E2E-02: statement_version is in the hashed manifest (RULES 2.3), so bumping only `version`
+    changes every spec_id of the family, and every result on it must be re-verified."""
+    pr = make_pr(tmp_path, {"problems/selftest/problem.yaml": bump(SELFTEST_YAML)}, prepare=with_solution)
+    oks, errors, rv = problem_check(tmp_path, pr, check_approvals=False)
+    assert errors == [], errors
+    old_spec = o.spec_id(pr.base, "selftest/n-0002")
+    assert {"problem": "selftest/n-0002", "path": EXISTING_PATH, "sha256": o.sha256_id(EXISTING),
+            "old_spec_id": old_spec} in rv["results"]
+    n = len(o.instances(pr.base, "selftest"))
+    assert any(f"{n} instance(s) get a new spec_id" in x for x in oks), oks
+    assert not any("no hashed input changed" in x for x in oks)
+
+
+@pytest.mark.req("R-C-62")
 def test_a_text_only_change_keeps_the_spec_and_lists_nothing(tmp_path):
     pr = make_pr(tmp_path, {"problems/selftest/statement.md": "# new wording\n"}, prepare=with_solution)
     oks, errors, rv = problem_check(tmp_path, pr, check_approvals=False)
