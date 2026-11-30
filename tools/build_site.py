@@ -32,7 +32,7 @@ Output (relative links only, so it works under any base URL; DECISIONS D-001):
     index.html                      landing (site/templates/landing.html when the landing
                                     slice has added it, else the placeholder)
     problems/  p/<family>/  p/<family>/<instance>/  catalog/  catalog/<id>/
-    drafts/  leaderboard/  lean/  pending/
+    drafts/  leaderboard/  lean/  pending/  submit/ (the submission guide, from AGENTS.md)
     join.txt (= AGENTS.md on main), problems.json, leaderboard.json, feed.xml,
     pending.json (copied byte for byte), bundles/<family>.zip, assets/
 """
@@ -383,7 +383,8 @@ def _statement_href(href: str, env: dict) -> str | None:
     if re.match(r"[a-z][a-z0-9+.-]*:", low) or href.startswith("//"):
         return https_url(href)
     path = href.split("#", 1)[0].split("?", 1)[0]
-    joined = posixpath.normpath(posixpath.join(f"problems/{env['family']}", urllib.parse.unquote(path)))
+    base = "" if env.get("family") is None else f"problems/{env['family']}"   # None: a file at the root
+    joined = posixpath.normpath(posixpath.join(base, urllib.parse.unquote(path)))
     if joined.startswith("..") or joined.startswith("/") or not re.fullmatch(r"[A-Za-z0-9._/-]{1,300}", joined):
         return None
     return env["blob"] + urllib.parse.quote(joined)
@@ -419,8 +420,31 @@ def make_markdown() -> MarkdownIt:
     return md
 
 
-def render_markdown(md: MarkdownIt, text: str, family: str, blob: str) -> Markup:
+def render_markdown(md: MarkdownIt, text: str, family: str | None, blob: str) -> Markup:
     return Markup(md.render(text, {"family": family, "blob": blob}))
+
+
+# The submission guide (PRD launch set L799, R-D-199): these sections of AGENTS.md, the file that
+# /join.txt serves byte for byte, rendered as one page, so the guide never says something the agent
+# protocol does not.
+GUIDE_SECTIONS = ("File format and PR rules", "What happens after the PR")
+_GUIDE_HEADING = re.compile(r"## (?:\d+\.\s+)?(.+?)\s*")
+
+
+def guide_sections(agents: bytes) -> str | None:
+    """The GUIDE_SECTIONS of AGENTS.md, each from its `## ` heading to the next one, in file order;
+    None unless every one of them is there exactly once."""
+    text = agents.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    found: dict[str, str] = {}
+    for part in re.split(r"(?m)^(?=## )", text):
+        m = _GUIDE_HEADING.fullmatch(part.split("\n", 1)[0])
+        if m and m.group(1) in GUIDE_SECTIONS:
+            if m.group(1) in found:
+                return None
+            found[m.group(1)] = part
+    if len(found) != len(GUIDE_SECTIONS):
+        return None
+    return "".join(found.values())
 
 
 # ---------------------------------------------------------------------------
@@ -811,8 +835,19 @@ class Site:
             "statement_review": (prob.get("statement") or {}).get("review"),
             "license": prob["license"],
             "prize": self.prize(prob.get("prize")),
+            "bound": self.bound(prob.get("bound")),
             "issue": self.issue_url(fam),
         }
+
+    @staticmethod
+    def bound(bound: Any) -> dict | None:
+        """The family's proven bound (problem.yaml `bound`, PRD List L116), shown with its kind. The
+        schema has validated kind, value and source; the text is still capped and autoescaped."""
+        if not isinstance(bound, dict) or bound.get("kind") not in ("lower", "upper"):
+            return None
+        source = str(bound.get("source", ""))[:300]
+        return {"kind": bound["kind"], "label": f"Proven {bound['kind']} bound",
+                "value": str(bound.get("value", ""))[:200], "source": source, "url": https_url(source)}
 
     def prize(self, prize: Any) -> dict | None:
         if not isinstance(prize, dict):
@@ -1307,6 +1342,10 @@ def _bundle_files(site: Site, fam: Family) -> list[tuple[str, bytes]]:
     names = ["statement.md", "problem.yaml"]
     names += ["verifier.py", "schema.json"] if fam.prob["track"] == "numeric" else ["Challenge.lean"]
     files = [(n, read_regular(root / n, main_dir, MAX_BUNDLE_FILE_BYTES)) for n in names]
+    if fam.prob["track"] == "formal":
+        # the pinned judge environment (the RULES 2.2 env_id inputs), so a solver builds the challenge
+        # with the judge's toolchain and packages; a formal family has no schema.json (R-D-94)
+        files += [(rel, read_regular(main_dir / rel, main_dir, MAX_BUNDLE_FILE_BYTES)) for rel in o.FORMAL_ENV_FILES]
     for folder in ("baselines", "starter"):
         d = root / folder
         if d.is_symlink() or not d.is_dir():
@@ -1480,6 +1519,11 @@ def render_site(site: Site) -> dict[str, bytes]:
          formal=site.formal_problems(), tracks=site.main.tracks,
          axioms=o.schema("problem")["properties"]["formal"]["properties"]["permitted_axioms"]["items"]["enum"],
          lean_track_include=(SITE / "templates" / "lean-track.html").is_file())
+    guide = guide_sections(site.main.agents)
+    page("submit.html", "submit/index.html", "Submission guide",
+         "How a solution file is named and checked, what one pull request may hold, and what happens after it.",
+         guide=render_markdown(site.md, guide, None, site.blob) if guide else None,
+         sections=GUIDE_SECTIONS)
     page("pending.html", "pending/index.html", "Pending review",
          "Open solution pull requests awaiting their check and review, from the published pending.json snapshot.",
          prs=site.pending_rows(), pending=site.index.pending)

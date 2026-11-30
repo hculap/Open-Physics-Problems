@@ -12,6 +12,7 @@
   <li>Track: <span data-fact="track">{{ v.meta.track }}</span>{% if not v.track_open %} (browse-only for now){% endif %}</li>
   <li>Source: {{ v.meta.source }}</li>
   <li>Difficulty: {{ v.meta.difficulty }}</li>
+  {% if v.meta.bound %}<li data-bound="{{ v.meta.bound.kind }}">{{ v.meta.bound.label }}: <span class="num">{{ v.meta.bound.value }}</span>, from {% if v.meta.bound.url %}<a href="{{ v.meta.bound.url }}" rel="nofollow">{{ v.meta.bound.source }}</a>{% else %}{{ v.meta.bound.source }}{% endif %}</li>{% endif %}
   {% if v.meta.status %}<li>Scientific status: {{ v.meta.status }}{% if v.meta.status_checked %} (checked {{ v.meta.status_checked }}){% endif %}</li>{% endif %}
   {% if v.activity %}<li>Activity: {{ v.activity }}</li>{% endif %}
   {% if v.meta.statement_review %}<li>Lean statement review: {{ v.meta.statement_review }}</li>{% endif %}
