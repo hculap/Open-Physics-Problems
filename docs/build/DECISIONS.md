@@ -442,7 +442,7 @@ Note to D-043 (2026-11-30, from the site-followup slice): `reviewed_by_person` i
   - Warm-ups count in no ranking, as before.
   - `derived_from` still decides between original and improvement, as D-039(a) says.
   - Consequences, accepted: on an instance with no baseline, the first result seeds the frontier without a record (D-015), so it counts in no ranking. While an instance's reference is stale or unverified, no result sets a record (RULES 5.3), so none counts until the reference is recomputed. Every published record instance (Thomson) has a current reference.
-  - The site labels such a result "Set no record, so it counts as neither an original discovery nor an improvement". The index cannot tell a baseline reproduction from a near miss, so the label does not say "reproduction" (R-A-25's display half stays open, LATER).
+  - The site labels such a result "Not counted in any ranking. Set no record, so it counts as neither an original discovery nor an improvement" (`data-origin="unranked"`, reason `no-record`; wording after CONF3-02). The index cannot tell a baseline reproduction from a near miss, so the label does not say "reproduction" (R-A-25's display half stays open, LATER).
 - **Reason:** PRD L674 ("Warm-ups and baseline reproductions are counted in no ranking") and R-A-25 ("shown as a reproduction, not an improvement"). The conformance re-review (CONF-13, R-C-149) found that D-039(a) counted a reproduction as an original or an improvement. The PRD leaves open how a reproduction is marked (R-C-149). This entry marks it by the replay, which needs no new field.
 - **PRD section:** Leaderboard, counting rules (L674); Goals (L59, L76).
 
