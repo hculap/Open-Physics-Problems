@@ -2986,12 +2986,16 @@ def _issue_lines(pid: str, path: str | None, sha: str | None, spec: str, outcome
     return lines
 
 
-def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[Any], records: list[tuple[str, dict]],
-                 run_id: str, run_url: str, run_created_at: str, api: GitHub | None,
-                 recomputed: dict[str, str] | None = None) -> Writes:
+def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[tuple[str | None, Any]],
+                 records: list[tuple[str, dict]], run_id: str, run_url: str, run_created_at: str,
+                 api: GitHub | None, recomputed: dict[str, str] | None = None) -> Writes:
     """Everything one record/audit/reference run adds, validated, before anything is pushed. An API
     error raises (first_seen never falls back). For a reference run, `recomputed` maps each problem id
-    to the payload hash the write job computed itself from a fresh download (RULES 3.2)."""
+    to the payload hash the write job computed itself from a fresh download (RULES 3.2).
+
+    `reports` pairs each report with the track of the job directory it came from (`_gather_reports`).
+    SR2-01: a report counts only for a target of that track, and a target named by two or more such
+    reports gets nothing written and an issue, whichever of them would validate."""
     if not RUN_ID.fullmatch(run_id):
         raise CIError("records are written only by GitHub runs (run_id gh-<run>-<attempt>)")
     if tdoc["kind"] == "pr-check":
@@ -3000,24 +3004,40 @@ def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[Any], reco
         raise CIError("a reference record needs the payload hash recomputed by the write job")
     w = Writes()
     by_key = {(_report_path(main, tdoc["kind"], t), t["sha256"]): t for t in tdoc["targets"]}
-    done = set()
     prio = Priority(api) if api is not None else None
     existing = {p for p, _ in records}
-    for n, rep in enumerate(reports):
+    bound: dict[tuple, list[int]] = {}
+    for n, (track, rep) in enumerate(reports):
         key = (rep.get("path"), rep.get("submission_sha256")) if isinstance(rep, dict) else None
         t = by_key.get(key) if key else None
         if t is None:
             w.rejected.append(f"report {n}: names no planned target")
             continue
-        if key in done:
-            w.rejected.append(f"report {n}: a second report for one target")
+        if track != t["track"]:
+            w.rejected.append(f"report {n} ({t['problem_id']}): not from the job that judges {t['track']} targets")
             continue
+        bound.setdefault(key, []).append(n)
+    single: dict[int, dict] = {}
+    for key, ns in bound.items():
+        t = by_key[key]
+        if len(ns) == 1:
+            single[ns[0]] = t
+            continue
+        w.rejected.append(f"reports {', '.join(map(str, ns))} ({t['problem_id']}): {len(ns)} reports for one "
+                          "target; nothing is written for it")
+        w.issues.append((f"duplicate reports: {t['problem_id']} {o.bare_hex(t['sha256'])[:12]}", [
+            f"- problem: `{t['problem_id']}`", f"- target path: `{t['path']}`", f"- submission: `{t['sha256']}`",
+            f"- {len(ns)} reports from the {t['track']} judge job name this target; none of them was used",
+            f"- run: {run_url}",
+            "\nOpened by the trusted writing job from validated data only. Nothing was written for this "
+            "target; the next run plans it again."]))
+    for n in sorted(single):
+        t, rep = single[n], reports[n][1]
         try:
             check_report(rep, t, tdoc["kind"], main, main_sha, tdoc["head_sha"])
         except Rejected as exc:
             w.rejected.append(f"report {n} ({t['problem_id']}): {exc}")
             continue
-        done.add(key)
         stored = o.stored_manifest(main, t["problem_id"], main_sha)
         spec = stored["spec_id"]
         w.manifests[o.manifest_path(spec)] = stored
@@ -3123,15 +3143,30 @@ def _issues_for(w: Writes, doc: dict, rpath: str, records: list[tuple[str, dict]
                              _issue_lines(pid, sub["path"], sub["sha256"], spec, res["outcome"], res.get("code"), run_url, rpath)))
 
 
-def _gather_reports(d: Path) -> list[Any]:
-    out = []
+# SR2-01: the directories under --reports that the judge jobs' artifacts are downloaded into, and the
+# track whose targets their reports may name (record.yml `write`, audit.yml `report`; cmd_verdict reads
+# the same two). lean-reports is uploaded by a job that runs submission code, so its reports never
+# count for a numeric target, and no other directory counts at all.
+REPORT_DIRS = ((re.compile(r"numeric-reports(?:-[0-9]{1,2})?"), "numeric"), (re.compile(r"lean-reports"), "formal"))
+
+
+def _report_track(rel: Path) -> str | None:
+    top = rel.parts[0] if len(rel.parts) > 1 else ""
+    return next((track for pat, track in REPORT_DIRS if pat.fullmatch(top)), None)
+
+
+def _gather_reports(d: Path) -> list[tuple[str | None, Any]]:
+    """Every report file under `d`, with the track of the job directory it lies in (None: no judge
+    job's directory). An unparseable report is None."""
+    out: list[tuple[str | None, Any]] = []
     if d.is_dir():
         for f in sorted(d.rglob("*.json")):
             if f.is_file() and not f.is_symlink():
+                track = _report_track(f.relative_to(d))
                 try:
-                    out.append(o.load_untrusted_json(f.read_bytes(), MAX_REPORT_BYTES))
+                    out.append((track, o.load_untrusted_json(f.read_bytes(), MAX_REPORT_BYTES)))
                 except o.ContractError:
-                    out.append(None)
+                    out.append((track, None))
     return out
 
 
@@ -3167,7 +3202,7 @@ def write_run(a, env, api, expect_kinds: tuple[str, ...], title: str) -> int:
         for t in tdoc["targets"]:
             _, payload = reference_payload(main, t["problem_id"], a.fetch, a.converter)
             recomputed[t["problem_id"]] = o.sha256_id(payload)
-    writes = build_writes(main, main_sha, tdoc, [r if r is not None else {} for r in reports], records,
+    writes = build_writes(main, main_sha, tdoc, [(tr, r if r is not None else {}) for tr, r in reports], records,
                           ev.run_id, ev.run_url, created, api, recomputed)
     planned = {(t["path"], t["sha256"]) for t in tdoc["targets"]}
     missing = len(planned) - (len(writes.files))
@@ -3464,12 +3499,14 @@ def cmd_audit_report(a, env, api) -> int:
     code = write_run(a, env, api, ("audit",), "audit report")
     policy = o.load_path_policy(Path(a.main))
     tdoc = load_targets(Path(a.plan), policy, check_files=False)
-    got = {(r.get("path"), r.get("submission_sha256")) for r in _gather_reports(Path(a.reports)) if isinstance(r, dict)}
-    missing = [t for t in tdoc["targets"] if t["track"] == "numeric"
-               and (_report_path(Path(a.main), tdoc["kind"], t), t["sha256"]) not in got]
+    # SR2-03: every track counts, and a report counts only from its track's job directory (SR2-01)
+    got = {(r.get("path"), r.get("submission_sha256"), track) for track, r in _gather_reports(Path(a.reports))
+           if isinstance(r, dict)}
+    missing = [t for t in tdoc["targets"]
+               if (_report_path(Path(a.main), tdoc["kind"], t), t["sha256"], t["track"]) not in got]
     if missing:
         summary(env, [f"- environment failure: {len(missing)} audit target(s) have no report "
-                      "(a partition did not finish); nothing is revoked"])
+                      "(a partition or the Lean rejudge did not finish); nothing is revoked"])
         return 1
     return code
 
