@@ -170,7 +170,7 @@
           },
           "reviewed_by_person": {
             "type": "boolean",
-            "description": "DECISIONS D-040 (c): true only for `state: reviewed`; false whenever the file's `published_by.read_by_person` is false, and such an item's page and list row carry the label"
+            "description": "DECISIONS D-040 (c), D-043: true exactly for `state: reviewed`. A published item is false, and its page and list row carry the label when its `published_by.read_by_person` is false"
           },
           "known_gaps": {
             "type": "array",
@@ -318,7 +318,7 @@
           },
           "reviewed_by_person": {
             "type": "boolean",
-            "description": "DECISIONS D-040 (c): true only for `state: reviewed`; false whenever the file's `published_by.read_by_person` is false, and such an item's page and list row carry the label"
+            "description": "DECISIONS D-040 (c), D-043: true exactly for `state: reviewed`. A published item is false, and its page and list row carry the label when its `published_by.read_by_person` is false"
           },
           "known_gaps": {
             "type": "array",
