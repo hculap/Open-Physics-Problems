@@ -1,0 +1,24 @@
+id: physlib-restricted-lorentz-group-connected
+title: "Lean proof: the restricted Lorentz group is connected"
+kind: unverifiable
+fields: [relativity, mathematical-physics]
+source_kind: physlib
+state: draft
+status: open
+status_note: >-
+  What is missing is a Lean proof in Physlib. This entry makes no claim that the mathematical
+  statement itself is open.
+summary: >-
+  Physlib, a Lean 4 library of formalized physics, states as a semiformal result with no proof
+  (tag FXNL5) that the restricted Lorentz group is connected. A lemma in the same file already
+  takes this connectedness as a hypothesis and derives from it that the restricted group equals
+  the connected component of the identity. The item is a formalization task: the statement has to
+  be proved in Lean.
+sources:
+  - "https://physlib.io/todo"
+  - "https://github.com/leanprover-community/physlib/blob/master/Physlib/Relativity/LorentzGroup/Restricted/Basic.lean#L61"
+verifiable_slice: >-
+  A Lean challenge on the formal track: Physlib's statement fixed as a challenge, reviewed as
+  provisional, with proofs judged by the comparator.
+status_checked: 2026-11-30
+added_by: agent
