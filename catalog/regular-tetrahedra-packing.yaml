@@ -1,0 +1,24 @@
+id: regular-tetrahedra-packing
+title: "Densest packing of regular tetrahedra"
+kind: unverifiable
+fields: [condensed-soft-matter, mathematical-physics]
+state: draft
+status: needs-refresh
+status_note: >-
+  The newest source read for this entry is the 2010 paper. Whether its density is still the best
+  known, and whether optimality has been settled since, has not been checked against later work.
+summary: >-
+  Chen, Engel and Glotzer (2010) present a packing of regular tetrahedra with density
+  4000/4671 = 0.856347..., which they call the densest known. It is crystalline, with a unit cell
+  of four tetrahedra forming two triangular dipyramids (dimer clusters), and it has maximal
+  density within a three-parameter family of dimer packings. Their numerical compressions suggest
+  that it may be optimal at least for small cells; the paper does not prove optimality among all
+  packings.
+sources:
+  - "https://arxiv.org/abs/1001.0586"
+verifiable_slice: >-
+  A periodic packing given exactly (a cell and the positions of the tetrahedra), checked in exact
+  rational arithmetic for overlaps and for its density; a density above 4000/4671 would be a new
+  record.
+status_checked: 2026-11-30
+added_by: agent

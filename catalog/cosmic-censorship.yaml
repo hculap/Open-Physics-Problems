@@ -1,0 +1,26 @@
+id: cosmic-censorship
+title: "Cosmic censorship: can naked singularities form from generic initial data?"
+kind: unverifiable
+fields: [relativity, mathematical-physics]
+source_kind: published-list
+state: draft
+status: open
+summary: >-
+  Penrose's cosmic censorship hypothesis says, roughly, that for Einstein's equations with
+  physical matter no naked singularity, one from whose neighbourhood light can escape to
+  infinity, develops generically from regular initial data. Coley's 2017 survey distinguishes a
+  weak version (no naked singularities for generic initial data, whose correct formulation is not
+  even known) from a strong version (a generic solution cannot be continued beyond its Cauchy
+  horizon), and poses proving weak cosmic censorship as an open problem. Christodoulou proved weak
+  cosmic censorship for spherically symmetric Einstein–scalar field spacetimes, where naked
+  singularities can develop from regular data but are unstable under perturbations. Baez and the
+  Wikipedia list also give the hypothesis as unproven.
+sources:
+  - "https://arxiv.org/abs/1710.02105"
+  - "https://math.ucr.edu/home/baez/open_questions.html"
+  - "https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics"
+verifiable_slice: >-
+  None for the conjecture as a whole, which still lacks an agreed precise statement. Slices would
+  be precise special cases stated in Lean; none is proposed yet.
+status_checked: 2026-11-30
+added_by: agent

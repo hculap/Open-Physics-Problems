@@ -1,0 +1,24 @@
+id: lennard-jones-clusters
+title: "Lowest-energy Lennard-Jones clusters"
+kind: unverifiable
+fields: [condensed-soft-matter]
+source_kind: ccd
+state: draft
+status: open
+status_note: >-
+  The database page does not claim that the tabulated minima are proven global minima.
+summary: >-
+  The Cambridge Cluster Database calls Lennard-Jones clusters a much-studied test system for
+  global optimization and tabulates the lowest-energy structures found for N = 3 to 150 atoms,
+  with links to tables kept by Xueguang Shao that reach N = 1610. Most of these structures are
+  based on the Mackay icosahedron; the exceptions include a face-centred-cubic truncated
+  octahedron at N = 38 and Marks decahedra at N = 75–77 and 102–104. The page asks anyone who
+  improves on a listed result to email its author so the database can be updated.
+sources:
+  - "https://www-wales.ch.cam.ac.uk/~wales/CCD/jon/structures/LJ.html"
+verifiable_slice: >-
+  A numeric record family on the Thomson pattern: N points in space, scored by a certified
+  enclosure of the Lennard-Jones energy with no constraints, against the published value for that
+  N. Small N would serve as warm-ups.
+status_checked: 2026-11-30
+added_by: agent
