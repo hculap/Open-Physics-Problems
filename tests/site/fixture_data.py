@@ -20,7 +20,6 @@ tests/site/data/.
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import sys
 from pathlib import Path
@@ -47,16 +46,11 @@ AGENTS_MD = ("# Agent protocol (site test fixture)\r\n\r\n"
              "Synthetic AGENTS.md for the site tests – the real file is written by the docs slice.  \n"
              "Trailing spaces, a CRLF line and a non-ASCII dash check that join.txt is copied byte for byte.\n")
 
-def _path_policy() -> str:
-    """The frozen contracts/path-policy.yaml with its track switches fixed (build_site reads only
-    `tracks`; build_index needs the whole policy for the chained build in test_chain.py)."""
-    real = (REPO / "contracts" / "path-policy.yaml").read_text(encoding="utf-8")
-    fixed, n = re.subn(r"(?m)^tracks:\n(?:  .*\n)+", "tracks:\n  numeric: open\n  formal: browse-only\n", real)
-    assert n == 1, "contracts/path-policy.yaml has no tracks block"
-    return "# Site test fixture: the frozen path policy, track switches fixed.\n" + fixed
-
-
-PATH_POLICY = _path_policy()
+# A snapshot of contracts/path-policy.yaml with its track switches fixed (build_site reads only
+# `tracks`; build_index needs the whole policy for the chained build in test_chain.py). It is a
+# file of its own, not read from contracts/ at import, so an edit to the live policy never moves
+# the fixture main_sha and leaves tests/site/data/ stale.
+PATH_POLICY = (HERE / "path-policy.yaml").read_text(encoding="utf-8")
 
 VERIFIER = """# /// script
 # requires-python = ">=3.12"
