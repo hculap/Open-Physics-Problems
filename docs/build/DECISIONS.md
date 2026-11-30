@@ -355,3 +355,11 @@ Note to D-036: the hosting account was connected on 2026-11-30 with Szymon's OK 
   - It carries the D-040 beta note: no person has reviewed the content yet.
 - **Reason:** Szymon's request.
 - **PRD section:** Landing and problem pages; Summary; Problem and thesis.
+
+## D-043 The "Not reviewed by a person" label applies only to `state: published`
+- **Decision:**
+  - The label, and `reviewed_by_person: false` in `problems.json`, apply only to an item whose state is `published` and whose `published_by.read_by_person` is false.
+  - `state: reviewed` is set only through a person's review decision (RULES 1.3, D-040). It always means `reviewed_by_person: true` and no label, whatever an older `published_by` block says.
+  - So a page never carries both the "Scientifically reviewed" badge and "Not reviewed by a person".
+- **Reason:** contract question from the site-followup slice. Leaving the old block in place would put both statements on one page.
+- **PRD section:** Landing and problem pages. D-040(c).
