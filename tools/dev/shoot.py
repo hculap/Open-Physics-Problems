@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import datetime
 import gzip
 import http.server
 import json
@@ -51,6 +52,7 @@ import platform
 import shutil
 import socketserver
 import statistics
+import subprocess
 import sys
 import tempfile
 import threading
@@ -903,9 +905,21 @@ JS_SIM = r"""() => {
 # evidence: screenshots, recordings and numbers for the design critic
 # ---------------------------------------------------------------------------
 
+def source_state() -> dict:
+    """The commit the evidence was taken from, and whether the landing's files differed from it."""
+    def git(*args: str) -> str:
+        r = subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True, timeout=30)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    paths = ["site", "tools/build_site.py", "tools/dev/shoot.py"]
+    return {"commit": git("rev-parse", "HEAD") or None,
+            "uncommitted_changes_in": [line[3:] for line in git("status", "--porcelain", "--", *paths).splitlines()]}
+
+
 def evidence(site: Path, out: Path, frames: int = 6, gap_ms: int = 450) -> dict:
     from playwright.sync_api import sync_playwright  # noqa: PLC0415
-    summary: dict = {"playwright": PLAYWRIGHT_PIN, "machine": platform.machine(), "install": INSTALL_CMD,
+    summary: dict = {"command": "uv run tools/dev/shoot.py evidence", "source": source_state(),
+                     "generated_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                     "playwright": PLAYWRIGHT_PIN, "machine": platform.machine(), "install": INSTALL_CMD,
                      "fixture": "tests/site fixture index (synthetic data, not real problems)", "variants": {}}
     field_js = (site / "assets" / "field.js").read_bytes()
     summary["script_gzip6_bytes"] = len(gzip.compress(field_js, compresslevel=6, mtime=0))
