@@ -242,3 +242,102 @@ def check_n8(ctx):
 
 
 IMPLEMENTATIONS.update({"N8": check_n8})
+
+
+SITE_PATHS = ["tests/site"]
+
+
+def _real_build(ctx, td: Path, judges_blocked: bool):
+    """Build the index and the site from this checkout's main (and origin/records when it exists).
+    Returns (ok, detail, evidence, out_dir)."""
+    import json
+    import os
+    import time
+    evidence = []
+    main, rec, idx, out = td / "main", td / "records", td / "index", td / "site"
+    w = ctx.sh(["git", "worktree", "add", "-q", "--detach", str(main), "HEAD"])
+    if w.returncode != 0:
+        return False, "could not check out HEAD", evidence, None
+    has_rec = ctx.sh(["git", "fetch", "-q", "origin", "+refs/heads/records:refs/remotes/origin/records"]).returncode == 0
+    args = ["uv", "run", "tools/build_index.py", "--main", str(main), "--out", str(idx)]
+    if has_rec:
+        ctx.sh(["git", "worktree", "add", "-q", "--detach", str(rec), "origin/records"])
+        args += ["--records", str(rec)]
+    evidence.append(f"records branch present: {has_rec}")
+    b = ctx.sh(args, timeout=900)
+    if b.returncode != 0:
+        return False, f"build_index failed (exit {b.returncode})", evidence, None
+    log = td / "s1.log"
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR") if k in os.environ}
+    if judges_blocked:
+        env.update({"PYTHONPATH": str(REPO / "tests" / "site" / "s1_blocker"), "OPP_S1_LOG": str(log)})
+    t0 = time.monotonic()
+    s = ctx.sh(["uv", "run", "tools/build_site.py", "--main", str(main), "--index", str(idx), "--out", str(out)],
+               timeout=900, env=env)
+    secs = time.monotonic() - t0
+    evidence.append(f"build_site exit {s.returncode}; wall time under 300 s: {secs < 300}")
+    if s.returncode != 0:
+        evidence += [f"stderr: {l}" for l in s.stderr.decode(errors="replace").splitlines()[-15:]]
+        return False, f"build_site failed (exit {s.returncode})", evidence, None
+    if judges_blocked:
+        events = [json.loads(l) for l in log.read_text().splitlines()] if log.exists() else []
+        active = any(e["event"] == "harness-active" for e in events)
+        starts = [e for e in events if e["event"] not in ("harness-active", "blocked-import")]
+        bad = [e for e in starts if not ((e.get("argv") or [None])[0] == "git" and "rev-parse" in (e.get("argv") or []))]
+        blocked = [e for e in events if e["event"] == "blocked-import"]
+        evidence += [f"judge blocker active: {active}", f"process starts: {len(starts)} (only git rev-parse allowed)",
+                     f"blocked judge imports: {len(blocked)}"]
+        if not active or bad or blocked:
+            return False, "the site build started an unexpected process or imported a judge", evidence, None
+        if secs >= 300:
+            return False, f"the build took {secs:.0f} s (limit 300 s)", evidence, None
+    pages = sorted(str(p.relative_to(out)) for p in out.rglob("*.html"))
+    evidence.append(f"pages built: {len(pages)}")
+    return True, "ok", evidence, out
+
+
+def check_s1(ctx):
+    Outcome, PASS, FAIL = _types()
+    unit = pytest_marker(ctx, "S1", ["test_positive_control_the_harness_refuses_a_judge_module",
+                                     "test_build_from_the_fixture_records_with_judges_unavailable",
+                                     "test_scaled_build_finishes_in_under_five_minutes"], SITE_PATHS)
+    evidence = [f"unit: {e}" for e in unit.evidence]
+    if unit.status != PASS:
+        return Outcome(FAIL, f"tests: {unit.detail}", evidence=evidence)
+    with tempfile.TemporaryDirectory() as td:
+        try:
+            ok, detail, ev, _ = _real_build(ctx, Path(td), judges_blocked=True)
+        finally:
+            ctx.sh(["git", "worktree", "prune"])
+    evidence += [f"real build: {e}" for e in ev]
+    if not ok:
+        return Outcome(FAIL, f"real build: {detail}", evidence=evidence)
+    return Outcome(PASS, "fixture and scaled builds pass with judges blocked; the real build from main runs no judge "
+                         "and finishes in under 5 minutes", evidence=evidence)
+
+
+def check_s4(ctx):
+    Outcome, PASS, FAIL = _types()
+    unit = pytest_marker(ctx, "S4", ["test_every_internal_link_and_anchor_resolves", "test_join_txt_is_byte_identical_to_agents_md",
+                                     "test_served_json_validates_and_is_the_index_copy", "test_feed_is_a_valid_rss_2_feed",
+                                     "test_drafts_are_outside_every_counter_and_only_in_the_draft_queue"], SITE_PATHS)
+    evidence = [f"unit: {e}" for e in unit.evidence]
+    if unit.status != PASS:
+        return Outcome(FAIL, f"tests: {unit.detail}", evidence=evidence)
+    with tempfile.TemporaryDirectory() as td:
+        try:
+            ok, detail, ev, out = _real_build(ctx, Path(td), judges_blocked=False)
+            evidence += [f"real build: {e}" for e in ev]
+            if not ok:
+                return Outcome(FAIL, f"real build: {detail}", evidence=evidence)
+            same = (out / "join.txt").read_bytes() == (REPO / "AGENTS.md").read_bytes()
+            evidence.append(f"real /join.txt equals AGENTS.md: {same}")
+            if not same:
+                return Outcome(FAIL, "/join.txt differs from AGENTS.md", evidence=evidence)
+        finally:
+            ctx.sh(["git", "worktree", "prune"])
+    return Outcome(PASS, "links, join.txt, JSON, feed and draft exclusion hold on fixtures and on the real build",
+                   evidence=evidence)
+
+
+IMPLEMENTATIONS.update({"S1": check_s1, "S4": check_s4})

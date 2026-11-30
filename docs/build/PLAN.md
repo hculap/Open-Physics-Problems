@@ -21,7 +21,7 @@ Only the owner edits a path. The lead owns integration and anything not listed.
 | site | B | `tools/build_site.py`, `site/templates/` (except `landing.html`), `site/assets/site.css`, `site/assets/tables.js`, `site/assets/fonts/`, `tests/site/`, bundles | index | 4 |
 | landing | B | `site/templates/landing.html`, `site/assets/field.js`, landing section of `site/assets/site.css` (after site merges), `tests/landing/`, `tools/dev/shoot.py` | site | 4 |
 | catalog | B | `catalog/*.yaml` (all `state: draft`), `tools/dev/catalog_check.py` | contracts | 4 |
-| lean | C | `formal/`, `problems/selftest-lean/`, `problems/<formal families>/`, `tools/judge_lean.py`, `tests/lean/`, `tests/lean_judge/`, `.github/workflows/lean-judge.yml` (reusable), Lean parts of `tools/opp.py` via a patch the cli owner merges, `site/templates/lean-track.html` | lean-spike, cli | 4 |
+| lean | C | `formal/`, `problems/selftest-lean/`, `problems/<formal families>/`, `tools/judge_lean.py`, `tests/lean/`, `tests/lean_judge/`, `.github/workflows/lean-judge.yml` (reusable), Lean parts of `tools/opp.py` via a patch the cli owner merges | lean-spike, cli | 4 |
 | docs | lead | `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `LICENSE*`, `docs/build/` | all | 4–7 |
 | acceptance | lead | `tools/dev/accept.py`, `tools/dev/checks/` | all | 2–6 |
 

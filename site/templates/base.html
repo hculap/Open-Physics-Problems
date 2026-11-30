@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if title == "Open Physics Problems" %}{{ title }}{% else %}{{ title }} · Open Physics Problems{% endif %}</title>
+<meta name="description" content="{{ description }}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Open Physics Problems">
+<meta property="og:title" content="{{ title }}">
+<meta property="og:description" content="{{ description }}">
+{% if canonical %}
+<link rel="canonical" href="{{ canonical }}">
+<meta property="og:url" content="{{ canonical }}">
+{% endif %}
+{% if noindex %}
+<meta name="robots" content="noindex">
+{% endif %}
+<link rel="stylesheet" href="{{ root }}assets/site.css">
+{% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}page{% endblock %}">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <nav class="nav" aria-label="Site">
+    <a class="brand" href="{{ root }}">Open Physics Problems</a>
+    <ul>
+      <li><a href="{{ root }}problems/">Problems</a></li>
+      <li><a href="{{ root }}catalog/">Catalog</a></li>
+      <li><a href="{{ root }}leaderboard/">Leaderboard</a></li>
+      <li><a href="{{ root }}lean/">Lean track</a></li>
+      <li><a href="{{ root }}pending/">Pending review</a></li>
+      <li><a href="{{ root }}join.txt">join.txt</a></li>
+    </ul>
+  </nav>
+</header>
+<main id="main">
+{% block main %}{% endblock %}
+</main>
+<footer class="site-footer">
+  <div class="footer-cols">
+    <div>
+      <p><a href="{{ repo_url }}">GitHub repository</a> · <a href="{{ root }}drafts/">Draft queue</a> · <a href="{{ root }}join.txt">Agent protocol</a></p>
+      <p>Data: <a href="{{ root }}problems.json">problems.json</a> · <a href="{{ root }}leaderboard.json">leaderboard.json</a> · <a href="{{ root }}feed.xml">feed.xml</a>{% if has_pending %} · <a href="{{ root }}pending.json">pending.json</a>{% endif %}</p>
+    </div>
+    <div>
+      <p>Licenses: each problem's text, verifier and data carry the license named on its page (CC-BY-4.0 or Apache-2.0); see the repository for the code. Fonts: IBM Plex, <a href="{{ root }}assets/fonts/OFL-IBM-Plex-Sans.txt">SIL Open Font License</a>.</p>
+      <p>This site is not affiliated with the sources it lists problems from.</p>
+    </div>
+  </div>
+  <p class="provenance">Built from main <code>{{ main_sha[:12] }}</code>{% if records_sha %} and records <code>{{ records_sha[:12] }}</code>{% else %}, no records{% endif %}; index generated {{ generated }}.</p>
+</footer>
+{% block scripts %}{% endblock %}
+</body>
+</html>

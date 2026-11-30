@@ -168,3 +168,13 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
   - `opp get` copies from a clone. The bundle download (R-D-86, R-D-117) is not built and goes to the handover.
 - **Reason:** the brief's wording (`run_id`, `unsandboxed: true`) does not fit the frozen receipt schema, so the cli slice used the schema's own fields.
 - **PRD section:** Downloads, scripts and agent instructions; Agent protocol.
+
+## D-029 Site contract points settled at the site merge
+- **Decision:**
+  - **Math (R-D-50):** formulas are emitted as escaped TeX in `span.math` / `div.math-display`, with no KaTeX bundle. Vendoring KaTeX needs a second stylesheet and more font families, which conflicts with the single-CSS, two-family budget in brief section 7. This is a deviation, listed in the handover.
+  - **EinsteinArena links (R-D-218):** not built, because no contract field carries external results per instance. Listed in the handover.
+  - **Repository name:** the site takes it from `pending.json` (always present in `build-deploy`), and the index uses the constant `REPOSITORY` in `tools/build_index.py`. Both change when the repository moves to an organization; this is a handover step.
+  - **Feed and self-tests:** the feed is RSS 2.0. The deployed index is built without `--include-selftest`; self-test instances still appear in `leaderboard.json` (RULES 7), so the self-test page shows the W5 record without being linked.
+  - **Lean page:** the site's `lean.html` serves `/lean/` and says browse-only while `tracks.formal` is browse-only. `lean-track.html` is dropped from the lean slice's paths.
+- **Reason:** the site slice's contract questions 1–11. The rest (prize shape, problems.json `url`/`bundle`, evaluation `env_id`, `issue` null, warm-up counts) are rendered as the frozen schemas give them.
+- **PRD section:** Site; Leaderboard.
