@@ -1754,7 +1754,9 @@ def test_a_review_flood_before_the_merge_is_stuck_and_the_alert_names_the_review
     (issue,) = api.posts("/issues")
     body = issue["body"]
     assert f"- the read that stopped: {read}" in body, body
-    assert f"more than {ci.REVIEW_PAGES} pages ({ci.REVIEW_PAGES * 100} reviews) submitted before the merge" in body
+    assert (f"the review listing has {ci.REVIEW_PAGES} or more full pages (at least {ci.REVIEW_PAGES * 100:,} "
+            "reviews)") in body, body                     # SR7-03: page 11 is never read
+    assert f"more than {ci.REVIEW_PAGES} pages" not in body, body
     assert "submitted reviews cannot be deleted" in body and "block the account" in body, body
     assert "check-pr runs" not in body, body
 
@@ -2075,3 +2077,65 @@ def test_the_record_of_a_pr_with_a_late_submitted_draft_keeps_the_maintainers_ap
     (rec,) = _records_of(pl).values()
     assert rec["review"] == {"approved_by": ["hculap"], "merged_by": "hculap", "merged_at": MERGED_AT}, rec
     assert _review_calls(api) == 2
+
+
+# ---------------------------------------------------------------------------
+# SR7-03: the alert says what the writer read and why a call budget runs out
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("before", [ci.REVIEW_PAGES * 100, 5000])
+def test_the_review_alert_says_10_or_more_full_pages_never_more_than_10(tmp_path, before):
+    """SR7-03: at exactly REVIEW_PAGES full pages the alert said "more than 10 pages (1000 reviews)", though
+    page 11 is never read. It says what is known: 10 or more full pages, at least 1,000 reviews."""
+    from ci_helpers import review
+    pl = Pipeline(tmp_path)
+    plan_out, _ = pl.plan()
+    rdir = pl.judge(plan_out)
+    api = pl.api()
+    api.on("GET", f"/pulls/{PR_N}/reviews", [review(f"user{k}", "COMMENTED", pl.pr_head) for k in range(before)])
+    rc, env, api = pl.write(plan_out, rdir, api=api)
+    assert rc == 1 and pl.records() == {}
+    assert _review_calls(api) == ci.REVIEW_PAGES
+    (issue,) = api.posts("/issues")
+    assert ("- stopped at: a read limit: the review listing has 10 or more full pages (at least 1,000 reviews), "
+            "and the reviews submitted by the merge had not ended by page 10, the last the writer reads") \
+        in issue["body"], issue["body"]
+    (stuck,) = [x for x in summary_text(env).splitlines() if x.startswith("- STUCK")]
+    assert "10 or more full pages (at least 1,000 reviews)" in stuck and "more than 10" not in stuck, stuck
+
+
+def test_a_budget_spent_on_retries_says_retries_count_and_the_next_run_retries(tmp_path):
+    """SR7-03: the call budget's alert said "the same read needs as many calls on every run", but a retry
+    of a temporary error (HTTP 502, 503 or 504, or a network error) is a call too. Here every page of the
+    review listing (350 reviews before the merge) needs two retries, as GitHub._request makes them, so the
+    review read's REVIEW_PAGES calls run out on page 4: the alert says the budget ran out, that retries
+    count, and that the next run retries."""
+    from ci_helpers import review
+    pl = Pipeline(tmp_path)
+    plan_out, _ = pl.plan()
+    rdir = pl.judge(plan_out)
+    api = pl.api()
+    api.on("GET", f"/pulls/{PR_N}/reviews", [review(f"user{k}", "COMMENTED", pl.pr_head) for k in range(350)])
+    real = api._request
+
+    def two_retries(method, path, params, body):
+        if path == f"/pulls/{PR_N}/reviews":
+            for _ in range(2):
+                api._spend(f"{method} {path} (retry)")
+        return real(method, path, params, body)
+    api._request = two_retries
+    rc, env, api = pl.write(plan_out, rdir, api=api)
+    text = summary_text(env)
+    assert rc == 1 and pl.records() == {}, text
+    assert _review_calls(api) == 3, api.log                  # page 4's first retry is past the budget
+    read = f"the review listing of pull request #{PR_N}"
+    (stuck,) = [x for x in text.splitlines() if x.startswith("- STUCK")]
+    assert f"stopped on {read} (remedy: retried on the next run)" in stuck and "budget is spent" in stuck, stuck
+    (issue,) = api.posts("/issues")
+    body = issue["body"]
+    assert f"- the read that stopped: {read}" in body, body
+    assert ("- stopped at: the call budget ran out (at most 150 calls for one origin, 10 of them for its reviews; "
+            "every retry of a temporary error, HTTP 502, 503 or 504 or a network error, counts as a call)") in body
+    assert ("- remedy: the next run retries; if the budget runs out on the same read again, a maintainer looks at "
+            "what that read lists") in body, body
+    assert "as many calls on every run" not in body and "reviews cannot be deleted" not in body, body

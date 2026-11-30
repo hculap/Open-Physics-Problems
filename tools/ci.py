@@ -3707,10 +3707,12 @@ def _stop_facts(reading: tuple[str, Any] | None, exc: CIError) -> tuple[str, str
                 "only beside an earlier record, so a maintainer checks this result's records on `records`",
                 "a maintainer checks the records branch")
     if isinstance(exc, BudgetSpent):
-        return (read, f"a call budget (at most {ORIGIN_CALLS} calls for one origin, {REVIEW_PAGES} of them for its "
-                      "reviews)",
-                "none automatic: the same read needs as many calls on every run; a maintainer looks at what it lists",
-                "no automatic remedy")
+        return (read, f"the call budget ran out (at most {ORIGIN_CALLS} calls for one origin, {REVIEW_PAGES} of them "
+                      "for its reviews; every retry of a temporary error, HTTP 502, 503 or 504 or a network "
+                      "error, counts as a call)",
+                "the next run retries; if the budget runs out on the same read again, a maintainer looks at what "
+                "that read lists",
+                "retried on the next run")
     if isinstance(exc, TooManyCommits):
         return (read, f"the pull request has more than {PR_COMMIT_CAP} commits",
                 "none through the API: a merged pull request keeps its commits (the gate refuses such a pull request)",
@@ -3721,8 +3723,9 @@ def _stop_facts(reading: tuple[str, Any] | None, exc: CIError) -> tuple[str, str
                 f"a maintainer deletes the extra check-pr runs on commit {ref}; the next run retries",
                 f"delete the extra check-pr runs on commit {ref}")
     if isinstance(exc, ReadLimit) and kind == "reviews":
-        return (read, f"a read limit: more than {REVIEW_PAGES} pages ({REVIEW_PAGES * 100} reviews) submitted "
-                      "before the merge",
+        return (read, f"a read limit: the review listing has {REVIEW_PAGES} or more full pages (at least "
+                      f"{REVIEW_PAGES * 100:,} reviews), and the reviews submitted by the merge had not ended by "
+                      f"page {REVIEW_PAGES}, the last the writer reads",
                 "none through the API: submitted reviews cannot be deleted, so this target stays stuck and holds back "
                 "the record and reverify targets of its instance on every run. A maintainer can block the account so "
                 "that no more reviews come; a `revocation` decision keeps the result from being credited, but the "
