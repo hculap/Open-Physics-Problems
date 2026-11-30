@@ -1,0 +1,63 @@
+{
+  "contract": "opp-record/1",
+  "problem": "selftest/n-0002",
+  "reference": null,
+  "result": {
+    "code": null,
+    "outcome": "accepted",
+    "reason": null,
+    "score": {
+      "hi": "0.707106781186547524400844362105",
+      "lo": "0.707106781186547524400844362104"
+    },
+    "summary": {
+      "ladder_bits": [
+        128,
+        192,
+        256
+      ],
+      "max_abs_exponent": 0,
+      "min_distance": {
+        "hi": "1.414213562373095048801688724210",
+        "lo": "1.414213562373095048801688724209"
+      },
+      "n": 2,
+      "precision_bits": 128,
+      "precision_steps": 1
+    }
+  },
+  "review": {
+    "approved_by": [],
+    "merged_at": "2026-11-30T02:31:12Z",
+    "merged_by": "hculap"
+  },
+  "run": {
+    "budget_s": 60,
+    "kind": "audit",
+    "run_id": "gh-46478469752-1",
+    "seconds": 0.156,
+    "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46478469752/attempts/1"
+  },
+  "spec": {
+    "env_id": "sha256:424f639d42342d2d63ced9be2162ef4f7fef6f7cccd4fcbe65e25158c675f9af",
+    "main_sha": "2d25208e2f33a99624ffb26ce516285344f787fb",
+    "spec_id": "sha256:434053f3b4573aeeed7873056dc71b9c1e6d977d45953ce43e39e34816c102e1"
+  },
+  "submission": {
+    "author": "hculap",
+    "first_seen": "2026-11-30T02:30:09Z",
+    "first_seen_basis": "check-run",
+    "head_sha": "aa328b6710de7b21ea170e02d1b144adeef18ba8",
+    "meta": {
+      "agent": "opp-e2e-driver",
+      "derived_from": null,
+      "human_role": "none",
+      "method": "Pipeline self-test file written by tools/dev/e2e.py w5.",
+      "model": "none",
+      "notes": "e2e w5 20261130T023001Z w5"
+    },
+    "path": "problems/selftest/solutions/n-0002/hculap/2026-11-30-c4dc79b.json",
+    "pr": 3,
+    "sha256": "sha256:c4dc79b8942d919d881d2db8513a84281bf9efc7a6eb4829a3b2f17a005fb114"
+  }
+}
