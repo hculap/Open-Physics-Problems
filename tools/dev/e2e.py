@@ -72,7 +72,7 @@ LEAN_JUDGE = ".github/workflows/lean-judge.yml"
 AUDIT = ".github/workflows/audit.yml"
 
 POLL_S = 15                      # never poll faster than this
-RUN_CAP_S = 30 * 60              # per run
+RUN_CAP_S = 75 * 60              # per run: above the longest job limit in check-pr.yml (60 min) plus queueing
 JUDGE_LABEL = "judge"
 OTHER_LABEL = "selftest"         # a label that is not `judge` (RULES 6: it never starts the Lean judge)
 
@@ -1508,6 +1508,56 @@ def scenario_w5(s: Session) -> None:
            "the built leaderboard.json does not name both commits")
     if (dep or {}).get("conclusion") != "success":
         s.doc["notes"].append("deploy did not succeed: " + "; ".join(claims["deploy"]["errors"])[:400])
+    else:
+        # The deployed leaderboard.json as it stood right after this run's deploy. Every later push to main
+        # redeploys the site, so W5 checks the exact commit ids on this fetch and, live, only that the
+        # site has not gone back past them (D-050).
+        claims["deployed_leaderboard"] = fetch_deployed_leaderboard(s, lb_names[0] if lb_names else "leaderboard.json",
+                                                                    m, claims["records_commit_of_run"])
+        expect(claims["deployed_leaderboard"].get("main_sha") == m
+               and claims["deployed_leaderboard"].get("records_sha") == claims["records_commit_of_run"],
+               f"the deployed leaderboard.json does not name both commits: {claims['deployed_leaderboard']}")
+
+
+def site_url(api: Any = None) -> str | None:
+    """The deployed address: OPP_SITE_URL in the environment, else the repository variable (D-032)."""
+    url = os.environ.get("OPP_SITE_URL", "").strip()
+    if not url and api is not None:
+        r = api.get_or_none("/actions/variables/OPP_SITE_URL")
+        url = (r or {}).get("value", "").strip() if isinstance(r, dict) else ""
+    if not re.fullmatch(r"https://[a-z0-9.-]+(/[A-Za-z0-9._~/-]*)?", url):
+        return None
+    return url if url.endswith("/") else url + "/"
+
+
+def fetch_leaderboard(url: str, member: str) -> dict:
+    """GET <site>/<member> over https; the parsed document's two commit ids, with where and when."""
+    full = url + member.lstrip("/")
+    p = subprocess.run(["curl", "-sS", "--fail", "--proto", "=https", "--max-time", "60", "-H", "Cache-Control: no-cache",
+                        full], capture_output=True, timeout=90, check=False)
+    out = {"url": full, "fetched_at": utc_now(), "curl_exit": p.returncode}
+    if p.returncode == 0:
+        out["sha256"] = hashlib.sha256(p.stdout).hexdigest()
+        try:
+            d = json.loads(p.stdout)
+        except ValueError:
+            d = {}
+        out["main_sha"], out["records_sha"] = d.get("main_sha"), d.get("records_sha")
+    return out
+
+
+def fetch_deployed_leaderboard(s: Session, member: str, main_sha: str, records_sha: str | None,
+                               wait_s: int = 300) -> dict:
+    url = site_url(s.api)
+    if url is None:
+        return {"error": "no OPP_SITE_URL (environment or repository variable)"}
+    t0, got = time.monotonic(), {}
+    while time.monotonic() - t0 < wait_s:
+        got = fetch_leaderboard(url, member)
+        if got.get("main_sha") == main_sha and got.get("records_sha") == records_sha:
+            break
+        time.sleep(10)
+    return got
 
 
 def scenario_i3(s: Session) -> None:

@@ -283,6 +283,20 @@ def check_w3(ctx, rep: Report):
                  and all(jobs.get(o) == "skipped" for o in others),
                  f"{route} PR #{r['pr']} ({', '.join(r['files'])}): routes {gate.get('routes')}, "
                  + ", ".join(f"{o} {jobs.get(o)}" for o in owns) + f", others skipped; verdict {jobs.get('verdict')}")
+        # the verdict follows the route jobs: green when every one of them is, and red only because a
+        # route job failed (never on the gate's outputs or artifact; W3 run 46422639788)
+        want = "success" if all(jobs.get(o) == "success" for o in owns) else "failure"
+        vjob = jobs_of_role(doc, live, f"{route}-opened").get("verdict") or {}
+        vlines = []
+        if vjob.get("id") and jobs.get("verdict") == "failure":
+            vlog = api.raw(f"/actions/jobs/{vjob['id']}/logs").decode("utf-8", "replace")
+            vlines = [e2e.unmd(l[len("**FAIL**: "):]) for l in e2e.log_lines(vlog) if l.startswith("**FAIL**: ")]
+            vlines = vlines or ["no verdict line found in the log"]
+        failed = [o for o in owns if jobs.get(o) != "success"]
+        vbad = [l for l in vlines if not any(f"`{o}`" in l for o in failed)]
+        rep.need(jobs.get("verdict") == want and not vbad,
+                 f"{route} PR #{r['pr']}: verdict {jobs.get('verdict')} (route jobs say {want})"
+                 + (f"; verdict red for another reason: {' | '.join(vbad)[:400]}" if vbad else ""))
         # each route job's own report, re-read from its log: only that job's expected red lines may appear
         for own in owns:
             job = jobs_of_role(doc, live, f"{route}-opened").get(own) or {}
@@ -418,6 +432,14 @@ def validate_record(ctx, data: bytes) -> bool:
         return ctx.sh(["uv", "run", "tools/dev/e2e.py", "validate-record", str(f)]).returncode == 0
 
 
+def _at_or_after(api, older: str | None, newer: str) -> bool:
+    """`newer` is `older` or a descendant of it (GitHub's compare: identical or ahead)."""
+    if not older or not re.fullmatch(r"[0-9a-f]{40}", older) or not re.fullmatch(r"[0-9a-f]{40}", newer or ""):
+        return False
+    r = api.get_or_none(f"/compare/{older}...{newer}")
+    return isinstance(r, dict) and r.get("status") in ("identical", "ahead")
+
+
 @guarded
 def check_w5(ctx, rep: Report):
     doc, api, runs, live = start(ctx, "w5", rep)
@@ -473,14 +495,22 @@ def check_w5(ctx, rep: Report):
              f"the built site's {lb.get('member')} names main_sha {lb.get('main_sha')} and records_sha {lb.get('records_sha')}")
     dep = jobs.get(e2e.RECORD_DEPLOY_JOB) or {}
     if dep.get("conclusion") == "success":
-        url = os.environ.get("OPP_SITE_URL")
+        # D-050: every later push to main redeploys the site, so the exact ids are checked on the fetch the
+        # scenario made right after this run's deploy, and the live site only must not be behind them.
+        got = c.get("deployed_leaderboard") or {}
+        rep.need(got.get("curl_exit") == 0 and got.get("main_sha") == c["merge_sha"] and got.get("records_sha") == rec_sha,
+                 f"right after deploy job {dep.get('id')}, {got.get('url')} ({got.get('fetched_at')}) named main_sha "
+                 f"{got.get('main_sha')} and records_sha {got.get('records_sha')}")
+        url = e2e.site_url(api)
         if not url:
-            rep.bad("deploy succeeded; set OPP_SITE_URL to the deployed site to compare its leaderboard.json")
+            rep.bad("deploy succeeded; set OPP_SITE_URL (environment or repository variable) to the deployed site")
         else:
-            p = ctx.sh(["curl", "-sS", "--fail", "--proto", "=https", f"{url.rstrip('/')}/{lb.get('member')}"])
-            d = json.loads(p.stdout) if p.returncode == 0 else {}
-            rep.need(d.get("main_sha") == c["merge_sha"] and d.get("records_sha") == rec_sha,
-                     f"the deployed leaderboard.json names main_sha {d.get('main_sha')} and records_sha {d.get('records_sha')}")
+            now = e2e.fetch_leaderboard(url, lb.get("member") or "leaderboard.json")
+            m_ok = bool(now.get("main_sha")) and _at_or_after(api, c["merge_sha"], now["main_sha"])
+            r_ok = bool(now.get("records_sha")) and _at_or_after(api, rec_sha, now["records_sha"])
+            rep.need(now.get("curl_exit") == 0 and m_ok and r_ok,
+                     f"live {now.get('url')} ({now.get('fetched_at')}) names main_sha {now.get('main_sha')} and records_sha "
+                     f"{now.get('records_sha')}: at or after the merge commit {m_ok}, at or after the run's records commit {r_ok}")
     else:
         errs = e2e.error_lines(api.raw(f"/actions/jobs/{dep['id']}/logs").decode("utf-8", "replace")) if dep.get("id") else []
         hosting_only = bool(errs) and all(NO_HOSTING_MARK in e for e in errs)

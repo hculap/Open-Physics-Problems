@@ -217,3 +217,39 @@ def test_w10_unprotected_main_is_a_fail_not_a_human_gate():
                                  (404, "HTTP 404: Not Found")])
 def test_w10_unavailable_protection_is_human(err):
     assert ec.w10_decide(LOCKED, None, err)[0] == "HUMAN"
+
+
+# ---------------------------------------------------------------------------
+# W5 (D-050): the deployed site is checked on the scenario's fetch, and live only for not going back
+# ---------------------------------------------------------------------------
+
+OLD, NEW = "1" * 40, "2" * 40
+
+
+@pytest.mark.parametrize("status, ok", [("identical", True), ("ahead", True), ("behind", False), ("diverged", False)])
+def test_the_live_site_counts_only_at_or_after_the_recorded_commit(status, ok):
+    api = ec.api_for(FakeCtx({f"/compare/{OLD}...{NEW}": {"status": status}}))
+    assert ec._at_or_after(api, OLD, NEW) is ok
+
+
+@pytest.mark.parametrize("older, newer", [(None, NEW), ("", NEW), ("abc", NEW), (OLD, None), (OLD, "x" * 40)])
+def test_a_missing_or_malformed_commit_id_is_never_at_or_after(older, newer):
+    ctx = FakeCtx({})
+    assert ec._at_or_after(ec.api_for(ctx), older, newer) is False
+    assert ctx.commands == [], "nothing is asked of the API for a malformed id"
+
+
+def test_an_unknown_compare_is_never_at_or_after():
+    assert ec._at_or_after(ec.api_for(FakeCtx({})), OLD, NEW) is False
+
+
+def test_the_site_url_comes_from_the_environment_or_the_repository_variable(monkeypatch):
+    monkeypatch.setenv("OPP_SITE_URL", "https://example.netlify.app")
+    assert e2e.site_url(None) == "https://example.netlify.app/"
+    monkeypatch.delenv("OPP_SITE_URL")
+    api = ec.api_for(FakeCtx({"/actions/variables/OPP_SITE_URL": {"name": "OPP_SITE_URL",
+                                                                   "value": "https://open-physics-problems.netlify.app/"}}))
+    assert e2e.site_url(api) == "https://open-physics-problems.netlify.app/"
+    for bad in ("http://example.org/", "https://example.org/?x=1", "file:///etc/passwd", ""):
+        monkeypatch.setenv("OPP_SITE_URL", bad)
+        assert e2e.site_url(None) is None, bad
