@@ -166,7 +166,11 @@
             "type": "string",
             "minLength": 1
           }
-        }
+        },
+        "required": [
+          "code",
+          "reason"
+        ]
       }
     },
     {

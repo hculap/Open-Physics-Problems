@@ -56,13 +56,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import oppcore as o
 
 CONTRACT = "opp-judge-output/1"
-KINDS = ("pr-check", "record", "reverify", "audit")
+KINDS = ("pr-check", "record", "reverify", "audit", "reference")
 MEMORY_LIMIT_BYTES = 2 * 1024 ** 3
 PREPARE_TIMEOUT_S = 900
 MAX_VERIFIER_STDOUT = 1024 * 1024
 MAX_REASON = 200
 MAX_PATH = 300
 VERIFIER_KEYS = frozenset({"outcome", "code", "reason", "score", "summary"})
+# RULES 1.5: the codes a verifier may return, per outcome (anything else becomes error/verifier)
+VERIFIER_CODES = {
+    "accepted": (),
+    "rejected": ("schema", "size", "encoding", "number-format", "non-finite", "wrong-count", "zero-vector",
+                 "duplicate-direction", "problem-mismatch", "constraint"),
+    "inconclusive": ("precision", "budget"),
+    "error": ("params", "request"),
+}
 ENV_KEEP = ("PATH", "HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME")
 # uv settings that only say where files live or how to fetch them. Anything that can change what
 # resolves (UV_EXCLUDE_NEWER, UV_INDEX_URL, UV_PRERELEASE, ...) is dropped, and UV_NO_CONFIG=1
@@ -324,6 +332,8 @@ def _check_verifier_result(result) -> dict:
         raise _Finished("error", "verifier", "the verifier returned a malformed code")
     if reason is not None and not isinstance(reason, str):
         raise _Finished("error", "verifier", "the verifier returned a malformed reason")
+    if code is not None and code not in VERIFIER_CODES.get(outcome, ()):
+        raise _Finished("error", "verifier", f"the verifier returned code {code!r}, which RULES 1.5 does not list for {outcome}")
     if outcome == "accepted":
         try:
             if not isinstance(score, dict) or set(score) != {"lo", "hi"}:
