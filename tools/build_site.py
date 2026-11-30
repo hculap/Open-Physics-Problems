@@ -129,7 +129,8 @@ LITERATURE_TEXT = {
     "eligible-pending-review": "Literature check pending: no claim over the cited literature until a reviewer records the check",
     "blocked-discrepancy": "Literature claim blocked: the published value and the recomputed reference disagree",
     "confirmed": "Improvement over cited literature: the reviewer's literature check is recorded",
-    "below-literature": "Below the cited literature value: an earlier literature check no longer holds",
+    "below-literature": "No longer an improvement over the cited literature: a later baseline correction made the "
+                        "published value better than this result",
 }
 FORMALIZED_TEXT = {
     "none": "Not a formalization",
