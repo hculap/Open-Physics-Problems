@@ -109,7 +109,9 @@ MAX_BUNDLE_ENTRIES = 5000
 BUNDLE_REL = re.compile(r"[A-Za-z0-9._/-]{1,200}")    # the names build_site puts in a bundle
 LEAN_DIR = Path(".opp") / "lean"       # where `setup --lean --yes` installs the pinned toolchain
 MAX_TOOLCHAIN_BYTES = 2 * 1024 ** 3    # the pinned Lean 4.36.0 release tarballs are well under this
-LEAN_DISK_BYTES = 10 * 1024 ** 3       # PRD: Lean needs "about 10 GB of disk"
+# The PRD says Lean needs "about 10 GB of disk". One clean `setup --lean --yes` (Lean 4.36.0, Linux
+# aarch64, 2026-11-30) used 11.2 GiB, and the 0.6 GB release tarball sits beside it while it unpacks.
+LEAN_DISK_BYTES = 12 * 1024 ** 3
 _ID_TEXT = re.compile(r"([a-z0-9][a-z0-9-]{0,62})(?:/([a-z0-9][a-z0-9-]{0,62})|@([1-9][0-9]{0,3}))?")
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}")
 _UPSTREAM = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}/[A-Za-z0-9._-]{1,100}")
@@ -1554,19 +1556,21 @@ def installed_lake(repo: Path, jl, lean_dir: Path | None = None) -> Path | None:
 
 
 def judge_lake(repo: Path, jl, lean_dir: Path | None = None) -> tuple[str | None, str]:
-    """(the lake the Lean judge will run, where it comes from). The judge takes OPP_LAKE, else `lake`
-    on PATH (judge_lean._exe), and an OPP_LAKE that names no executable is not replaced by anything.
-    Only where the judge would find nothing does opp offer the toolchain `setup --lean --yes`
-    installed, and opp then hands it to the judge as OPP_LAKE (`use_installed_lake`)."""
+    """(the lake a Lean run will use, where it comes from). The judge takes OPP_LAKE, else `lake` on
+    PATH (judge_lean._exe), and an OPP_LAKE that names no executable is never replaced. When
+    OPP_LAKE is unset, opp prefers a lake on PATH of the pinned version (elan's picks the version
+    from formal/lean-toolchain), then the toolchain `setup --lean --yes` installed, which opp hands
+    to the judge as OPP_LAKE (`use_installed_lake`), then a lake on PATH of another version, so
+    that its version is what gets reported."""
     found = jl._exe("OPP_LAKE", "lake")
     if os.environ.get("OPP_LAKE"):
         return found, "OPP_LAKE"
-    if found:
+    if found and lake_problem(repo, jl, found) is None:
         return found, "on PATH"
     p = installed_lake(repo, jl, lean_dir)
     if p is not None and p.is_file() and os.access(p, os.X_OK):
         return str(p), f"installed by opp setup --lean in {p.parent.parent}"
-    return None, "none"
+    return (found, "on PATH") if found else (None, "none")
 
 
 def use_installed_lake(repo: Path) -> None:
@@ -1645,7 +1649,8 @@ def setup_lean(repo: Path, a, line, problems: list) -> None:
     free = free_bytes(repo, lean_dir)
     to_install = bool(lake_why or pkg_why)
     disk_ok = free >= LEAN_DISK_BYTES
-    line(disk_ok or not to_install, f"disk: {free // 1024 ** 3} GiB free (Lean needs about 10 GB)",
+    line(disk_ok or not to_install, f"disk: {free // 1024 ** 3} GiB free (Lean needs about 10 GB; installing "
+         f"asks for {LEAN_DISK_BYTES // 1024 ** 3} GiB, since a clean install used 11.2 GiB)",
          required=to_install)
     if a.yes and to_install and not disk_ok:
         print("not installing anything: there is not enough free disk")
@@ -1654,20 +1659,23 @@ def setup_lean(repo: Path, a, line, problems: list) -> None:
     elif source == "OPP_LAKE":
         line(False, f"lake: OPP_LAKE={safe(os.environ['OPP_LAKE'])}: {lake_why}. opp installs nothing while "
                     "OPP_LAKE is set: point it at the pinned toolchain or unset it")
+    elif source.startswith("installed"):
+        line(False, f"lake: {lake} ({source}): {lake_why}. Remove {Path(lake).parent.parent} and rerun "
+                    "`opp setup --lean --yes`")
     elif a.yes and disk_ok:
         print(f"lake: {lake_why}")
-        lake = offer_toolchain(repo, jl, a, lean_dir, version)
+        lake = offer_toolchain(repo, jl, lean_dir, version, install=True)
         lake_why = lake_problem(repo, jl, lake) if lake else lake_why
         line(lake_why is None, f"lake: {lake} (installed now), Lean {version} as pinned" if lake_why is None
              else f"lake: {lake_why}")
     else:
         line(False, f"lake: {lake_why}")
-        offer_toolchain(repo, jl, a, lean_dir, version)
+        offer_toolchain(repo, jl, lean_dir, version, install=False, why=None if not a.yes else "free disk first")
     prefetch_plan = ("the trusted prefetch (tools/judge_lean.py prefetch), before any solution file exists: it "
                      "fetches the pinned packages and the prebuilt Mathlib cache into formal/.lake (most of the "
                      "10 GB) and builds each formal challenge once, so Mathlib is never compiled here")
     if lake_why is not None:
-        if not a.yes and source != "OPP_LAKE":
+        if not a.yes and source in ("none", "on PATH"):
             print(f"would then run {prefetch_plan}")
     else:
         os.environ["OPP_LAKE"] = lake          # judge_lean's prefetch and check-env run this lake
@@ -1692,8 +1700,9 @@ def setup_lean(repo: Path, a, line, problems: list) -> None:
         line(False, "the Lean judge's own check (tools/judge_lean.py check-env) fails; see its lines above")
 
 
-def offer_toolchain(repo: Path, jl, a, lean_dir: Path, version: str) -> str | None:
-    """Say what would be installed and where; with --yes, install it. Returns the new lake, if any."""
+def offer_toolchain(repo: Path, jl, lean_dir: Path, version: str, *, install: bool,
+                    why: str | None = None) -> str | None:
+    """Say what would be installed and where; with `install`, install it. Returns the new lake."""
     try:
         info = jl.tarball(repo, platform.machine())
     except o.ContractError as exc:
@@ -1703,13 +1712,14 @@ def offer_toolchain(repo: Path, jl, a, lean_dir: Path, version: str) -> str | No
     plan = (f"install Lean {version} for {platform.machine()}: download {info['LEAN_URL']} over https, check "
             f"it against the pinned SHA-256 {info['LEAN_SHA256']} (tools/judge_lean.py), and unpack it into "
             f"{target}")
-    if not a.yes:
-        print(f"would {plan}. Nothing was downloaded; rerun with --yes to install.")
+    if not install:
+        print(f"would {plan}. Nothing was downloaded; " + (f"{why}." if why else "rerun with --yes to install."))
         return None
     print(f"installing: {plan}", flush=True)
     lake = install_toolchain(info, lean_dir)
     where = ("`opp verify` and `opp setup` find it there by themselves while OPP_LAKE is unset and no lake "
-             "is on PATH" if lean_dir == repo / LEAN_DIR else "opp finds it there only through OPP_LAKE")
+             "of the pinned version is on PATH" if lean_dir == repo / LEAN_DIR
+             else "`opp verify` finds it there only through OPP_LAKE, and `opp setup` with the same --lean-dir")
     print(f"installed Lean {version} in {target}. {where}; for tools/judge_lean.py run directly, or with "
           f"another lake on PATH: export OPP_LAKE={lake}")
     return str(lake)
