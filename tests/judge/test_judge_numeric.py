@@ -166,11 +166,16 @@ def test_a_directory_or_missing_file_is_a_caller_error_not_a_crash(tmp_path):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.req("R-A-136", "R-B-29")
-def test_budget_ends_inconclusive_and_kills_the_verifier(tmp_path):
+def test_budget_ends_inconclusive_and_kills_the_verifier(tmp_path, monkeypatch):
     repo = h.make_family_repo(tmp_path / "repo", {"n-2000": 2000})
     sol = h.solution_file(tmp_path, "selftest/n-2000", tc.lcg_points(2000))
     assert sol.stat().st_size < 200_000
-    verifier = h.STAGE                 # the runner's copy lives in a fresh <tmp>/opp-judge-* directory
+    # Stage under this test's own temp root, so judge runs elsewhere on the host never match.
+    stage_root = tmp_path / "stage"
+    stage_root.mkdir()
+    import tempfile
+    monkeypatch.setattr(tempfile, "tempdir", str(stage_root))
+    verifier = os.path.join(str(stage_root), jn.STAGE_PREFIX)   # the runner's copy lives in <stage_root>/opp-judge-*
     assert h.live_processes_mentioning(verifier) == []
     result: dict = {}
     seen: list[int] = []
@@ -471,11 +476,15 @@ def _script_envs() -> set[str]:
     return {d for d in os.listdir(root) if d.startswith("verifier-")} if os.path.isdir(root) else set()
 
 
-def test_each_run_removes_the_script_environment_it_created(tmp_path):
+def test_each_run_removes_the_script_environment_it_created(tmp_path, monkeypatch):
+    # A private uv cache, so judge runs elsewhere on the host cannot add or remove environments here.
+    monkeypatch.setenv("UV_CACHE_DIR", str(tmp_path / "uv-cache"))
     before = _script_envs()
     for _ in range(3):
         assert judge("selftest/n-0002", STARTER_2)["outcome"] == "accepted"
     assert _script_envs() <= before, "a judge run left its uv script environment behind"
+    cache = tmp_path / "uv-cache"
+    assert cache.is_dir() and any(cache.iterdir()), "the judge did not use the private uv cache, so this check was vacuous"
 
 
 def _uv_wrapper(tmp_path, sync_prefix: str):
@@ -499,13 +508,14 @@ def test_preparing_the_environment_is_not_charged_to_the_budget(tmp_path, monkey
     assert out["seconds"] >= 4 and out["budget_s"] == 2
 
 
-def test_exclude_newer_really_freezes_resolution(tmp_path):
+def test_exclude_newer_really_freezes_resolution(tmp_path, monkeypatch):
     """With exclude-newer before python-flint 0.7.1 was published (2025-03-17) uv cannot resolve
     the pin: the judge reports error/environment, and the date is part of env_id."""
     text = (h.SELFTEST / "verifier.py").read_text(encoding="utf-8")
     old = text.replace('exclude-newer = "2026-11-01T00:00:00Z"', 'exclude-newer = "2024-01-01T00:00:00Z"')
     assert old != text
     repo = h.make_family_repo(tmp_path / "repo", {"n-0002": 2}, verifier_text=old)
+    monkeypatch.setenv("UV_CACHE_DIR", str(tmp_path / "uv-cache"))   # private: other judge runs on the host never interfere
     before = _script_envs()
     out = judge("selftest/n-0002", STARTER_2, repo=repo)
     assert (out["outcome"], out["code"]) == ("error", "environment"), out
