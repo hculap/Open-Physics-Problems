@@ -281,7 +281,7 @@ def catalog_entry(cid="lieb-conjecture", sources=("https://arxiv.org/abs/1234.56
 def catalog_check(tmp_path, files, prepare=None):
     pr = make_pr(tmp_path, files, prepare=prepare)
     ev = ci.load_event(pr_env(tmp_path, pr))
-    return ci.catalog_route_check(pr.head, ev, changes(pr), POLICY)
+    return ci.catalog_route_check(pr.base, pr.head, ev, changes(pr), POLICY)
 
 
 @pytest.mark.W3
@@ -332,7 +332,7 @@ def test_the_catalog_route_reports_exactly_what_the_catalog_checker_reports(tmp_
     never weaker than the checker: its findings are the checker's own on the same tree."""
     pr = make_pr(tmp_path, files, prepare=prepare)
     ev = ci.load_event(pr_env(tmp_path, pr))
-    _, errors = ci.catalog_route_check(pr.head, ev, changes(pr), POLICY)
+    _, errors = ci.catalog_route_check(pr.base, pr.head, ev, changes(pr), POLICY)
     checker = ci.catalog_checker()
     assert checker.__file__ == str(REPO / "tools" / "dev" / "catalog_check.py")
     assert errors == checker.check_catalog(pr.head / "catalog", login_pattern=POLICY["login_pattern"]).errors
@@ -599,3 +599,103 @@ def test_platform_checks_refuse_to_run_pr_code_next_to_a_token(tmp_path):
     rc = ci.main(["platform-checks", "--base", str(pr.base), "--head", str(pr.head)], env=env)
     assert rc == 1 and "without a token" in summary_text(env)
     assert outputs(env) == {}
+
+
+# ---------------------------------------------------------------------------
+# SR3-04: the catalog and problem routes run the publication guard (tools/publication.py) on the PR's
+# head files, reading the roster, DECISIONS and the agent checks from the base checkout
+# ---------------------------------------------------------------------------
+
+KOCHEN = "catalog/kochen-specker-3d-minimum.yaml"
+CHECKS = "docs/build/evidence/content-check"
+RECHECK = f"{CHECKS}/catalog-recheck.yaml"
+DECISIONS = "docs/build/DECISIONS.md"
+# Szymon's own word for the entry (D-040 d): a DECISIONS entry other than D-040 that names its path,
+# which lifts the `fail` docs/build/evidence/content-check/catalog.yaml gives it. A test fixture only.
+OWN_WORD = f"\n## D-099 Publish the Kochen-Specker entry (test fixture)\n\nPublish {KOCHEN}.\n"
+
+
+def _publication_base(origin, own_word: bool = False):
+    """main as the guard reads it: the real DECISIONS (with D-099 when `own_word`), the agent checks,
+    and the Kochen-Specker entry as a draft."""
+    shutil.copytree(REPO / CHECKS, origin.root / CHECKS)
+    origin.write(DECISIONS, (REPO / DECISIONS).read_text(encoding="utf-8") + (OWN_WORD if own_word else ""))
+    origin.write(KOCHEN, (REPO / KOCHEN).read_bytes())
+
+
+def _published_kochen(**published_by) -> str:
+    """The Kochen-Specker entry published on D-099 against the recheck, with the recheck's gaps."""
+    doc = yaml.safe_load((REPO / KOCHEN).read_text(encoding="utf-8"))
+    assert doc["state"] == "draft"
+    (entry,) = [e for e in yaml.safe_load((REPO / RECHECK).read_text(encoding="utf-8")) if e["item"] == KOCHEN]
+    doc.update(state="published", known_gaps=entry["gaps"],
+               published_by={"login": "hculap", "decision": "D-099", "read_by_person": False, "agent_check": RECHECK,
+                             **published_by})
+    return yaml.safe_dump(doc, sort_keys=False, allow_unicode=True)
+
+
+def _catalog_route(tmp_path, files, own_word_on_main: bool):
+    pr = make_pr(tmp_path, files, prepare=lambda r: _publication_base(r, own_word_on_main))
+    env = pr_env(tmp_path, pr)
+    rc = ci.main(["catalog-checks", "--base", str(pr.base), "--head", str(pr.head)], api=gate_api(pr), env=env)
+    return rc, summary_text(env)
+
+
+def test_a_publication_whose_decision_and_check_are_on_main_passes_the_catalog_route(tmp_path):
+    """SR3-04, the control: D-099 names the entry on main and the recheck backs it with these gaps, so
+    the route passes; each refusal below changes one thing."""
+    rc, text = _catalog_route(tmp_path, {KOCHEN: _published_kochen()}, own_word_on_main=True)
+    assert rc == 0, text
+
+
+CATALOG_PUBLICATION_REFUSALS = [
+    ("the DECISIONS entry is added in the same PR",
+     {KOCHEN: _published_kochen(), DECISIONS: (REPO / DECISIONS).read_text(encoding="utf-8") + OWN_WORD}, False,
+     "D-099 is not an entry in docs/build/DECISIONS.md"),
+    ("a login without the maintainer role", {KOCHEN: _published_kochen(login="mallory")}, True,
+     "`mallory` does not hold the role `maintainer` in contracts/roster.yaml"),
+    ("read_by_person true with a missing check",
+     {KOCHEN: _published_kochen(read_by_person=True, agent_check=f"{CHECKS}/missing.yaml")}, True,
+     f"the agent check {CHECKS}/missing.yaml is not a file in the repository"),
+    ("the check is added in the same PR",
+     {KOCHEN: _published_kochen(agent_check=f"{CHECKS}/mine.yaml"),
+      f"{CHECKS}/mine.yaml": yaml.safe_dump([{"item": KOCHEN, "verdict": "pass", "gaps": []}])}, True,
+     f"the agent check {CHECKS}/mine.yaml is not a file in the repository"),
+    ("D-040 does not lift another check's fail", {KOCHEN: _published_kochen(decision="D-040")}, False,
+     f"{CHECKS}/catalog.yaml gives {KOCHEN} the verdict 'fail'"),
+]
+
+
+@pytest.mark.parametrize("why, files, own_word_on_main, says", CATALOG_PUBLICATION_REFUSALS,
+                         ids=[c[0] for c in CATALOG_PUBLICATION_REFUSALS])
+def test_a_catalog_publication_that_does_not_hold_on_main_fails_the_route(tmp_path, why, files, own_word_on_main,
+                                                                          says):
+    """SR3-04: before, the catalog route ran only the catalog checker, which accepts any `published`
+    entry; the repository guard ran on main, after the merge."""
+    rc, text = _catalog_route(tmp_path, files, own_word_on_main)
+    assert rc == 1, (why, text)
+    assert says in text.replace("\\", ""), (why, text)
+
+
+def _thomson_base(origin):
+    _publication_base(origin)
+    shutil.copytree(REPO / "problems" / "thomson", origin.root / "problems" / "thomson",
+                    ignore=shutil.ignore_patterns("solutions", "__pycache__"))
+
+
+def test_a_family_publication_is_checked_against_main_in_the_problem_route(tmp_path):
+    """SR3-04: the problem route runs the guard on a changed problem.yaml. Thomson as published passes,
+    with the gap change its check records (GAP_CHANGES); the same file naming a login without the
+    maintainer role fails."""
+    text = (REPO / "problems" / "thomson" / "problem.yaml").read_text(encoding="utf-8")
+    assert yaml.safe_load(text)["state"] == "published"
+    pr = make_pr(tmp_path / "ok", {"problems/thomson/problem.yaml": text + "# an edit\n"}, prepare=_thomson_base)
+    _, errors, _ = problem_check(tmp_path / "ok", pr, check_approvals=False)
+    assert errors == [], errors
+    doc = yaml.safe_load(text)
+    doc["published_by"]["login"] = "mallory"
+    pr = make_pr(tmp_path / "bad", {"problems/thomson/problem.yaml": yaml.safe_dump(doc, sort_keys=False,
+                                                                                    allow_unicode=True)},
+                 prepare=_thomson_base)
+    _, errors, _ = problem_check(tmp_path / "bad", pr, check_approvals=False)
+    assert any("`mallory` does not hold the role `maintainer`" in e for e in errors), errors
