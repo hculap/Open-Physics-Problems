@@ -14,6 +14,8 @@ from pathlib import Path
 
 import fixture_data as fd
 
+BASE_URL = "https://example.invalid/opp-site/"
+
 def copy_index(dst: Path) -> Path:
     shutil.copytree(fd.DATA, dst)
     return dst

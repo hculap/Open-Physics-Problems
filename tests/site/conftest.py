@@ -19,9 +19,7 @@ sys.path.insert(0, str(HERE))
 import build_site  # noqa: E402
 import fixture_data as fd  # noqa: E402
 import oppcore as o  # noqa: E402,F401
-from sitecheck import Site  # noqa: E402
-
-BASE_URL = "https://example.invalid/opp-site/"
+from sitecheck import BASE_URL, Site  # noqa: E402
 
 
 @pytest.fixture(scope="session")
