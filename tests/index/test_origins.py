@@ -300,7 +300,7 @@ def test_a_proof_counts_only_once_the_statement_is_reviewed_and_then_only_the_fi
     for sol in (leo, mia):
         assert out.result(sol)["in_effect"], sol.login
         assert out.result(sol)["claims"]["formalized"] == "valid-provisional-statement", sol.login
-    assert out.result(leo)["holds_record"]
+    assert not out.result(leo)["holds_record"] and out.inst("lean/v1")["record"] is None   # valid only (CONF4-02)
     assert out.person("leo") is None and out.person("mia") is None      # provisional: nobody counts
     sc.set_family("lean", statement={"version": 1, "review": "reviewed"})
     out = sc.build()

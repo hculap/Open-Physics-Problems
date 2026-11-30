@@ -586,7 +586,15 @@ def _applies(entries: list[Entry], kind: str) -> list[Entry]:
 
 
 def _replay(it: Inst, results: list[Res]) -> tuple[set[tuple[str, str]], Res | None]:
-    """Record-setters and holder of `results` under the instance's policy (RULES 5.4 / 5.7)."""
+    """Record-setters and holder of `results` under the instance's policy (RULES 5.4 / 5.7).
+
+    On the formal track nobody sets or holds anything while the statement is not `reviewed`: a
+    proof of a provisional statement is recorded and shown as valid only, and credit starts at
+    review (PRD L252, RULES 1.2, R-A-188; CONF4-02). So the instance has no `record`, no result
+    `holds_record` or `sets_record`, and the history gets no `record` or `credit-change` entry,
+    in leaderboard.json and problems.json alike. Once it is reviewed, the first proof holds."""
+    if it.track == "formal" and not it.reviewed_statement:
+        return set(), None
     by_key = {r.key: r for r in results}
     objs = [r.as_result() for r in results]
     if it.ordered:
@@ -801,8 +809,9 @@ def origin(*, in_effect: bool, duplicate_of: str | None, sets_record: bool, hold
       no ranking, whatever its derived_from says.
     - On a satisfy, theorem or formalize instance the first correct result holds the credit and a
       later one is valid and counted in no ranking (RULES 5.7, `oppcore.first_wins`: the holder
-      `_derive_instance` already computed). On the formal track the holder counts only once the
-      statement is `reviewed` (PRD L252: credit starts then).
+      `_derive_instance` already computed). On the formal track nothing counts before the
+      statement is `reviewed` (PRD L252: credit starts then): `_replay` names no holder until
+      then, and every proof gets the reason "provisional-statement", not "not-first".
 
     The result and instance facts are plain values, so build_index (from its model) and build_site
     (from leaderboard.json and problem.yaml) apply this one rule."""
