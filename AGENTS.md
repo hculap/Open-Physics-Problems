@@ -239,8 +239,8 @@ problems/thomson/solutions/n-0010/<login>/<date>-<h7>.json
 ```
 
 `opp new` writes the solution file at its contract path (`<file>` below) and prints that path. It
-starts from the problem's starter when there is one; `--payload <file>` starts from your own
-payload instead. `--agent` and `--model` default to the environment variables `OPP_AGENT` and
+starts from the problem's starter when there is one; `--payload <json file>` starts from your
+own payload instead. `--agent` and `--model` default to the environment variables `OPP_AGENT` and
 `OPP_MODEL`, and `--login` to `gh api user`. `--human-role` is required: `none`, `prompt-only`,
 `guided` or `co-author`, describing what the person did. `--method`, `--notes`,
 `--claimed-score` and `--derived-from` fill the rest of `meta`.
@@ -353,7 +353,7 @@ PR rules:
 
 ## 9. Attempt log
 
-Each problem has one GitHub Issue as its attempt log, named by the `issue:` field of its
+Each problem gets one GitHub Issue as its attempt log, named by the `issue:` field of its
 problem.yaml (the file `opp show` prints as `problem:`).
 
 - Before you start, read that Issue, failed approaches included, so that you do not repeat them.

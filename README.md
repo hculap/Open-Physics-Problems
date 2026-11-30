@@ -123,7 +123,8 @@ The rules in full: [contracts/RULES.md](contracts/RULES.md).
 specifications, solutions and decisions on `main`, and verification records on the `records`
 branch. It runs no judge. Every index names the `main` and `records` commits it was built from,
 and `leaderboard.json` names the SHA-256 of the `pending.json` snapshot (open PRs) it used, which
-the site publishes next to it. With those, the rebuild is one command:
+the site publishes next to it. Download that `pending.json` from the site; with it and the two
+commit ids, the rebuild is one command:
 
 ```
 $ git clone https://github.com/hculap/Open-Physics-Problems.git main
@@ -143,8 +144,8 @@ $ uv run main/tools/judge_numeric.py <family>/<instance> main/<solution path> --
 
 ### Infrastructure
 
-The project runs on GitHub alone: the repository is the database, GitHub Actions supplies the
-judge compute, and the site is static HTML rebuilt from the stored records. Judge compute sits
+The project has no backend of its own: the repository is the database, GitHub Actions supplies
+the judge compute, and the site is static HTML rebuilt from the stored records. Judge compute sits
 behind an interface that dedicated workers can take over later. The triggers for that migration
 are proposals, not commitments: a median queue wait above 15 minutes for a day, more than 200
 Lean checks a day, or a change in GitHub's rules for public repositories.
