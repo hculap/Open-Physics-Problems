@@ -214,6 +214,33 @@ def test_the_family_tests_run_and_gate_the_problem_route(tmp_path, passing):
         assert any("family tests exit 1" in e for e in errors), errors
 
 
+def test_the_family_tests_stop_at_one_shared_deadline_with_a_fail_line_per_family(tmp_path, monkeypatch):
+    """SR4-04: problem-tests ran each family's tests with `subprocess.run(timeout=1500)` inside a
+    45-minute job, and the timeout killed only `uv`. The families now run through run_bounded under one
+    deadline below the job's limit; each family it stops, or never starts, gets its own FAIL line."""
+    import time
+    body = "import time\n\n\ndef test_family():\n    time.sleep(20)\n"
+
+    def prepare(origin):
+        _tests_repo(origin, True)
+        shutil.copytree(origin.root / "problems" / "pubfam", origin.root / "problems" / "pubfam2")
+        p = origin.root / "problems" / "pubfam2" / "problem.yaml"
+        p.write_text(p.read_text().replace("id: pubfam", "id: pubfam2"))
+    pr = make_pr(tmp_path, {"problems/pubfam/tests/test_pubfam.py": body,
+                            "problems/pubfam2/tests/test_pubfam2.py": body}, prepare=prepare)
+    monkeypatch.setattr(ci, "PROBLEM_TESTS_BUDGET_S", 3, raising=False)
+    env = pr_env(tmp_path, pr)
+    t0 = time.monotonic()
+    rc = ci.main(["problem-checks", "--base", str(pr.base), "--head", str(pr.head), "--out", str(tmp_path / "o"),
+                  "--no-approvals"], env=env)
+    took = time.monotonic() - t0
+    assert took < 3 + 30, f"problem-checks took {took:.1f} s against a 3 s budget"
+    text = summary_text(env)
+    assert rc == 1, text
+    for fam in ("pubfam", "pubfam2"):
+        assert f"- FAIL: `{fam}`: family tests stopped at the" in text, text
+
+
 @pytest.mark.req("R-A-100")
 def test_a_numeric_family_without_tests_fails(tmp_path):
     pr = make_pr(tmp_path, {"problems/pubfam/statement.md": "# x\n"}, prepare=lambda r: _tests_repo(r, True))

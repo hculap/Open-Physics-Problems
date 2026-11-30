@@ -1953,10 +1953,12 @@ def _role_approval(api: GitHub | None, ev: Event, roster: dict, role: str, error
 
 
 def problem_route_check(base: Path, head: Path, ev: Event, changes: list[o.Change], policy: dict,
-                        api: GitHub | None, run_tests: bool = True,
-                        check_approvals: bool = True) -> tuple[list[str], list[str], dict]:
+                        api: GitHub | None, run_tests: bool = True, check_approvals: bool = True,
+                        deadline: float | None = None) -> tuple[list[str], list[str], dict]:
     """RULES 6 problem route. The workflow runs it twice: once with the API token and no tests (the
-    approvals), then without any token with the PR's family tests, so PR code never runs next to a token."""
+    approvals), then without any token with the PR's family tests, so PR code never runs next to a token.
+    Every family's tests share one `deadline` (default: PROBLEM_TESTS_BUDGET_S from now, SR4-04)."""
+    deadline = time.monotonic() + PROBLEM_TESTS_BUDGET_S if deadline is None else deadline
     roster = load_roster(base)
     oks: list[str] = []
     errors: list[str] = []
@@ -2039,8 +2041,12 @@ def problem_route_check(base: Path, head: Path, ev: Event, changes: list[o.Chang
                 if new["track"] == "numeric" and not tests:
                     errors.append(f"`{fam}`: a numeric family needs tests/ (valid, invalid, duplicate, close-but-distinct, near-threshold)")
                 elif tests:
-                    rc = _run_family_tests(head, fam)
-                    (oks if rc == 0 else errors).append(f"`{fam}`: family tests exit {rc}")
+                    rc = _run_family_tests(head, fam, deadline)
+                    if rc is None:
+                        errors.append(f"`{fam}`: family tests stopped at the {PROBLEM_TESTS_BUDGET_S // 60}-minute "
+                                      "budget of problem-tests (inside the job's limit)")
+                    else:
+                        (oks if rc == 0 else errors).append(f"`{fam}`: family tests exit {rc}")
             if check_approvals:
                 for role in PROBLEM_ROLES[new["track"]]:
                     _role_approval(api, ev, roster, role, errors, f"`{fam}`")
@@ -2063,22 +2069,23 @@ def _reverify_entries(base: Path, problem_id: str, old_spec: str, reverify: dict
         reverify["stale_references"].append({"problem": problem_id, "spec_id": old_spec})
 
 
-def _run_family_tests(head: Path, family: str) -> int:
-    """The PR's own family tests, in the PR's environment (a read-only job with no secrets)."""
+def _run_family_tests(head: Path, family: str, deadline: float) -> int | None:
+    """The PR's own family tests, in the PR's environment (a read-only job with no secrets), in their own
+    process group until `deadline` (SR4-04: the whole group is killed there, not only `uv`). Returns
+    the exit code, or None when the deadline stopped them or came before they started."""
     cmd = ["uv", "run", "--frozen", "pytest", "-q", "-p", "no:cacheprovider", f"problems/{family}/tests"]
-    try:
-        p = subprocess.run(cmd, cwd=head, timeout=1500)
-    except subprocess.TimeoutExpired:
-        return 124
-    return p.returncode
+    rc, _ = run_bounded(cmd, head, deadline)
+    return rc
 
 
 def cmd_problem_checks(a, env, api) -> int:
     ev, policy, changes = _changes_for(a, env)
     if not a.no_tests and (env.get("GH_TOKEN") or env.get("GITHUB_TOKEN")):
         raise CIError("the family tests run the PR's code: run them in a step without a token (--no-approvals)")
+    deadline = time.monotonic() + PROBLEM_TESTS_BUDGET_S       # SR4-04: one budget for every family
     oks, errors, reverify = problem_route_check(Path(a.base), Path(a.head), ev, changes, policy, api,
-                                                run_tests=not a.no_tests, check_approvals=not a.no_approvals)
+                                                run_tests=not a.no_tests, check_approvals=not a.no_approvals,
+                                                deadline=deadline)
     write_json(Path(a.out) / "reverify.json", reverify)
     lines = [f"re-verification list: {len(reverify['results'])} result(s), "
              f"{len(reverify['stale_references'])} reference(s) that become stale"]
@@ -2620,14 +2627,21 @@ def browser_setup_command(with_deps: bool = True) -> list[str]:
             + (["--with-deps"] if with_deps else []) + ["chromium"])
 
 
-def browser_setup(with_deps: bool = True) -> int:
-    return subprocess.run(browser_setup_command(with_deps), stdin=subprocess.DEVNULL, timeout=1200).returncode
+def browser_setup(with_deps: bool = True) -> int | None:
+    """The install, through run_bounded under its own BROWSER_SETUP_BUDGET_S (SR4-04). Returns the exit
+    code, or None when the budget stopped it."""
+    rc, _ = run_bounded(browser_setup_command(with_deps), Path.cwd(), time.monotonic() + BROWSER_SETUP_BUDGET_S)
+    return rc
 
 
 def cmd_browser_setup(a, env, api) -> int:
     rc = browser_setup()
-    ok = [f"Playwright {PLAYWRIGHT_VERSION} Chromium and its system libraries installed"] if rc == 0 else []
-    return _report(env, "browser setup", ok, [] if rc == 0 else [f"playwright install: exit {rc}"])
+    if rc == 0:
+        return _report(env, "browser setup", [f"Playwright {PLAYWRIGHT_VERSION} Chromium and its system libraries "
+                                              "installed"], [])
+    why = (f"stopped at the {BROWSER_SETUP_BUDGET_S // 60}-minute budget of browser-setup (inside the "
+           "platform-checks job's limit)") if rc is None else f"exit {rc}"
+    return _report(env, "browser setup", [], [f"playwright install: {why}"])
 
 
 def empty_pending_snapshot(repo_name: str, fetched_at: str) -> dict:
@@ -2654,8 +2668,13 @@ def collected_ids(stdout: str) -> list[str]:
 
 # platform-checks runs inside check-pr.yml's 60-minute job. Every step shares one budget below that limit,
 # so a slow or stuck step ends with a FAIL line and the job keeps its log (E2E-06: run 46422692427 hit the
-# job limit and GitHub kept no log at all).
-PLATFORM_BUDGET_S = 50 * 60
+# job limit and GitHub kept no log at all). SR4-04: the browser setup step before it has a budget of its
+# own, and the two together leave 10 minutes of the job's 60 for the checkouts, setup-uv and uv's start
+# (tests/ci/test_platform_checks.py reads the limit from check-pr.yml). The PR suite takes about 12.5
+# minutes on 2 CPUs. problem-tests runs every family's tests under one budget inside its 45-minute job.
+BROWSER_SETUP_BUDGET_S = 10 * 60
+PLATFORM_BUDGET_S = 40 * 60
+PROBLEM_TESTS_BUDGET_S = 35 * 60
 PLATFORM_TEST_STALL_S = 600       # pytest's faulthandler prints every thread's stack when one test runs this long
 RUN_KILL_WAIT_S = 10              # SR4-03: how long run_bounded waits for a killed process group to be reaped
 

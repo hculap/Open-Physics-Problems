@@ -198,6 +198,41 @@ def test_the_browser_setup_really_installs_chromium():
     assert ci.browser_setup(with_deps=False) == 0
 
 
+def test_the_browser_setup_stops_at_its_own_budget_with_a_fail_line(tmp_path, monkeypatch):
+    """SR4-04: browser-setup ran `subprocess.run(timeout=1200)` before the platform budget started, so a
+    slow install could take the job past its limit and lose the FAIL line. It runs through run_bounded
+    under its own deadline and reports when that deadline stops it."""
+    monkeypatch.setattr(ci, "browser_setup_command", lambda with_deps=True: [
+        sys.executable, "-c", "import time; time.sleep(30)"])
+    monkeypatch.setattr(ci, "BROWSER_SETUP_BUDGET_S", 2, raising=False)
+    env = {"GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md")}
+    t0 = time.monotonic()
+    rc = ci.main(["browser-setup"], env=env)
+    took = time.monotonic() - t0
+    assert took < 2 + 10, f"browser-setup took {took:.1f} s against a 2 s budget"
+    text = (tmp_path / "summary.md").read_text()
+    assert rc == 1 and "- FAIL: playwright install: stopped at the" in text.replace("\\", ""), text
+
+
+# Minutes a job needs besides its budgeted steps: the checkouts (the head with its full history),
+# setup-uv, and uv's own start of each step.
+JOB_MARGIN_S = 10 * 60
+
+
+def _job_limit_s(job: str) -> int:
+    doc = yaml.safe_load((REPO / ".github" / "workflows" / "check-pr.yml").read_text(encoding="utf-8"))
+    return int(doc["jobs"][job]["timeout-minutes"]) * 60
+
+
+def test_the_budgets_fit_inside_their_jobs_limits_with_a_margin():
+    """SR4-04: the platform budget started inside its own step, after the checkouts and a browser setup
+    of up to 20 minutes, all under the job's 60 minutes; and problem-tests ran each family for up to 25
+    minutes in a 45-minute job. Every budgeted step now fits under its job's limit with JOB_MARGIN_S."""
+    assert ci.BROWSER_SETUP_BUDGET_S + ci.PLATFORM_BUDGET_S + JOB_MARGIN_S <= _job_limit_s("platform-checks")
+    assert ci.PROBLEM_TESTS_BUDGET_S + JOB_MARGIN_S <= _job_limit_s("problem-tests")
+    assert ci.PLATFORM_BUDGET_S >= 2 * 750, "the local suite takes about 12.5 minutes on 2 CPUs"
+
+
 def test_the_browser_is_installed_before_any_pr_code_runs():
     doc = yaml.safe_load((REPO / ".github" / "workflows" / "check-pr.yml").read_text(encoding="utf-8"))
     runs = [s.get("run", "").strip() for s in doc["jobs"]["platform-checks"]["steps"]]
