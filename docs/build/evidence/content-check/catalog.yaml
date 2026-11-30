@@ -1,0 +1,765 @@
+# D-040(d) agent source check: the 25 catalog seed entries.
+# Reviewer: a fresh `reviewer` subagent with no part in writing this content, started 2026-11-30 by the lead.
+# Below is its report file, copied byte for byte from its scratch directory. The lead's decisions on it are in catalog-lead-notes.md.
+- item: catalog/baryon-asymmetry.yaml
+  verdict: pass
+  checked:
+    - claim: "Title and summary: models predict equal matter and antimatter, no significant primordial antimatter is seen, and Wikipedia gives the mechanism as unexplained"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "Matter-antimatter asymmetry: Theoretical models suggest that the early universe should have produced equal amounts of matter and antimatter. However, observations indicate no significant primordial antimatter. Understanding the mechanisms that led to this asymmetry is a major unsolved problem in physics."
+      ok: true
+    - claim: "Baez asks why there is more matter than antimatter, at least around here, and why the laws are not symmetric between matter and antimatter"
+      source: https://math.ucr.edu/home/baez/open_questions.html
+      fetched: 2026-11-30T07:32:14Z
+      found: "Why are the laws of physics not symmetrical between left and right, future and past, and between matter and antimatter? ... Why is there more matter than antimatter, at least around here?"
+      ok: true
+    - claim: "status open; status_checked 2026-11-30; fields cosmology, particles-fields; group Open, not yet verifiable"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "Listed as unsolved on the current page. Own knowledge (to mid-2026): no accepted resolution is known to me. The fields fit the problem; the slice says None, which fits the group."
+      ok: true
+  gaps: []
+  problems: []
+
+- item: catalog/cosmic-censorship.yaml
+  verdict: pass
+  checked:
+    - claim: "Penrose's hypothesis, roughly: no naked singularity, one from whose neighbourhood light can escape to infinity, develops generically from regular data"
+      source: https://arxiv.org/abs/1710.02105
+      fetched: 2026-11-30T07:32:56Z
+      found: "[PDF, same arXiv id] Penrose proposed the cosmic censorship hypothesis, which roughly states that for Einstein's equations coupled to 'physical' matter, no 'naked singularity' will develop 'generically' from nonsingular 'realistic' initial conditions ... light rays from points arbitrarily near it can escape to infinity."
+      ok: true
+    - claim: "Coley's 2017 survey separates weak (correct formulation not even known) from strong (no continuation beyond the Cauchy horizon) and poses proving weak censorship as an open problem"
+      source: https://arxiv.org/abs/1710.02105
+      fetched: 2026-11-30T07:32:56Z
+      found: "[PDF] This is such an open problem that the correct formulation of the statement is not even known ... Problem P1: Prove the weak cosmic censorship conjecture ... strong cosmic censorship ... A generic solution to the Einstein's equation cannot be continued beyond the Cauchy horizon. (v1 is dated 5 Oct 2017.)"
+      ok: true
+    - claim: "Christodoulou proved weak censorship for spherically symmetric Einstein-scalar field spacetimes; naked singularities can form from regular data there but are unstable"
+      source: https://arxiv.org/abs/1710.02105
+      fetched: 2026-11-30T07:32:56Z
+      found: "[PDF] the work of Christodoulou establishes weak cosmic censorship in the class of spherically symmetric Einstein-scalar field spacetimes ... naked singularities can develop from regular initial data and that this phenomenon is unstable with respect to perturbations of the data"
+      ok: true
+    - claim: "Baez gives the hypothesis as unproven"
+      source: https://math.ucr.edu/home/baez/open_questions.html
+      fetched: 2026-11-30T07:32:14Z
+      found: "Is the Cosmic Censorship Hypothesis true? ... Proving the Cosmic Censorship Hypothesis is a matter of mathematical physics ... partial results so far"
+      ok: true
+    - claim: "Wikipedia gives the hypothesis as unproven"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "Can singularities not hidden behind an event horizon, known as 'naked singularities', arise from realistic initial conditions, or is it possible to prove some version of the 'cosmic censorship hypothesis' of Roger Penrose"
+      ok: true
+    - claim: "status open; status_checked 2026-11-30; fields relativity, mathematical-physics; group not yet verifiable"
+      source: https://arxiv.org/abs/1710.02105
+      fetched: 2026-11-30T07:32:09Z
+      found: "The entry calls the weak conjecture open, which the sources support. Own knowledge (to mid-2026): weak cosmic censorship in general is still unproven, and no resolution is known to me. The fields and the group fit."
+      ok: true
+  gaps: []
+  problems: []
+
+- item: catalog/dark-energy.yaml
+  verdict: gaps
+  checked:
+    - claim: "Expansion observed to accelerate; Wikipedia asks the cause, whether the observations are interpreted correctly, the coincidence of dark energy and matter densities, and cosmological constant versus quintessence"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "What is the cause of the observed accelerating expansion of the universe ... Are the observations rightly interpreted ... Why is the energy density of the dark energy component of the same magnitude as the density of matter at present when the two evolve quite differently over time ... Is dark energy a pure cosmological constant or are models of quintessence such as phantom energy applicable?"
+      ok: true
+    - claim: "The entry says 'roughly equal'"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "The source says 'of the same magnitude', not 'roughly equal'."
+      ok: true
+    - claim: "Separately lists the cosmological constant problem"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "Cosmological constant problem: Why does the zero-point energy of the vacuum not cause a large cosmological constant? What cancels it out?"
+      ok: true
+    - claim: "Baez asks whether the universe is really full of dark energy and, if so, what causes it"
+      source: https://math.ucr.edu/home/baez/open_questions.html
+      fetched: 2026-11-30T07:32:14Z
+      found: "Is the universe really full of 'dark energy'? If so, what causes it?"
+      ok: true
+    - claim: "status open; status_checked 2026-11-30; field cosmology; group not yet verifiable"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "Listed as unsolved. Own knowledge (to mid-2026): no resolution is known to me. The field and the group fit."
+      ok: true
+  gaps:
+    - "The summary says the density of dark energy is today roughly equal to that of matter. The cited source says the two are of the same magnitude."
+  problems: []
+
+- item: catalog/dark-matter.yaml
+  verdict: gaps
+  checked:
+    - claim: "Dark matter is inferred only from its gravitational effects on visible matter, radiation and large-scale structure, and its composition is unknown"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "the exact composition of dark matter remains unknown. It is inferred from gravitational effects on visible matter, radiation, and the universe's large-scale structure. The source does not say 'only'."
+      ok: true
+    - claim: "Wikipedia asks whether it is a particle (WIMP, axion, lightest superpartner) or the effect of a modified gravity theory"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "Is it a particle? If so, is it a WIMP, axion, the lightest superpartner (LSP), or some other particle? Or, are the phenomena attributed to dark matter the result of an alternate theory of gravity separate from general relativity altogether?"
+      ok: true
+    - claim: "Baez asks why the gravitational mass of galaxies seems to exceed the mass of everything that can be seen"
+      source: https://math.ucr.edu/home/baez/open_questions.html
+      fetched: 2026-11-30T07:32:14Z
+      found: "Why does it seem like the gravitational mass of galaxies exceeds the mass of all the stuff we can see"
+      ok: true
+    - claim: "status open; status_checked 2026-11-30; fields cosmology, particles-fields; group not yet verifiable"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "Listed as unsolved. Own knowledge (to mid-2026): no identification of dark matter is known to me. The fields and the group fit."
+      ok: true
+  gaps:
+    - "The first sentence says dark matter is inferred only from its gravitational effects. The cited sources say it is inferred from gravitational effects; neither says 'only'."
+  problems: []
+
+- item: catalog/euler-36-entangled-officers.yaml
+  verdict: pass
+  checked:
+    - claim: "Classically there is no pair of orthogonal Latin squares of order 6 (36 officers, six regiments, six ranks)"
+      source: https://arxiv.org/abs/2002.03233v2
+      fetched: 2026-11-30T07:32:57Z
+      found: "[PDF of v2] Euler analyzed the problem of 36 officers from six regiments, each containing 6 officers of 6 different ranks ... This result implies that there is no pair of orthogonal Latin squares of size 6"
+      ok: true
+    - claim: "Problem 3 of Horodecki, Rudnicki and Zyczkowski (2020) asks whether two quantum orthogonal Latin squares of order 6 exist, that is, whether 36 entangled officers can be arranged"
+      source: https://arxiv.org/abs/2002.03233v2
+      fetched: 2026-11-30T07:32:57Z
+      found: "[PDF of v2] Problem 3: Determine whether there exist two quantum orthogonal Latin squares of order six. In other words, find a solution of the problem of 36 'entangled officers' of Euler or demonstrate that it does not exist. (v2 is dated 21 Dec 2020.)"
+      ok: true
+    - claim: "A negative answer is equivalent to the non-existence of an AME state of four six-level subsystems; the problem was open when posed"
+      source: https://arxiv.org/abs/2002.03233v2
+      fetched: 2026-11-30T07:32:57Z
+      found: "[PDF of v2] Establishing a negative result concerning existence of two quantum orthogonal Latin squares of order six is equivalent to proving that i) there is no AME state of four subsystems with six levels each ... An analogous quantum problem, which involves 36 entangled officers, remains open."
+      ok: true
+    - claim: "status claimed-resolution; status_note: Rather, Burchardt, Bruzda, Rajchel-Mieldzioc, Lakshminarayan and Zyczkowski construct orthogonal quantum Latin squares of order 6 and an AME(4,6) state (arXiv 2104.05122; PRL 128, 080507, 2022); not reviewed here"
+      source: https://arxiv.org/abs/2104.05122
+      fetched: 2026-11-30T07:32:09Z
+      found: "Authors: Suhail Ahmad Rather, Adam Burchardt, Wojciech Bruzda, Grzegorz Rajchel-Mieldzioc, Arul Lakshminarayan, Karol Zyczkowski. 'We show that the problem has a solution, provided the officers are entangled, and construct orthogonal quantum Latin squares of this size. As a consequence, we find an example of the long-elusive Absolutely Maximally Entangled state AME(4,6)'. Journal reference: Phys. Rev. Lett. 128, 080507 (2022). The PDF (fetched 2026-11-30T07:32:57Z) cites the five-problems paper."
+      ok: true
+    - claim: "The status word claimed-resolution is the right one"
+      source: https://arxiv.org/abs/2104.05122
+      fetched: 2026-11-30T07:32:09Z
+      found: "The source reports a solution, and the status_note describes it. Under catalog/README.md and D-040, resolved is person-only, so claimed-resolution is the strongest word an agent may use. The claim is peer-reviewed (PRL), and one of its authors, Zyczkowski, co-posed the problem."
+      ok: true
+    - claim: "status_checked 2026-11-30; field quantum-information; group not yet verifiable; slice is an exact check of a given AME(4,6) state"
+      source: https://arxiv.org/abs/2002.03233v2
+      fetched: 2026-11-30T07:32:09Z
+      found: "The field fits. The slice matches the AME definition in the source ('all its reductions consisting of k subsystems, with arbitrary k <= floor(n/2), are maximally mixed')."
+      ok: true
+  gaps: []
+  problems: []
+
+- item: catalog/glass-transition.yaml
+  verdict: pass
+  checked:
+    - claim: "Wikipedia asks the nature of the transition between a fluid or regular solid and a glassy phase, and which processes give glasses and the glass transition their general properties"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "Amorphous solids: What is the nature of the glass transition between a fluid or regular solid and a glassy phase? What are the physical processes giving rise to the general properties of glasses and the glass transition?"
+      ok: true
+    - claim: "status open; status_checked 2026-11-30; fields condensed-soft-matter, statistical-physics; group not yet verifiable"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "Listed as unsolved. Own knowledge (to mid-2026): no accepted resolution is known to me. The fields and the group fit. The only source is Wikipedia's list, which the summary follows closely."
+      ok: true
+  gaps: []
+  problems: []
+
+- item: catalog/high-temperature-superconductivity.yaml
+  verdict: pass
+  checked:
+    - claim: "Wikipedia asks the mechanism, whether room-temperature superconductivity at atmospheric pressure is possible, and the origin of the pseudogap in cuprates and other materials"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "What is the mechanism that causes certain materials to exhibit superconductivity at temperatures much higher than around 25 kelvins? Is it possible to make a material that is a superconductor at room temperature and atmospheric pressure? What is the origin of the pseudogap in cuprates and other materials?"
+      ok: true
+    - claim: "Baez notes that the high-temperature superconductors discovered in 1986 are still unexplained"
+      source: https://math.ucr.edu/home/baez/open_questions.html
+      fetched: 2026-11-30T07:32:14Z
+      found: "high temperature superconductors discovered in 1986 are still unexplained (page dated December 26, 2020)"
+      ok: true
+    - claim: "status open; status_checked 2026-11-30; field condensed-soft-matter; group not yet verifiable"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "Listed as unsolved on the current page. Own knowledge (to mid-2026): no accepted mechanism is known to me. The field and the group fit."
+      ok: true
+  gaps: []
+  problems: []
+
+- item: catalog/hubble-tension.yaml
+  verdict: pass
+  checked:
+    - claim: "Nearby-universe measurements of H0 disagree with the CMB value inferred within Lambda-CDM; Wikipedia asks whether systematic errors or a real problem for the model"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "one from near-universe measurements and one from cosmic microwave background measurements combined with the Lambda-CDM model. These two values disagree to a high degree of statistical confidence (5.7 sigma). Are there systematic measurement errors? A problem in the otherwise widely successful model?"
+      ok: true
+    - claim: "status open; status_checked 2026-11-30; field cosmology; group not yet verifiable"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "Listed as unsolved. Own knowledge (to mid-2026): no accepted resolution is known to me. The field and the group fit. Wikipedia is the only source."
+      ok: true
+  gaps: []
+  problems: []
+
+- item: catalog/kochen-specker-3d-minimum.yaml
+  verdict: fail
+  checked:
+    - claim: "Definition: a finite set of directions in 3D with no 0/1 colouring such that no two orthogonal directions both get 1 and no three mutually orthogonal directions all get 0; such systems prove the KS theorem"
+      source: https://arxiv.org/html/2306.13319v7
+      fetched: 2026-11-30T07:32:10Z
+      found: "A vector system is 010-colorable if there exists an assignment of 0 and 1 to each point such that: 1. No two orthogonal points are assigned 1. 2. Three mutually orthogonal points are not all assigned 0. ... A KS vector system is one that is not 010-colorable."
+      ok: true
+    - claim: "Smallest known system has 31 vectors, found by Conway and Kochen around 1990"
+      source: https://arxiv.org/html/2306.13319v7
+      fetched: 2026-11-30T07:32:10Z
+      found: "The current smallest known KS system in three dimensions contains 31 vectors and was discovered by John Conway and Simon Kochen circa 1990"
+      ok: true
+    - claim: "Li, Bright and Ganesh (SAT solver + computer algebra) show at least 24 vectors, with a computer-verifiable certificate; described as open for over 55 years"
+      source: https://arxiv.org/abs/2306.13319v7
+      fetched: 2026-11-30T07:32:09Z
+      found: "Our method shows that a KS system in 3D must contain at least 24 vectors ... we provide the first computer-verifiable proof certificate of a lower bound to the KS problem with a size of 40.3 TiB in order 23 ... has remained stubbornly open for over 55 years"
+      ok: true
+    - claim: "Earlier lower bounds were 18 (2011) and 22 (2016)"
+      source: https://arxiv.org/html/2306.13319v7
+      fetched: 2026-11-30T07:32:10Z
+      found: "In 2011, Arends, Ouaknine, and Wampler ... at least 18 vectors ... Uijlen and Westerbaan showed that a KS system must have at least 22 vectors (2016). Table 2 also lists >=23 (Li, Bright, Ganesh, 2022) and the bound >=24 obtained independently by Kirchweger, Peitl and Szeider (2023)."
+      ok: true
+    - claim: "status open; status_note: a 2025 revision by Williams and Constantin still names 24 as the best-known lower bound"
+      source: https://arxiv.org/abs/2403.05230v2
+      fetched: 2026-11-30T07:32:09Z
+      found: "'This paper establishes a weak lower bound of 10 vectors, which does not surpass the current best-known bound of 24 vectors.' v2 is dated 2 Jun 2025 ('v2: published version'). Own knowledge (to mid-2026): I know of no bound above 24 and no system below 31."
+      ok: true
+    - claim: "verifiable_slice: a system of fewer than 31 directions improves the upper bound and does not settle the minimum"
+      source: https://arxiv.org/abs/2306.13319v7
+      fetched: 2026-11-30T07:32:09Z
+      found: "The cited lower bound is 24. A valid system of exactly 24 directions would therefore meet it and settle the minimum. This follows from the entry's own sources; no new science is involved."
+      ok: false
+    - claim: "status_checked 2026-11-30; fields quantum-mechanics, quantum-information, mathematical-physics; group not yet verifiable; source_kind"
+      source: https://arxiv.org/abs/2306.13319v7
+      fetched: 2026-11-30T07:32:09Z
+      found: "The fields fit. source_kind is absent; it is optional in the schema."
+      ok: true
+  gaps:
+    - "The summary credits the lower bound of 24 to Li, Bright and Ganesh alone. Their own chronology table lists the same bound as obtained independently by Kirchweger, Peitl and Szeider (2023)."
+    - "The list of earlier lower bounds leaves out 23 (Li, Bright and Ganesh, 2022)."
+  problems:
+    - "The verifiable_slice says a system smaller than 31 'improves the upper bound and does not settle the minimum'. That is wrong for a system of exactly 24 directions, which would match the proven lower bound of 24 and settle the minimum. This is a logical error in the entry's own text. The sources are correct. Fix: say the result settles the minimum when it has 24 directions."
+
+- item: catalog/lennard-jones-clusters.yaml
+  verdict: gaps
+  checked:
+    - claim: "The database calls LJ clusters a much-studied test system for global optimization"
+      source: https://www-wales.ch.cam.ac.uk/~wales/CCD/jon/structures/LJ.html
+      fetched: 2026-11-30T07:32:17Z
+      found: "Lennard-Jones clusters have become a much-studied test system for global optimization methods designed for configurational problems."
+      ok: true
+    - claim: "Tabulates lowest-energy structures for N = 3 to 150, with links to Xueguang Shao's tables reaching N = 1610"
+      source: https://www-wales.ch.cam.ac.uk/~wales/CCD/jon/structures/LJ.html
+      fetched: 2026-11-30T07:32:17Z
+      found: "Tables of Global minima: N=3-150; N=310-561 (provided by Xueguang Shao); N=562-1000 (provided by Xueguang Shao) ... A table of global minima for N=151-309 and N=1001-1610 is available at Xuegang Shao's web site"
+      ok: true
+    - claim: "Most are based on the Mackay icosahedron; exceptions include an fcc truncated octahedron at N = 38 and Marks decahedra at N = 75-77 and 102-104"
+      source: https://www-wales.ch.cam.ac.uk/~wales/CCD/jon/structures/LJ.html
+      fetched: 2026-11-30T07:32:17Z
+      found: "Most of the global minima have structures based upon the Mackay icosahedron. The exceptions, which are based on a face-centred-cubic truncated octahedron (N=38) and Marks decahedra (N=75-77,102-104)"
+      ok: true
+    - claim: "The page asks anyone who improves on a listed result to email its author"
+      source: https://www-wales.ch.cam.ac.uk/~wales/CCD/jon/structures/LJ.html
+      fetched: 2026-11-30T07:32:17Z
+      found: "If you can improve on any of the results given in these pages email me, and I will update the database."
+      ok: true
+    - claim: "status_note: the page does not claim that the tabulated minima are proven global minima"
+      source: https://www-wales.ch.cam.ac.uk/~wales/CCD/jon/structures/LJ.html
+      fetched: 2026-11-30T07:32:17Z
+      found: "The page gives no proof and invites improvements, and it speaks of a 'putative global optimization algorithm'. But its headings are 'Tables of Global minima' and 'Pictures of Global minima', with no 'putative'. The note is literally true but leaves this out."
+      ok: true
+    - claim: "status open; status_checked 2026-11-30; field condensed-soft-matter; group not yet verifiable"
+      source: https://www-wales.ch.cam.ac.uk/~wales/CCD/jon/structures/LJ.html
+      fetched: 2026-11-30T07:32:17Z
+      found: "The page footer reads 'Jonathan Doye (c) 1997' and is the only source. Own knowledge (to mid-2026): proving global optimality for LJ clusters is open beyond very small N. The field and the group fit."
+      ok: true
+  gaps:
+    - "The only source is a database page whose footer reads (c) 1997. Whether its tabulated energies are still the lowest known has not been checked."
+    - "The database labels its tables 'Global minima' without calling them putative. The page gives no proof of optimality and asks for improvements."
+  problems: []
+
+- item: catalog/mub-dimension-6.yaml
+  verdict: gaps
+  checked:
+    - claim: "At most N + 1 MUBs in dimension N; complete sets exist for primes and prime powers; dimension 6 is the first case with unknown maximum; only sets of three found"
+      source: https://arxiv.org/abs/2002.03233v2
+      fetched: 2026-11-30T07:32:57Z
+      found: "[PDF of v2] there exist no more than N + 1 MUBs in H_N ... If the dimension N is a prime number or a power of a prime ... there exists a complete set of N + 1 MUBs ... for N = 6 a complete set would consist of seven MUBs, but up till now only solutions containing three bases were found"
+      ok: true
+    - claim: "Problem 2 asks for at least four MUBs in dimension 6 or a proof that seven do not exist"
+      source: https://arxiv.org/abs/2002.03233v2
+      fetched: 2026-11-30T07:32:57Z
+      found: "[PDF of v2] Problem 2: Construct a set of at least 4 mutually unbiased bases in dimension six or prove that there are no 7 MUBs in H6."
+      ok: true
+    - claim: "status claimed-resolution; status_note: an OpenAI preprint dated 24 September 2026 claims the maximum is three, by a computer-assisted argument not formalized in Lean"
+      source: https://google-deepmind.github.io/formal-conjectures/src/FormalConjectures/OpenQuantumProblems/%C2%AB13%C2%BB/
+      fetched: 2026-11-30T07:32:14Z
+      found: "'a companion preprint [OAI26b] claims mu(6) = 3 by a computer-assisted argument that is not formalised'. The cited PDF path ends 'The-maximum-number-of-mutually-unbiased-bases-in-dimension-six-September-24-2026.pdf'."
+      ok: true
+    - claim: "The formal-conjectures entry keeps the problem open and records an upper bound of five with a Lean proof"
+      source: https://google-deepmind.github.io/formal-conjectures/src/FormalConjectures/OpenQuantumProblems/%C2%AB13%C2%BB/
+      fetched: 2026-11-30T07:32:14Z
+      found: "'3 <= mu(6) <= 5, where the upper bound was proved by an internal OpenAI model in September 2026 [OAI26a] with a formal Lean proof ... This is why the theorem mutuallyUnbiasedBases_dim6 is marked as an open research statement.' Declaration: @[category research open] theorem mutuallyUnbiasedBases_dim6."
+      ok: true
+    - claim: "Issue 6918 proposes the update and was still open with no decision on the check date"
+      source: https://github.com/google-deepmind/formal-conjectures/issues/6918
+      fetched: 2026-11-30T07:32:10Z
+      found: "The issue state is Open; it was opened by mo271 on Oct 7, 2026 and carries the label 'solution found'. The thread holds independent re-implementations and reruns reporting mu(6) = 3 (14 Oct, 20 Oct and 19 Nov 2026), and readings of the preprint's lemmas, some stated to be AI-assisted. Participants say there has been no specialist review, and that only a box bound is formalised, not the reduction or the search."
+      ok: true
+    - claim: "The status word claimed-resolution is right"
+      source: https://github.com/google-deepmind/formal-conjectures/issues/6918
+      fetched: 2026-11-30T07:32:10Z
+      found: "A fetched source reports a claimed solution that has not been reviewed, so the word matches catalog/README.md. The preprint itself is not among the sources; its claim comes second-hand via formal-conjectures and the issue."
+      ok: true
+    - claim: "status_checked 2026-11-30; field quantum-information; group not yet verifiable; slice names two separate challenges (R-D-215)"
+      source: https://arxiv.org/abs/2002.03233v2
+      fetched: 2026-11-30T07:32:09Z
+      found: "The field fits, and the slice matches R-D-215 in docs/build/REQUIREMENTS.md."
+      ok: true
+  gaps:
+    - "The OpenAI preprint that claims the maximum is three is not linked as a source. Its claim is reported through the formal-conjectures page and issue 6918."
+    - "The entry does not say how the upper bound of five, which formal-conjectures records with a Lean proof, bears on the second alternative of Problem 2 as posed (a proof that no seven bases exist)."
+    - "The status note does not mention the independent re-implementations and reruns of the claim reported in issue 6918. Participants there state there has been no specialist review."
+  problems: []
+
+- item: catalog/navier-stokes-existence-smoothness.yaml
+  verdict: gaps
+  checked:
+    - claim: "It is not known whether, in 3D, solutions from sufficiently nice initial data exist and stay smooth for all time, or whether singularities form"
+      source: https://math.ucr.edu/home/baez/open_questions.html
+      fetched: 2026-11-30T07:32:14Z
+      found: "Do these equations have solutions that last for all time, given arbitrary sufficiently nice initial data? Or do singularities develop in the fluid flow, which prevent the solution from continuing?"
+      ok: true
+    - claim: "Clay lists it as a Millennium Prize Problem with an official description by Charles L. Fefferman"
+      source: https://www.claymath.org/millennium/navier-stokes-equation/
+      fetched: 2026-11-30T07:32:15Z
+      found: "'Read the Official Problem Description by Charles L. Fefferman'. The overview says 'for many decades no proof was found answering the most basic questions one can ask: do solutions exist, and are they unique?'"
+      ok: true
+    - claim: "Clay page status label"
+      source: https://www.claymath.org/millennium/navier-stokes-equation/
+      fetched: 2026-11-30T07:32:15Z
+      found: "The page carries the tag 'Active'; the Yang-Mills page carries 'Unsolved'. The Clay Riemann Hypothesis page, which the entry does not name (fetched 2026-11-30T07:37:05Z), also carries 'Active'. The page does not say what the tag means."
+      ok: true
+    - claim: "Baez lists it next to the problem of understanding turbulence"
+      source: https://math.ucr.edu/home/baez/open_questions.html
+      fetched: 2026-11-30T07:32:14Z
+      found: "How can turbulence be understood and its effects calculated? ... The Navier-Stokes equations are the basic equations describing fluid flow."
+      ok: true
+    - claim: "Coley includes it in his 2017 survey"
+      source: https://arxiv.org/abs/1710.02105
+      fetched: 2026-11-30T07:32:56Z
+      found: "[PDF] S15 Do the Navier-Stokes equations in R3 always have a unique smooth ..."
+      ok: true
+    - claim: "status open; status_checked 2026-11-30; fields classical-mechanics, mathematical-physics; group not yet verifiable"
+      source: https://www.claymath.org/millennium/navier-stokes-equation/
+      fetched: 2026-11-30T07:32:15Z
+      found: "Own knowledge (to mid-2026): no accepted resolution is known to me. The newest named sources that call it open in so many words are Coley (2017) and Baez (2020). Wikipedia, not cited here, also says it remains unsolved. The fields and the group fit."
+      ok: true
+  gaps:
+    - "The Clay page tags this problem 'Active', where its Yang-Mills page says 'Unsolved', and it does not say what the tag means. Clay's Riemann Hypothesis page carries the same 'Active' tag. The newest cited sources that call the problem open in so many words date from 2017 and 2020."
+  problems: []
+
+- item: catalog/neutrino-mass.yaml
+  verdict: pass
+  checked:
+    - claim: "Absolute mass unknown; Wikipedia asks Dirac or Majorana, normal or inverted hierarchy, whether the CP phase is zero"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "Neutrino mass: What is the absolute mass of neutrinos? Are they Dirac or Majorana fermions? Is the mass hierarchy normal or inverted? Is the CP violating phase equal to 0?"
+      ok: true
+    - claim: "Baez asks about the masses, whether neutrinos are their own antiparticles, and whether sterile neutrinos exist"
+      source: https://math.ucr.edu/home/baez/open_questions.html
+      fetched: 2026-11-30T07:32:14Z
+      found: "Why are all the 3 flavors of neutrino ... so much lighter ... Could any of the observed neutrinos be their own antiparticles? ... Do there exist other kinds of neutrinos, such as 'sterile' neutrinos ... we don't know the origin of neutrinos' masses"
+      ok: true
+    - claim: "status open; status_checked 2026-11-30; field particles-fields; group not yet verifiable"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "Listed as unsolved. Own knowledge (to mid-2026): the absolute mass scale has only upper bounds, and none of the listed questions is settled. The field and the group fit."
+      ok: true
+  gaps: []
+  problems: []
+
+- item: catalog/npt-bound-entanglement.yaml
+  verdict: pass
+  checked:
+    - claim: "Distillation turns noisy entangled copies into near-maximally entangled pairs; all entangled two-qubit states are distillable; PPT entangled states exist and are never distillable"
+      source: https://arxiv.org/abs/2002.03233v2
+      fetched: 2026-11-30T07:32:57Z
+      found: "[PDF of v2] protocols that allow to transform noisy entangled states to maximally entangled states ... all two-qubit entangled states are distillable ... If the dimension of a bipartite system is larger than six, there exist entangled states with PPT property. As all entangled states with PPT property are nondistillable"
+      ok: true
+    - claim: "Problem 4 asks whether NPT bound entangled states exist; they exist iff some NPT Werner state with d > 2 is non-distillable"
+      source: https://arxiv.org/abs/2002.03233v2
+      fetched: 2026-11-30T07:32:57Z
+      found: "[PDF of v2] Problem 4: Establish whether there exist bound entangled states with negative partial transpose ... NPT nondistillable entanglement exists if and only if there exist NPT nondistillable entangled Werner states for local dimension d > 2"
+      ok: true
+    - claim: "status open; status_note: Tabia, Chen and Hsieh (arXiv 2608.08836) still call it longstanding open, refute a related copy-number conjecture, do not settle existence"
+      source: https://arxiv.org/abs/2608.08836
+      fetched: 2026-11-30T07:32:10Z
+      found: "'Whether entanglement with a negative partial transpose (NPT) can be undistillable is a longstanding open problem. In the canonical family of DiVincenzo et al., the one-copy-undistillable region was conjectured to remain undistillable at all copy numbers. We refute this'. v1 9 Aug 2026, v2 5 Oct 2026. The Fu-Gao-Park abstract (arXiv 2607.21367, named in another entry) also calls NPT distillability 'one of the central open problems'."
+      ok: true
+    - claim: "Slice: rank-two projectors P, Q with (P x Q)[rho^Gamma]^(x n)(P x Q) having a negative eigenvalue show n-copy distillability"
+      source: https://arxiv.org/abs/2002.03233v2
+      fetched: 2026-11-30T07:32:57Z
+      found: "[PDF of v2] n-copy distillability means that there exist two-dimensional (i.e. of rank two) projectors P and Q such that the matrix (P x Q)[rho^Gamma]^(x n)(P x Q) has a negative eigenvalue"
+      ok: true
+    - claim: "status_checked 2026-11-30; field quantum-information; group not yet verifiable"
+      source: https://arxiv.org/abs/2608.08836
+      fetched: 2026-11-30T07:32:10Z
+      found: "Own knowledge (to mid-2026): no resolution is known to me. The field and the group fit."
+      ok: true
+  gaps: []
+  problems: []
+
+- item: catalog/physlib-circular-coil-field.yaml
+  verdict: pass
+  checked:
+    - claim: "Physlib's to-do list asks for a proof that the field around a circular current loop is as given in a NASA report it cites"
+      source: https://physlib.io/todo
+      fetched: 2026-11-30T07:32:15Z
+      found: "'TODO Item Physlib.Electromagnetism.Current.CircularCoil: Prove that the magnetic field around a circular current loop is as given in the reference https://ntrs.nasa.gov/api/citations/20140002333/downloads/20140002333.pdf'. The page says 'Last updated: Nov 29, 2026'."
+      ok: true
+    - claim: "The Physlib file is a stub that does not yet define the current density or the field"
+      source: https://github.com/leanprover-community/physlib/blob/master/Physlib/Electromagnetism/Current/CircularCoil.lean#L32
+      fetched: 2026-11-30T07:32:12Z
+      found: "'This module is currently a stub'. Section 'A. The current density' is empty, and the TODO sits at line 32."
+      ok: true
+    - claim: "status open with note that the physics is not claimed open; status_checked 2026-11-30; field electromagnetism; group not yet verifiable"
+      source: https://physlib.io/todo
+      fetched: 2026-11-30T07:32:15Z
+      found: "The item is listed as a to-do, and the note is accurate. No formal family for it exists under problems/. The field and the group fit."
+      ok: true
+  gaps: []
+  problems: []
+
+- item: catalog/physlib-hydrogen-essentially-self-adjoint.yaml
+  verdict: pass
+  checked:
+    - claim: "Physlib, a Lean 4 library, defines the d-dimensional hydrogen atom with V = -k/r, mass m > 0 and constant k"
+      source: https://github.com/leanprover-community/physlib/blob/master/Physlib/QuantumMechanics/Hydrogen/Basic.lean#L36
+      fetched: 2026-11-30T07:32:13Z
+      found: "This module introduces the d-dimensional hydrogen atom with 1/r potential ... characterized by a mass m > 0 and constant k appearing in the potential V = -k/r. physlib.io/todo calls Physlib 'The definitive library for formalized physics in Lean 4'."
+      ok: true
+    - claim: "A to-do item asks for essential self-adjointness for d >= 3; neighbours ask for the opposite for d < 3 and for point and continuous spectrum of the closure"
+      source: https://physlib.io/todo
+      fetched: 2026-11-30T07:32:15Z
+      found: "Prove that the Hydrogen Hamiltonian is essentially self-adjoint for d >= 3 (Line 36) ... is _not_ essentially self-adjoint for d < 3 (Line 34) ... (the closure of) ... has eigenvalues (point spectrum) ... has continuous spectrum [0,inf)"
+      ok: true
+    - claim: "status open with note that the mathematics is not claimed open; status_checked 2026-11-30; fields quantum-mechanics, mathematical-physics; group not yet verifiable"
+      source: https://physlib.io/todo
+      fetched: 2026-11-30T07:32:15Z
+      found: "Still listed as a to-do on the page updated Nov 29, 2026. No formal family for it exists under problems/; the qho-* families are a different system. The fields and the group fit."
+      ok: true
+  gaps: []
+  problems: []
+
+- item: catalog/physlib-restricted-lorentz-group-connected.yaml
+  verdict: fail
+  checked:
+    - claim: "Physlib states the connectedness of the restricted Lorentz group as a semiformal result with no proof, tag FXNL5"
+      source: https://github.com/leanprover-community/physlib/blob/master/Physlib/Relativity/LorentzGroup/Restricted/Basic.lean#L61
+      fetched: 2026-11-30T07:32:13Z
+      found: "/-- The restricted Lorentz group is connected. -/ semiformal_result \"FXNL5\" restricted_isConnected {d : N} : IsConnected (restricted d : Set (LorentzGroup d))"
+      ok: true
+    - claim: "A lemma in the same file takes connectedness as a hypothesis and derives that the restricted group equals the identity component"
+      source: https://github.com/leanprover-community/physlib/blob/master/Physlib/Relativity/LorentzGroup/Restricted/Basic.lean#L61
+      fetched: 2026-11-30T07:32:13Z
+      found: "lemma restricted_eq_identity_component_of_isConnected (h1 : IsConnected (restricted d : Set (LorentzGroup d))) : (restricted d) = connectedComponent (1 : LorentzGroup d)"
+      ok: true
+    - claim: "Listed on the to-do page"
+      source: https://physlib.io/todo
+      fetched: 2026-11-30T07:32:15Z
+      found: "Semiformal Result restricted_isConnected. The restricted Lorentz group is connected. Line 61 on GitHub. Tag: FXNL5"
+      ok: true
+    - claim: "Group: catalog entry, a problem with no verifier and no Lean statement yet (catalog/README.md); the slice proposes this Lean challenge"
+      source: /home/szymon/Projects/Open-Physics-Problems/problems/lorentz-restricted-connected/problem.yaml
+      fetched: 2026-11-30T07:53:57Z
+      found: "Repository state, not a named source: problems/lorentz-restricted-connected/problem.yaml already fixes this Physlib result (upstream 'semiformal_result LorentzGroup.restricted_isConnected ... to-do tag FXNL5') as a formal-track Lean challenge. D-040 lists that family for publication."
+      ok: false
+  gaps: []
+  problems:
+    - "Every source claim checks out, but the entry is in the wrong group. catalog/README.md says the catalog holds problems with no verifier and no Lean statement yet. The repository already has the Lean challenge this entry proposes as its slice (problems/lorentz-restricted-connected, same Physlib declaration and tag FXNL5), and D-040 lists it for publication. Publishing both would show the same problem as both 'not yet verifiable' and a live formal challenge. The lead has to choose: drop or retire this entry, or link it to the family."
+
+- item: catalog/physlib-simple-pendulum-period.yaml
+  verdict: pass
+  checked:
+    - claim: "periodFormula theta0 = 4 sqrt(l/g) K(sin^2(theta0/2)), K the complete elliptic integral, for release from rest at 0 < theta0 < pi"
+      source: https://github.com/leanprover-community/physlib/blob/master/Physlib/ClassicalMechanics/Pendulum/SimplePendulum/PeriodFormula.lean#L140
+      fetched: 2026-11-30T07:32:11Z
+      found: "noncomputable def periodFormula (theta0 : R) : R := 4 * sqrt(S.l / S.g) * Real.completeEllipticK (Real.sin (theta0 / 2) ^ 2); 'Released from rest at the angle theta0, with 0 < theta0 < pi'"
+      ok: true
+    - claim: "Proved: equals the small-angle period 2 pi sqrt(l/g) at zero amplitude, strictly increasing on [0, pi)"
+      source: https://github.com/leanprover-community/physlib/blob/master/Physlib/ClassicalMechanics/Pendulum/SimplePendulum/PeriodFormula.lean#L140
+      fetched: 2026-11-30T07:32:11Z
+      found: "lemma periodFormula_zero : S.periodFormula 0 = S.smallAnglePeriod ... lemma strictMonoOn_periodFormula : StrictMonoOn S.periodFormula (Set.Ico 0 Real.pi); overview: 'at zero amplitude it is the small-angle period 2 pi sqrt(l/g)'"
+      ok: true
+    - claim: "To-do asks to prove the formula is the actual period; uniqueness, time reversal and the energy first integral are formalized; the first hitting time, the integral form, the elliptic substitution and global existence are not"
+      source: https://physlib.io/todo
+      fetched: 2026-11-30T07:32:15Z
+      found: "Milestones 1-2 ... are formalized ... The pointwise half of milestone 4, the energy first integral ... is formalized ... remaining: (3) the quarter period as the first hitting time ... (4) ... definite integral ... (5) the substitution ... (6) ... needs the motion to be defined for all time - only local existence ... is formalized so far."
+      ok: true
+    - claim: "status open with note that the physics is not claimed open; status_checked 2026-11-30; field classical-mechanics; group not yet verifiable"
+      source: https://physlib.io/todo
+      fetched: 2026-11-30T07:32:15Z
+      found: "Still a to-do on the page updated Nov 29, 2026. No formal family for it exists under problems/. The field and the group fit."
+      ok: true
+  gaps: []
+  problems: []
+
+- item: catalog/quantum-codes-better-parameters.yaml
+  verdict: gaps
+  checked:
+    - claim: "Tables at codetables.de, maintained by Markus Grassl, give lower and upper bounds on d for qubit codes up to length 256 and for q = 3, 4, 5, 7, 8 up to length 100"
+      source: https://www.codetables.de/main.html
+      fetched: 2026-11-30T07:32:16Z
+      found: "Quantum Error-Correcting Codes 2024-05-24: extended version: qubit codes up to length 256, codes [[n,k,d]]q for q=3,4,5,7,8 up to length 100"
+      ok: true
+    - claim: "Maintained by Markus Grassl; lengths per local dimension"
+      source: https://www.codetables.de/QECC/index.html
+      fetched: 2026-11-30T07:32:16Z
+      found: "local dimensions: q=2 q=3 q=4 q=5 q=7 q=8; 1<=n<=256,100,100,100,100,100 ... This page is maintained by Markus Grassl"
+      ok: true
+    - claim: "For [[20, 2]] the lookup page gives lower bound 6, with its construction, and upper bound 7"
+      source: https://www.codetables.de/QECC.php?q=4&n=20&k=2
+      fetched: 2026-11-30T07:32:17Z
+      found: "Bounds on [[20,2]]2 lower bound: 6 upper bound: 7 Construction of a [[20,2,6]] quantum code ... stabilizer matrix. The page title is 'Bounds on the minimum distance of additive quantum codes'."
+      ok: true
+    - claim: "The site asks for new codes by email"
+      source: https://www.codetables.de/main.html
+      fetched: 2026-11-30T07:32:16Z
+      found: "If you have found any new codes, please send them by e-mail to codes [at] codetables.de"
+      ok: true
+    - claim: "The summary says the bounds are on the largest possible d 'for qubit codes'"
+      source: https://www.codetables.de/QECC.php?q=4&n=20&k=2
+      fetched: 2026-11-30T07:32:17Z
+      found: "The lookup page states its bounds are for additive quantum codes. The summary does not say so."
+      ok: true
+    - claim: "status open; status_note: targets and distance-check cost not assessed; status_checked 2026-11-30; field quantum-information; group not yet verifiable"
+      source: https://www.codetables.de/QECC/index.html
+      fetched: 2026-11-30T07:32:16Z
+      found: "The tables were last changed on 23.05.2024 (index) and 10.06.2024 (lookup notes). The field fits. source_kind is absent; it is optional in the schema."
+      ok: true
+  gaps:
+    - "The tables bound the minimum distance of additive (stabilizer) quantum codes. The summary says 'qubit codes' without saying that the bounds cover only additive codes."
+    - "Which lengths and dimensions to target, and how costly an exact distance check would be, have not been assessed."
+  problems: []
+
+- item: catalog/quantum-gravity.yaml
+  verdict: pass
+  checked:
+    - claim: "Can QM and GR be combined in one consistent theory; Wikipedia asks graviton versus discrete spacetime (loop quantum gravity), and deviations from GR at small or large scales or extreme conditions"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "Can quantum mechanics and general relativity be realized as a fully consistent theory ... Would a consistent theory involve a force mediated by a hypothetical graviton, or be a product of a discrete structure of spacetime itself (as in loop quantum gravity)? Are there deviations from the predictions of general relativity at very small or very large scales or in other extreme circumstances"
+      ok: true
+    - claim: "Baez calls merging QM and GR into a quantum theory of gravity, and testing it, the Big Question"
+      source: https://math.ucr.edu/home/baez/open_questions.html
+      fetched: 2026-11-30T07:32:14Z
+      found: "The Big Question: How can we merge quantum theory and general relativity to create a quantum theory of gravity? How can we test this theory?"
+      ok: true
+    - claim: "status open; status_checked 2026-11-30; fields relativity, particles-fields; group not yet verifiable"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "Listed as unsolved. Own knowledge (to mid-2026): no resolution is known to me. The fields and the group fit."
+      ok: true
+  gaps: []
+  problems: []
+
+- item: catalog/regular-tetrahedra-packing.yaml
+  verdict: gaps
+  checked:
+    - claim: "Chen, Engel and Glotzer (2010) present a packing of density 4000/4671 = 0.856347..., the densest known"
+      source: https://arxiv.org/abs/1001.0586
+      fetched: 2026-11-30T07:32:09Z
+      found: "We present the densest known packing of regular tetrahedra with density phi = 4000/4671 = 0.856347... v1 is dated 5 Jan 2010 and v3 25 Jul 2010."
+      ok: true
+    - claim: "Crystalline, unit cell of four tetrahedra forming two triangular dipyramids (dimers); maximal density in a three-parameter family of dimer packings"
+      source: https://arxiv.org/abs/1001.0586
+      fetched: 2026-11-30T07:32:09Z
+      found: "our packing is crystalline with a unit cell of four tetrahedra forming two triangular dipyramids (dimer clusters). We show that our packing has maximal density within a three-parameter family of dimer packings."
+      ok: true
+    - claim: "Numerical compressions suggest it may be optimal at least for small cells; optimality among all packings not proven"
+      source: https://arxiv.org/abs/1001.0586
+      fetched: 2026-11-30T07:32:56Z
+      found: "[PDF] Numerical compressions starting from random configurations suggest that the packing may be optimal at least for small cells with up to 16 tetrahedra and periodic boundaries. There is no claim of global optimality."
+      ok: true
+    - claim: "status needs-refresh; status_note: newest source is the 2010 paper, later work not checked"
+      source: https://arxiv.org/abs/1001.0586
+      fetched: 2026-11-30T07:32:09Z
+      found: "This is the right word under catalog/README.md: the only source is from 2010. Own knowledge (to mid-2026), which does not replace the refresh: I know of no denser packing and no proof of optimality."
+      ok: true
+    - claim: "status_checked 2026-11-30; fields condensed-soft-matter, mathematical-physics; group not yet verifiable"
+      source: https://arxiv.org/abs/1001.0586
+      fetched: 2026-11-30T07:32:09Z
+      found: "The fields fit (arXiv subjects cond-mat.soft and math.MG). source_kind is absent; it is optional in the schema."
+      ok: true
+  gaps:
+    - "The status has not been re-checked against work published after 2010. Whether 4000/4671 is still the best known density, and whether optimality has been settled, is not established here."
+  problems: []
+
+- item: catalog/sic-povm-existence.yaml
+  verdict: pass
+  checked:
+    - claim: "A SIC in dimension N is N^2 unit vectors with pairwise |<psi_j|psi_k>|^2 = 1/(N+1)"
+      source: https://arxiv.org/abs/2002.03233v2
+      fetched: 2026-11-30T07:32:57Z
+      found: "[PDF of v2] given by a set of N^2 vectors |psi_j> in H_N satisfying |<psi_j|psi_k>|^2 = (N delta_jk + 1)/(N + 1)"
+      ok: true
+    - claim: "Zauner conjectured in 1999 that SICs exist in every dimension"
+      source: https://arxiv.org/abs/2002.03233v2
+      fetched: 2026-11-30T07:32:57Z
+      found: "[PDF of v2] According to the 1999 dated conjecture by Zauner, for any dimension N there exists a fiducial vector, such that all remaining N^2 - 1 elements of the desired SIC can be obtained by acting on it with ... the Weyl-Heisenberg group."
+      ok: true
+    - claim: "HRZ report numerical solutions for every N up to 193 and further sporadic dimensions, exact solutions in many, general conjecture unproven; Problem 1 asks for SICs in an infinite sequence of dimensions"
+      source: https://arxiv.org/abs/2002.03233v2
+      fetched: 2026-11-30T07:32:57Z
+      found: "[PDF of v2] In 2020 numerical solutions were known for N <= 193 and also for N = 204, 224, 255, 288, 528, 725, 1155, 2208 ... Analitical solutions are known for N <= 53, and several other dimensions ... the general conjecture of Zauner remains unproven ... Problem 1: Construct SIC POVMs in an infinite sequence of dimensions"
+      ok: true
+    - claim: "status_note: the January 2026 preprint claiming a proof in every dimension (arXiv 2601.13475) is withdrawn; its author says the proof is not correct"
+      source: https://arxiv.org/abs/2601.13475
+      fetched: 2026-11-30T07:32:09Z
+      found: "This paper has been withdrawn by Stefan Joka ... [v5] Sun, 31 May 2026 (1 KB) (withdrawn). Comments: 'The proof the paper gives is not correct'. v1 is dated 20 Jan 2026. The PDF URL returns 404 (2026-11-30T07:33:00Z)."
+      ok: true
+    - claim: "status_note: Appleby, Flammia and Kopp give a construction proved valid in every case assuming two number-theory conjectures"
+      source: https://arxiv.org/abs/2501.03970
+      fetched: 2026-11-30T07:32:09Z
+      found: "We prove our construction gives a valid SIC in every case assuming two conjectures: the order 1 abelian Stark conjecture for real quadratic fields and a special value identity for the Shintani-Faddeev modular cocycle."
+      ok: true
+    - claim: "status open; status_checked 2026-11-30; fields quantum-information, mathematical-physics; group not yet verifiable"
+      source: https://arxiv.org/abs/2501.03970
+      fetched: 2026-11-30T07:32:09Z
+      found: "The sources support open. Own knowledge (to mid-2026): no unconditional proof for an infinite sequence of dimensions is known to me. The fields and the group fit."
+      ok: true
+  gaps: []
+  problems: []
+
+- item: catalog/strong-cp-problem.yaml
+  verdict: pass
+  checked:
+    - claim: "Why is the strong interaction invariant under parity and charge conjugation; Wikipedia poses it with whether Peccei-Quinn theory solves it and whether axions could be most of dark matter"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "'Strong CP problem and axions: Why is the strong nuclear interaction invariant to parity and charge conjugation? Is Peccei-Quinn theory the solution to this problem? Could axions be the main component of dark matter?' The summary matches this. Own knowledge, not a gap: the name refers to the combined CP symmetry, and 'parity and charge conjugation' is Wikipedia's wording."
+      ok: true
+    - claim: "status open; status_checked 2026-11-30; field particles-fields; group not yet verifiable"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "Listed as unsolved. Own knowledge (to mid-2026): no resolution is known to me, and the axion has not been detected. The field and the group fit. Wikipedia is the only source."
+      ok: true
+  gaps: []
+  problems: []
+
+- item: catalog/werner-state-two-copy-distillability.yaml
+  verdict: pass
+  checked:
+    - claim: "rho(d, alpha) = (1 x 1 + alpha V)/(d^2 + alpha d), V the swap, alpha in [-1, 1]; NPT for alpha < -1/d"
+      source: https://arxiv.org/abs/2002.03233v2
+      fetched: 2026-11-30T07:32:57Z
+      found: "[PDF of v2] rho(d, alpha) = (1 x 1 + alpha V)/(d^2 + alpha d), with the general range of the parameter alpha in [-1, 1]. The matrix V stands for the Swap operator ... the above states are NPT for alpha in [-1, -1/d)"
+      ok: true
+    - claim: "Problem 5 asks to show rho(4, -1/2) is not 2-copy distillable, a step toward Problem 4"
+      source: https://arxiv.org/abs/2002.03233v2
+      fetched: 2026-11-30T07:32:57Z
+      found: "[PDF of v2] Problem 5: Show that the Werner state rho(4, -1/2) of two ququarts, d = 4 ... is not 2-copy distillable ... might bring a step towards a proof of existence of NPT bound entanglement discussed in Problem 4"
+      ok: true
+    - claim: "Equivalent matrix problem: the sum of squares of the two largest singular values of A x 1 + 1 x B is at most 1/2 for traceless 4 x 4 A, B with Tr(A*A) + Tr(B*B) = 1/4"
+      source: https://arxiv.org/abs/2002.03233v2
+      fetched: 2026-11-30T07:32:57Z
+      found: "[PDF of v2] Show that the sum of squares of the two largest singular values is bounded by 1/2 for any Kronecker (tensor) sum, A + B = A x 1 + 1 x B, where A and B denote traceless matrices of size 4 satisfying Tr(A^dag A) + Tr(B^dag B) = 1/4."
+      ok: true
+    - claim: "status_note: Fu, Gao and Park state Werner states in any dimension are 2-copy distillable iff 1-copy distillable"
+      source: https://arxiv.org/abs/2607.21367
+      fetched: 2026-11-30T07:32:10Z
+      found: "'we prove that Werner states in arbitrary dimension are 2-copy distillable if and only if they are 1-copy distillable'. v1 is dated 23 Jul 2026 and v3 5 Oct 2026. The PDF (2026-11-30T07:33:00Z) claims to resolve '[HRZ22, Problem 5]', with Theorem 1.1: 2-copy undistillable iff -1/2 <= alpha <= 1. There is no journal reference."
+      ok: true
+    - claim: "status_note: Fraser, Huber, Pozsgay and Vona state rho(d, alpha) is two-copy undistillable for every d >= 2 iff alpha >= -1/2, answering rho(4, -1/2) in the negative"
+      source: https://arxiv.org/abs/2607.24309
+      fetched: 2026-11-30T07:32:10Z
+      found: "'asks whether the two-ququart Werner state rho(4,-1/2) is two-copy distillable ... We answer it in the negative ... we show that rho(d,alpha) is two-copy undistillable for every d>=2, if and only if alpha>=-1/2'. v1 is dated 27 Jul 2026. There is no journal reference."
+      ok: true
+    - claim: "status claimed-resolution is the right word; status_checked 2026-11-30; field quantum-information; group not yet verifiable"
+      source: https://arxiv.org/abs/2607.24309
+      fetched: 2026-11-30T07:32:10Z
+      found: "Two unrefereed preprints claim the answer, and the note says neither has been reviewed. That matches catalog/README.md, and resolved would need a person. The field and the group fit."
+      ok: true
+  gaps: []
+  problems: []
+
+- item: catalog/yang-mills-mass-gap.yaml
+  verdict: gaps
+  checked:
+    - claim: "For any compact gauge group, does a non-trivial quantum Yang-Mills theory with a finite mass gap exist?"
+      source: https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics
+      fetched: 2026-11-30T07:32:10Z
+      found: "Yang-Mills theory: Given an arbitrary compact gauge group, does a non-trivial quantum Yang-Mills theory with a finite mass gap exist?"
+      ok: true
+    - claim: "The same question against the official description named in the summary (Jaffe and Witten)"
+      source: https://www.claymath.org/millennium/yang-mills-the-maths-gap/
+      fetched: 2026-11-30T07:32:16Z
+      found: "The Clay page links 'Official Problem Description by Arthur Jaffe and Edward Witten'. That PDF, which the entry does not list (https://www.claymath.org/wp-content/uploads/2022/06/yangmills.pdf, fetched 2026-11-30T07:37:34Z), reads: 'Prove that for any compact simple gauge group G, a non-trivial quantum Yang-Mills theory exists on R4 and has a mass gap Delta > 0.'"
+      ok: true
+    - claim: "Mass gap means the quantum particles have positive masses though classical waves travel at light speed; Clay marks it unsolved and says no proof is known"
+      source: https://www.claymath.org/millennium/yang-mills-the-maths-gap/
+      fetched: 2026-11-30T07:32:16Z
+      found: "Tag 'Unsolved'. 'But no proof of this property is known.' ... 'the quantum particles have positive masses, even though the classical waves travel at the speed of light.'"
+      ok: true
+    - claim: "Baez asks for a rigorous foundation of quantum Yang-Mills theory and a proof of the mass gap"
+      source: https://math.ucr.edu/home/baez/open_questions.html
+      fetched: 2026-11-30T07:32:14Z
+      found: "Baez asks 'Is there a mathematically rigorous formulation of a relativistic quantum field theory describing interacting (not free) fields in four spacetime dimensions?' and reports that Clay 'offered a $1,000,000 prize for providing a mathematically rigorous foundation for the quantum version of Yang-Mills theory in four spacetime dimensions, and proving that there's a mass gap'. The entry's 'asks for' is a loose paraphrase."
+      ok: true
+    - claim: "Coley includes the problem in his 2017 survey"
+      source: https://arxiv.org/abs/1710.02105
+      fetched: 2026-11-30T07:32:56Z
+      found: "[PDF] M2 Yang-Mills existence and mass gap."
+      ok: true
+    - claim: "status open; status_checked 2026-11-30; fields particles-fields, mathematical-physics; group not yet verifiable"
+      source: https://www.claymath.org/millennium/yang-mills-the-maths-gap/
+      fetched: 2026-11-30T07:32:16Z
+      found: "Clay tags it 'Unsolved'. Own knowledge (to mid-2026): no resolution is known to me. The fields and the group fit."
+      ok: true
+  gaps:
+    - "The opening question follows Wikipedia's wording, 'any compact gauge group'. The official problem description by Jaffe and Witten, linked from the Clay page, asks it for any compact simple gauge group, with the theory on four-dimensional space-time (R4)."
+    - "Baez does not himself pose this as a question. He asks whether interacting quantum field theories in four dimensions have a rigorous formulation, and reports the Clay prize for Yang-Mills theory."
+  problems: []
+
+# Summary
+# Counts: 25 entries. 15 pass, 8 gaps, 2 fail.
+#   pass: baryon-asymmetry, cosmic-censorship, euler-36-entangled-officers, glass-transition,
+#     high-temperature-superconductivity, hubble-tension, neutrino-mass, npt-bound-entanglement,
+#     physlib-circular-coil-field, physlib-hydrogen-essentially-self-adjoint, physlib-simple-pendulum-period,
+#     quantum-gravity, sic-povm-existence, strong-cp-problem, werner-state-two-copy-distillability
+#   gaps: dark-energy, dark-matter, lennard-jones-clusters, mub-dimension-6, navier-stokes-existence-smoothness,
+#     quantum-codes-better-parameters, regular-tetrahedra-packing, yang-mills-mass-gap
+#   fail: kochen-specker-3d-minimum, physlib-restricted-lorentz-group-connected
+# Every entry was checked. All 27 named URLs returned HTTP 200 on 2026-11-30 between 07:32:09Z and 07:32:17Z.
+#   The only non-200 response was the arXiv PDF of the withdrawn 2601.13475 (404). Its abstract page, the named source, loaded.
+# Neither fail is a source mismatch. In both, every row that checks a claim against a named source is ok: true.
+#   The ok: false rows record the entry's own logic (Kochen-Specker) and repository state (Lorentz).
+#   kochen-specker-3d-minimum: its verifiable_slice contradicts the entry's own cited lower bound of 24. The fix is one sentence.
+#   physlib-restricted-lorentz-group-connected: repo state. problems/lorentz-restricted-connected already holds this Lean
+#     challenge, and D-040 lists it for publication. The lead has to decide on the group, not on the content.
+# The three claimed-resolution entries (mub-dimension-6, euler-36-entangled-officers, werner-state-two-copy-distillability)
+#   use the right status word. Each named source reports a solution, and resolved is person-only (D-040).
+# Notes for the lead, not shown to readers:
+#   - source_kind is absent in kochen-specker-3d-minimum, quantum-codes-better-parameters and regular-tetrahedra-packing.
+#     The field is optional in the schema.
+#   - lennard-jones-clusters rests on one page marked (c) 1997. By catalog/README.md's needs-refresh rule its status may need
+#     that word instead of open, as regular-tetrahedra-packing has for its 2010 source.
+#   - Some found text quotes documents the entries do not name: the Clay official-description PDFs, the Clay Riemann
+#     Hypothesis page, and the arXiv PDFs of named abstract pages. Each such use is marked in its row.
+#   - "Own knowledge" in a row means my knowledge to mid-2026, not a fetched source.
+#   - I wrote nothing in the repository. An untracked .artifacts/ directory appeared there at 07:38:57Z. It holds
+#     art-20261130T073857-*.html and .json, and I did not create it.
+# Scratch evidence: downloads, text extracts and fetch log are under
+#   /home/szymon/.orchestrator/tmp/claude-1000/-home-szymon-Projects-Open-Physics-Problems/380ac1f6-09f4-4964-9df4-f0d2eadf42ad/scratchpad/content-check-catalog/

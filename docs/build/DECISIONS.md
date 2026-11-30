@@ -355,3 +355,32 @@ Note to D-036: the hosting account was connected on 2026-11-30 with Szymon's OK 
   - It carries the D-040 beta note: no person has reviewed the content yet.
 - **Reason:** Szymon's request.
 - **PRD section:** Landing and problem pages; Summary; Problem and thesis.
+
+## D-043 The "Not reviewed by a person" label applies only to `state: published`
+- **Decision:**
+  - The label, and `reviewed_by_person: false` in `problems.json`, apply only to an item whose state is `published` and whose `published_by.read_by_person` is false.
+  - `state: reviewed` is set only through a person's review decision (RULES 1.3, D-040). It always means `reviewed_by_person: true` and no label, whatever an older `published_by` block says.
+  - So a page never carries both the "Scientifically reviewed" badge and "Not reviewed by a person".
+- **Reason:** contract question from the site-followup slice. Leaving the old block in place would put both statements on one page.
+- **PRD section:** Landing and problem pages. D-040(c).
+
+Note to D-041 (2026-11-30, from the lock-down dry run on 9158490):
+- **What a user-owned repository cannot have.** Because the repository stays user-owned (D-041(a)), two settings do not exist on it:
+  - CODEOWNERS cannot name a team (R-E-196), so it names `@hculap`;
+  - pushes to `records` cannot be limited to the automation (R-E-202).
+
+  `records` keeps branch protection: no force-push, no deletion, and `enforce_admins` true. Only the record job holds `contents: write`. These two are deviations that follow from Szymon's choice, and they are listed in HANDOVER. W10 does not check them: the brief's W10 row names auto-merge, squash-only merges, `verdict`, code-owner review and stale-approval dismissal. An organization later closes both gaps.
+- **Order of the last steps.** Private vulnerability reporting and the first-run approval policy can be read and set only on a public repository (both return 404 or 422 while private). So the order is: secret scan of every ref → make the repository public → `lockdown.py --apply --profile single-maintainer` → W10 read-back → the final fresh-clone acceptance run. This replaces "public after the final acceptance run" in D-041(a).
+
+## D-044 Answers to the sec-fixes slice's contract questions
+- **Decision:**
+  1. A version decrease is refused. It would bring back an earlier `spec_id`. RULES 6 is read as "a version only ever increases".
+  2. The problem route's requirements are the union of what `problem-approvals` (token, no PR code) and `problem-tests` (PR code, no token) check, and `verdict` needs both. That is RULES 6's "union of their requirements", split across two jobs for SEC-01.
+  3. The duplicate-content message follows RULES 2.1's wording, "this exact file was already submitted at <path>". Where `path-policy.yaml` differs, the RULES wording wins, and the message is aligned when that file is next touched.
+  4. A PR left out of the pending snapshot (SEC-03: unreadable, or over the call cap) is reported in the job summary and log. It gets no field in `pending.json`, which lists only the PRs it could read.
+  5. Playwright's Chromium and the `--with-deps` apt packages are a download channel without a hash pin, unlike Bubblewrap. Accepted for launch. They run only in `platform-checks`, in a job of the executing class with a read-only token and no secret, and never in a job that writes or deploys. This is recorded in HANDOVER as a known risk.
+  6. PLAN 2.5's subcommand list gains `browser-setup` and the `--no-tests` and `--no-approvals` options.
+  7. D-024 confirmation by the lead: targets the Lean judge cannot run now get an `error` report where before they got none. That changes no accepted or rejected outcome, and an `error` revokes nothing (RULES 1). The re-pinned fingerprints are numeric `sha256:db4045c3…` and lean `sha256:401c15c4…`.
+  8. `records` keeps `enforce_admins: true` under the single-maintainer profile. Only `main` relaxes it.
+- **Reason:** contract questions from the sec-fixes slice.
+- **PRD section:** Workflows; RULES 2.1, 6 and 12.

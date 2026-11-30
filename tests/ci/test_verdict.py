@@ -116,7 +116,23 @@ def gate_doc(rep: dict, route="solution-numeric", head=HEAD, ok=True) -> dict:
             "judge": "numeric"}
 
 
-def run_verdict(tmp_path, gate, reports, needs, event="pull_request", action="synchronize", label=None, api=None):
+def outputs_of(gate: dict) -> dict[str, str]:
+    """needs.gate.outputs as check-pr.yml's gate job exports them (job outputs are strings; null is "")."""
+    return {"route": gate["route"], "routes": json.dumps(gate["routes"]), "judge": gate["judge"],
+            "ok": "true" if gate["ok"] is True else "false", "head_sha": gate["head_sha"] or "",
+            "main_sha": gate["base_sha"] or "", "problem_id": gate["problem_id"] or "",
+            "path": gate["path"] or "", "sha256": gate["sha256"] or ""}
+
+
+def run_verdict(tmp_path, gate, reports, needs, event="pull_request", action="synchronize", label=None, api=None,
+                outputs="from-gate"):
+    """`outputs` is what needs.gate.outputs carries when `needs` leaves it empty: by default the outputs
+    of the gate that wrote `gate`, None to leave it empty, or a dict (SEC-01: verdict trusts only these)."""
+    if outputs == "from-gate":
+        outputs = outputs_of(gate) if gate is not None else None
+    if isinstance(needs, dict) and isinstance(needs.get("gate"), dict) and not needs["gate"].get("outputs") \
+            and outputs is not None:
+        needs = dict(needs, gate=dict(needs["gate"], outputs=outputs))
     gdir, rdir = tmp_path / "gate", tmp_path / "reports"
     shutil.rmtree(gdir, ignore_errors=True)
     shutil.rmtree(rdir, ignore_errors=True)
@@ -134,11 +150,27 @@ def run_verdict(tmp_path, gate, reports, needs, event="pull_request", action="sy
     return rc, summary_text(env)
 
 
+def test_a_rerun_binds_to_its_own_events_head_never_to_where_the_pr_moved(tmp_path, numeric_report):
+    """The verdict takes the head from the run's event (ci.py load_event), never from the PR now. A
+    re-run of the run for commit A after the PR moved to B ends green on A only; B keeps its own run,
+    and the required status is per commit, so A's green never stands for B."""
+    gate = gate_doc(numeric_report)                           # the gate ran on A (HEAD)
+    api = FakeGitHub().on("GET", "/pulls/7", {"number": 7, "head": {"sha": OTHER}, "base": {"ref": "main"}})
+    rc, out = run_verdict(tmp_path, gate, {"numeric-reports": [numeric_report]}, needs_of(NUMERIC_NEEDS), api=api)
+    assert rc == 0, out
+    assert f"head: `{HEAD}`" in out and OTHER not in out
+    assert not [p for _, p, _, _ in api.log if p == "/pulls/7"], "the verdict never asks where the PR is now"
+    moved = gate_doc(numeric_report, head=OTHER)              # a gate for B is never A's verdict
+    rc, out = run_verdict(tmp_path, moved, {"numeric-reports": [numeric_report]}, needs_of(NUMERIC_NEEDS), api=api)
+    assert rc == 1 and "the gate ran on another revision" in out, out
+
+
 def needs_of(results: dict) -> dict:
     return {k: {"result": v, "outputs": {}} for k, v in results.items()}
 
 
-NUMERIC_NEEDS = {"gate": "success", "numeric-judge": "success", "lean-judge": "skipped", "problem-checks": "skipped",
+NUMERIC_NEEDS = {"gate": "success", "numeric-judge": "success", "lean-judge": "skipped",
+                 "problem-approvals": "skipped", "problem-tests": "skipped",
                  "formal-env-checks": "skipped", "catalog": "skipped", "decision": "skipped",
                  "platform-checks": "skipped"}
 
@@ -303,7 +335,8 @@ def test_an_earlier_lean_judge_result_counts_only_when_every_check_matches(tmp_p
 def test_the_run_of_this_pr_is_accepted_when_the_api_lists_it(tmp_path, numeric_report):
     rep = lean_report(numeric_report)
     gate = gate_doc(rep, route="solution-formal")
-    run = dict(check_run(4001, HEAD, "2026-11-20T10:00:00Z"), pull_requests=[{"number": 7}])
+    run = dict(check_run(4001, HEAD, "2026-11-20T10:00:00Z"),
+               pull_requests=[{"number": 7, "base": {"ref": "main", "sha": "3" * 40}}])
     rc, text = run_verdict(tmp_path, gate, {}, needs_of(FORMAL_NEEDS), event="pull_request_review",
                            action="submitted", api=lean_api(rep, run=run))
     assert rc == 0, text

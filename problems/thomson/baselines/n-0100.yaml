@@ -16,7 +16,12 @@ reference_config:                # never committed: the table states no reuse te
   format: ccd-thomson-xyz
   redistributed: false
   path: null
-recomputed: null                 # copied from a reference record on records (Phase 6), never typed
+recomputed:                       # copied from the reference record records/thomson/n-0100/reference/0377848b78434c8b98775ab19fa702a8c57aebf8dbc6be7056130cd53d253b6f.gh-46377123861-1.json by the lead on Szymon's decision (D-040, RULES 5.3), never typed
+  lo: "4448.350634331272874155577671304892"
+  hi: "4448.350634331272874155577671304893"
+  spec_id: "sha256:0377848b78434c8b98775ab19fa702a8c57aebf8dbc6be7056130cd53d253b6f"
+  run_id: "gh-46377123861-1"
+  config_sha256: "sha256:63d56050ec2e8862e49be0954701cf8e05fecc0f0a5f1d9de3eaece84ba95bec"
 discrepancy_note: null
-notes: "The table states no error bound. Its 7-decimal values are read as truncated toward zero (assumed-truncation, half_width 10^-7); the evidence is in problems/thomson/README.md, 'Uncertainty basis'. recomputed stays null until the record workflow's reference job writes a reference record for the current spec_id and a maintainer copies it here (RULES 5.3)."
+notes: "The table states no error bound. Its 7-decimal values are read as truncated toward zero (assumed-truncation, half_width 10^-7); the evidence is in problems/thomson/README.md, 'Uncertainty basis'. recomputed is copied from the record workflow's reference job, run https://github.com/hculap/Open-Physics-Problems/actions/runs/46377123861/attempts/1 (RULES 5.3, D-040)."
 version: 1

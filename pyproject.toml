@@ -56,4 +56,5 @@ markers = [
     "S3: test evidence for acceptance check S3 (docs/BUILD_BRIEF.md section 6)",
     "S4: test evidence for acceptance check S4 (docs/BUILD_BRIEF.md section 6)",
     "S5: test evidence for acceptance check S5 (docs/BUILD_BRIEF.md section 6)",
+    "host_sandbox: needs Bubblewrap on the host; platform-checks deselects it, accept C2 and N5 run it (D-035)",
 ]

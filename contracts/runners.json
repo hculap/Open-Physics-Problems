@@ -3,7 +3,7 @@
   "note": "RULES 11. Update a fingerprint only after bumping the runner id or confirming in the PR that no outcome can change.",
   "runners": {
     "opp-judge-numeric/1": {
-      "fingerprint": "sha256:22235e8ae8b3e160ac42f3ebc09de3bc6cece308f57aa98ef6fa783143876c42",
+      "fingerprint": "sha256:db4045c319b72ab97857b5b6b9a4732d37faadaeebe9910be94856068a87ddba",
       "files": [
         "tools/judge_numeric.py",
         "tools/oppcore.py",
@@ -14,7 +14,7 @@
       ]
     },
     "opp-judge-lean/1": {
-      "fingerprint": "sha256:9d3659a969ff9be921f9c38846f2e9dde7356745baf5f552e8416808d65f3b7b",
+      "fingerprint": "sha256:401c15c4738c12c600e8af3126ecc174847cc678c8fae1e106c35e399e56f081",
       "files": [
         "tools/judge_lean.py",
         "tools/oppcore.py",
