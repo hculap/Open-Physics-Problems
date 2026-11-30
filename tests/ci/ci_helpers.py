@@ -116,8 +116,13 @@ def pr_obj(number: int, author: str, head_sha: str, created_at: str = T0, base_r
             "title": "ignored", "body": "ignored"}
 
 
-def review(login: str, state: str, commit: str) -> dict:
-    return {"user": {"login": login}, "state": state, "commit_id": commit}
+def review(login: str, state: str, commit: str, submitted_at: str | None = T0) -> dict:
+    """A review as GitHub lists it. `submitted_at` defaults to T0, before every merge the fixtures use
+    (SR6-01: a record's review counts only reviews submitted by the merge); a PENDING review has none."""
+    out = {"user": {"login": login}, "state": state, "commit_id": commit}
+    if submitted_at is not None:
+        out["submitted_at"] = submitted_at
+    return out
 
 
 # ---------------------------------------------------------------------------
