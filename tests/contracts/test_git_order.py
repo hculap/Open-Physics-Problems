@@ -123,6 +123,7 @@ AMENDED_BY = {
     "5b460fd22767f3cf521386e872dfe8ed439d5167": ("D-040", "D-043"),   # published_by; no `published` kind
     "c4ae205a3c787174a8c233e915f6b2a09d5239a2": ("D-040",),           # known_gaps (D-040 c)
     "86d0566b5cb1a104e9fa306e11e3eca9358ecbe8": ("D-040",),           # published_by: the two rules only
+    "b1fcc7a5d01bc9af392c6ad132034bbab8e5d89a": ("D-040",),           # known_gaps items up to 1200 chars
 }
 
 
