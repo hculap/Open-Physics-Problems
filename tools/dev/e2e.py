@@ -483,9 +483,6 @@ W3_EXPECTED_RED = [
      "change thomson, so any verifier change on the self-test family trips it"),
     ("formal-env", r"a formal/ change needs an approving review on this head commit from a roster reviewer with role `lean`",
      "contracts/roster.yaml has no reviewer with role lean"),
-    ("formal-env", r"the environment build and the judge fixtures run in lean-judge\.yml; wire its formal-env call "
-                   r"into check-pr before this route can pass",
-     "tools/ci.py cmd_formal_env_checks is a stub that always fails (reported as a finding)"),
 ]
 
 
