@@ -279,7 +279,7 @@ def test_energy_colour_never_reaches_the_dom(probe):
     layer = probe["sim"]["layers"]["tracks"]
     energy = rgb(TOKENS["energy"])
     assert layer["count"] > 0 and layer["colours"]
-    for key in layer["colours"]:   # pixels with alpha >= 64: 8-bit rounding only
+    for key in layer["colours"]:   # pixels with alpha >= 64, read from a float16 canvas, rounded to 8 bits
         c = tuple(map(int, key.split(",")))
         assert all(abs(c[i] - energy[i]) <= 4 for i in range(3)), key
 

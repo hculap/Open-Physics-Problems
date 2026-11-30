@@ -1202,26 +1202,41 @@ JS_SIM = r"""() => {
   // Layers: masses alone draw nothing; the grid alone leaves the lens hole empty; colours per layer.
   const L = F.create({ w: 900, h: 600, seed: 12, variant: 'orbits', calm: [] });
   for (let n = 0; n < 400; n++) L.step();
+  // Colours of a layer's pixels with alpha >= minA (in 8-bit units), each un-premultiplied and
+  // rounded to 8 bits. The layer is drawn on a float16 canvas and read back as floats: on an
+  // 8-bit canvas every composite of a faint stroke rounds the premultiplied colour, and where a
+  // few faint strokes overlap the read-back colour drifts by several units from the one drawn.
+  const colourLayer = (sim, opts, minA) => {
+    const cv = document.createElement('canvas'); cv.width = 900; cv.height = 600;
+    const ctx = cv.getContext('2d', { colorType: 'float16' });
+    if (!ctx) throw new Error('no float16 canvas in this browser');
+    sim.render(ctx, 1, opts);
+    const d = ctx.getImageData(0, 0, 900, 600, { pixelFormat: 'rgba-float16' }).data, colours = {};
+    if (d instanceof Uint8ClampedArray) throw new Error('getImageData returned 8-bit pixels');
+    let max = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const a = d[i + 3] * 255; if (a > max) max = a;
+      if (a < minA) continue;
+      const k = Math.round(d[i] * 255) + ',' + Math.round(d[i + 1] * 255) + ',' + Math.round(d[i + 2] * 255);
+      colours[k] = (colours[k] || 0) + 1;
+    }
+    return { colours, max_alpha: Math.round(max * 100) / 100, colour_canvas: 'float16' };
+  };
   const layer = (opts) => { const cv = document.createElement('canvas'); cv.width = 900; cv.height = 600; const ctx = cv.getContext('2d');
-    L.render(ctx, 1, opts); const d = ctx.getImageData(0, 0, 900, 600).data; let inked = 0, colours = {}; const holes = L.masses.map(() => 0);
-    for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; inked++; if (d[i + 3] >= 128) { const k = d[i] + ',' + d[i + 1] + ',' + d[i + 2]; colours[k] = (colours[k] || 0) + 1; }
+    L.render(ctx, 1, opts); const d = ctx.getImageData(0, 0, 900, 600).data; let inked = 0; const holes = L.masses.map(() => 0);
+    for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; inked++;
       const x = (i / 4) % 900, y = Math.floor(i / 4 / 900);
       L.masses.forEach((m, j) => { if (Math.hypot(x + 0.5 - m.x, y + 0.5 - m.y) < m.E * 0.5) holes[j]++; }); }
-    return { inked, colours, holes }; };
+    return { inked, holes, ...colourLayer(L, opts, 128) }; };
   out.layers = { masses: L.masses.map((m) => [m.x, m.y, m.E]), none: layer({ grid: false, ripples: false, particles: false, tracks: false }),
                  grid: layer({ ripples: false, particles: false, tracks: false }), particles: layer({ grid: false, ripples: false, tracks: false }) };
   // The tracks layer alone, once the first pair has faded in (age PAIR_IN, about its brightest);
-  // colours of pixels with alpha >= 64, where 8-bit un-premultiplying is off by at most 2.
+  // its pixels peak near alpha 0.5 (DC-05), so colours are taken from alpha 64 up.
   const T = F.create({ w: 900, h: 600, seed: 12, variant: 'tracks', calm: [] });
   for (let n = 0; n < 6000 && T.tracks.length === 0; n++) T.step();
   while (T.tracks.length && T.tracks[0].age < C.PAIR_IN) T.step();
-  const cvT = document.createElement('canvas'); cvT.width = 900; cvT.height = 600; const ctT = cvT.getContext('2d');
-  T.render(ctT, 1, { grid: false, ripples: false, particles: false });
-  const dT = ctT.getImageData(0, 0, 900, 600).data, colT = {};
-  let maxT = 0;
-  for (let i = 0; i < dT.length; i += 4) { if (dT[i + 3] > maxT) maxT = dT[i + 3];
-    if (dT[i + 3] >= 64) { const k = dT[i] + ',' + dT[i + 1] + ',' + dT[i + 2]; colT[k] = (colT[k] || 0) + 1; } }
-  out.layers.tracks = { colours: colT, count: T.tracks.length, age: T.tracks.length ? T.tracks[0].age : null, max_alpha: maxT };
+  out.layers.tracks = { count: T.tracks.length, age: T.tracks.length ? T.tracks[0].age : null,
+                        ...colourLayer(T, { grid: false, ripples: false, particles: false }, 64) };
   return out;
 }"""
 

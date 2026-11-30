@@ -24,7 +24,7 @@ def test_particles_are_drawn_in_ink(probe):
     assert layer["inked"] > 500
     ink = rgb(TOKENS["ink"])
     assert layer["colours"]
-    for c in colour_keys(layer["colours"]):   # pixels with alpha >= 128: 8-bit rounding only
+    for c in colour_keys(layer["colours"]):   # pixels with alpha >= 128, read from a float16 canvas, rounded to 8 bits
         assert all(abs(c[i] - ink[i]) <= 4 for i in range(3)), c
 
 
