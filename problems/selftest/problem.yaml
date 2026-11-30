@@ -9,7 +9,7 @@ source: community
 difficulty: 1
 state: draft
 selftest: true            # excluded from every list, counter and ranking (contracts/RULES.md 7)
-version: 2
+version: 3
 verifier:                 # part of spec_id; verifier.py is a byte-identical copy of problems/thomson/verifier.py
   entry: verifier.py
   time_limit_s: 60
