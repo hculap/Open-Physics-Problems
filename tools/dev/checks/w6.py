@@ -160,9 +160,9 @@ HASHED_SCRIPTS: dict[str, tuple[frozenset[str], bool]] = {
     # check-pr.yml formal-env-checks runs the bubblewrap build and the userns gate unchanged
     "ad0d13aed57bc8b1ef8c1f16219440aa8b2e57c4db11aab8af47be3829ad7017": (_LJ, False),
     "769fa8f3d1d625a955ef101f820287b333dece871efcf52c3c6b10b72930963e": (_LJ, False),
-    "664b33285fb94387a78fbfaeaaaf91dc4c0b27f9fd8768494660b45362cc5393": (_LJ | _FE, False),
+    "14c7f8ba6b13bdcf60d636388d85c1b7f73e7b023b622578a23950a2d19b1eec": (_LJ | _FE, False),
     "84dfb143dc7386d1ef82cc8b6f7bcbecae9240ca4ce58350ef9203979207ea59": (_LJ | _FE, False),
-    "57b47f20cdc485e3b590a5eaa7665a55edebeff839dd953593bde5de02da73c3": (_LJ, False),
+    "6e5a6944dcf1171e8b23671c616a7310b821445165746c2d1c51d8e8619d56db": (_LJ, False),
     "d67c876611214a463e6928c8f9672f454f8414b47fe17ed5716201387e075133": (_LJ, False),
     # lean-judge.yml: the credential fixture (writes the marker file, runs nothing)
     "08206b25a6ef1a59ff9ab674119bb73f4371785a9bf6ac6552aec0e3e48521f6": (_LJ, False),
@@ -176,7 +176,7 @@ HASHED_SCRIPTS: dict[str, tuple[frozenset[str], bool]] = {
     # (tarball pinned by sha256 on base), then the prefetch (it fetches and builds the PR-named package
     # commits, so it runs PR-named code) and the judge fixtures through run_lean in that environment
     "fbc83c115afe451f574e33c96d9e509e5c77c9aa358ed78b3b7af31746ed0a8a": (_FE, False),
-    "006869b97cd8c7618e093176fdd4b1cf45803a20fea0814dbc853978fd8ae6ad": (_FE, False),
+    "44e9a1b5e1b8e94b9cd6c3e490e21b944d9330a4c9eef688360c46a04d91100c": (_FE, False),
     "195f173f85e2040dcb79158804b30efc2d99dcd2da2d4dc19e7eef2da26f862a": (_FE, True),
     "9cbe172367da74ee49b8efb5272db4c5c88e00dee14e0c2f11db11eed51321a3": (_FE, True),
     # build-deploy.yml build: the site address check (the repository variable OPP_SITE_URL, through env),

@@ -92,6 +92,7 @@ jobs:
           sudo apt-get install --yes --no-install-recommends meson ninja-build libcap-dev pkg-config
           work="$(mktemp -d)"
           curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
+            --retry 6 --retry-delay 20 --retry-all-errors --retry-max-time 600 \
             --output "$work/bubblewrap.tar.xz" \
             "https://github.com/containers/bubblewrap/releases/download/v${BWRAP_VERSION}/bubblewrap-${BWRAP_VERSION}.tar.xz"
           echo "${BWRAP_SHA256}  $work/bubblewrap.tar.xz" | sha256sum --check
@@ -127,6 +128,7 @@ jobs:
           uv run tools/judge_lean.py toolchain | tee "$RUNNER_TEMP/lean-out/toolchain.env"
           source "$RUNNER_TEMP/lean-out/toolchain.env"
           curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
+            --retry 6 --retry-delay 20 --retry-all-errors --retry-max-time 600 \
             --output "$RUNNER_TEMP/lean.tar.zst" "$LEAN_URL"
           echo "${LEAN_SHA256}  $RUNNER_TEMP/lean.tar.zst" | sha256sum --check
           sudo tar --zstd --no-same-owner -xf "$RUNNER_TEMP/lean.tar.zst" -C /opt
