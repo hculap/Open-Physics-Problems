@@ -24,7 +24,8 @@ Re-read this file, PLAN.md and DECISIONS.md after any context compaction.
   - workflows (smoke runs 46335407107, 46335407162 and 46335407170).
 
 ## Running
-- Landing slice.
+- Implementers: landing, cli-followup.
+- Phase 5: conformance reviewer, security reviewer (including the W6 grammar), red team.
 
 ## Next three steps
 1. The cli follow-up slice, then Phase 5 reviews: conformance, security, red team and the fifth contract re-review.
