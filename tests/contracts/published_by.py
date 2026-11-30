@@ -20,7 +20,7 @@ if str(_REPO / "tools") not in sys.path:
     sys.path.insert(0, str(_REPO / "tools"))
 import oppcore as o  # noqa: E402
 
-DECISION_HEADING = re.compile(r"^## (D-\d{3})\b", re.M)
+DECISION_HEADING = re.compile(r"^## (D-\d{3})\b", re.MULTILINE)
 
 
 def _shape_errors(pb) -> list[str]:

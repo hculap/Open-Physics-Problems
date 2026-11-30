@@ -16,7 +16,7 @@ DOC = REPO / "docs" / "build" / "handover-publish.md"
 
 def blocks() -> list[dict]:
     text = DOC.read_text(encoding="utf-8")
-    found = re.findall(r"```yaml\n(.*?)```", text, re.S)
+    found = re.findall(r"```yaml\n(.*?)```", text, re.DOTALL)
     out = [o.load_yaml_text(textwrap.dedent(b).replace("<github login>", "a-reviewer"), "handover-publish.md")
            for b in found]
     return [d for d in out if isinstance(d, dict)]
