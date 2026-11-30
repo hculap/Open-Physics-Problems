@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 
 import pytest
@@ -42,7 +43,9 @@ def test_the_job_shape():
     assert JOB["timeout-minutes"] == 30 and JOB["runs-on"] == "ubuntu-24.04"
     assert "container" not in JOB and "services" not in JOB and "environment" not in JOB
     assert not re.search(r"\bsecrets\.", TEXT) and "secrets" not in JOB and "id-token" not in TEXT
-    assert set(DOC[True]["workflow_call"]["inputs"]) == {"kind"}
+    inputs = DOC[True]["workflow_call"]["inputs"]
+    assert set(inputs) == {"kind", "main_sha"}
+    assert all(i["required"] is True and i["type"] == "string" for i in inputs.values())
     assert DOC[True]["workflow_dispatch"] is None, "workflow_dispatch takes no inputs"
 
 
@@ -58,12 +61,54 @@ def test_actions_are_pinned_and_allowlisted():
         if "uses" in s:
             base, sha = s["uses"].split("@")
             assert PINS[base] == sha, s["uses"]
-    checkout = STEPS[step("Checkout")]
-    assert checkout["with"]["persist-credentials"] is False
-    assert checkout["with"]["ref"] == "${{ inputs.kind && 'main' || github.sha }}"
-    assert STEPS[step("Set up uv")]["with"] == {"enable-cache": False}
+    checkouts = [s for s in STEPS if s.get("uses", "").startswith("actions/checkout@")]
+    assert all(c["with"]["persist-credentials"] is False for c in checkouts)
+    assert STEPS[step("Set up uv")]["with"] == {"version": "0.13.4", "enable-cache": False}
     download = STEPS[step("Download the targets")]
     assert download["with"] == {"name": "targets", "path": "${{ runner.temp }}/targets"}
+
+
+@pytest.mark.req("R-B-08")
+def test_judge_mode_checks_out_exactly_the_pinned_main_commit():
+    """SEC-05: a call judges with the runner at the caller's `main_sha` (never the branch name `main`,
+    which can move during the run, and never the caller's commit, which is the PR merge commit for
+    check-pr). The pin is checked before the checkout, and HEAD is checked after it."""
+    checkouts = [(i, s) for i, s in enumerate(STEPS) if s.get("uses", "").startswith("actions/checkout@")]
+    assert [(s.get("if"), s["with"]["ref"], s["with"].get("path")) for _, s in checkouts] == [
+        ("inputs.kind", "${{ inputs.main_sha }}", None), ("${{ !inputs.kind }}", "${{ github.sha }}", None)]
+    guard = step("Check the pinned main commit")
+    assert guard == 0 and STEPS[guard]["if"] == "inputs.kind"
+    assert JOB["env"]["OPP_MAIN_SHA"] == "${{ inputs.main_sha }}"
+    facts = STEPS[step("Runner facts")]["run"]
+    assert 'if [ -n "${JUDGE_KIND:-}" ]; then test "$(git rev-parse HEAD)" = "$OPP_MAIN_SHA"; fi' in facts
+    assert "'main'" not in TEXT
+
+
+@pytest.mark.parametrize("value,rc", [
+    ("a" * 40, 0), ("0123456789abcdef0123456789abcdef01234567", 0), ("", 1), ("main", 1), ("A" * 40, 1),
+    ("a" * 39, 1), ("a" * 41, 1), ("a" * 40 + "\n", 1), ("a" * 40 + " ", 1), ("$(id)", 1),
+])
+def test_the_main_sha_guard_accepts_only_40_hex(value, rc):
+    """The guard script, run under bash as the runner runs it."""
+    p = subprocess.run(["bash", "-e", "-c", STEPS[step("Check the pinned main commit")]["run"]], capture_output=True,
+                       text=True, env={"PATH": "/usr/bin:/bin", "OPP_MAIN_SHA": value}, timeout=30)
+    assert p.returncode == rc, p.stdout + p.stderr
+    if rc:
+        assert "main_sha must be 40 hex" in p.stderr
+
+
+@pytest.mark.req("R-B-08")
+@pytest.mark.parametrize("caller,job,source,kind", [
+    ("check-pr.yml", "lean-judge", "${{ needs.gate.outputs.main_sha }}", "pr-check"),
+    ("record.yml", "lean-judge", "${{ needs.plan.outputs.main_sha }}", "record"),
+    ("audit.yml", "lean-rejudge", "${{ needs.plan.outputs.main_sha }}", "audit"),
+])
+def test_every_caller_passes_its_trusted_main_commit(caller, job, source, kind):
+    doc = yaml.safe_load((REPO / ".github" / "workflows" / caller).read_text(encoding="utf-8"))
+    j = doc["jobs"][job]
+    assert j["uses"] == "./.github/workflows/lean-judge.yml"
+    assert j["with"] == {"main_sha": source, "kind": kind}
+    assert j["permissions"] == {"contents": "read"} and "secrets" not in j
 
 
 @pytest.mark.req("R-E-63", "R-B-08")

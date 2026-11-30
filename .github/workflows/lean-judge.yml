@@ -2,7 +2,8 @@
 #
 # Two modes, one job:
 # - workflow_call (from check-pr, record and audit, without `secrets: inherit`): judge the formal
-#   targets of the caller's `targets` artifact with the runner on main, upload `lean-reports`.
+#   targets of the caller's `targets` artifact with the runner at exactly `main_sha` (the PR's base
+#   commit or the plan's main commit, never a branch name: SEC-05), upload `lean-reports`.
 # - workflow_dispatch (no inputs): judge the five tests/lean fixtures
 #   through run_lean and assert their outcomes (brief check W7, production path).
 #
@@ -16,6 +17,10 @@ on:
     inputs:
       kind:
         description: judge kind of the targets artifact (pr-check, record, reverify or audit)
+        required: true
+        type: string
+      main_sha:
+        description: the main commit whose judge runs (40 hex; the caller's trusted pin)
         required: true
         type: string
   workflow_dispatch:
@@ -38,22 +43,40 @@ jobs:
       BWRAP_SHA256: 9760d007363e3abba7c747489910f9f82d9fca53ba3bd3282e396fa3c97a3314
       OPP_BWRAP: /usr/local/bin/bwrap
       JUDGE_KIND: ${{ inputs.kind }}
+      OPP_MAIN_SHA: ${{ inputs.main_sha }}
     steps:
-      - name: Checkout the trusted judge (main for a call; this commit for the fixtures)
+      # An empty ref would check out the caller's commit (the PR merge commit for check-pr), so the pin
+      # is checked before anything is checked out.
+      - name: Check the pinned main commit (judge mode)
+        if: inputs.kind
+        run: |
+          [[ "$OPP_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "main_sha must be 40 hex" >&2; exit 1; }
+
+      - name: Checkout the trusted judge (judge mode, exactly main_sha)
+        if: inputs.kind
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.kind && 'main' || github.sha }}
+          ref: ${{ inputs.main_sha }}
+          persist-credentials: false
+
+      - name: Checkout this commit (fixture mode)
+        if: ${{ !inputs.kind }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Set up uv (no cache)
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
+          version: "0.13.4"
           enable-cache: false
 
       - name: Runner facts and free disk
         run: |
           mkdir -p "$RUNNER_TEMP/lean-out"
           echo "commit $(git rev-parse HEAD), mode ${JUDGE_KIND:-fixtures}"
+          if [ -n "${JUDGE_KIND:-}" ]; then test "$(git rev-parse HEAD)" = "$OPP_MAIN_SHA"; fi
           uname -srm
           echo "nproc: $(nproc)"
           free -m
