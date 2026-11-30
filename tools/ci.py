@@ -254,7 +254,7 @@ def artifact_location_ok(location: Any) -> bool:
 class GitHub:
     def __init__(self, repo: str, token: str | None = None, base: str = "https://api.github.com",
                  timeout: int = 30):
-        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repo or ""):
+        if not REPO_NAME.fullmatch(repo or ""):
             raise CIError("GITHUB_REPOSITORY is not owner/name")
         self.repo = repo
         self.token = token
@@ -1627,13 +1627,19 @@ def problem_route_check(base: Path, head: Path, ev: Event, changes: list[o.Chang
                     pairs = [(old_insts[i].problem_id, new_insts[i].problem_id) for i in sorted(new_insts) if i in old_insts]
                 else:
                     pairs = [(next(iter(old_insts.values())).problem_id, insts[0].problem_id)]
-                changed = []
+                # E2E-02: an instance gets a new spec_id when any field of its hashed manifest changes
+                # (RULES 2.3, statement_version included); `version` must increase when a hashed input
+                # other than the version itself changes
+                changed, inputs_changed = [], False
                 for old_id, new_id in pairs:
                     m_old, _ = o.spec_manifest(base, old_id)
                     m_new, _ = o.spec_manifest(tree, new_id)
                     if any(m_old[k] != m_new[k] for k in ("inputs", "judge", "params", "env_id")):
-                        changed.append((old_id, o.sha256_id(o.canonical_json(m_old))))
-                if changed and new["version"] <= old["version"]:
+                        inputs_changed = True
+                    old_spec = o.sha256_id(o.canonical_json(m_old))
+                    if old_spec != o.sha256_id(o.canonical_json(m_new)):
+                        changed.append((old_id, old_spec))
+                if inputs_changed and new["version"] <= old["version"]:
                     errors.append(f"`{fam}`: a hashed input (schema.json, verifier.py or Challenge.lean, the judge "
                                   f"block or instance params) changed, so `version` must increase (is {new['version']})")
                 for old_id, old_spec in changed:
@@ -1915,9 +1921,86 @@ def cmd_decision_checks(a, env, api) -> int:
     return _report(env, "decision checks", oks, errors)
 
 
+REPO_NAME = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}")
+# D-035: the tests that need Bubblewrap on the host. platform-checks deselects exactly these (the hosted
+# runner has none); accept C2 and N5 run them on a host that has it. A PR cannot widen this set: it is
+# read from main's ci.py, and any other test marked `host_sandbox` fails the job.
+HOST_SANDBOX_MARK = "host_sandbox"
+HOST_SANDBOX_TESTS = frozenset({
+    "tests/cli/test_c2_lean_sandbox.py::test_sandboxed_lean_verify_passes_the_probe_and_hands_over_to_the_lean_judge",
+    "tests/judge/test_purity_sandbox.py::test_verifier_runs_with_network_off_and_read_only_filesystem_and_writes_nothing",
+})
+HOST_SANDBOX_NOTE = "not run here; run by accept C2 and N5 on a host with Bubblewrap"
+
+
+def empty_pending_snapshot(repo_name: str, fetched_at: str) -> dict:
+    """pending.json with no PR, for a site build that must not call the API (platform-checks holds no
+    token): the repository comes from GITHUB_REPOSITORY, validated."""
+    if not REPO_NAME.fullmatch(repo_name or ""):
+        raise CIError("GITHUB_REPOSITORY is not owner/name")
+    doc = {"contract": o.CONTRACT_PENDING, "repo": repo_name, "fetched_at": v_utc(fetched_at), "prs": []}
+    errs = o.validate(doc, "pending")
+    if errs:
+        raise CIError(f"pending.json would not validate: {errs[0][:200]}")
+    return doc
+
+
+def collected_ids(stdout: str) -> list[str]:
+    """The node ids `pytest --collect-only -q` prints (one per line), without parameters."""
+    out = []
+    for line in stdout.splitlines():
+        node = line.strip().split("[", 1)[0]
+        if "::" in node and " " not in node and len(node) <= 400:
+            out.append(node)
+    return sorted(set(out))
+
+
+def platform_tests(head: Path) -> tuple[list[str], list[str]]:
+    """Run the PR's unit tests without the host-sandbox ones (D-035), with every result in the log
+    (`-rA`). Returns (ok lines, error lines) for the summary."""
+    oks, errors = [], []
+    p = subprocess.run(["uv", "run", "--frozen", "pytest", "--collect-only", "-m", HOST_SANDBOX_MARK,
+                        "-p", "no:cacheprovider"], cwd=head, capture_output=True, timeout=900)
+    if p.returncode not in (0, 5):          # 5: nothing carries the mark
+        errors.append(f"collecting the host-sandbox tests: exit {p.returncode}")
+        return oks, errors
+    ids = collected_ids(p.stdout.decode(errors="replace"))
+    extra = [i for i in ids if i not in HOST_SANDBOX_TESTS]
+    if extra:
+        errors.append(f"tests marked `{HOST_SANDBOX_MARK}` that main does not list (ci.py HOST_SANDBOX_TESTS): "
+                      + ", ".join(extra[:20]))
+    for i in ids:
+        print(f"deselected ({HOST_SANDBOX_NOTE}): {i}")
+    p = subprocess.run(["uv", "run", "--frozen", "pytest", "-m", f"not {HOST_SANDBOX_MARK}", "-rA",
+                        "-p", "no:cacheprovider"], cwd=head, timeout=2400)
+    (oks if p.returncode == 0 else errors).append(f"unit tests: exit {p.returncode}")
+    oks += [f"{i}: {HOST_SANDBOX_NOTE}" for i in ids if i in HOST_SANDBOX_TESTS]
+    return oks, errors
+
+
+def platform_site_build(head: Path, repo_name: str, fetched_at: str) -> int:
+    """The smoke site build of platform-checks: an empty records history and an empty pending snapshot,
+    passed the way build-deploy passes the real one. Never published. Returns the exit code."""
+    with tempfile.TemporaryDirectory() as td:
+        idx, site, rec, snap = Path(td) / "index", Path(td) / "site", Path(td) / "records", Path(td) / "pending.json"
+        write_json(snap, empty_pending_snapshot(repo_name, fetched_at))
+        rec.mkdir()
+        git(rec, "init", "-q")
+        git(rec, "-c", f"user.name={BOT_NAME}", "-c", f"user.email={BOT_EMAIL}", "commit", "-q",
+            "--allow-empty", "-m", "empty records for the platform site build")
+        p = subprocess.run(["uv", "run", "tools/build_index.py", "--main", ".", "--records", str(rec),
+                            "--out", str(idx), "--pending", str(snap)], cwd=head, timeout=900)
+        if p.returncode != 0:
+            return p.returncode
+        shutil.copyfile(snap, idx / "pending.json")      # build_site reads it next to the index, as in build-deploy
+        return subprocess.run(["uv", "run", "tools/build_site.py", "--main", ".", "--index", str(idx), "--out",
+                               str(site)], cwd=head, timeout=900).returncode
+
+
 def cmd_platform_checks(a, env, api) -> int:
-    """Lint (byte-compile, W6 scan of the PR's workflows with main's scanner), the PR's unit tests,
-    and a site build. Runs the PR's code in a read-only job that holds no secret."""
+    """Lint (byte-compile, W6 scan of the PR's workflows with main's scanner), the PR's unit tests
+    (without the host-sandbox ones, D-035), and a site build. Runs the PR's code in a read-only job
+    that holds no secret, and calls no API."""
     base, head = Path(a.base), Path(a.head)
     if not a.no_tests and (env.get("GH_TOKEN") or env.get("GITHUB_TOKEN")):
         raise CIError("platform checks run the PR's code: run them in a step without a token")
@@ -1935,22 +2018,14 @@ def cmd_platform_checks(a, env, api) -> int:
         sys.stdout.write(p.stdout.decode(errors="replace")[-4000:])
     if a.no_tests:
         return _report(env, "platform checks", oks, errors)
-    p = subprocess.run(["uv", "run", "--frozen", "pytest", "-q", "-p", "no:cacheprovider"], cwd=head, timeout=2400)
-    (oks if p.returncode == 0 else errors).append(f"unit tests: exit {p.returncode}")
+    t_oks, t_errors = platform_tests(head)
+    oks += t_oks
+    errors += t_errors
     if not (head / "tools" / "build_index.py").is_file() or not (head / "tools" / "build_site.py").is_file():
         errors.append("site build: tools/build_index.py and tools/build_site.py must exist")
     else:
-        with tempfile.TemporaryDirectory() as td:
-            idx, site, rec = Path(td) / "index", Path(td) / "site", Path(td) / "records"
-            rec.mkdir()
-            git(rec, "init", "-q")      # an empty records history: this build is a smoke test, never published
-            git(rec, "-c", f"user.name={BOT_NAME}", "-c", f"user.email={BOT_EMAIL}", "commit", "-q",
-                "--allow-empty", "-m", "empty records for the platform site build")
-            p1 = subprocess.run(["uv", "run", "tools/build_index.py", "--main", ".", "--records", str(rec),
-                                 "--out", str(idx)], cwd=head, timeout=900)
-            p2 = subprocess.run(["uv", "run", "tools/build_site.py", "--main", ".", "--index", str(idx), "--out",
-                                 str(site)], cwd=head, timeout=900) if p1.returncode == 0 else p1
-            (oks if p2.returncode == 0 else errors).append(f"site build: exit {p2.returncode}")
+        rc = platform_site_build(head, env.get("GITHUB_REPOSITORY", ""), now_utc())
+        (oks if rc == 0 else errors).append(f"site build: exit {rc}")
     return _report(env, "platform checks", oks, errors)
 
 

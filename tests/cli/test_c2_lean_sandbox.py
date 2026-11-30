@@ -91,6 +91,7 @@ def test_unsandboxed_is_explicit_warned_and_labeled(formal_clone, tmp_path):
 
 
 @pytest.mark.C2
+@pytest.mark.host_sandbox
 @pytest.mark.req("R-E-84")
 def test_sandboxed_lean_verify_passes_the_probe_and_hands_over_to_the_lean_judge(formal_clone, tmp_path):
     env = base_env(tmp_path)       # the real Bubblewrap on PATH
