@@ -26,3 +26,5 @@ Ideas and work outside the PRD's launch scope, and items deferred from this run.
 - **A complete `approved_by` under late-submitted drafts (SR7-02):** the writer stops reading reviews at the first page holding a review submitted after the merge, so a draft created early and submitted after the merge can push a pre-merge approval out of `approved_by`. Reading on reopens the instance freeze (SR8-01). A fix needs a reviews source that lists by submission time, or a roster-only approval read (for example GraphQL `reviews(author:)`). Nothing that decides acceptance or credit reads `approved_by`.
 - **The gate's 500-review message names the same commit (SR9-02):** "close it and open a new pull request from the same branch and commit, without a new commit, so it keeps its earliest check run".
 - **A review in the merge's own second ends the writer's read (SR9-01):** set `after` on `submitted_at >= merged_at` while still counting a review at exactly `merged_at`; or write the record with the approvals read so far when the review read hits its limit, since `approved_by` decides nothing.
+
+<!-- route self-test 20261130T214156Z (W3); this PR is closed without merging -->
