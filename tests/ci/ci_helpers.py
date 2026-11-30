@@ -126,6 +126,18 @@ def git(repo: Path, *args: str, check: bool = True, env: dict | None = None) -> 
     return p.stdout.decode(errors="replace").strip()
 
 
+def _seed_ignore(family_root: Path):
+    """copytree ignore: caches anywhere, and the family's top-level `solutions/`."""
+    caches = shutil.ignore_patterns("__pycache__", ".pytest_cache")
+
+    def ignore(d, names):
+        skip = set(caches(d, names))
+        if Path(d).resolve() == family_root.resolve() and "solutions" in names:
+            skip.add("solutions")
+        return skip
+    return ignore
+
+
 class Repo:
     """A working repository in which tests make commits (the `origin`)."""
 
@@ -136,8 +148,10 @@ class Repo:
         git(root, "config", "commit.gpgsign", "false")
         if seed:
             shutil.copytree(REPO / "contracts", root / "contracts")
+            # The family definition only: solutions merged on the real main (the self-test canary,
+            # e2e W5) are live data, never fixture content.
             shutil.copytree(REPO / "problems" / "selftest", root / "problems" / "selftest",
-                            ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+                            ignore=_seed_ignore(REPO / "problems" / "selftest"))
             self.commit("seed")
 
     def write(self, rel: str, data: bytes | str) -> Path:
