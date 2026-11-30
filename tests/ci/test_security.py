@@ -716,3 +716,24 @@ def test_ci_takes_no_abbreviated_option(capsys, flag):
 def test_a_full_option_still_parses():
     a = ci.build_parser().parse_args(["problem-checks", "--base", "b", "--head", "h", "--out", "o", "--no-tests"])
     assert a.no_tests is True and a.no_approvals is False
+
+
+# ---------------------------------------------------------------------------
+# SR3-07: every attempt of a retried request counts against the budget
+# ---------------------------------------------------------------------------
+
+def test_every_retry_attempt_is_counted_and_a_budget_stops_the_retries(monkeypatch):
+    """SR3-07: `_request` tries a 502 three times, but `_spend` counted one call, so a budget let three
+    times as many requests through. Each attempt is spent before it is sent."""
+    monkeypatch.setattr(ci.time, "sleep", lambda s: None)
+    srv = _Server(status=502, body=b'{"message": "bad gateway"}')
+    try:
+        gh = ci.GitHub("acme/opp", "t", base=srv.url)
+        with pytest.raises(ci.APIError, match="HTTP 502"):
+            gh.get("/pulls")
+        assert len(srv.seen) == 3 and gh.calls == 3, (len(srv.seen), gh.calls)
+        with ci.call_budget(gh, 2), pytest.raises(ci.APIError, match="budget is spent"):
+            gh.get("/pulls")
+        assert len(srv.seen) == 5 and gh.calls == 5, (len(srv.seen), gh.calls)
+    finally:
+        srv.close()
