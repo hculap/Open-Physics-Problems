@@ -180,10 +180,20 @@ def test_formal_solutions_take_the_formal_route_and_check_the_header(repo, tmp_p
 
 
 def test_main_falls_back_to_origin_main_in_a_fresh_clone(tmp_path):
+    """A clone of a fork has `origin/main` and no local `main` unless main was checked out. Build that
+    state inside the clone, whatever branch the source checkout is on."""
     clone = make_clone(tmp_path / "clone")
+    git(clone, "switch", "--quiet", "-c", "opp-test-work")
+    if git(clone, "branch", "--list", "main").strip():
+        git(clone, "branch", "-D", "main")
+    git(clone, "update-ref", "refs/remotes/origin/main", "HEAD")
+    head = git(clone, "rev-parse", "HEAD").strip()
     r = opp(clone, "check-pr", env=base_env(tmp_path))
-    assert r.returncode in (0, 1), r.stderr
-    assert r.stdout.startswith("base: origin/main (")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert r.stdout.startswith(f"base: origin/main ({head[:12]})")
+    assert "route: platform" in r.stdout and "message: no changed files" in r.stdout
+    git(clone, "branch", "main", "HEAD")
+    assert opp(clone, "check-pr", env=base_env(tmp_path)).stdout.startswith(f"base: main ({head[:12]})")
     r = opp(clone, "check-pr", "--base", "no-such-branch", env=base_env(tmp_path))
     assert r.returncode == 2 and "base 'no-such-branch' not found" in r.stderr
     r = opp(clone, "check-pr", "--base", "--upload-pack=x", env=base_env(tmp_path))

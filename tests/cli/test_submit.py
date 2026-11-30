@@ -186,4 +186,28 @@ def test_submit_includes_the_matching_local_receipt_in_the_body(repo, tmp_path):
     body = repo / steps[-1][steps[-1].index("--body-file") + 1]
     text = body.read_text()
     assert "Local receipt from `opp verify` (diagnostic only, never authoritative" in text
-    assert json.loads(r.stdout)["submission_sha256"] in text
+    local = json.loads(r.stdout)
+    pasted = json.loads(text.split("```json\n", 1)[1].split("\n```", 1)[0])
+    assert pasted == dict(local, host={"run_id": local["host"]["run_id"]})
+    assert o.validate(pasted, "receipt") == []
+    # nothing about the solver's machine goes into the public PR body
+    assert str(SELFTEST) not in text and local["host"]["machine"] not in text and "opp_python" not in text
+
+
+def test_run_stops_at_the_first_failing_step_and_commits_nothing(repo, tmp_path):
+    """--run executes the same steps; here `git switch --create` fails because the branch exists, so
+    nothing is committed and nothing reaches the network (no fork step for a same-repository login;
+    no global git configuration or credential prompt)."""
+    src = SELFTEST / "starter" / "n-0002.json"
+    branch = f"opp/selftest-n-0002-{hashlib.sha256(src.read_bytes()).hexdigest()[:7]}"
+    git(repo, "branch", branch, "opp-test-base")
+    head = git(repo, "rev-parse", "HEAD").strip()
+    env = signed_in(tmp_path, GIT_CONFIG_GLOBAL="/dev/null", GIT_TERMINAL_PROMPT="0")
+    r = opp(repo, "submit", str(src), "--login", "upstream-owner", "--upstream", UPSTREAM, "--base", "opp-test-base",
+            "--run", env=env)
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert f"+ git switch --create {branch} opp-test-base" in r.stdout
+    assert "failed with exit status 128; stopped there" in r.stderr
+    assert "+ git push" not in r.stdout and "+ gh" not in r.stdout
+    assert git(repo, "rev-parse", "HEAD").strip() == head
+    assert git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip() != branch

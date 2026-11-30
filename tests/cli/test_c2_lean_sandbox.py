@@ -81,8 +81,8 @@ def test_unsandboxed_is_explicit_warned_and_labeled(formal_clone, tmp_path):
     assert "refusing" not in r.stderr
     receipt = receipt_of(r)
     assert receipt["sandbox"] == "unsandboxed"
-    assert receipt["notice"].endswith("UNSANDBOXED: the Lean file ran with the solver's own permissions, outside "
-                                      "the sandbox, at the solver's explicit request (--unsandboxed).")
+    assert receipt["notice"].endswith("UNSANDBOXED: the solver asked for --unsandboxed; in this mode the Lean judge "
+                                      "runs the file with the solver's own permissions, outside the sandbox.")
     assert receipt["problem"] == f"{FAMILY}/v1" and receipt["host"]["runner"] == "opp-judge-lean/1"
     if not _judge_lean_installed():
         assert r.returncode == 2
