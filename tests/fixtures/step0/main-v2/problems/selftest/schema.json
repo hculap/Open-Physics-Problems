@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "points": {
+      "items": {
+        "items": {
+          "maxLength": 120,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][-+]?[0-9]{1,3})?(?![\\s\\S])",
+          "type": "string"
+        },
+        "maxItems": 3,
+        "minItems": 3,
+        "type": "array"
+      },
+      "maxItems": 10000,
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "points"
+  ],
+  "title": "selftest payload (Step 0 fixture): unit-sphere directions as decimal strings",
+  "type": "object"
+}

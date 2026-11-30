@@ -1,0 +1,36 @@
+{
+  "problem": "selftest/n-0004",
+  "payload": {
+    "points": [
+      [
+        "1",
+        "-1",
+        "1"
+      ],
+      [
+        "1",
+        "1",
+        "-1"
+      ],
+      [
+        "-1",
+        "-1",
+        "-1"
+      ],
+      [
+        "-1",
+        "1",
+        "1"
+      ]
+    ]
+  },
+  "claimed_score": null,
+  "meta": {
+    "agent": "step0-fixture",
+    "model": "none",
+    "human_role": "none",
+    "method": "Step 0 fixture data for the index tests; not a scientific result.",
+    "derived_from": null,
+    "notes": null
+  }
+}

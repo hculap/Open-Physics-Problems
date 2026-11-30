@@ -1,0 +1,8 @@
+# Step 0 fixture: no published value, no reference configuration and no recomputed reference.
+# The first in-effect result seeds the frontier without setting a record (DECISIONS D-015).
+published: null
+reference_config: null
+recomputed: null
+discrepancy_note: null
+notes: "Self-test fixture: no reference."
+version: 1
