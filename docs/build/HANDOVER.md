@@ -166,6 +166,7 @@ The three variants are selectable with `?bg=orbits|tracks|lensing`. The design c
 3. **lensing.** The most literal lensing and the best on mobile, but the heaviest grid, which reads as graph paper. p95 12.2 ms.
 
 - **Evidence:** screenshots at 390×844, 1440×900 and 1920×1080 per variant, plus recordings, under `docs/build/evidence/landing/<variant>/`. The landing-polish slice adds DPR 2 stills and recordings of 10 s or more.
+- **Ripples (critic D10, left for gate 7):** in `tracks` and `orbits` the field sends no ripple on its own (`ripple: 0` in `site/assets/field.js`); a click or a tap still sends one. `lensing` keeps its own ripples. To turn them on, raise `ripple` for the variant.
 - **To change the variant later:** set `DEFAULT_VARIANT` in `site/assets/field.js`, and `default:` in `critic.yaml` (the test reads it). The other two stay selectable with `?bg=`.
 
 ## 5. Publishing
