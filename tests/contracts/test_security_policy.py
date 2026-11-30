@@ -28,6 +28,10 @@ def test_security_md_names_the_private_channel_and_when_it_is_enabled():
     assert "never in a public Issue" in report and "forged record" in report
     # no e-mail address is offered in place of the channel
     assert not re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", SECURITY)
+    # the promise holds: the lock-down turns the channel on and reports a gap when it is off
+    lockdown = (REPO / "tools" / "dev" / "lockdown.py").read_text(encoding="utf-8")
+    assert '("PUT", "/private-vulnerability-reporting", None)' in lockdown
+    assert "private vulnerability reporting is" in lockdown and "wanted True (R-D-253)" in lockdown
 
 
 @pytest.mark.req("R-D-253")
