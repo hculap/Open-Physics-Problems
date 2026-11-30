@@ -177,6 +177,10 @@ def in_write(step: str) -> str:
 def test_good_workflows_pass():
     assert w6.scan_text(GOOD, "check-pr.yml") == []
     assert w6.scan_text(GOOD_RECORD, "record.yml") == []
+    # the probes below scan as t.yml: there GOOD is clean and GOOD_RECORD carries only the R14 of its call
+    # (t.yml is not a caller on w6.CALLS), so each probe's rule is the probe's own
+    assert rules(GOOD) == set()
+    assert rules(GOOD_RECORD) == {"R14"}
 
 
 @pytest.mark.W6
@@ -580,6 +584,14 @@ JOB_PROBES = {
                                            "          path: x\n      - name: verdict\n", "R15"),
     "a verdict that does not need every job": ("    needs: [gate, numeric-judge]\n", "    needs: [gate]\n", "R16"),
     "a verdict that runs only on success": ("  verdict:\n    if: always()\n", "  verdict:\n    if: success()\n", "R16"),
+    "a download over the trusted checkout": ("          name: gate\n          path: gate\n",
+                                             "          name: gate\n          path: base\n", "R13"),
+    "a download into the trusted tools": ("          name: gate\n          path: gate\n",
+                                          "          name: gate\n          path: base/tools\n", "R13"),
+    "a download that climbs out": ("          name: targets\n          path: targets\n",
+                                   "          name: targets\n          path: ../base\n", "R13"),
+    "a download to an expression": ("          name: targets\n          path: targets\n",
+                                    "          name: targets\n          path: ${{ github.workspace }}/base\n", "R13"),
 }
 
 

@@ -172,6 +172,10 @@ HASHED_SCRIPTS: dict[str, tuple[frozenset[str], bool]] = {
     "ef641e730f285b2bece6550bc3d44ab2b2854e9b9f521c72c325fb02b08789e8": (frozenset({"build-deploy.yml:deploy"}), False),
 }
 CHECKOUT_PATH_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+# An artifact lands in its own directory: relative and plain, or under the runner's temp directory. It
+# never lands in or over a checkout (an artifact a job running submission code uploaded, unpacked over
+# base/tools, would be run by the next ci.py step).
+DOWNLOAD_PATH_RE = re.compile(r"^(\$\{\{ runner\.temp \}\}/)?[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$")
 PR_HEAD_REF = "${{ github.event.pull_request.head.sha || github.sha }}"
 TRUSTED_NEEDS_OUTPUT = re.compile(r"^needs\.([a-z0-9-]+)\.outputs\.(main_sha|records_sha)$")
 FIXTURE_IF = "${{ !inputs.kind }}"
@@ -497,6 +501,7 @@ def _scan_job(jid, job, pr_workflow, siblings, add, ctx=None):
     checkouts = {}
     trusted_paths: list[str] = []
     data_paths: list[str] = []
+    download_roots: list[str] = []
     for i, st in good_steps:
         if "uses" not in st:
             continue
@@ -540,6 +545,12 @@ def _scan_job(jid, job, pr_workflow, siblings, add, ctx=None):
             if str(w.get("version")) != UV_VERSION:
                 add(jid, "R11", f"step {i}: setup-uv must pin `version: \"{UV_VERSION}\"`")
         if base == "actions/download-artifact":
+            dp = w.get("path")
+            if not isinstance(dp, str) or not DOWNLOAD_PATH_RE.match(dp):
+                add(jid, "R13", f"step {i}: a download path is a plain relative directory or "
+                                f"${{{{ runner.temp }}}}/<dir>, is {dp!r}")
+            elif not dp.startswith("${{"):
+                download_roots.append(dp.split("/", 1)[0])
             nm = w.get("name")
             if not isinstance(nm, str) or nm != nm.strip() or "${{" in nm or not (
                     nm in KNOWN_ARTIFACTS or SAFE_DOWNLOAD_RE.match(nm)):
@@ -566,6 +577,9 @@ def _scan_job(jid, job, pr_workflow, siblings, add, ctx=None):
         if d == "." or "." in trusted_paths or d in trusted_paths or data_paths.count(d) > 1:
             add(jid, "R13", f"checkout path `{d}` of a data checkout overlaps another checkout")
             break
+    for d in download_roots:
+        if d in trusted_paths or d in data_paths or "." in trusted_paths or "." in data_paths:
+            add(jid, "R13", f"download path `{d}` lands in or over a checkout")
     runs = [(i, st["run"]) for i, st in good_steps if "run" in st]
     run_text = "\n".join(r for _, r in runs)
     lines = {i: ci_line(r) for i, r in runs}
