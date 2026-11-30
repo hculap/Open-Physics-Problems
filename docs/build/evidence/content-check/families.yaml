@@ -1,0 +1,192 @@
+# D-040(d) agent source check: the five problem families.
+# Reviewer: a fresh `reviewer` subagent with no part in writing this content, started 2026-11-30 by the lead.
+# The `report` list below is its final report, copied verbatim. The lead's notes follow in `lead_notes` and
+# change nothing in the report. Scratch files (fetched table, coordinate files, verifier outputs, the pinned
+# Physlib tarball) were kept in the lead's session scratchpad, not in the repository.
+checked_at: "2026-11-30"
+reviewer: "reviewer subagent (fresh context), read-only"
+report:
+  - item: problems/thomson
+    verdict: gaps
+    checked:
+      - claim: "The 8 baseline values, N, and decimals: 7 match the CCD table"
+        source: https://www-wales.ch.cam.ac.uk/~wales/CCD/Thomson/table.html
+        fetched: 2026-11-30T07:32:00Z
+        found: "All 8 match exactly: 10 32.7169494 D4d; 32 412.2612746 Ih; 100 4448.3506343 T; 176 14199.3547756 C1; 200 18438.8427175 D2; 282 37147.2944184 I; 312 45629.3138040 C2; 400 75582.4485122 T. Each row links xyz/<N>.xyz. The table has 410 rows, N=10..400 contiguous, every value with 7 decimals."
+        ok: true
+      - claim: "reference_config sha256 values are the files the rows link"
+        source: https://www-wales.ch.cam.ac.uk/~wales/CCD/Thomson/xyz/<N>.xyz
+        fetched: 2026-11-30T07:32:14Z
+        found: "All 8 SHA-256 values match the fetched files. 10.xyz comment line: 'Energy of minimum  1=       32.7169494601'."
+        ok: true
+      - claim: "assumed-truncation with half_width 1e-7 follows from the printing (D-026)"
+        source: problems/thomson/verifier.py run on the 8 fetched files; contracts/RULES.md:142-143; tools/oppcore.py:595-622
+        found: "Enclosures: 32.71694946014…, 412.26127465052…, 4448.35063433127…, 14199.35477564802…, 18438.84271753040…, 37147.29441846225…, 45629.31380402162…, 75582.44851221400…. Each lies in [v, v+1e-7]. n-0010, n-0032 and n-0282 lie outside the rounding interval; the other 5 fit either reading. RULES requires half_width = 10^-decimals for truncation, and the interval is [v, v+1e-7] for positive v, so 1e-7 is right. The enclosures equal README lines 73-80 digit for digit."
+        ok: true
+      - claim: "README evidence: Deeter's table matches truncation 183, rounding 5, both 206, neither 1"
+        source: https://deetour.net/oppp/thomson/
+        fetched: 2026-11-30T07:33:53Z
+        found: "395 shared sizes. The 183/206/5/1 split reproduces only with half-even rounding. Half-up gives 191/198/5/1 and inclusive intervals give 171/218/5/1. Rounding-only is always N=14, 361, 367, 384, 432; neither is N=482. The conclusion (truncation) holds under every tie rule. Deeter's values for the 8 sizes match the README."
+        ok: true
+      - claim: "statement.md: E = Σ_{i<j} 1/|u_i−u_j| on the unit sphere, u = v/|v|, minimised, submission is N decimal-string vectors"
+        source: problems/thomson/statement.md
+        found: "Correct: the Riesz s=1 energy, minimize, payload.points of exactly N vectors, projected by the verifier. The page does not describe the solution document wrapper (problem/payload/meta) or where the file goes; starter/n-0010.json and contracts/schemas/solution.schema.json do."
+        ok: true
+      - claim: "verifier.py scores what the statement says"
+        source: problems/thomson/verifier.py:146-253
+        found: "Exact Fraction parsing, full-match grammar and a 120-character cap. Zero vectors are rejected exactly. Duplicates are keyed by v/|first nonzero component|, so positive multiples collide and antipodes do not. Projection happens in Arb: x/sqrt(x²+y²+z²). Distance is computed componentwise. A certified d2 > 0 is required, else the next rung (128/192/256), else inconclusive. lo is rounded down and hi up. Probes: (1,0,0),(2,0,0) gave duplicate-direction. (1,0,0),(-1,0,0) gave accepted with energy 0.5 exactly. A pair 1e-90 apart gave inconclusive at 256 bits; 1e-30 apart gave accepted. Also tested: wrong count, zero vector, a 4-digit exponent, a bare JSON number, and the regular triangle, which gave √3."
+        ok: true
+      - claim: "Record comparison: C.hi + 1e-6 < lowest lo of reference and every earlier valid result, ordered by first submission, exact rationals; no record while the reference is missing"
+        source: tools/oppcore.py:580-585, 652-700, 810-870; tools/build_index.py:585-595, 655-673
+        found: "replay uses `sets = r.score.hi + delta < bound` with bound = min lo, ordered by priority_key (first_seen). reference_state returns 'unverified' when reference_config exists and recomputed is null, and then no result sets a record. That matches the statement; D-015 applies only without a reference_config. Literature claims need beats(pub) and beats(rec) plus a decision; a non-overlap with no note gives blocked-discrepancy."
+        ok: true
+      - claim: "Instance sizes and the warm-up/record split match the statement and the PRD (5-10 record instances plus warm-ups)"
+        source: problems/thomson/problem.yaml; docs/PRD.md:796,822
+        found: "2 warm-ups (10, 32) and 6 record instances (100, 176, 200, 282, 312, 400), the same in problem.yaml and the statement table. The limits match: 1000000 bytes, 300 s, 2 GiB (tools/judge_numeric.py:60,215). params.n comes from the instance (judge_numeric.py:445)."
+        ok: true
+      - claim: "General CCD citation is the one the home page gives"
+        source: https://www-wales.ch.cam.ac.uk/CCD.html
+        fetched: 2026-11-30T07:47:33Z
+        found: "'a suitable general citation for the CCD is The Cambridge Cluster Database, D. J. Wales, … F. Y. Naumkin F. Calvo, J. Hernández-Rojas and T. F. Middleton, URL http://www-wales.ch.cam.ac.uk/CCD.html' matches verbatim. Wales & Ulker PRB 74, 212101 (2006) matches the table header."
+        ok: true
+      - claim: "Family tests pass"
+        source: uv run pytest -p no:cacheprovider tests/thomson problems/thomson/tests
+        found: "exit 0, 177 tests passed"
+        ok: true
+    gaps:
+      - "No instance has a recomputed reference yet (recomputed: null in every baseline). Until the record workflow's reference job runs on the pinned runner and a maintainer copies its result into the baseline, results are recorded as valid but none sets a platform record and no literature claim is made."
+      - "The CCD table states no error bound. We read its 7 decimals as truncated, not rounded (D-026). Evidence: the N=10 file prints 32.7169494601, and for N=10, 32 and 282 our enclosure of the linked file truncates to the printed value but does not round to it. Five rows of the same table (N=14, 361, 367, 384, 432) match rounding of Deeter's longer values instead. No person has confirmed this reading."
+      - "The published energies are the table's printed values. They are not certified bounds."
+      - "The CCD coordinate files are not redistributed here; the table states no reuse terms. The baselines record each file's URL and SHA-256."
+      - "The warm-up records (N=10, 32) are described as most likely optimal, not proven optimal."
+      - "This page does not show the solution file format (problem, payload, meta) or where to put the file; see starter/n-0010.json and contracts/schemas/solution.schema.json."
+    problems: []
+
+  - item: problems/lorentz-restricted-connected
+    verdict: gaps
+    checked:
+      - claim: "Challenge statement equals the Physlib semiformal_result at the pin"
+        source: https://raw.githubusercontent.com/leanprover-community/physlib/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/Relativity/LorentzGroup/Restricted/Basic.lean
+        fetched: 2026-11-30T07:37:01Z
+        found: "Lines 61-63: '/-- The restricted Lorentz group is connected. -/ semiformal_result \"FXNL5\" restricted_isConnected {d : ℕ} : IsConnected (restricted d : Set (LorentzGroup d))'. Challenge.lean:16-17 is the same, with `restricted` qualified as `LorentzGroup.restricted` because it is outside the namespace. Identical to the pinned tarball copy."
+        ok: true
+      - claim: "The objects are the standard ones: O(1,d), its topology, SO⁺(1,d)"
+        source: Physlib pin, LorentzGroup/Basic.lean:48-49,143; Proper.lean:180; Orthochronous/Basic.lean:35; MinkowskiMatrix.lean:70,86,263
+        fetched: 2026-11-30T07:41:23Z
+        found: "LorentzGroup d = {Λ | Λ * dual Λ = 1} with dual = η Λᵀ η and η = diag(1,-1,…,-1); the subtype topology of the matrix space. restricted = {det Λ = 1 ∧ 0 ≤ Λ₀₀}. So the theorem is 'SO⁺(1,d) is connected', which is true for every d. For d=0, Λ is 1×1 with Λ² = 1, and det = 1 forces Λ = 1, so the set is {1}, which is connected. For d=1 the set is the boosts, ≅ ℝ. No hypothesis trivialises it."
+        ok: true
+      - claim: "The upstream declaration cannot discharge the challenge"
+        source: Physlib pin, Physlib/Meta/Informal/SemiFormal.lean:64-93
+        fetched: 2026-11-30T07:41:23Z
+        found: "semiformal_result elaborates `noncomputable def name : res := helper` with a local `axiom helper` inside `withoutModifyingEnv`, so no such declaration exists after import. That run is evidence that the signature type-checks in the upstream file. The pin has no proof: a grep for restricted_isConnected / IsConnected (restricted finds only lines 62-69."
+        ok: true
+      - claim: "Listed on the Physlib to-do page (known result to formalise)"
+        source: https://physlib.io/todo
+        fetched: 2026-11-30T07:39:38Z
+        found: "'Last updated: Nov 29, 2026, 9:36 PM UTC'; {name: restricted_isConnected, tag: FXNL5, isSemiFormalResult: true, line: 61 (master), content: 'The restricted Lorentz group is connected.'}"
+        ok: true
+      - claim: "problem.yaml theorem name matches Challenge.lean, and the judge uses it"
+        source: problems/lorentz-restricted-connected/problem.yaml; tools/judge_lean.py:532-562
+        found: "OpenPhysicsProblems.LorentzRestrictedConnected.restrictedIsConnected; the comparator config is built from formal.theorem and the family's Challenge.lean."
+        ok: true
+    gaps:
+      - "This statement is provisional. No Lean reviewer or physicist has read it."
+      - "The page cites no paper or textbook that states the result (the identity component of O(1,d) is SO⁺(1,d), which is connected). The Physlib file names none either."
+      - "Challenge.lean has not been built in this repository; no build log is recorded here. Its signature is Physlib's, which Physlib type-checks at the pinned commit."
+      - "Difficulty 3 is a placeholder, not an assessment."
+    problems: []
+
+  - item: problems/solid-sphere-inertia-tensor
+    verdict: gaps
+    checked:
+      - claim: "Challenge statement equals the formal statement in the Physlib doc string"
+        source: https://raw.githubusercontent.com/leanprover-community/physlib/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/ClassicalMechanics/RigidBody/SolidSphere.lean
+        fetched: 2026-11-30T07:37:01Z
+        found: "Lines 74-82: 'Formal statement: (m R : ℝ≥0) (hr : R ≠ 0) : (solidSphere 3 m R).inertiaTensor = (2/5 * m.1 * R.1^2) • (1 : Matrix _ _ _)'. Challenge.lean:20-21 is the same, with RigidBody.solidSphere qualified."
+        ok: true
+      - claim: "With the pinned definitions the theorem says I = (2/5) m R² · Id and is true"
+        source: Physlib pin, RigidBody/Basic.lean:62-65; SolidSphere.lean:28-43; SpaceAndTime/Space/Module.lean:154-155,226-237; Space/Basic.lean:223
+        fetched: 2026-11-30T07:41:23Z
+        found: "inertiaTensor i j = ρ(δ_ij·Σ_k x_k² − x_i·x_j); ∑ has precedence 67, so the − ends its body. solidSphere ρ f = m / vol(closedBall 0 R) · ∫_ball f. Space d has the Euclidean norm √Σx_i² and the inner-product Haar volume. This gives (m/V)∫(δ_ij|x|² − x_i x_j) = (3/5 − 1/5) m R² δ_ij = (2/5) m R² δ_ij. 2/5 elaborates in ℝ (binop with the ℝ leaf m.1), not in ℕ. hr is harmless: for R = 0 both sides are 0. The centre of mass is 0 (solidSphere_centerOfMass), so the tensor is taken about the centre of mass, as the doc string says."
+        ok: true
+      - claim: "Listed on the Physlib to-do page"
+        source: https://physlib.io/todo
+        fetched: 2026-11-30T07:39:38Z
+        found: "{name: RigidBody.solidSphere_inertiaTensor, tag: CM-RB-sphereI, isInformalLemma: true, line: 74 (master), content includes the same formal statement}"
+        ok: true
+      - claim: "Not already proved at the pin"
+        source: Physlib pin tarball
+        fetched: 2026-11-30T07:41:23Z
+        found: "Only the informal_lemma mentions solidSphere/inertiaTensor; there is no theorem."
+        ok: true
+      - claim: "The page says the upstream file names no cited result"
+        source: Physlib pin, RigidBody/Basic.lean:27-28
+        fetched: 2026-11-30T07:41:23Z
+        found: "SolidSphere.lean names none, but the imported RigidBody/Basic.lean cites 'Landau and Lifshitz, Mechanics, page 100, Section 32' for its definitions. Not opened here."
+        ok: true
+    gaps:
+      - "This statement is provisional. No Lean reviewer or physicist has read it."
+      - "The statement comes from a Physlib doc string. Physlib never type-checks those, and no build of Challenge.lean is recorded in this repository. The shortlist says it elaborates at the pinned commit, but no log backs that."
+      - "The page cites no textbook for the 2/5 m R² result. Physlib's rigid-body module cites Landau and Lifshitz, Mechanics, §32 for its definitions; that section was not checked here."
+      - "Difficulty 3 is a placeholder, not an assessment."
+    problems: []
+
+  - item: problems/qho-hamiltonian-essentially-self-adjoint
+    verdict: gaps
+    checked:
+      - claim: "The informal lemma exists at the pin with no formal statement; the challenge uses only hamiltonian and IsEssentiallySelfAdjoint"
+        source: https://raw.githubusercontent.com/leanprover-community/physlib/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/Basic.lean
+        fetched: 2026-11-30T07:37:01Z
+        found: "Line 331 'def hamiltonian : Q.HS →ₗ.[ℂ] Q.HS := Q.kineticOperator + Q.potentialOperator'; line 336 informal_lemma hamiltonian_essentially_self_adjoint, tag QM-HO-hamESA; line 50 '* None.'; Unbounded.lean:137 'def IsEssentiallySelfAdjoint … := IsSelfAdjoint T.closure' in namespace LinearPMap, public, imported through Operators.Multiplication. Every line number on the page checks out."
+        ok: true
+      - claim: "The domain and operator are the standard QHO on Schwartz functions, and the claim is true"
+        source: Physlib pin, Basic.lean:59-65,190-215,264,305; Operators/Momentum.lean:70-100,161-173; Operators/Multiplication.lean:85-88; NumberOperator.lean:220-225
+        fetched: 2026-11-30T07:41:23Z
+        found: "kinetic = (2m)⁻¹·Σ p_i p_i with p_i = −iℏ∂_i on SchwartzSubmodule; momentumSqOperator_domain_eq gives the domain = Schwartz. potential = maximal multiplication by V = Σ ½ m ω_i² x_i², with m > 0 and ω_i > 0. By add_domain and schwartzSubmodule_le_hamiltonian_domain, the domain of H is exactly the Schwartz submodule. Essential self-adjointness of −(ℏ²/2m)Δ + V on Schwartz functions is a classical result. For d=0, Space 0 is a point and H = 0 on ℂ, which is self-adjoint. There are no trivialising hypotheses. The pin, including PhyslibAlpha, has no proof of it."
+        ok: true
+      - claim: "Listed on the Physlib to-do page"
+        source: https://physlib.io/todo
+        fetched: 2026-11-30T07:39:38Z
+        found: "{name: QuantumMechanics.HarmonicOscillator.hamiltonian_essentially_self_adjoint, tag: QM-HO-hamESA, isInformalLemma: true, line: 335 (master)}"
+        ok: true
+    gaps:
+      - "This statement is provisional. No Lean reviewer or physicist has read it."
+      - "Physlib gives no formal statement for this item; the Lean statement was written by an agent. No build of Challenge.lean is recorded in this repository, and nothing in the repository says it elaborates."
+      - "At the pinned commit the Hamiltonian's domain is the Schwartz functions, so the claim is essential self-adjointness on Schwartz functions."
+      - "The page cites no textbook statement of the result. Physlib's oscillator file lists no references; the operator file cites Reed–Simon Vol. I and Schmüdgen for the definitions only."
+      - "Difficulty 3 is a placeholder, not an assessment."
+    problems: []
+
+  - item: problems/qho-number-operators-essentially-self-adjoint
+    verdict: gaps
+    checked:
+      - claim: "The TODO exists at the pin; numberOperator and its symmetry are as cited"
+        source: https://raw.githubusercontent.com/leanprover-community/physlib/7d983883c51c3b2519026b9fff4a1d9d6bc44ad2/Physlib/QuantumMechanics/HarmonicOscillator/NumberOperator.lean
+        fetched: 2026-11-30T07:37:01Z
+        found: "Line 298 'TODO \"Prove that the number operators are essentially self-adjoint.\"'; line 275 numberOperator with domain SchwartzSubmodule d; line 291 numberOperator_isSymmetric; line 82 numberCLM = a_i† ∘ a_i; line 51 '* None.'"
+        ok: true
+      - claim: "N_i = a_i†a_i on Schwartz functions is the standard number operator, and the claim is true"
+        source: Physlib pin, HarmonicOscillator/LadderOperators.lean:75-81
+        fetched: 2026-11-30T07:41:23Z
+        found: "a_i = (x_i/ξ_i + iξ_i p_i/ℏ)/√2 and a_i† = (x_i/ξ_i − iξ_i p_i/ℏ)/√2: standard. Products of Hermite functions lie in the Schwartz space, form an orthonormal basis and are eigenvectors of N_i, so N_i is essentially self-adjoint there. The quantifier 'for every i : Fin d' is the natural reading of 'the number operators'. For d=0 the statement is vacuous. IsEssentiallySelfAdjoint reaches the challenge via LadderOperators → Commutation → Momentum → Unbounded. There is no proof at the pin."
+        ok: true
+      - claim: "Listed on the Physlib to-do page"
+        source: https://physlib.io/todo
+        fetched: 2026-11-30T07:39:38Z
+        found: "{name: Physlib.QuantumMechanics.HarmonicOscillator.NumberOperator, tag: 983262237074545568, line: 298 (master), content: 'Prove that the number operators are essentially self-adjoint.'}"
+        ok: true
+    gaps:
+      - "This statement is provisional. No Lean reviewer or physicist has read it."
+      - "Physlib's to-do item has no formal statement; the Lean statement was written by an agent. No build of Challenge.lean is recorded in this repository, and nothing in the repository says it elaborates."
+      - "The statement is for each coordinate's number operator separately, on the Schwartz functions. For d = 0 it is vacuous."
+      - "The page cites no textbook statement of the result. Physlib's number-operator file lists no references."
+      - "Difficulty 3 is a placeholder, not an assessment."
+    problems: []
+summary: >-
+  None of the five families fails. Thomson baseline values, sizes, decimals, linked files and SHA-256 match the
+  CCD table; the verifier and record comparison do what the statement says; 177 family tests pass. The four Lean
+  statements say true things about the standard objects at the pinned Physlib commit, none trivialised or
+  missing a hypothesis, none already proved, all still on physlib.io/todo. All five are `gaps`.
+lead_notes:
+  - "Build gap answered (lead, 2026-11-30T07:50Z): the reviewer found no recorded build of the four Challenge.lean files. The hosted Lean judge run 46350864381 (workflow_dispatch on b68db5d6, success) built each with `lake build Challenge`, exit 0 (169 s, 8 s, 62 s, 46 s), against Physlib 7d983883 and Lean 4.36.0. The prefetch lines are in docs/build/evidence/content-check/lean-build-46350864381.txt. No Challenge.lean or formal/ file has changed since b68db5d. So the published gap text drops 'no build is recorded' and says the challenge builds in the pinned environment on the hosted runner."
+  - "Wording the reviewer flagged as becoming false on publication. Fixed in the publication commit: problems/thomson/statement.md:5 (submissions wait for gate 4), each formal statement.md:3 ('Draft formal challenge') and tests/formal/test_formal_families.py:116. Each Challenge.lean:6 ('State: draft.') is left unchanged: Challenge.lean is a spec_id input and RULES 3.5 forbids changing a released statement in place, comments included. The comment records the state at transcription; problem.yaml and the statement page carry the current state."
