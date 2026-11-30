@@ -326,3 +326,32 @@ Note to D-036: the hosting account was connected on 2026-11-30 with Szymon's OK 
   - the lock-down profile for a single maintainer.
 - **Reason:** Szymon's instruction. The brief's closed gate list assumed a team he does not have.
 - **PRD section:** Launch gates; Launch problem set; Roles. RULES 1.3. BUILD_BRIEF section 8 gates 3, 4 and 8.
+
+## D-041 Launch on `hculap/Open-Physics-Problems`, without the outside-account test, with the single-maintainer lock-down
+- **Szymon's words (2026-11-30, in this session, verbatim):** "1. ok to moz ebyc na hculap 2. b.. startujemy bez drugiego kont jak cos sie bediz sypac bedizmy patrzyc i naprawic na beirzvo 3. a) profil singl maintainer"
+- **Plain English:** "1. OK, it can be on hculap. 2. We start without a second account; if something breaks, we will look and fix it as we go. 3. The single-maintainer profile."
+- **Decision:**
+  - (a) **Repository.** It stays at `hculap/Open-Physics-Problems` and is made public at launch, after the final fresh-clone acceptance run and a fresh secret scan of every ref. An organization can come later; a transfer keeps redirects. The 374 commits carrying Szymon's address become public, as he was told.
+  - (b) **W9 (gate 1).** It stays HUMAN at launch. No outside-account token is provided, so the fork path has not run live. PRD launch gate 1 does not hold, and both tracks open anyway on Szymon's decision. The first outside PRs are watched, and a failure is fixed as found. HANDOVER keeps the W9 steps.
+  - (c) **Lock-down profile `single-maintainer`.** `tools/dev/lockdown.py --profile single-maintainer` is the strict profile with `enforce_admins: false`. Everything else stays:
+    - required code-owner review and stale-approval dismissal;
+    - `verdict` as a required check;
+    - squash-only merges, with auto-merge off;
+    - `records` protected;
+    - `production` limited to main;
+    - private vulnerability reporting;
+    - first-run approval for outside contributors.
+
+    The admin can merge platform fixes without a second person. Outside PRs still need a code-owner approval. W10 accepts this profile only because this entry names it.
+- **Reason:** Szymon is the only maintainer. With the strict profile, no change of his could ever land.
+- **PRD section:** Launch gates 1 and 3; Roles; Workflows (branch protection).
+
+## D-042 Landing section 00: the idea and how it works
+- **Szymon's words (2026-11-30, verbatim):** "na landigngo prze dskecj 01 brkauje mi 00 ktor wyjani misje / idee teog prjektu i jak to dziala". In plain English: "on the landing, before section 01, I am missing a 00 that explains the mission and idea of this project and how it works."
+- **Decision:**
+  - The landing gets a section `00 The idea` between the hero and `01 The list`. This adds to the PRD's list of landing sections (PRD "Landing and problem pages").
+  - Its text is drawn only from the PRD's Summary and "Problem and thesis": the missing place for problem, verifier and results; the one rule ("a problem accepts submissions only once it has a deterministic, cheap verifier"); the three judgeable classes; the five separate claims a result certifies; and "we do not solve the problems".
+  - It also gives a one-line overview of the flow: list → your agent → judge → review → record. Section `02` keeps the details.
+  - It carries the D-040 beta note: no person has reviewed the content yet.
+- **Reason:** Szymon's request.
+- **PRD section:** Landing and problem pages; Summary; Problem and thesis.
