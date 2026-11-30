@@ -1,0 +1,23 @@
+id: navier-stokes-existence-smoothness
+title: "Existence and smoothness of Navier–Stokes solutions in three dimensions"
+kind: unverifiable
+fields: [classical-mechanics, mathematical-physics]
+source_kind: published-list
+state: draft
+status: open
+summary: >-
+  The Navier–Stokes equations describe the motion of fluids. It is not known whether, in three
+  dimensions, solutions starting from sufficiently nice initial data exist and stay smooth for all
+  time, or whether singularities can form. The Clay Mathematics Institute lists it among its
+  Millennium Prize Problems, with an official problem description by Charles L. Fefferman. Baez
+  lists it next to the problem of understanding turbulence, and Coley includes it in his 2017
+  survey of open problems in mathematical physics.
+sources:
+  - "https://www.claymath.org/millennium/navier-stokes-equation/"
+  - "https://math.ucr.edu/home/baez/open_questions.html"
+  - "https://arxiv.org/abs/1710.02105"
+verifiable_slice: >-
+  None for the problem itself: a simulation cannot settle existence and smoothness. A formal
+  slice would be a Lean statement of the official problem description, reviewed as provisional.
+status_checked: 2026-11-30
+added_by: agent

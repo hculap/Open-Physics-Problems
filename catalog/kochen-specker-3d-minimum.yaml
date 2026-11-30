@@ -1,0 +1,29 @@
+id: kochen-specker-3d-minimum
+title: "What is the smallest Kochen–Specker vector system in three dimensions?"
+kind: unverifiable
+fields: [quantum-mechanics, quantum-information, mathematical-physics]
+state: draft
+status: open
+status_note: >-
+  A 2025 revision by Williams and Constantin (arXiv 2403.05230v2) still names 24 vectors as the
+  best-known lower bound.
+summary: >-
+  A Kochen–Specker (KS) vector system is a finite set of directions in three-dimensional space
+  that cannot be coloured with 0 and 1 so that no two orthogonal directions both get 1 and no
+  three mutually orthogonal directions all get 0. Such systems prove the Kochen–Specker theorem:
+  non-contextual hidden-variable theories cannot reproduce the predictions of quantum mechanics.
+  The smallest known system in three dimensions has 31 vectors and was found by John Conway and
+  Simon Kochen around 1990. Li, Bright and Ganesh showed with a SAT solver and a computer algebra
+  system that every such system has at least 24 vectors, and they provide a computer-verifiable
+  certificate; earlier lower bounds were 18 (2011) and 22 (2016). They describe the minimum
+  problem as open for over 55 years.
+sources:
+  - "https://arxiv.org/abs/2306.13319v7"
+  - "https://arxiv.org/html/2306.13319v7"
+  - "https://arxiv.org/abs/2403.05230v2"
+verifiable_slice: >-
+  A record problem with a proven bound: a system of fewer than 31 directions with exact
+  coordinates, checked exactly for orthogonality and by an exhaustive search that no admissible
+  0/1 colouring exists. A smaller system improves the upper bound and does not settle the minimum.
+status_checked: 2026-11-30
+added_by: agent

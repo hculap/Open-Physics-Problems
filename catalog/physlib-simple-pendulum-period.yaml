@@ -1,0 +1,25 @@
+id: physlib-simple-pendulum-period
+title: "Lean proof: the period of the simple pendulum"
+kind: unverifiable
+fields: [classical-mechanics]
+source_kind: physlib
+state: draft
+status: open
+status_note: >-
+  What is missing is a Lean proof in Physlib. This entry makes no claim that the physics is open.
+summary: >-
+  Physlib defines periodFormula θ₀ = 4 √(ℓ/g) K(sin²(θ₀/2)), with K the complete elliptic
+  integral, for a pendulum released from rest at amplitude 0 < θ₀ < π, and already proves
+  properties of the formula, for example that it equals the small-angle period 2π√(ℓ/g) at zero
+  amplitude and increases strictly on [0, π). Its to-do list asks for a proof that the formula is
+  the actual period of the motion. Uniqueness of solutions, time-reversal symmetry and the energy
+  first integral are formalized; the quarter period as a first hitting time, its integral form,
+  the elliptic substitution and the global existence of the motion are not.
+sources:
+  - "https://physlib.io/todo"
+  - "https://github.com/leanprover-community/physlib/blob/master/Physlib/ClassicalMechanics/Pendulum/SimplePendulum/PeriodFormula.lean#L140"
+verifiable_slice: >-
+  A Lean challenge on the formal track: the periodicity theorem fixed as a statement from
+  Physlib's definitions, reviewed as provisional, with proofs judged by the comparator.
+status_checked: 2026-11-30
+added_by: agent

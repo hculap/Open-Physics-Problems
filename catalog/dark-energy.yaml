@@ -1,0 +1,23 @@
+id: dark-energy
+title: "What causes the accelerating expansion of the universe?"
+kind: unverifiable
+fields: [cosmology]
+source_kind: published-list
+state: draft
+status: open
+summary: >-
+  The expansion of the universe is observed to be accelerating. Wikipedia's list of unsolved
+  problems asks what causes this, whether the observations are interpreted correctly, why the
+  density of dark energy is today roughly equal to that of matter although the two evolve
+  differently, and whether dark energy is a pure cosmological constant or something like
+  quintessence. It lists separately the cosmological constant problem: why the zero-point energy
+  of the vacuum does not produce a large cosmological constant. Baez asks whether the universe is
+  really full of dark energy and, if so, what causes it.
+sources:
+  - "https://en.wikipedia.org/wiki/List_of_unsolved_problems_in_physics"
+  - "https://math.ucr.edu/home/baez/open_questions.html"
+verifiable_slice: >-
+  None. It is a question about observations and cosmological models that no submitted object can
+  settle.
+status_checked: 2026-11-30
+added_by: agent

@@ -1,0 +1,24 @@
+id: physlib-circular-coil-field
+title: "Lean proof: the magnetic field around a circular current loop"
+kind: unverifiable
+fields: [electromagnetism]
+source_kind: physlib
+state: draft
+status: open
+status_note: >-
+  What is missing is a Lean formalization in Physlib. This entry makes no claim that the physics
+  is open.
+summary: >-
+  Physlib's to-do list asks for a proof that the magnetic field around a circular current loop is
+  as given in a NASA technical report it cites. The Physlib file for the circular coil is a stub:
+  it does not yet define the current density or the field, so the item needs definitions before a
+  theorem can be stated, and then a proof.
+sources:
+  - "https://physlib.io/todo"
+  - "https://github.com/leanprover-community/physlib/blob/master/Physlib/Electromagnetism/Current/CircularCoil.lean#L32"
+verifiable_slice: >-
+  Not a challenge yet: the current density and the field have to be defined first, and
+  definitions need a human check. After that, a Lean statement of the field formula, reviewed as
+  provisional, could be judged by the comparator.
+status_checked: 2026-11-30
+added_by: agent

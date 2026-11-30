@@ -1,0 +1,25 @@
+id: physlib-hydrogen-essentially-self-adjoint
+title: "Lean proof: the d-dimensional hydrogen Hamiltonian is essentially self-adjoint for d ≥ 3"
+kind: unverifiable
+fields: [quantum-mechanics, mathematical-physics]
+source_kind: physlib
+state: draft
+status: open
+status_note: >-
+  What is missing is a Lean proof in Physlib. This entry makes no claim that the mathematical
+  statement itself is open.
+summary: >-
+  Physlib, a Lean 4 library of formalized physics, defines the d-dimensional hydrogen atom with
+  the potential V = −k/r, a mass m > 0 and a constant k. One item on its to-do list asks for a
+  proof that the hydrogen Hamiltonian is essentially self-adjoint for d ≥ 3. Neighbouring items in
+  the same file ask for the opposite statement when d < 3 and for the point and continuous
+  spectrum of the closure of the Hamiltonian. The item is a formalization task: the result has to
+  be stated and proved in Lean on top of Physlib's definitions.
+sources:
+  - "https://physlib.io/todo"
+  - "https://github.com/leanprover-community/physlib/blob/master/Physlib/QuantumMechanics/Hydrogen/Basic.lean#L36"
+verifiable_slice: >-
+  A Lean challenge on the formal track: a fixed statement written from Physlib's definitions,
+  reviewed as provisional, with proofs judged by the comparator.
+status_checked: 2026-11-30
+added_by: agent

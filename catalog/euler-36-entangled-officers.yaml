@@ -1,0 +1,28 @@
+id: euler-36-entangled-officers
+title: "Two orthogonal quantum Latin squares of order 6 (Euler's 36 entangled officers)"
+kind: unverifiable
+fields: [quantum-information]
+source_kind: published-list
+state: draft
+status: claimed-resolution
+status_note: >-
+  Rather, Burchardt, Bruzda, Rajchel-Mieldzioć, Lakshminarayan and Życzkowski report a solution:
+  they construct orthogonal quantum Latin squares of order 6 and an absolutely maximally
+  entangled state of four six-level subsystems (arXiv 2104.05122; Phys. Rev. Lett. 128, 080507,
+  2022). That this settles Problem 3 as posed has not been reviewed here.
+summary: >-
+  Euler's problem of 36 officers, from six regiments and six ranks, has no classical solution:
+  there is no pair of orthogonal Latin squares of order 6. Problem 3 of Horodecki, Rudnicki and
+  Życzkowski (2020) asks whether two quantum orthogonal Latin squares of order 6 exist, that is,
+  whether the 36 officers can be arranged if they are entangled. A negative answer would be
+  equivalent to showing that no absolutely maximally entangled state of four subsystems with six
+  levels each exists. When the problem was posed it was open.
+sources:
+  - "https://arxiv.org/abs/2002.03233v2"
+  - "https://arxiv.org/abs/2104.05122"
+verifiable_slice: >-
+  An exact check of a claimed state: that every reduction of a four-party, six-level pure state
+  to two of its subsystems is maximally mixed, in exact arithmetic over the number field of its
+  entries. This verifies a given construction; it does not search for one.
+status_checked: 2026-11-30
+added_by: agent

@@ -1,0 +1,27 @@
+id: quantum-codes-better-parameters
+title: "Quantum codes with better parameters than the best known"
+kind: unverifiable
+fields: [quantum-information]
+state: draft
+status: open
+status_note: >-
+  Which lengths and dimensions to target, and how expensive the distance check is, have not been
+  assessed yet.
+summary: >-
+  A quantum error-correcting code [[n, k, d]] encodes k qubits into n with minimum distance d.
+  The tables at codetables.de, maintained by Markus Grassl, give lower and upper bounds on the
+  largest possible d for qubit codes up to length 256 and for codes over local dimensions
+  q = 3, 4, 5, 7 and 8 up to length 100. Where the two bounds differ, the best distance is not
+  known; for [[20, 2]], for example, the lookup page gives a lower bound of 6, with the
+  construction that reaches it, and an upper bound of 7. The site asks for new codes to be sent
+  by email.
+sources:
+  - "https://www.codetables.de/main.html"
+  - "https://www.codetables.de/QECC/index.html"
+  - "https://www.codetables.de/QECC.php?q=4&n=20&k=2"
+verifiable_slice: >-
+  A stabilizer code given by its generators, checked exactly: the generators commute, they
+  encode k qubits into n, and the minimum distance reaches a d above the table's lower bound for
+  that (n, k).
+status_checked: 2026-11-30
+added_by: agent
