@@ -1098,6 +1098,17 @@ def read_by_no_person(doc: dict) -> bool:
     return isinstance(pb, dict) and pb.get("read_by_person") is False
 
 
+def known_gaps(doc: dict, where: str) -> list[str]:
+    """D-040 (c): the gaps the agents' source check found, as the file lists them (`known_gaps`,
+    plain strings). Copied, never filled in; none is an empty list."""
+    gaps = doc.get("known_gaps") if isinstance(doc, dict) else None
+    if gaps is None:
+        return []
+    if not isinstance(gaps, list) or not all(isinstance(g, str) for g in gaps):
+        raise IndexError_(f"{where}: known_gaps must be a list of strings")
+    return list(gaps)
+
+
 def reviewed_by_person(state: str, doc: dict) -> bool:
     """problems.json `reviewed_by_person` (D-040 c): true only for `state: reviewed` (a person's
     reviewed decision, RULES 1.3), and false whenever the file says no person read it."""
@@ -1137,6 +1148,7 @@ def _problems_index(main: Checkout, generated: str, records_sha: str | None, pol
             "track": prob["track"], "fields": prob["fields"], "source": prob["source"],
             "difficulty": prob["difficulty"], "state": prob["state"],
             "reviewed_by_person": reviewed_by_person(prob["state"], prob),   # the family's published_by covers it
+            "known_gaps": known_gaps(prob, f"problems/{it.inst.family}/problem.yaml"),
             "scientific_status": prob.get("scientific_status", "open"), "activity": activity,
             "prize": prob.get("prize") is not None, "spec_id": it.spec_id, "policy_id": it.policy_id,
             "accepts_submissions": open_track[prob["track"]] and it.inst.state != "draft",
@@ -1156,6 +1168,7 @@ def _problems_index(main: Checkout, generated: str, records_sha: str | None, pol
             unverifiable += 1
         cat_out.append({"id": entry["id"], "title": entry["title"], "state": entry["state"],
                         "reviewed_by_person": reviewed_by_person(entry["state"], entry),
+                        "known_gaps": known_gaps(entry, f"catalog/{entry['id']}.yaml"),
                         "status": entry["status"], "status_checked": entry["status_checked"],
                         "fields": entry["fields"], "sources": entry["sources"], "url": f"{base}catalog/{entry['id']}/",
                         "report_url": _report_url("catalog/" + entry["id"])})

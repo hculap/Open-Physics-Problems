@@ -5,6 +5,7 @@
         "quantum-mechanics"
       ],
       "id": "fixture-cat-open",
+      "known_gaps": [],
       "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20catalog%2Ffixture-cat-open",
       "reviewed_by_person": false,
       "sources": [
@@ -21,6 +22,7 @@
         "quantum-mechanics"
       ],
       "id": "fixture-cat-reviewed",
+      "known_gaps": [],
       "report_url": "https://github.com/opp-fixture/site/issues/new?title=Error%20report%3A%20catalog%2Ffixture-cat-reviewed",
       "reviewed_by_person": true,
       "sources": [
@@ -124,6 +126,7 @@
       "group": "open-record",
       "id": "fixture-alpha/a-0001",
       "kind": "record",
+      "known_gaps": [],
       "policy_id": "sha256:8992adc8c2d310fa742d1484f22467d7172a4557379a96fe9441ef29d85abf00",
       "prize": true,
       "record": {
@@ -183,6 +186,7 @@
       "group": "open-record",
       "id": "fixture-alpha/a-0002",
       "kind": "record",
+      "known_gaps": [],
       "policy_id": "sha256:917acfe47f644eae7474986e750ca57656300b47b426b2c44c9942b3fbfc90b2",
       "prize": true,
       "record": null,
@@ -211,6 +215,7 @@
       "group": "warmup",
       "id": "fixture-alpha/a-0003",
       "kind": "warmup",
+      "known_gaps": [],
       "policy_id": "sha256:0c521776abfc07e8f60dca1744894239668f544de73934d9aa7ae068309b202b",
       "prize": true,
       "record": {
@@ -270,6 +275,7 @@
       "group": "open-record",
       "id": "fixture-alpha/a-0004",
       "kind": "record",
+      "known_gaps": [],
       "policy_id": "sha256:80aae32438c79438943d4092b38a1419e27bf38510211a8336035da41c3d38cf",
       "prize": true,
       "record": {
@@ -312,6 +318,7 @@
       "group": "open-record",
       "id": "fixture-alpha/a-0006",
       "kind": "record",
+      "known_gaps": [],
       "policy_id": "sha256:9ef95f26371e844d355ddb8973459cd9db9f6c2a874559be88dd2f99c52963e0",
       "prize": true,
       "record": null,
@@ -339,6 +346,7 @@
       "group": "known-formalize",
       "id": "fixture-beta/v1",
       "kind": "formalize",
+      "known_gaps": [],
       "policy_id": null,
       "prize": false,
       "record": {
@@ -371,6 +379,7 @@
       "group": "open-object",
       "id": "fixture-delta/d-0001",
       "kind": "object",
+      "known_gaps": [],
       "policy_id": "sha256:f6fd3e4ee5b2a7ea6b573a604b4c03c619b74c5dcd87461729df4c046fd6ad11",
       "prize": false,
       "record": {

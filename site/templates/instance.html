@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import prize, state_badge, sources_list, claim_lines, unread_label %}
+{% from "_macros.html" import prize, state_badge, sources_list, claim_lines, unread_label, known_gaps %}
 {% block main %}
 <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ root }}problems/">Problems</a> › <a href="../">{{ v.family.prob.title }}</a> › <code>{{ v.id }}</code></nav>
 {% if v.selftest %}
@@ -7,6 +7,7 @@
 {% endif %}
 <h1>{{ v.family.prob.title }} <code class="id">{{ v.id }}</code> {{ state_badge(v.meta.state) }}</h1>
 {% if v.meta.unread %}{{ unread_label(v.report_url) }}{% endif %}
+{{ known_gaps(v.meta.known_gaps) }}
 <ul class="facts">
   <li>Group: <span data-fact="group">{{ v.group }}</span></li>
   <li>Field: <span data-fact="field">{{ v.meta.fields|join(", ") }}</span></li>

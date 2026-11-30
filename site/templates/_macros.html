@@ -37,6 +37,14 @@ data-group="{{ r.group }}" data-field="{{ r.fields|join(' ') }}" data-source="{{
 <{{ tag }} class="unread" data-unread="D-040">Not reviewed by a person. Published by the maintainer without expert review (D-040); checked by agents against its sources. <a href="{{ report_url }}">Report an error</a>.</{{ tag }}>
 {%- endmacro %}
 
+{# D-040 (c): the gaps the agents' check found, directly after the label. Plain escaped text. #}
+{% macro known_gaps(gaps) -%}
+{% if gaps %}<section id="known-gaps" class="known-gaps">
+  <h2>Known gaps</h2>
+  <ul>{% for g in gaps %}<li>{{ g }}</li>{% endfor %}</ul>
+</section>{% endif %}
+{%- endmacro %}
+
 {% macro claim_lines(list) %}
 <dl class="claims">
   {% for c in list %}

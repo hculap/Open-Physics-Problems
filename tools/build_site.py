@@ -229,6 +229,17 @@ def reviewed_by_person(state: str, doc: Any) -> bool:
     return state == "reviewed" and not read_by_no_person(doc)
 
 
+def known_gaps(doc: Any, where: str) -> list[str]:
+    """D-040 (c): the file's `known_gaps`, shown as escaped plain text (never Markdown) under
+    "Known gaps"; the same rule as build_index.known_gaps."""
+    gaps = doc.get("known_gaps") if isinstance(doc, dict) else None
+    if gaps is None:
+        return []
+    if not isinstance(gaps, list) or not all(isinstance(g, str) for g in gaps):
+        raise BuildError(f"{where}: known_gaps must be a list of strings")
+    return list(gaps)
+
+
 def unread_label(state: str, doc: Any) -> bool:
     """D-040 (c): a listed (published or reviewed) item whose file says no person read it carries
     the label on its page and its list row. A draft never does."""
@@ -756,6 +767,7 @@ class Site:
             if self._spec(pid) != item["spec_id"]:
                 raise BuildError(f"{pid}: the index spec_id {item['spec_id']} is not the spec_id of main")
             self._check_reviewed_by_person(pid, item, item["state"], fam.prob)
+            self._check_known_gaps(pid, item, known_gaps(fam.prob, f"problems/{fam.id}/problem.yaml"))
         for pid, inst_lb in self.lb.items():
             if not PROBLEM_ID.fullmatch(pid) or pid.split("/")[0] != inst_lb["family"]:
                 raise BuildError(f"leaderboard.json: bad instance id {pid[:80]!r}")
@@ -775,6 +787,13 @@ class Site:
             if entry["state"] == "draft":
                 raise BuildError(f"problems.json catalog lists {cid}, which is a draft on main")
             self._check_reviewed_by_person(f"catalog/{cid}", item, entry["state"], entry)
+            self._check_known_gaps(f"catalog/{cid}", item, known_gaps(entry, f"catalog/{cid}.yaml"))
+
+    @staticmethod
+    def _check_known_gaps(ref: str, item: dict, want: list[str]) -> None:
+        """D-040 (c): the index lists main's known gaps for the item, an empty list when none."""
+        if item.get("known_gaps") != want:
+            raise BuildError(f"problems.json: {ref} lists known_gaps that are not main's (DECISIONS D-040)")
 
     @staticmethod
     def _check_reviewed_by_person(ref: str, item: dict, state: str, doc: dict) -> None:
@@ -862,6 +881,7 @@ class Site:
             "state": prob["state"],
             "state_label": STATE_LABELS[prob["state"]],
             "unread": unread_label(prob["state"], prob),     # its published_by covers every instance (D-040 b)
+            "known_gaps": known_gaps(prob, f"problems/{fam.id}/problem.yaml"),    # instance pages show these too
             "status": STATUS_LABELS.get(prob.get("scientific_status", ""), None),
             "status_checked": prob.get("status_checked"),
             "statement_review": (prob.get("statement") or {}).get("review"),
@@ -1192,6 +1212,7 @@ class Site:
                 "status": e["status"], "status_label": STATUS_LABELS[e["status"]],
                 "prize": "yes" if e.get("prize") else "no", "prize_info": self.prize(e.get("prize")),
                 "state": e["state"], "unread": unread_label(e["state"], e),
+                "known_gaps": known_gaps(e, f"catalog/{e['id']}.yaml"),
                 "slice": e["verifiable_slice"], "status_checked": e["status_checked"],
                 "sources": [https_url(s) for s in e["sources"] if https_url(s)],
                 "report_url": self.catalog_items[e["id"]]["report_url"] if e["id"] in self.catalog_items else
