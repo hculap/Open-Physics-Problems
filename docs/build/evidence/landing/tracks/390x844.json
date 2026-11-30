@@ -1,0 +1,80 @@
+{
+ "variant": "tracks",
+ "viewport": [
+  390,
+  844
+ ],
+ "url": "/?bg=tracks",
+ "console_errors": [],
+ "third_party_requests": [],
+ "page_weight_bytes": 117423,
+ "requests": [
+  {
+   "url": "/?bg=tracks",
+   "status": 200,
+   "type": "document",
+   "bytes": 17028
+  },
+  {
+   "url": "/assets/site.css",
+   "status": 200,
+   "type": "stylesheet",
+   "bytes": 14865
+  },
+  {
+   "url": "/assets/fonts/ibm-plex-sans-latin-600-normal.woff2",
+   "status": 200,
+   "type": "font",
+   "bytes": 20356
+  },
+  {
+   "url": "/assets/fonts/ibm-plex-mono-latin-400-normal.woff2",
+   "status": 200,
+   "type": "font",
+   "bytes": 14812
+  },
+  {
+   "url": "/assets/fonts/ibm-plex-sans-latin-400-normal.woff2",
+   "status": 200,
+   "type": "font",
+   "bytes": 19156
+  },
+  {
+   "url": "/assets/field.js",
+   "status": 200,
+   "type": "script",
+   "bytes": 31206
+  }
+ ],
+ "contrast": {
+  "texts": 239,
+  "failures": [],
+  "min_ratio": 5.65
+ },
+ "cls": 0,
+ "field": {
+  "variant": "tracks",
+  "seed": 2740345096,
+  "mode": "live",
+  "frames": 377,
+  "steps": 614,
+  "particles": 27,
+  "target": 27,
+  "shed": 0,
+  "running": true,
+  "scale": 1,
+  "w": 390,
+  "h": 767,
+  "ready": true
+ },
+ "screenshot": "docs/build/evidence/landing/tracks/390x844.png",
+ "recording": [
+  "docs/build/evidence/landing/tracks/390x844-rec-00.png",
+  "docs/build/evidence/landing/tracks/390x844-rec-01.png",
+  "docs/build/evidence/landing/tracks/390x844-rec-02.png",
+  "docs/build/evidence/landing/tracks/390x844-rec-03.png",
+  "docs/build/evidence/landing/tracks/390x844-rec-04.png",
+  "docs/build/evidence/landing/tracks/390x844-rec-05.png"
+ ],
+ "recording_gap_ms": 450
+}
