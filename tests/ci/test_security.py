@@ -1191,3 +1191,117 @@ def test_a_records_folder_listed_at_the_contents_apis_cap_is_a_read_limit(tmp_pa
     others = [{"type": "file", "name": f"{spec}.gh-{7000 + k}-1.{k:012x}.json", "sha": f"{k:040x}"} for k in range(999)]
     res, api = rec.gate(tmp_path, extra_listing=others)
     assert not res.ok and res.judge == "none" and "read limit" in res.message, res.message
+
+
+# ---------------------------------------------------------------------------
+# SR5-02: the verdict's lookup of an earlier Lean judge run is bounded
+# ---------------------------------------------------------------------------
+
+OTHER_HEAD = "2" * 40
+
+
+def _minutes_before(m: int) -> str:
+    from datetime import datetime, timedelta, timezone
+    t = datetime(2026, 11, 20, 23, 0, tzinfo=timezone.utc) - timedelta(minutes=m)
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class _CountedArtifactAPI(FakeGitHub):
+    """lean_api's artifact downloads, each counted as the real client counts it."""
+
+    def __init__(self, blobs: dict[str, bytes]):
+        super().__init__()
+        self.blobs = blobs
+
+    def download(self, url, limit=20 * 1024 * 1024):
+        self._spend("artifact download")
+        self.log.append(("DOWNLOAD", url, {}, None))
+        return self.blobs[url]
+
+
+def _crowded(rep: dict, n: int, judge_at: int | None, jobs_pages: int | None = None) -> _CountedArtifactAPI:
+    """`n` check-pr runs on HEAD, newest first, all awaiting approval (no jobs) but, at position
+    `judge_at` (0 is the newest), an earlier run whose gate and lean-judge passed with a matching report
+    (lean_api's run 4001). With `jobs_pages`, the newest run's job listing is that many full pages (a
+    PR's own workflow file can define many jobs)."""
+    from test_verdict import ART, _artifact_zip
+    g = gate_doc(rep, route="solution-formal")
+    api = _CountedArtifactAPI({ART.format(8): _artifact_zip([g], "gate.json"), ART.format(9): _artifact_zip([rep])})
+    runs = [check_run(20_000 + n - i, HEAD, _minutes_before(i)) for i in range(n)]
+    if judge_at is not None:
+        runs[judge_at] = check_run(4001, HEAD, _minutes_before(judge_at))
+    api.on("GET", "/actions/runs", lambda p, b: runs_payload(runs if p.get("head_sha") == HEAD else []))
+    for r in runs:
+        api.on("GET", f"/actions/runs/{r['id']}/jobs", {"total_count": 0, "jobs": []})
+    if judge_at is not None:
+        jobs = [{"name": "gate", "conclusion": "success"}, {"name": "lean-judge / judge", "conclusion": "success"}]
+        arts = [{"id": 8, "name": "gate", "expired": False, "archive_download_url": ART.format(8)},
+                {"id": 9, "name": "lean-reports", "expired": False, "archive_download_url": ART.format(9)}]
+        api.on("GET", "/actions/runs/4001/jobs", {"total_count": 2, "jobs": jobs})
+        api.on("GET", "/actions/runs/4001/artifacts", {"total_count": 2, "artifacts": arts})
+    if jobs_pages is not None:
+        page = [{"name": f"job {k}", "conclusion": "success"} for k in range(100)]
+        api.on("GET", f"/actions/runs/{runs[0]['id']}/jobs",
+               lambda p, b: {"total_count": 100 * jobs_pages, "jobs": page})
+    return api
+
+
+def _review_verdict(tmp_path, numeric_report, api):
+    gate_ = gate_doc(lean_report(numeric_report), route="solution-formal")
+    return run_verdict(tmp_path, gate_, {}, needs_of(FORMAL_NEEDS), event="pull_request_review",
+                       action="submitted", api=api)
+
+
+def _jobs_listings(api) -> int:
+    return sum(1 for _, p, _, _ in api.log if p.endswith("/jobs"))
+
+
+@pytest.mark.W4
+@pytest.mark.parametrize("judge_at, ok", [(None, False), (0, True), (ci.LEAN_LOOKUP_RUNS - 1, True),
+                                          (ci.LEAN_LOOKUP_RUNS, False), (998, False)])
+def test_a_review_on_a_head_with_999_runs_stays_within_the_lookup_budget(tmp_path, numeric_report, judge_at, ok):
+    """SR5-02 (the reviewer's verdict_calls.py): one review on a head with 999 runs listed them and read
+    every run's jobs, 1,009 calls, about the token's hourly budget. The lookup now examines the newest
+    LEAN_LOOKUP_RUNS runs within LEAN_LOOKUP_CALLS calls. An earlier judge run among them is still
+    reused (W4); one further back is not found and the verdict fails closed."""
+    api = _crowded(lean_report(numeric_report), 999, judge_at)
+    rc, text = _review_verdict(tmp_path, numeric_report, api)
+    assert (rc == 0) is ok, text
+    if not ok:
+        assert "**FAIL**" in text and "required job `lean-judge` is skipped" in text, text
+    assert api.calls <= ci.LEAN_LOOKUP_CALLS, api.calls
+    assert _jobs_listings(api) <= ci.LEAN_LOOKUP_RUNS
+
+
+def test_a_lookup_past_its_call_budget_fails_the_verdict_closed(tmp_path, numeric_report):
+    """SR5-02: a run whose job listing runs past the lookup's budget stops the lookup at a read limit,
+    and the verdict fails and says why."""
+    api = _crowded(lean_report(numeric_report), 3, judge_at=1, jobs_pages=45)
+    rc, text = _review_verdict(tmp_path, numeric_report, api)
+    assert rc == 1 and "**FAIL**" in text, text
+    assert "the lookup of an earlier `lean-judge` run stopped" in text and "budget is spent" in text, text
+    assert api.calls == ci.LEAN_LOOKUP_CALLS
+
+
+def test_a_head_at_githubs_run_cap_still_refuses_the_reuse(tmp_path, numeric_report):
+    """SR5-02 keeps SR4-01: the lookup still reads the capped run listing, so a head at GitHub's
+    1,000-run cap refuses as before, even when the judge run is the newest."""
+    api = _crowded(lean_report(numeric_report), 1000, judge_at=0)
+    rc, text = _review_verdict(tmp_path, numeric_report, api)
+    assert rc == 1 and "the most GitHub serves" in text, text
+    assert _jobs_listings(api) == 0 and api.calls == 10
+
+
+@pytest.mark.parametrize("case", ["gate-failed", "gate-job-failed", "other-head"])
+def test_no_lookup_is_made_when_the_verdict_fails_anyway(tmp_path, numeric_report, case):
+    """SR5-02: the lookup can only turn `lean-judge` green, so it is skipped when anything else already
+    fails the verdict (cmd_verdict fails it in each of these cases)."""
+    rep = lean_report(numeric_report)
+    api = _crowded(rep, 999, judge_at=0)
+    gate_ = gate_doc(rep, route="solution-formal", ok=case != "gate-failed",
+                     head=OTHER_HEAD if case == "other-head" else HEAD)
+    needs = dict(FORMAL_NEEDS, gate="failure" if case == "gate-job-failed" else "success")
+    rc, text = run_verdict(tmp_path, gate_, {}, needs_of(needs), event="pull_request_review", action="submitted",
+                           api=api)
+    assert rc == 1 and "**FAIL**" in text, text
+    assert api.log == [], api.log

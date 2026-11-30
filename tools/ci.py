@@ -109,6 +109,12 @@ RUN_LISTING_CAP = 1000
 # folder ("This API has an upper limit of 1,000 files for a directory", REST docs, Get repository content).
 RECORD_READS = 5
 CONTENTS_LISTING_CAP = 1000
+# SR5-02: the verdict's lookup of an earlier lean-judge run examines the newest LEAN_LOOKUP_RUNS check-pr
+# runs on the head (this run and other PRs' runs set aside) in at most LEAN_LOOKUP_CALLS calls: the run
+# listing (at most 10 pages, RUN_LISTING_CAP) and five calls a run (its jobs, its artifacts, two
+# artifact downloads, one compare). Not finding the report within them fails the verdict.
+LEAN_LOOKUP_RUNS = 5
+LEAN_LOOKUP_CALLS = 40
 BOT_NAME = "github-actions[bot]"
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
 
@@ -1732,7 +1738,12 @@ def earlier_lean_report(api: GitHub, pr: int, head_sha: str, gate: dict, current
       - its `lean-reports` artifact holds exactly one report, an accepted opp-judge-lean/1 pr-check
         for this head SHA, problem, path and file hash.
     A run that fails a check is not used; with no run left the result is None and the verdict fails.
-    Any API error raises (fails closed)."""
+    Any API error raises (fails closed).
+
+    SR5-02: anyone can add runs to a commit (a PR of their own from it), and each review starts this
+    lookup, so it reads at most LEAN_LOOKUP_CALLS calls and examines only the newest LEAN_LOOKUP_RUNS
+    candidate runs. The run listing keeps GitHub's 1,000-run cap (a ReadLimit, SR4-01). A report not
+    found within them is None, and a read past the budget raises ReadLimit: both fail the verdict."""
     want = {"pr": pr, "head_sha": head_sha, "problem_id": gate.get("problem_id"), "path": gate.get("path"),
             "sha256": gate.get("sha256")}
     if not isinstance(pr, int) or any(not isinstance(v, (str, int)) for v in want.values()):
@@ -1741,44 +1752,54 @@ def earlier_lean_report(api: GitHub, pr: int, head_sha: str, gate: dict, current
     if not isinstance(base, str) or not SHA40.fullmatch(base):
         return None
     prio = Priority(api)
-    for run in sorted(prio.check_runs(head_sha), key=lambda r: r["created_at"], reverse=True):
+    with call_budget(api, LEAN_LOOKUP_CALLS):
+        for run in _newest_candidate_runs(prio.check_runs(head_sha), pr, current_run, default_branch):
+            jobs = api.paginate(f"/actions/runs/{run['id']}/jobs", key="jobs")
+            concl: dict[str, list] = {}
+            for j in jobs:
+                if isinstance(j, dict) and isinstance(j.get("name"), str):
+                    name = "lean-judge" if j["name"].startswith("lean-judge / ") else j["name"]
+                    concl.setdefault(name, []).append(j.get("conclusion"))
+            if concl.get("gate") != ["success"] or not concl.get("lean-judge") \
+                    or any(c != "success" for c in concl["lean-judge"]):
+                continue
+            arts: dict[str, list] = {}
+            for art in api.paginate(f"/actions/runs/{run['id']}/artifacts", key="artifacts"):
+                if isinstance(art, dict) and isinstance(art.get("name"), str):
+                    arts.setdefault(art["name"], []).append(art)
+            gate_docs = _artifact_json(api, arts.get("gate"), "gate.json")
+            if len(gate_docs) != 1:
+                continue
+            g = gate_docs[0]
+            if g.get("ok") is not True or g.get("routes") != ["solution-formal"] \
+                    or any(g.get(k) != v for k, v in want.items()):
+                continue
+            g_base = g.get("base_sha")
+            if not isinstance(g_base, str) or not SHA40.fullmatch(g_base) or not _ancestor(api, g_base, base):
+                continue          # SEC-08: that run's tools and policy were not the current base or an ancestor
+            reps = _artifact_json(api, arts.get("lean-reports"), None)
+            if len(reps) != 1:
+                continue
+            rep = reps[0]
+            if not o.validate(rep, "judge-output") and rep.get("head_sha") == head_sha \
+                    and rep.get("submission_sha256") == want["sha256"] and rep.get("problem") == want["problem_id"] \
+                    and rep.get("path") == want["path"] and rep.get("outcome") == "accepted" \
+                    and rep.get("runner") == o.RUNNER_LEAN and rep.get("kind") == "pr-check":
+                return rep
+    return None
+
+
+def _newest_candidate_runs(runs: list[dict], pr: int, current_run: int | None, default_branch: str) -> list[dict]:
+    """SR5-02: the check-pr runs an earlier-run lookup may use, newest first, at most LEAN_LOOKUP_RUNS:
+    never this run, never another PR's run, never a run judged against another upstream branch (RT-04)."""
+    out = []
+    for run in sorted(runs, key=lambda r: r["created_at"], reverse=True):
         if run["id"] == current_run or (run["prs"] and pr not in run["prs"]):
             continue
         if run["prs"] and run["pr_bases"].get(pr) != default_branch:
             continue          # RT-04: judged against another upstream branch
-        jobs = api.paginate(f"/actions/runs/{run['id']}/jobs", key="jobs")
-        concl: dict[str, list] = {}
-        for j in jobs:
-            if isinstance(j, dict) and isinstance(j.get("name"), str):
-                name = "lean-judge" if j["name"].startswith("lean-judge / ") else j["name"]
-                concl.setdefault(name, []).append(j.get("conclusion"))
-        if concl.get("gate") != ["success"] or not concl.get("lean-judge") \
-                or any(c != "success" for c in concl["lean-judge"]):
-            continue
-        arts: dict[str, list] = {}
-        for art in api.paginate(f"/actions/runs/{run['id']}/artifacts", key="artifacts"):
-            if isinstance(art, dict) and isinstance(art.get("name"), str):
-                arts.setdefault(art["name"], []).append(art)
-        gate_docs = _artifact_json(api, arts.get("gate"), "gate.json")
-        if len(gate_docs) != 1:
-            continue
-        g = gate_docs[0]
-        if g.get("ok") is not True or g.get("routes") != ["solution-formal"] \
-                or any(g.get(k) != v for k, v in want.items()):
-            continue
-        g_base = g.get("base_sha")
-        if not isinstance(g_base, str) or not SHA40.fullmatch(g_base) or not _ancestor(api, g_base, base):
-            continue          # SEC-08: that run's tools and policy were not the current base or an ancestor
-        reps = _artifact_json(api, arts.get("lean-reports"), None)
-        if len(reps) != 1:
-            continue
-        rep = reps[0]
-        if not o.validate(rep, "judge-output") and rep.get("head_sha") == head_sha \
-                and rep.get("submission_sha256") == want["sha256"] and rep.get("problem") == want["problem_id"] \
-                and rep.get("path") == want["path"] and rep.get("outcome") == "accepted" \
-                and rep.get("runner") == o.RUNNER_LEAN and rep.get("kind") == "pr-check":
-            return rep
-    return None
+        out.append(run)
+    return out[:LEAN_LOOKUP_RUNS]
 
 
 def _artifact_json(api: GitHub, arts: list | None, name: str | None) -> list[dict]:
@@ -1890,13 +1911,20 @@ def cmd_verdict(a, env, api) -> int:
         if reports.get(job) is not None and gate is not None:
             if reports[job].get("problem") != gate["problem_id"] or reports[job].get("path") != gate["path"]:
                 extra.append(f"the `{job}` report is for another problem or path")
-    if gate is not None and routes == ["solution-formal"] and jobs.get("lean-judge") == "skipped" \
+    # SR5-02: the lookup is made only when nothing else already fails the verdict (the gate passed, its
+    # job succeeded, no other reason), and within its budget; a lookup that stops fails the verdict.
+    if gate is not None and gate["ok"] is True and not extra and jobs.get("gate") == "success" \
+            and routes == ["solution-formal"] and jobs.get("lean-judge") == "skipped" \
             and ev.pr is not None and not is_judge_label(ev) \
             and (ev.name == "pull_request_review" or (ev.name == "pull_request" and ev.action == "labeled")):
         if api is None:
             raise CIError("the verdict needs the GitHub API to look up an earlier Lean judge run")
-        rep = earlier_lean_report(api, ev.pr, head_sha, gate, int(env.get("GITHUB_RUN_ID", "0") or 0),
-                                  ev.default_branch)
+        try:
+            rep = earlier_lean_report(api, ev.pr, head_sha, gate, int(env.get("GITHUB_RUN_ID", "0") or 0),
+                                      ev.default_branch)
+        except APIError as exc:
+            rep = None
+            extra.append(f"the lookup of an earlier `lean-judge` run stopped ({exc}), so no earlier run counts")
         if rep is not None:
             jobs["lean-judge"] = "success"
             reports["lean-judge"] = rep
