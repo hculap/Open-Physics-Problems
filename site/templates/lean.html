@@ -16,7 +16,8 @@
 
 <section id="setup">
   <h2>Setup</h2>
-  <p>The pinned toolchain, dependencies and comparator configuration live in <code>formal/</code>. <code>opp setup --lean</code> installs the toolchain, fetches prebuilt dependencies and reports whether the sandbox can start. <code>opp verify</code> judges a Lean file only inside the sandbox.</p>
+  <p>The pinned toolchain, dependencies and comparator configuration live in <code>formal/</code>. <code>opp setup --lean</code> reports what is missing and what it would install, and where. <code>opp setup --lean --yes</code> installs the toolchain, fetches prebuilt dependencies and reports whether the sandbox can start. <code>opp verify</code> judges a Lean file only inside the sandbox.</p>
+  <p id="lean-requirements">Requirements: the Lean toolchain, installed with <code>elan</code> or by <code>opp setup --lean --yes</code> from the release pinned in <code>formal/lean-toolchain</code>, and about 10 GB of free disk. The disk figure is approximate: it covers the toolchain and the prebuilt dependencies.</p>
 </section>
 
 {% if lean_track_include %}
