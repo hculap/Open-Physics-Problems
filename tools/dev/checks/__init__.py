@@ -369,3 +369,33 @@ def check_c2(ctx):
 
 
 IMPLEMENTATIONS.update({"C2": check_c2})
+
+
+S2_REQUIRED = [
+    "test_screenshots_at_three_viewports_for_every_variant",
+    "test_canvas_animates_between_two_frames",
+    "test_reduced_motion_gives_one_still_seeded_frame",
+    "test_page_is_complete_with_javascript_off",
+    "test_no_console_errors",
+    "test_no_third_party_requests",
+    "test_every_visible_text_reaches_aa_contrast",
+]
+S3_REQUIRED = [
+    "test_landing_loads_at_most_350_kB",
+    "test_script_is_at_most_20_kB_gzipped",
+    "test_p95_frame_time_under_16_7_ms_at_1440x900_dpr_2",
+    "test_animation_pauses_while_the_tab_is_hidden",
+]
+
+
+def check_s2(ctx):
+    """Playwright for Python on three viewports (tests/landing, real headless Chromium; a missing browser fails)."""
+    return pytest_marker(ctx, "S2", S2_REQUIRED, ["tests/landing"])
+
+
+def check_s3(ctx):
+    """Page weight, script size, frame time and the hidden-tab pause, measured in the browser."""
+    return pytest_marker(ctx, "S3", S3_REQUIRED, ["tests/landing"])
+
+
+IMPLEMENTATIONS.update({"S2": check_s2, "S3": check_s3})

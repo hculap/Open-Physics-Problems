@@ -226,3 +226,13 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
   - Closed, unmerged PRs are not searched for copies, because the API cost is unbounded (SEC-03). Priority still goes to the first check run (5.6), so a copy merged first loses the record once the original is merged.
 - **Reason:** red team findings RT-01 and RT-03. The PRD credits original discovery (L643, L865).
 - **PRD section:** Rules for participants; Leaderboard.
+
+## D-034 Landing contract questions
+- **Decision:**
+  - (a) Two scripts exist: `tables.js` on the inner pages, and `field.js` as the landing's one script (R-F-57). Any copy control on the inner pages lives in `tables.js`, never in a third script.
+  - (b) R-F-07 (chip border ≥ 3:1) conflicts with R-F-08 (every border is a hairline in `--line`, 1.24:1 on paper). R-F-08 wins: chips and the copy button have no border. Non-text contrast ≥ 3:1 is met by the accent focus rings and the controls' accent text or fill; the landing test walks every focusable element.
+  - (c) The landing's per-variant screenshots and recordings live in `docs/build/evidence/landing/<variant>/`. `docs/build/evidence/S2/` and `S3/` hold the accept runs and point there. R-F-51's path is read that way.
+  - (d) The landing lists pending pull requests from `pending.json`, through the same rows as `/pending/` (R-D-39). site-followup passes them to `landing_ctx`.
+  - (e) R-F-09 (links and actions in `--accent`) applies on every page; the inner pages follow in site-followup.
+- **Reason:** contract questions 1 to 6 in the landing slice report.
+- **PRD section:** Site, landing; BUILD_BRIEF section 7.
