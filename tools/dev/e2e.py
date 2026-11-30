@@ -86,11 +86,11 @@ ROUTE_JOBS: dict[str, tuple[str, ...]] = {"problem": ("problem-approvals", "prob
                                           "decision": ("decision",), "platform": ("platform-checks",)}
 
 
-# W5: the jobs of a `record` run that build and deploy the site (the API's job names). E2E-06 moves the
-# deploy out of the reusable build-deploy call into its own record.yml job; when that name lands, only
-# RECORD_DEPLOY_JOB changes, and the driver and the W5 check accept the new name only.
+# W5: the jobs of a `record` run that build and deploy the site (the API's job names). Since E2E-06 the
+# deploy is record.yml's own `deploy` job (a reusable call gets no environment secrets); the called
+# build-deploy only builds, and its own deploy job is skipped in a call. Only the new name is accepted.
 RECORD_BUILD_JOB = "publish / build"
-RECORD_DEPLOY_JOB = "publish / deploy"
+RECORD_DEPLOY_JOB = "deploy"
 
 
 def route_job_names() -> list[str]:
