@@ -150,6 +150,21 @@ def run_verdict(tmp_path, gate, reports, needs, event="pull_request", action="sy
     return rc, summary_text(env)
 
 
+def test_a_rerun_binds_to_its_own_events_head_never_to_where_the_pr_moved(tmp_path, numeric_report):
+    """The verdict takes the head from the run's event (ci.py load_event), never from the PR now. A
+    re-run of the run for commit A after the PR moved to B ends green on A only; B keeps its own run,
+    and the required status is per commit, so A's green never stands for B."""
+    gate = gate_doc(numeric_report)                           # the gate ran on A (HEAD)
+    api = FakeGitHub().on("GET", "/pulls/7", {"number": 7, "head": {"sha": OTHER}, "base": {"ref": "main"}})
+    rc, out = run_verdict(tmp_path, gate, {"numeric-reports": [numeric_report]}, needs_of(NUMERIC_NEEDS), api=api)
+    assert rc == 0, out
+    assert f"head: `{HEAD}`" in out and OTHER not in out
+    assert not [p for _, p, _, _ in api.log if p == "/pulls/7"], "the verdict never asks where the PR is now"
+    moved = gate_doc(numeric_report, head=OTHER)              # a gate for B is never A's verdict
+    rc, out = run_verdict(tmp_path, moved, {"numeric-reports": [numeric_report]}, needs_of(NUMERIC_NEEDS), api=api)
+    assert rc == 1 and "the gate ran on another revision" in out, out
+
+
 def needs_of(results: dict) -> dict:
     return {k: {"result": v, "outputs": {}} for k, v in results.items()}
 
