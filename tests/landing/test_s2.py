@@ -9,7 +9,7 @@ from pathlib import Path
 
 import fixture_data as fd
 import pytest
-from landingcheck import SECTION_ORDER, TOKENS, VARIANTS, VIEWPORTS, all_loads, rgb
+from landingcheck import SECTION_ORDER, TOKENS, VARIANTS, VIEWPORTS, all_loads, critic_first, rgb
 from sitecheck import BASE_URL
 
 AGENT_LINE = f"Read {BASE_URL}join.txt and follow it."
@@ -54,7 +54,7 @@ def test_reduced_motion_gives_one_still_seeded_frame(probe):
             assert r["errors"] == [], v
         # Seeded: two loads give byte-identical pixels.
         assert one["hash0"] == two["hash0"], v
-    assert red["default|1"]["hash0"] == red["orbits|1"]["hash0"]
+    assert red["default|1"]["hash0"] == red[f"{critic_first()}|1"]["hash0"]
 
 
 @pytest.mark.req("R-F-73", "R-F-28", "R-D-33", "R-D-78")
@@ -205,16 +205,18 @@ def test_each_bg_parameter_selects_its_variant_and_they_differ(probe):
     # An unknown value falls back to the default, names from Object.prototype included.
     for key in ("unknown_s7_f600", "proto_s7_f600", "ctor_s7_f600"):
         assert f[key]["hash"] == f["default_s7_f600"]["hash"], key
-        assert f[key]["stats"]["variant"] == "orbits" and f[key]["errors"] == [], key
+        assert f[key]["stats"]["variant"] == critic_first() and f[key]["errors"] == [], key
 
 
 @pytest.mark.req("R-F-53")
 @pytest.mark.S2
-def test_default_variant_is_orbits_until_the_critic_ranks(probe):
+def test_default_variant_is_the_critics_first_choice(probe):
+    first = critic_first()            # docs/build/evidence/landing/critic.yaml, ranking[0]
+    assert first in VARIANTS
     f = probe["freeze"]
-    assert probe["sim"]["default"] == "orbits"
-    assert f["default_s7_f600"]["stats"]["variant"] == "orbits"
-    assert f["default_s7_f600"]["hash"] == f["orbits_s7_f600"]["hash"]
+    assert probe["sim"]["default"] == first
+    assert f["default_s7_f600"]["stats"]["variant"] == first
+    assert f["default_s7_f600"]["hash"] == f[f"{first}_s7_f600"]["hash"]
 
 
 @pytest.mark.req("R-F-02", "R-D-71")
@@ -277,7 +279,7 @@ def test_energy_colour_never_reaches_the_dom(probe):
     layer = probe["sim"]["layers"]["tracks"]
     energy = rgb(TOKENS["energy"])
     assert layer["count"] > 0 and layer["colours"]
-    for key in layer["colours"]:   # pixels with alpha >= 128: 8-bit rounding only
+    for key in layer["colours"]:   # pixels with alpha >= 64: 8-bit rounding only
         c = tuple(map(int, key.split(",")))
         assert all(abs(c[i] - energy[i]) <= 4 for i in range(3)), key
 

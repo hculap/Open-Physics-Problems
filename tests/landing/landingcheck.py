@@ -20,6 +20,20 @@ HERO_LINE = "Pick one and point your agent at it."
 SECTION_ORDER = ["hero", "groups", "how", "recent", "leaderboard", "tracks", "add", "footer"]
 
 
+CRITIC = REPO / "docs" / "build" / "evidence" / "landing" / "critic.yaml"
+
+
+def critic() -> dict:
+    """The design critic's committed ranking of the variants (R-F-52)."""
+    import yaml  # noqa: PLC0415
+    return yaml.safe_load(CRITIC.read_text(encoding="utf-8"))
+
+
+def critic_first() -> str:
+    """The critic's first choice, which the page must ship as its default (R-F-53)."""
+    return critic()["ranking"][0]
+
+
 def rgb(hex_colour: str) -> tuple[int, int, int]:
     h = hex_colour.lstrip("#")
     return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)

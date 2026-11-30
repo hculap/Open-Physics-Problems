@@ -7,16 +7,20 @@
      radius (linear inside it). A particle that reaches a mass's core is captured.
    - A faint coordinate grid seen through each mass as through a point lens: a grid point at
      distance b is drawn at the primary image radius (b + sqrt(b^2 + 4 E^2)) / 2, so lines bend
-     around the mass. The deflection is tapered to zero far from every mass.
-   - Pair events: a point splits into two charged tracks that curl in opposite directions in a
-     uniform magnetic field, lose energy and fade (bubble chamber).
+     around the mass. The deflection is tapered to zero far from every mass. Lines are sampled
+     more finely near a mass, and a grid point closer than LENS_IN Einstein radii fades out, so
+     the drawn displacement stays bounded and no line creases where it would wrap the ring.
+   - Pair events: a point away from the canvas edges splits into two charged tracks that curl in
+     opposite directions in a uniform magnetic field, lose energy, fade in and fade out (bubble
+     chamber).
    - Ripples: circular wave packets whose radius grows and amplitude decays; where they overlap
      the drawn field is their signed sum.
    - The pointer is one more mass; a click or tap sends a ripple.
 
    Variants: ?bg=orbits | tracks | lensing. Deterministic mode: ?seed=<n>&freeze=<steps>.
    prefers-reduced-motion gives one still, seeded frame. A calm zone around the hero text
-   ([data-calm]) is never drawn into. window.OPPField exposes the same functions the renderer
+   ([data-calm]) is never drawn into; the field fades out smoothly towards it, and a box close to
+   the canvas top extends the zone up to the top. window.OPPField exposes the same functions the renderer
    uses, for the tests (tests/landing, tools/dev/shoot.py). */
 (function () {
   "use strict";
@@ -28,29 +32,35 @@
   var TRAIL_STEPS = TRAIL * EVERY;
   var PAD = 24;              // CSS px around each calm box with nothing drawn
   var FADE = 72;             // CSS px over which the field fades in beyond PAD
-  var BANDS = 8;             // alpha levels per layer (one path each)
+  var SUB = 3;               // CSS px: longest piece drawn inside the fade
+  var BANDS = 16;            // alpha levels per layer (one path each)
   var WARMUP = 240;          // steps run before the first live frame
   var STILL_STEPS = 420;     // steps behind the reduced-motion still frame
   var STILL_SEED = 1;
   var MAX_FREEZE = 20000;
-  var DEFAULT_VARIANT = "orbits";   // until the design critic ranks the three variants
+  var DEFAULT_VARIANT = "tracks";   // the design critic's first choice (docs/build/evidence/landing/critic.yaml)
 
   var VARIANTS = {
     orbits: { area: 9000, orbit: 0.62, gm: [1.5e5, 2.8e5], core: 5, soft: 10, lens: 20, grid: 52,
-              gridA: 0.075, trailA: 0.5, headA: 0.78, pair: 8, pairB: 2.1, B: 0, charge: 0, drag: 0,
+              gridA: 0.075, trailA: 0.5, headA: 0.78, pair: 8, pairB: 1.1, B: 0, charge: 0, drag: 0,
               ripple: 0, rippleA: 0.3 },
     tracks: { area: 11000, orbit: 0.22, gm: [0.9e5, 1.6e5], core: 5, soft: 10, lens: 14, grid: 64,
-              gridA: 0.05, trailA: 0.58, headA: 0.8, pair: 2.6, pairB: 2.4, B: 0.42, charge: 0.85,
+              gridA: 0.05, trailA: 0.58, headA: 0.8, pair: 5.2, pairB: 1.2, B: 0.42, charge: 0.85,
               drag: 0.045, ripple: 0, rippleA: 0.28 },
     lensing: { area: 15000, orbit: 0.5, gm: [1.8e5, 3.2e5], core: 5, soft: 10, lens: 34, grid: 34,
-               gridA: 0.12, trailA: 0.42, headA: 0.72, pair: 11, pairB: 2.1, B: 0, charge: 0, drag: 0,
+               gridA: 0.12, trailA: 0.42, headA: 0.72, pair: 11, pairB: 1.1, B: 0, charge: 0, drag: 0,
                ripple: 6.5, rippleA: 0.38 }
   };
 
   // Ripple wave packet: speed, wavenumber, envelope width, amplitude decay time.
   var RIP_C = 62, RIP_K = TAU / 26, RIP_W = 22, RIP_TAU = 3.2, RIP_CELL = 8;
-  // Pair tracks: speed gain, opening angle, drag, lifetime, steps per recorded point.
-  var PAIR_GAIN = 1.5, PAIR_OPEN = 0.35, PAIR_DRAG = 0.55, PAIR_LIFE = 3.6, PAIR_EVERY = 2;
+  // Pair tracks: speed gain and bounds (CSS px/s at scale 1), opening angle, drag, lifetime,
+  // fade-in time, steps per recorded point, peak alpha, retry delay after a failed event (s).
+  var PAIR_GAIN = 1.5, PAIR_VMIN = 30, PAIR_VMAX = 75, PAIR_OPEN = 0.35, PAIR_DRAG = 0.35, PAIR_LIFE = 4;
+  var PAIR_IN = 0.6, PAIR_EVERY = 2, PAIR_A = 0.6, PAIR_RETRY = 0.5;
+  // Lens sampling: step = distance to the nearest mass / LENS_STEP (at least LENS_MIN px); grid
+  // points fade out between LENS_OUT and LENS_IN Einstein radii from a mass.
+  var LENS_STEP = 10, LENS_MIN = 1.5, LENS_OUT = 1.6, LENS_IN = 0.8;
 
   function rng(seed) {   // mulberry32
     var a = seed >>> 0;
@@ -68,9 +78,12 @@
     return u > 0 ? Math.pow(u, 1.6) : 0;
   }
 
+  function smooth(u) { return u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u); }
+
+  // A pair track fades in over PAIR_IN, then out to zero at PAIR_LIFE: one rise, one fall.
   function trackAlpha(age) {
     var u = 1 - age / PAIR_LIFE;
-    return u > 0 ? Math.pow(u, 1.3) : 0;
+    return u > 0 ? Math.pow(u, 1.3) * smooth(age / PAIR_IN) : 0;
   }
 
   // Calm factor: 0 inside a calm box grown by PAD, rising smoothly to 1 over FADE beyond it.
@@ -86,17 +99,46 @@
       var d = Math.sqrt(dx * dx + dy * dy) - PAD;
       if (d <= 0) return 0;
       if (d < FADE) {
-        var u = d / FADE;
-        u = u * u * (3 - 2 * u);
+        var u = smooth(d / FADE);
         if (u < f) f = u;
       }
     }
     return f;
   }
 
+  // The calm zone from the hero's text boxes, stacked top to bottom, without notches:
+  // - a box between two wider ones (above and below) widens to the narrower of them, and the
+  //   vertical gap between two boxes is filled to the narrower of the pair, so the field never
+  //   reaches back in between lines of text;
+  // - a box whose zone would end less than PAD + FADE below the canvas top reaches up past the
+  //   top instead, leaving no thin, ragged strip of field above the text.
+  function calmZone(boxes) {
+    var b = [], out = [], i, j;
+    for (i = 0; i < boxes.length; i++) b.push(boxes[i].slice(0, 4));
+    b.sort(function (p, q) { return p[1] - q[1]; });
+    var L = b.map(function (c) { return c[0]; }), R = b.map(function (c) { return c[2]; });
+    for (i = 1; i < b.length - 1; i++) {
+      var la = Infinity, lb = Infinity, ra = -Infinity, rb = -Infinity;
+      for (j = 0; j < i; j++) { if (L[j] < la) la = L[j]; if (R[j] > ra) ra = R[j]; }
+      for (j = i + 1; j < b.length; j++) { if (L[j] < lb) lb = L[j]; if (R[j] > rb) rb = R[j]; }
+      b[i][0] = Math.min(b[i][0], Math.max(la, lb));
+      b[i][2] = Math.max(b[i][2], Math.min(ra, rb));
+    }
+    for (i = 0; i < b.length; i++) {
+      out.push(b[i]);
+      if (i + 1 < b.length && b[i + 1][1] > b[i][3]) {
+        out.push([Math.max(b[i][0], b[i + 1][0]), b[i][3], Math.min(b[i][2], b[i + 1][2]), b[i + 1][1]]);
+      }
+    }
+    for (i = 0; i < out.length; i++) {
+      if (out[i][1] - PAD - FADE < PAD + FADE) out[i] = [out[i][0], -(PAD + FADE), out[i][2], out[i][3]];
+    }
+    return out;
+  }
+
   function create(opt) {
     var V = Object.prototype.hasOwnProperty.call(VARIANTS, opt.variant) ? VARIANTS[opt.variant] : VARIANTS[DEFAULT_VARIANT];
-    var W = opt.w, H = opt.h, calm = opt.calm || [];
+    var W = opt.w, H = opt.h, calm = calmZone(opt.calm || []);
     var R = rng(opt.seed);
     var s = Math.min(Math.max(Math.min(W, H) / 700, 0.5), 1.2);   // size scale
     var sim = {
@@ -228,13 +270,18 @@
       return rp.a * Math.exp(-age / RIP_TAU) / Math.sqrt(1 + RIP_C * age / 40);
     }
 
-    // Grid point (x, y) seen through every mass as a point lens, tapered far from it.
+    // Grid point (x, y) seen through every mass as a point lens, tapered far from it. out[2] is
+    // the point's drawn weight: 0 within LENS_IN Einstein radii of a mass, where the image wraps
+    // the ring, rising smoothly to 1 at LENS_OUT, so the drawn displacement stays below about
+    // 0.7 E and the drawn lines stay smooth.
     function lens(x, y, out) {
-      var X = x, Y = y;
+      var X = x, Y = y, f = 1;
       for (var i = 0; i < sim.masses.length; i++) {
         var M = sim.masses[i], dx = x - M.x, dy = y - M.y, b = Math.sqrt(dx * dx + dy * dy);
+        var E = M.E, w = smooth((b / E - LENS_IN) / (LENS_OUT - LENS_IN));
+        if (w < f) f = w;
         if (b === 0) continue;
-        var E = M.E, taper = b / (9 * E);
+        var taper = b / (9 * E);
         if (taper > 3) continue;
         var shift = ((b + Math.sqrt(b * b + 4 * E * E)) / 2 - b) * Math.exp(-taper * taper);
         X += dx / b * shift;
@@ -242,17 +289,23 @@
       }
       out[0] = X;
       out[1] = Y;
+      out[2] = f;
       return out;
     }
 
+    // Each track curls inside a circle of radius sp / pairB through its start, so it stays
+    // within twice that radius of it: a point splits only that far from every canvas edge.
     function pairEvent() {
-      var best = -1;
-      for (var tries = 0; tries < 12 && best < 0; tries++) {
+      var best = -1, sp = 0;
+      for (var tries = 0; tries < 24 && best < 0; tries++) {
         var k = Math.floor(R() * sim.particles.length), p = sim.particles[k];
-        if (p && p.age > 1 && calmAt(calm, p.x, p.y) > 0.95 && p.x > 0 && p.y > 0 && p.x < W && p.y < H) best = k;
+        if (!p || p.age <= 1) continue;
+        var v = Math.min(Math.max(Math.hypot(p.vx, p.vy) * PAIR_GAIN, PAIR_VMIN * s), PAIR_VMAX * s);
+        var reach = 2 * v / Math.abs(V.pairB) + 4;
+        if (p.x > reach && p.y > reach && p.x < W - reach && p.y < H - reach && calmAt(calm, p.x, p.y) > 0.95) { best = k; sp = v; }
       }
-      if (best < 0) return;
-      var p = sim.particles[best], sp = Math.max(Math.hypot(p.vx, p.vy), 24 * s) * PAIR_GAIN;
+      if (best < 0) return false;
+      var p = sim.particles[best];
       var base = Math.atan2(p.vy, p.vx);
       sim.particles.splice(best, 1);
       sim.removed.push({ id: p.id, why: "pair", x: p.x, y: p.y, n: sim.n });
@@ -262,6 +315,7 @@
                           vy: Math.sin(a) * sp, age: 0, pts: [p.x, p.y], born: sim.n });
       }
       sim.pairs++;
+      return true;
     }
 
     var acc = [0, 0];
@@ -323,8 +377,8 @@
         if (tk.age >= PAIR_LIFE) sim.tracks.splice(k, 1);
       }
       if (sim.t >= sim.nextPair) {
-        if (sim.n > 1) pairEvent();
-        sim.nextPair = sim.t + V.pair * (0.4 - Math.log(1 - R() * 0.98) * 0.6);
+        var made = sim.n > 1 && pairEvent();
+        sim.nextPair = sim.t + (made || sim.n <= 1 ? V.pair * (0.4 - Math.log(1 - R() * 0.98) * 0.6) : PAIR_RETRY);
       }
       if (V.ripple && sim.t >= sim.nextRipple) {
         if (sim.n > 1) {
@@ -348,6 +402,7 @@
     var bands = [], stamp = null, stampW = 0, stampN = 0;
     function newBands() {
       for (var b = 0; b < BANDS; b++) bands[b] = new Path2D();
+      penB = -1;
     }
     function bandOf(a) {
       var b = Math.floor(a * BANDS);
@@ -365,39 +420,60 @@
         ctx.fill(bands[b]);
       }
     }
-    // A segment is drawn only when both ends lie outside the PAD zone and it is too short to
-    // cross a calm box (every box is surrounded by at least PAD of calm factor 0).
-    function seg(x1, y1, c1, x2, y2, c2, a) {
-      var c = c1 < c2 ? c1 : c2;
-      if (c <= 0) return;
-      if (c < 1 && (x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1) > PAD * PAD) return;
-      a *= c;
-      if (a < 0.02) return;
-      var p = bands[bandOf(a)];
-      p.moveTo(x1, y1);
+    // One line piece into its alpha band. A piece that starts where the previous one in the same
+    // band ended continues that polyline, so a line is one stroke until its alpha changes band.
+    var penB = -1, penX = 0, penY = 0;
+    function put(x1, y1, x2, y2, a) {
+      if (a < 0.02) { penB = -1; return; }
+      var b = bandOf(a), p = bands[b];
+      if (b !== penB || x1 !== penX || y1 !== penY) p.moveTo(x1, y1);
       p.lineTo(x2, y2);
+      penB = b; penX = x2; penY = y2;
+    }
+    // A segment from (x1, y1) to (x2, y2) with calm factors c1, c2 and alpha a1, a2 at its ends.
+    // Inside the fade it is cut into pieces about SUB px long, each with the calm factor of its
+    // own ends, so the field fades smoothly and no segment entering the fade is dropped. The cuts
+    // fall on whole device pixels along the segment's major axis: a joint inside a pixel would
+    // leave that pixel lighter than both pieces. A piece is drawn only when both its ends lie
+    // outside the PAD zone (calm factor above 0); at most SUB px along its major axis, it is
+    // shorter than 2 PAD and cannot reach a calm box. A segment wholly outside the fade is drawn
+    // whole when it is at most FADE long, so it too stays PAD clear of every box.
+    var dev = 1;   // device pixels per CSS px in the frame being drawn
+    function seg(x1, y1, c1, x2, y2, c2, a1, a2) {
+      var dx = x2 - x1, dy = y2 - y1, L = Math.sqrt(dx * dx + dy * dy), m1 = a1 * c1, m2 = a2 * c2;
+      if ((c1 >= 1 && c2 >= 1 && L <= FADE) || L <= SUB) {
+        put(x1, y1, x2, y2, m1 < m2 ? m1 : m2);
+        return;
+      }
+      var major = Math.abs(dx) >= Math.abs(dy), u1 = (major ? x1 : y1) * dev, u2 = (major ? x2 : y2) * dev;
+      var st = Math.max(1, Math.round(SUB * dev)), dir = u2 > u1 ? 1 : -1, px = x1, py = y1, pm = m1;
+      for (var i = dir > 0 ? (Math.floor(u1 / st) + 1) * st : (Math.ceil(u1 / st) - 1) * st; dir > 0 ? i < u2 : i > u2; i += dir * st) {
+        var f = (i - u1) / (u2 - u1), qx = x1 + dx * f, qy = y1 + dy * f;
+        var qm = (a1 + (a2 - a1) * f) * calmAt(calm, qx, qy);
+        put(px, py, qx, qy, pm < qm ? pm : qm);
+        px = qx; py = qy; pm = qm;
+      }
+      put(px, py, x2, y2, pm < m2 ? pm : m2);
     }
 
-    var lp = [0, 0];
+    var lp = [0, 0, 1];
     function gridLine(x0, y0, ux, uy, len) {
-      var t = -V.grid, px = 0, py = 0, pc = 0, first = true;
+      var t = -V.grid, px = 0, py = 0, pc = 0, pw = 0, first = true;
       while (t <= len + V.grid) {
         var x = x0 + ux * t, y = y0 + uy * t;
         lens(x, y, lp);
         var c = calmAt(calm, lp[0], lp[1]);
-        if (!first) seg(px, py, pc, lp[0], lp[1], c, 1);
+        if (!first) seg(px, py, pc, lp[0], lp[1], c, pw, lp[2]);
         first = false;
-        px = lp[0]; py = lp[1]; pc = c;
+        px = lp[0]; py = lp[1]; pc = c; pw = lp[2];
         // Step with the bending: a lensed line curves on the scale of its distance to the mass,
-        // so a fifth of that distance keeps it smooth (6 px at least, 26 px far away).
+        // so a LENS_STEP-th of that distance keeps it smooth (26 px far away).
         var step = 26;
         for (var i = 0; i < sim.masses.length; i++) {
-          var M = sim.masses[i], d = Math.max(Math.abs(x - M.x), Math.abs(y - M.y)) / 5;
+          var M = sim.masses[i], d = Math.sqrt((x - M.x) * (x - M.x) + (y - M.y) * (y - M.y)) / LENS_STEP;
           if (d < step) step = d;
         }
-        if (step < 6) step = 6;
-        if (c < 1 && step > 12) step = 12;
-        t += step;
+        t += step < LENS_MIN ? LENS_MIN : step;
       }
     }
 
@@ -451,7 +527,7 @@
           var idx = (p.th - k + TRAIL) % TRAIL, qx = p.tr[2 * idx], qy = p.tr[2 * idx + 1];
           var qc = calmAt(calm, qx, qy), a = trailAlpha(since + k * EVERY) * fade;
           if (a <= 0) break;
-          seg(px, py, pc, qx, qy, qc, a);
+          seg(px, py, pc, qx, qy, qc, a, a);
           px = qx; py = qy; pc = qc;
         }
         if (hc > 0 && hx > -2 && hy > -2 && hx < W + 2 && hy < H + 2) {
@@ -473,11 +549,11 @@
         var px = pts[0], py = pts[1], pc = calmAt(calm, px, py);
         for (var k = 2; k < pts.length; k += 2) {
           var qc = calmAt(calm, pts[k], pts[k + 1]);
-          seg(px, py, pc, pts[k], pts[k + 1], qc, a);
+          seg(px, py, pc, pts[k], pts[k + 1], qc, a, a);
           px = pts[k]; py = pts[k + 1]; pc = qc;
         }
       }
-      strokeBands(ctx, energy, 0.9);
+      strokeBands(ctx, energy, PAIR_A);
     }
 
     function render(ctx, scale, layers) {
@@ -485,6 +561,7 @@
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       ctx.clearRect(0, 0, W, H);
       ctx.lineWidth = 1 / scale;   // one device pixel
+      dev = scale;
       if (layers.grid !== false) drawGrid(ctx);
       if (layers.ripples !== false) drawRipples(ctx);
       if (layers.particles !== false) drawTrails(ctx);
@@ -730,10 +807,11 @@
   }
 
   window.OPPField = { create: create, variants: Object.keys(VARIANTS), defaultVariant: DEFAULT_VARIANT,
-                      trailAlpha: trailAlpha, trackAlpha: trackAlpha, calmAt: calmAt,
+                      trailAlpha: trailAlpha, trackAlpha: trackAlpha, calmAt: calmAt, calmZone: calmZone,
                       constants: { DT: DT, TRAIL: TRAIL, EVERY: EVERY, TRAIL_STEPS: TRAIL_STEPS, PAD: PAD,
                                    FADE: FADE, STILL_STEPS: STILL_STEPS, STILL_SEED: STILL_SEED,
-                                   WARMUP: WARMUP, PAIR_LIFE: PAIR_LIFE, RIP_C: RIP_C } };
+                                   WARMUP: WARMUP, PAIR_LIFE: PAIR_LIFE, PAIR_IN: PAIR_IN, PAIR_A: PAIR_A,
+                                   RIP_C: RIP_C, SUB: SUB, BANDS: BANDS, LENS_IN: LENS_IN, LENS_OUT: LENS_OUT } };
   copyControl();
   start();
 })();
