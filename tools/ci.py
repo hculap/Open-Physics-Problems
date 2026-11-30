@@ -928,7 +928,7 @@ def run_gate(base: Path, head: Path, ev: Event, api: GitHub | None, now: str | N
             if ev.pr is not None:
                 listing = _limit_checks(api, ev.pr, author, roster, policy, r.route, res)
                 if r.solution is not None and data is not None:
-                    _open_pr_duplicates(api, prio, ev.pr, res, data, policy, roster, listing)
+                    _open_pr_duplicates(api, prio, ev.pr, res, data, policy, listing)
     except GateFail as exc:
         res.ok = False
         res.message = str(exc)
@@ -1154,31 +1154,25 @@ def _limit_checks(api: GitHub, pr: int, author: str, roster: dict, policy: dict,
 
 
 def _open_pr_duplicates(api: GitHub, prio: Priority, pr: int, res: GateResult, data: bytes, policy: dict,
-                        roster: dict, listing: list[dict] | None) -> None:
+                        listing: list[dict] | None) -> None:
     """RULES 2.1 (b): a file whose bytes equal a file in another open solution PR that came first.
 
-    SR3-01: only a PR that could pass its own gate as it stands is read. Its author is on the roster or
-    has at most 3 open PRs (D-016), and one call reads the first entries of its file listing: only a PR
-    whose one changed file is an added solution path (oppcore.classify), naming its author (SR3-02), of
-    this problem and with these bytes, is ordered against this one. More than OPEN_PR_SCAN such PRs, or a
-    read stopped by a limit (ReadLimit), refuses the gate: RULES 2.1 (b) fails the gate on an API error,
-    and passing on what was not read could accept a later copy. Run listings are kept by commit, so
-    anyone can lengthen another PR's; only that PR's own path history failing or running past
-    PATH_COMMIT_CAP (which only its author writes) stays "unknown, never earlier" (SEC-03)."""
+    SR3-01: one call reads the first entries of each other open PR's file listing, and only a PR whose
+    one changed file is an added solution path (oppcore.classify), naming its author (SR3-02), of this
+    problem and with these bytes, is ordered against this one. More than OPEN_PR_SCAN other open PRs, or
+    a read stopped by a limit (ReadLimit: our budget, a listing past the pages it reads, or GitHub's rate
+    limit, HTTP 403 or 429), refuses the gate: RULES 2.1 (b) fails the gate on an API error, and passing
+    on what was not read could accept a later copy. Run listings are kept by commit, so anyone can
+    lengthen another PR's. Any other failure of that PR's lookup (its path history unreadable or past
+    PATH_COMMIT_CAP, which only its author writes, or a server error) stays "unknown, never earlier"
+    (SEC-03)."""
     if listing is None:
         listing = _open_prs(api)
-    open_count: dict[str, int] = {}
-    for p in listing:
-        login = (p.get("user") or {}).get("login")
-        if isinstance(login, str):
-            open_count[login] = open_count.get(login, 0) + 1
     others = []
     for p in listing:
         login = (p.get("user") or {}).get("login")
         if p.get("number") == pr or not isinstance(login, str):
             continue
-        if not roster_roles(roster, login) and open_count[login] > 3:
-            continue          # D-016: its own gate refuses it while its author has this many open
         others.append((v_int(p.get("number"), "pull request number"), login, p))
     if len(others) > OPEN_PR_SCAN:
         raise GateFail(f"there are more than {OPEN_PR_SCAN} other open pull requests, more than the gate reads "
@@ -1210,8 +1204,12 @@ def _open_pr_duplicates(api: GitHub, prio: Priority, pr: int, res: GateResult, d
             theirs = prio.earliest_run_bounded(name, blob, (p.get("head") or {}).get("sha"))
         except ReadLimit:
             raise
+        except APIError as exc:
+            if exc.status in (403, 429):
+                raise ReadLimit(f"{exc}, GitHub's rate limit") from None
+            theirs = None     # SEC-03: unknown, never earlier
         except CIError:
-            theirs = None     # SEC-03: their path history is unreadable or too long: never earlier
+            theirs = None
         if mine_er is None:
             mine_er = prio.earliest_run(pr, res.path, blob) or now_utc()
         if theirs is not None and (theirs, n) < (mine_er, pr):
