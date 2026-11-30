@@ -633,14 +633,15 @@ def _derive_instance(it: Inst) -> None:
     resolved_instance = bool(_applies(it.instance_decisions, "resolved"))
     for r in it.results:
         confirmed = bool(_applies(r.decisions, "literature-confirmed"))
+        credited = r.in_effect and r.duplicate_of is None     # D-033: a copy is valid and claims nothing more
         literature = "none"
-        if r.in_effect and it.ordered and r.score is not None:
+        if credited and it.ordered and r.score is not None:
             literature = o.literature_claim(it.objective, r.score, it.baseline, it.delta, confirmed,
                                             reference_current=it.reference_state == "current")
         formalized = "none"
-        if r.in_effect and it.track == "formal":
+        if credited and it.track == "formal":
             formalized = "formalized" if it.reviewed_statement else "valid-provisional-statement"
-        resolved = r.in_effect and r.duplicate_of is None and (
+        resolved = credited and (
             bool(_applies(r.decisions, "resolved")) or (resolved_instance and r.holds_record and not it.ordered))
         if it.track == "formal" and not it.reviewed_statement:
             resolved = False          # PRD Formal track: no credit before the statement is reviewed

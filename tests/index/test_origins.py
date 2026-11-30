@@ -10,6 +10,7 @@ from __future__ import annotations
 import build_index
 import oppcore as o
 import pytest
+from scenario import Sol
 
 PID = "fam/n-0001"
 
@@ -145,3 +146,26 @@ def test_a_copy_is_never_credited_even_by_a_decision_on_its_bytes(sc):
     assert out.result(ann)["claims"]["resolved"] is True and out.result(cat)["claims"]["resolved"] is False
     assert out.person("ann")["open_resolved"] == 1 and out.person("cat") is None
     assert [e["login"] for e in out.events("resolved")] == ["ann"]
+
+
+def test_a_copy_claims_no_literature_improvement_and_no_formalization(sc):
+    """D-033: a decision without `path` applies to every file with those bytes (RULES 3.3), but the
+    copy only stays valid; the literature and formalization claims stay with the original."""
+    sc.family("fam", min_improvement="0.01")
+    sc.baseline(PID, published="100.000", recomputed=("99.9999", "100.0001"))
+    ann = _rec(sc, sc.solution(PID, "ann", "a"), "gh-10-1", ("90", "90.001"))
+    cat = _rec(sc, sc.copy(ann, "cat"), "gh-11-1", ("90", "90.001"), "2026-11-03T00:00:00Z", 3)
+    sc.decision(PID, ann.sha, "literature-confirmed", reason="Source checked (index test).")
+    sc.family("lean", track="formal", kind="formalize", objective="satisfy", review="reviewed")
+    leo = sc.solution("lean/v1", "leo", "l")
+    sc.record(leo, None, run="gh-12-1", first_seen="2026-11-01T00:00:00Z", pr=4)
+    mia = Sol(leo.pid, "problems/lean/solutions/v1/mia.lean", leo.sha, "mia")        # the same Lean bytes
+    sc.write(sc.main, mia.path, (sc.main / leo.path).read_bytes())
+    sc.record(mia, None, run="gh-13-1", first_seen="2026-11-04T00:00:00Z", pr=5)
+    out = sc.build()
+    assert out.result(ann)["claims"]["literature"] == "confirmed"
+    assert out.result(cat)["claims"] == {"valid": True, "platform_record": False, "literature": "none",
+                                         "formalized": "none", "resolved": False}
+    assert out.result(leo)["claims"]["formalized"] == "formalized"
+    assert out.result(mia)["duplicate_of"] == leo.path and out.result(mia)["claims"]["formalized"] == "none"
+    assert out.person("cat") is None and out.person("mia") is None
