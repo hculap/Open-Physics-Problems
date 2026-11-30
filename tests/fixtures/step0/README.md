@@ -87,6 +87,10 @@ generator, and commit the result together with the change. Every hash and commit
 moves with it, so a change goes through the same review as a contract change (RULES, status line).
 `test_fixture_data.py` fails if the committed files differ from a fresh run.
 
+Every `spec_id` here hashes the numeric runner id (`oppcore.RUNNER_NUMERIC`, RULES 11). A runner-id
+bump therefore changes every manifest and record path in this folder: rerun the generator in the
+same PR, or `test_fixture_data.py` and F4–F8 fail.
+
 Note for the index slice: `oppcore.reconcile` expects evaluation dicts with `spec_id`, `kind`,
 `outcome` and `score` at the top level and `run.run_id` nested. A record file nests them under
 `spec`, `run` and `result`, so callers adapt it (see `_as_evaluation` in `test_fixture_data.py`).

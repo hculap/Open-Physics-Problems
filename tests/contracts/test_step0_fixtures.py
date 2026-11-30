@@ -181,11 +181,14 @@ def test_f6_audit_inconclusive_keeps_acceptance(tmp_path):
     main_dir, records_dir, main_sha, records_sha = s.make_repos(tmp_path)
     pid = "selftest/n-0004"
     lb = _leaderboard(_build(main_dir, records_dir), main_sha, records_sha)
-    r = _result(_instance(lb, pid), s.SUB_F6)
+    inst = _instance(lb, pid)
+    r = _result(inst, s.SUB_F6)
     assert r["in_effect"] is True and r["claims"]["valid"] is True
     assert o.Enclosure.of(r["score"]) == _record_score(records_dir, pid, s.SUB_F6, o.spec_id(main_dir, pid), "record")
     assert any(e["kind"] == "audit" and e["outcome"] == "inconclusive" for e in r["evaluations"])
     assert r["audit_flag"] == "audit-inconclusive"
+    # F6 still holds the n-0004 record; open PR 3 in pending.json was first seen earlier (RULES 5.4.7)
+    assert inst["record"]["submission_sha256"] == s.SUB_F6 and inst["record"]["provisional"] is True
 
 
 # F7: a commit that changes only site/ -> every spec_id stays the same

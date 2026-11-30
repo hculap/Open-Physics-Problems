@@ -330,6 +330,15 @@ def test_f8_data_priority_and_review_order_disagree():
         steps, holder = o.replay("minimize", order, None, _delta(N2))
         assert holder.submission_sha256 == R.SUB_F8_EARLY
         assert [(s.result.login, s.sets_record) for s in steps] == [("ada", False), ("early", True), ("late", False)]
+    # RULES 5.4's own reading of F8: with ada's enclosure as the reference, the replay is
+    # literature, early (sets), late (does not), whatever the input order.
+    ada = next(r for r in results if r.login == "ada")
+    pair = [r for r in results if r is not ada]
+    for order in (pair, pair[::-1]):
+        steps, holder = o.replay("minimize", order, ada.score, _delta(N2))
+        assert holder.submission_sha256 == R.SUB_F8_EARLY
+        assert [(s.result.login if s.result else "literature", s.sets_record) for s in steps] == \
+            [("literature", False), ("early", True), ("late", False)]
     # Ordered by review (merge time) instead of first_seen, late would hold: the data tells the rules apart.
     merged = {s.login: s.merged_at for s in R.SUBMISSIONS}
     by_review = [dataclasses.replace(r, first_seen=merged[r.login]) for r in results]
