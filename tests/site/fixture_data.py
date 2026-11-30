@@ -529,10 +529,11 @@ def problems_doc(main: Path, main_sha: str, records_sha: str, lb_instances: list
 def leaderboard_doc(main_sha: str, records_sha: str, lb_instances: list[dict], pending: bytes) -> dict:
     zero = {"records_held": 0, "records_set": 0, "formalized": 0, "open_resolved": 0, "problems": 0,
             "verifiers": 0, "statements": 0, "bugs": 0, "catalog": 0, "originals": 0, "improvements": 0}
-    # D-031 over the in-effect results of ranked instances: alice names the literature (original),
-    # bob names alice's merged result (improvement), hank is a copy (neither, D-033), judy is a
+    # D-031 as amended by D-039 (a), over the in-effect results of ranked instances: alice names the
+    # literature and bob names alice's merged result (both improvements: every declared derivation
+    # is one), the others name nothing (originals), hank is a copy (neither, D-033), judy is a
     # warm-up and the self-test results are not counted
-    people = [{"login": "alice", **zero, "records_held": 1, "records_set": 1, "originals": 1},
+    people = [{"login": "alice", **zero, "records_held": 1, "records_set": 1, "improvements": 1},
               {"login": "kim", **zero, "records_held": 1, "records_set": 1, "originals": 1},
               {"login": "nina", **zero, "open_resolved": 1, "originals": 1},
               {"login": "bob", **zero, "improvements": 1},
