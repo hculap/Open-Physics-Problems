@@ -93,6 +93,40 @@ def test_list_filters_by_kind_field_and_track(world):
     assert listed(world, "--kind", "warmup", "--drafts") == {"cli-formal-draft/v1"}
 
 
+# One published fixture family per kind (PRD L750: record, object, theorem, formalize, warmup).
+KIND_IDS = {"record": "cli-k-record/n-0002", "object": "cli-k-object/n-0004", "theorem": "cli-k-theorem/v1",
+            "formalize": "cli-k-formalize/v1", "warmup": "cli-k-warmup/v1"}
+
+
+@pytest.fixture(scope="module")
+def kinds(tmp_path_factory):
+    root = tmp_path_factory.mktemp("kinds")
+    clone = make_clone(root / "clone")
+    add_numeric_family(clone, "cli-k-record", state="published", kind="record")
+    add_numeric_family(clone, "cli-k-object", state="published", kind="object", instances=(("n-0004", 4, "published"),))
+    for kind in ("theorem", "formalize", "warmup"):
+        add_formal_family(clone, f"cli-k-{kind}", selftest=False, state="published", kind=kind)
+    commit_all(clone, "test: one published fixture family per kind")
+    for kind, pid in KIND_IDS.items():
+        assert o.get_instance(clone, pid).kind == kind, pid
+    return clone, base_env(root)
+
+
+@pytest.mark.req("R-D-108")
+@pytest.mark.parametrize("kind", list(KIND_IDS))
+def test_list_kind_shows_only_problems_of_that_kind(kinds, kind):
+    clone, env = kinds
+    r = opp(clone, "list", "--json", "--kind", kind, env=env)
+    assert r.returncode == 0, r.stderr
+    rows = json.loads(r.stdout)["problems"]
+    assert rows and all(p["kind"] == kind for p in rows), rows       # the repository's own problems too
+    assert {p["id"] for p in rows if p["id"].startswith("cli-k-")} == {KIND_IDS[kind]}
+    every = json.loads(opp(clone, "list", "--json", env=env).stdout)["problems"]
+    assert {p["id"] for p in rows} == {p["id"] for p in every if p["kind"] == kind}   # none left out either
+    text = opp(clone, "list", "--kind", kind, env=env).stdout
+    assert {pid for pid in KIND_IDS.values() if pid in text} == {KIND_IDS[kind]}, text
+
+
 @pytest.mark.req("R-D-111")
 def test_list_open_means_accepts_submissions_now(world):
     # R-D-111 leaves --open undefined; here it means "accepts submissions" (problems.json field).

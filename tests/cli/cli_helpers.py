@@ -187,15 +187,16 @@ def add_numeric_family(clone: Path, name: str, *, state: str = "draft", selftest
 
 
 def add_formal_family(clone: Path, name: str, *, selftest: bool = True, state: str = "draft",
-                      fields: tuple[str, ...] = ("quantum-mechanics",)) -> Path:
-    """A formal family whose Challenge.lean is the formal project's warm-up challenge."""
+                      fields: tuple[str, ...] = ("quantum-mechanics",), kind: str = "warmup") -> Path:
+    """A formal family whose Challenge.lean is the formal project's warm-up challenge. `kind` is
+    the family's (and so its instance's) kind: warmup, theorem or formalize."""
     fam = clone / "problems" / name
     fam.mkdir(parents=True)
     shutil.copyfile(clone / "formal" / "Challenge.lean", fam / "Challenge.lean")
     (fam / "statement.md").write_text(f"# CLI test fixture {name}\n\nThe formal warm-up challenge, for the "
                                       "opp CLI tests. It is not a problem.\n", encoding="utf-8")
     lines = [
-        f"id: {name}", f'title: "CLI test fixture {name} (not a problem)"', "kind: warmup", "track: formal",
+        f"id: {name}", f'title: "CLI test fixture {name} (not a problem)"', f"kind: {kind}", "track: formal",
         "objective: satisfy", f"fields: [{', '.join(fields)}]", "source: community", "difficulty: 1",
         f"state: {state}", f"selftest: {'true' if selftest else 'false'}", "version: 1",
         "statement: {version: 1, review: provisional}",
