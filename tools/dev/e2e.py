@@ -86,7 +86,7 @@ ROUTE_JOBS: dict[str, tuple[str, ...]] = {"problem": ("problem-approvals", "prob
                                           "decision": ("decision",), "platform": ("platform-checks",)}
 
 
-# W5: the jobs of a `record` run that build and deploy the site (the API's job names). Since E2E-06 the
+# W5: the jobs of a `record` run that build and deploy the site (the API's job names). Since E2E-10 the
 # deploy is record.yml's own `deploy` job (a reusable call gets no environment secrets); the called
 # build-deploy only builds, and its own deploy job is skipped in a call. Only the new name is accepted.
 RECORD_BUILD_JOB = "publish / build"

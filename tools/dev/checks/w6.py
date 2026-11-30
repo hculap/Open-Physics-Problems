@@ -183,7 +183,7 @@ HASHED_SCRIPTS: dict[str, tuple[frozenset[str], bool]] = {
     # then build_index and build_site from main at the pinned commit with that address as --base-url
     "62a2c5dcf2e1a371d67b9c3c1887e5cea473c0055057290d2c4a5694b5b53c55": (frozenset({"build-deploy.yml:build"}), False),
     "cd797f4d97677d5d1a143154440d78e6d941d97f2924d1cff7b3f70775e3efb0": (frozenset({"build-deploy.yml:build"}), False),
-    # the deploy jobs (build-deploy.yml's, and record.yml's for a record run, E2E-06): the secret check,
+    # the deploy jobs (build-deploy.yml's, and record.yml's for a record run, E2E-10): the secret check,
     # the site digest check (SEC-11), the Netlify deploy
     "0262077101c8c1c37cabda8c1a6284b3a0aa155f78ee8b9aae1c1659ab1ad3e4":
         (frozenset({"build-deploy.yml:deploy", "record.yml:deploy"}), False),

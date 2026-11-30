@@ -355,7 +355,7 @@ def test_snapshot_and_build_are_read_only_and_build_pins_both_commits():
     assert checkouts[0]["with"]["fetch-depth"] == 0, "the index refuses a shallow main"
 
 
-DEPLOY_JOBS = (("build-deploy", "deploy"), ("record", "deploy"))   # E2E-06: the record run deploys itself
+DEPLOY_JOBS = (("build-deploy", "deploy"), ("record", "deploy"))   # E2E-10: the record run deploys itself
 
 
 @pytest.mark.req("R-C-33", "R-B-05", "R-E-189")
@@ -396,7 +396,7 @@ def _digest_check_script(name: str = "build-deploy") -> str:
 
 
 def test_the_record_run_deploys_in_its_own_job_with_the_environment():
-    """E2E-06: a called workflow's job gets no `production` secrets when the caller passes none (and
+    """E2E-10: a called workflow's job gets no `production` secrets when the caller passes none (and
     no call passes any, W6 R14). So record.yml deploys in its own job: environment `production`, no
     token, after `publish` succeeded, with build-deploy's deploy steps byte for byte and the digest
     that build-deploy's build job returned through the call's output."""

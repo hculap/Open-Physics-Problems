@@ -53,7 +53,7 @@ Every family has the same state:
 - `state: published` with `published_by` (D-040, `read_by_person: false`), `statement.review: provisional`, `kind: formalize` (Known result · formalize) and `source: physlib`;
 - `difficulty: 3` as a placeholder, which the curator sets at review.
 
-The self-test `selftest-lean` stays the warm-up, and no new warm-up was made.
+The self-test `selftest-lean` stays a hidden self-test, and the formal track has no public warm-up (DECISIONS D-048).
 
 The fidelity and capacity entries in `QuantumInfo` are faithful and elaborate at the pin, but they were held back for cost. The trusted prefetch compiles every formal family's imports from source inside the 30-minute `lean-judge` job. `QuantumInfo.States.Mixed.Fidelity` alone compiled 45 QuantumInfo modules, 390 s of wall time on 8 cores.
 

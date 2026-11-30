@@ -645,7 +645,7 @@ PUBLISH_WITH = "      called: true\n"
     ("      called: false\n", "`called` must be True for this call"),
 ])
 def test_r14_refuses_secrets_and_requires_called_on_the_real_record_call(new, message):
-    """E2E-06: the record run's deploy is record.yml's own job, never a call holding secrets; the call
+    """E2E-10: the record run's deploy is record.yml's own job, never a call holding secrets; the call
     to build-deploy always says `called: true`, so the callee's own deploy job stays off."""
     assert REAL_RECORD.count(PUBLISH_WITH) == 1
     assert w6.scan_text(REAL_RECORD, "record.yml") == []
@@ -668,7 +668,7 @@ def test_the_real_workflows_make_the_four_known_calls():
 ])
 @pytest.mark.parametrize("name, at", REAL_CALLS)
 def test_r14_refuses_secrets_on_every_real_call(name, at, secrets):
-    """E2E-06: no reusable call of any real workflow may pass secrets, neither `inherit` nor a mapping;
+    """E2E-10: no reusable call of any real workflow may pass secrets, neither `inherit` nor a mapping;
     the record run deploys in its own job instead."""
     text = (REPO / ".github" / "workflows" / name).read_text(encoding="utf-8")
     assert w6.scan_text(text, name) == []
