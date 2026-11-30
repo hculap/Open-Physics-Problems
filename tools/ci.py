@@ -917,8 +917,9 @@ def merge_approvals(api: GitHub, pr: int, merged_at: str) -> dict[str, str]:
     still counts), or at the end of the listing. SR8-01: so a review submitted after the merge always ends
     the read, and the reviews the gate cannot see (drafts created before the merge and submitted after
     it, which start no check-pr run while pending) can never stall it. The cost, if GitHub lists reviews
-    in creation order (unconfirmed): an approval listed after such a draft's page is left out of
-    `approved_by`, which is information only (nothing that decides acceptance or credit reads it; LATER).
+    in creation order (unconfirmed): a review of the merge listed after such a draft's page is not read,
+    so `approved_by` can miss an approval, or keep one that a later change request withdrew. It is
+    information only (nothing that decides acceptance or credit reads it; LATER).
     A review without a valid `submitted_at` (a PENDING one has none) is skipped. Otherwise as `approvals`:
     the latest non-comment review of each login counts, as an approval when it is APPROVED on a valid
     commit id. REVIEW_PAGES full pages with no review submitted after the merge, or a read past
