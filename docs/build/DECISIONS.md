@@ -236,3 +236,5 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
   - (e) R-F-09 (links and actions in `--accent`) applies on every page; the inner pages follow in site-followup.
 - **Reason:** contract questions 1 to 6 in the landing slice report.
 - **PRD section:** Site, landing; BUILD_BRIEF section 7.
+
+Note to D-029 (CONF-12): the feed is Atom 1.0 as `tools/build_index.py` writes it, not RSS 2.0; `build_site` accepts Atom only, and its ids are `tag:` URIs that need no registered domain.
