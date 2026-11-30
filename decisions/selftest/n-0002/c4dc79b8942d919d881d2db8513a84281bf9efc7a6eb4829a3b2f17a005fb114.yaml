@@ -1,0 +1,8 @@
+problem: selftest/n-0002
+submission_sha256: "sha256:c4dc79b8942d919d881d2db8513a84281bf9efc7a6eb4829a3b2f17a005fb114"
+entries:
+  - kind: correction
+    date: "2026-11-30"
+    reviewer: hculap
+    reason: "Decision-route self-test (W3). Closed without merging; it records no decision."
+    path: null
