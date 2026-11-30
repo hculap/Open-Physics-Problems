@@ -1,0 +1,365 @@
+{
+  "base_sha": "c21193e8a861cf1fc527da9b65dbb1f959897587",
+  "claims": {
+    "gate": {
+      "ok": true,
+      "route": "problem",
+      "routes": [
+        "problem"
+      ]
+    },
+    "head_sha": "32f80d92fbc108402eaf5bc6741399181da99862",
+    "index_commits": {
+      "after": [
+        "74f5ad7e7f1b3ad96f56b9a839ff3c2997554bc9",
+        "b836ee4338bf415e4e2613657920fe557a9ead78"
+      ],
+      "before": [
+        "74f5ad7e7f1b3ad96f56b9a839ff3c2997554bc9",
+        "69ce6757cbab220c0ddc153f7e23b33c5fa41324"
+      ]
+    },
+    "index_status": {
+      "selftest/n-0002": {
+        "after_reverify": [
+          [
+            "problems/selftest/solutions/n-0002/hculap/2026-11-30-c4dc79b.json",
+            "in-effect"
+          ]
+        ],
+        "before_reverify": [
+          [
+            "problems/selftest/solutions/n-0002/hculap/2026-11-30-c4dc79b.json",
+            "pending-reverification"
+          ]
+        ]
+      }
+    },
+    "manifests": {
+      "selftest/n-0002": {
+        "main_sha": "74f5ad7e7f1b3ad96f56b9a839ff3c2997554bc9",
+        "manifest_spec_id": "sha256:85f14b0eb2ba40844169319100ed4d585452a5687f0741a27c2dfec035bd4ea9",
+        "rebuilt_spec_id": "sha256:85f14b0eb2ba40844169319100ed4d585452a5687f0741a27c2dfec035bd4ea9"
+      },
+      "selftest/n-0003": null,
+      "selftest/n-0004": null,
+      "selftest/n-0006": null
+    },
+    "merge_sha": "74f5ad7e7f1b3ad96f56b9a839ff3c2997554bc9",
+    "new_records": [
+      {
+        "kind": "reverify",
+        "outcome": "accepted",
+        "path": "records/selftest/n-0002/c4dc79b8942d919d881d2db8513a84281bf9efc7a6eb4829a3b2f17a005fb114/85f14b0eb2ba40844169319100ed4d585452a5687f0741a27c2dfec035bd4ea9.gh-46341846018-1.a0dfef921f14.json",
+        "run_id": "gh-46341846018-1",
+        "spec_id": "sha256:85f14b0eb2ba40844169319100ed4d585452a5687f0741a27c2dfec035bd4ea9",
+        "submission": "problems/selftest/solutions/n-0002/hculap/2026-11-30-c4dc79b.json"
+      }
+    ],
+    "old_files_kept": {
+      "records/selftest/n-0002/c4dc79b8942d919d881d2db8513a84281bf9efc7a6eb4829a3b2f17a005fb114/55765300bcf4ed3a2a5b6607734ce9520e755dffa29d45a83f6bdd712a0dfa3a.gh-46341384668-1.a0dfef921f14.json": true
+    },
+    "other_spec_ids_unchanged": true,
+    "pr": 4,
+    "problem_checks": "failure",
+    "problem_checks_fail_lines": [
+      "\\`selftest\\` needs an approving review on this head commit from a roster reviewer with role \\`scientific\\`"
+    ],
+    "problem_checks_lines": [
+      "- \\`selftest\\`: specification validates \\(4 instance\\(s\\)\\)",
+      "- \\`selftest\\`: no hashed input changed",
+      "- re-verification list: 0 result\\(s\\), 0 reference\\(s\\) that become stale",
+      "- FAIL: \\`selftest\\` needs an approving review on this head commit from a roster reviewer with role \\`scientific\\`",
+      "- \\`selftest\\`: specification validates \\(4 instance\\(s\\)\\)",
+      "- \\`selftest\\`: no hashed input changed",
+      "- \\`selftest\\`: family tests exit 0",
+      "- re-verification list: 0 result\\(s\\), 0 reference\\(s\\) that become stale"
+    ],
+    "record_jobs": {
+      "judge": "success",
+      "lean-judge": "skipped",
+      "plan": "success",
+      "publish / build": "success",
+      "publish / deploy": "failure",
+      "publish / snapshot": "success",
+      "reference-judge": "skipped",
+      "reference-plan": "skipped",
+      "reference-write": "skipped",
+      "write": "success"
+    },
+    "record_run_id": "gh-46341846018-1",
+    "records_after": "b836ee4338bf415e4e2613657920fe557a9ead78",
+    "records_before": "69ce6757cbab220c0ddc153f7e23b33c5fa41324",
+    "reverify_json": {
+      "results": [],
+      "stale_references": []
+    },
+    "site_only_commit": {
+      "commit": "ca696a23787655dbc9350565a72d9c54e1bfb63a",
+      "files": [
+        "site/assets/site.css",
+        "site/assets/tables.js"
+      ],
+      "instances": 4,
+      "parent": "26f5c9db38f4db73585568513f02279ca8ce96df",
+      "spec_ids_equal": true
+    },
+    "spec_ids": {
+      "selftest/n-0002": {
+        "after": "sha256:85f14b0eb2ba40844169319100ed4d585452a5687f0741a27c2dfec035bd4ea9",
+        "before": "sha256:55765300bcf4ed3a2a5b6607734ce9520e755dffa29d45a83f6bdd712a0dfa3a"
+      },
+      "selftest/n-0003": {
+        "after": "sha256:c9eee8570c9990982956f184254a4bf712178f92c3a331f76323774f9b05bdc3",
+        "before": "sha256:62f8430af21545c4a5ab172fcbde5ef1ecdfafeb73c76e4ee6e3b171246d6af7"
+      },
+      "selftest/n-0004": {
+        "after": "sha256:d49d04bee15e66ca1dbf86f054c29079e738638b220c0fef39e89cd04211e4b5",
+        "before": "sha256:d247caaa044cd494d7b30cec3e16d206fdece1c75a14d65509ee4507f4c317da"
+      },
+      "selftest/n-0006": {
+        "after": "sha256:18681c773cd21abe933beb312c08e9c236cd361570fe88874a20c45d425283e0",
+        "before": "sha256:a35b594e005e2ce951a90bcc448516adceea9b90964f760a3f44536573bb72c8"
+      }
+    },
+    "verdict": {
+      "conclusion": "failure",
+      "head_sha": "32f80d92fbc108402eaf5bc6741399181da99862",
+      "id": 141594941911
+    },
+    "version": [
+      1,
+      2
+    ]
+  },
+  "contract": "opp-e2e/1",
+  "fingerprint_scope": [
+    ".github/workflows/*",
+    "tools/*.py",
+    "contracts/**",
+    "problems/selftest*/** except problems/selftest*/solutions/**"
+  ],
+  "finished_utc": "2026-11-30T02:37:19Z",
+  "jobs": [
+    {
+      "conclusion": "skipped",
+      "head_sha": "32f80d92fbc108402eaf5bc6741399181da99862",
+      "id": 141594842603,
+      "name": "catalog",
+      "run_id": 46341746095,
+      "run_role": "pr-opened",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341746095/job/141594842603"
+    },
+    {
+      "conclusion": "skipped",
+      "head_sha": "32f80d92fbc108402eaf5bc6741399181da99862",
+      "id": 141594842371,
+      "name": "decision",
+      "run_id": 46341746095,
+      "run_role": "pr-opened",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341746095/job/141594842371"
+    },
+    {
+      "conclusion": "skipped",
+      "head_sha": "32f80d92fbc108402eaf5bc6741399181da99862",
+      "id": 141594842499,
+      "name": "formal-env-checks",
+      "run_id": 46341746095,
+      "run_role": "pr-opened",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341746095/job/141594842499"
+    },
+    {
+      "conclusion": "success",
+      "head_sha": "32f80d92fbc108402eaf5bc6741399181da99862",
+      "id": 141594781402,
+      "name": "gate",
+      "run_id": 46341746095,
+      "run_role": "pr-opened",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341746095/job/141594781402"
+    },
+    {
+      "conclusion": "skipped",
+      "head_sha": "32f80d92fbc108402eaf5bc6741399181da99862",
+      "id": 141594842614,
+      "name": "lean-judge",
+      "run_id": 46341746095,
+      "run_role": "pr-opened",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341746095/job/141594842614"
+    },
+    {
+      "conclusion": "skipped",
+      "head_sha": "32f80d92fbc108402eaf5bc6741399181da99862",
+      "id": 141594843259,
+      "name": "numeric-judge",
+      "run_id": 46341746095,
+      "run_role": "pr-opened",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341746095/job/141594843259"
+    },
+    {
+      "conclusion": "skipped",
+      "head_sha": "32f80d92fbc108402eaf5bc6741399181da99862",
+      "id": 141594842897,
+      "name": "platform-checks",
+      "run_id": 46341746095,
+      "run_role": "pr-opened",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341746095/job/141594842897"
+    },
+    {
+      "conclusion": "failure",
+      "head_sha": "32f80d92fbc108402eaf5bc6741399181da99862",
+      "id": 141594840618,
+      "name": "problem-checks",
+      "run_id": 46341746095,
+      "run_role": "pr-opened",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341746095/job/141594840618"
+    },
+    {
+      "conclusion": "failure",
+      "head_sha": "32f80d92fbc108402eaf5bc6741399181da99862",
+      "id": 141594941911,
+      "name": "verdict",
+      "run_id": 46341746095,
+      "run_role": "pr-opened",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341746095/job/141594941911"
+    },
+    {
+      "conclusion": "success",
+      "head_sha": "74f5ad7e7f1b3ad96f56b9a839ff3c2997554bc9",
+      "id": 141595149827,
+      "name": "judge",
+      "run_id": 46341846018,
+      "run_role": "record",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341846018/job/141595149827"
+    },
+    {
+      "conclusion": "skipped",
+      "head_sha": "74f5ad7e7f1b3ad96f56b9a839ff3c2997554bc9",
+      "id": 141595151683,
+      "name": "lean-judge",
+      "run_id": 46341846018,
+      "run_role": "record",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341846018/job/141595151683"
+    },
+    {
+      "conclusion": "success",
+      "head_sha": "74f5ad7e7f1b3ad96f56b9a839ff3c2997554bc9",
+      "id": 141595082284,
+      "name": "plan",
+      "run_id": 46341846018,
+      "run_role": "record",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341846018/job/141595082284"
+    },
+    {
+      "conclusion": "success",
+      "head_sha": "74f5ad7e7f1b3ad96f56b9a839ff3c2997554bc9",
+      "id": 141595370119,
+      "name": "publish / build",
+      "run_id": 46341846018,
+      "run_role": "record",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341846018/job/141595370119"
+    },
+    {
+      "conclusion": "failure",
+      "head_sha": "74f5ad7e7f1b3ad96f56b9a839ff3c2997554bc9",
+      "id": 141595468307,
+      "name": "publish / deploy",
+      "run_id": 46341846018,
+      "run_role": "record",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341846018/job/141595468307"
+    },
+    {
+      "conclusion": "success",
+      "head_sha": "74f5ad7e7f1b3ad96f56b9a839ff3c2997554bc9",
+      "id": 141595309641,
+      "name": "publish / snapshot",
+      "run_id": 46341846018,
+      "run_role": "record",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341846018/job/141595309641"
+    },
+    {
+      "conclusion": "skipped",
+      "head_sha": "74f5ad7e7f1b3ad96f56b9a839ff3c2997554bc9",
+      "id": 141595083697,
+      "name": "reference-judge",
+      "run_id": 46341846018,
+      "run_role": "record",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341846018/job/141595083697"
+    },
+    {
+      "conclusion": "skipped",
+      "head_sha": "74f5ad7e7f1b3ad96f56b9a839ff3c2997554bc9",
+      "id": 141595083258,
+      "name": "reference-plan",
+      "run_id": 46341846018,
+      "run_role": "record",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341846018/job/141595083258"
+    },
+    {
+      "conclusion": "skipped",
+      "head_sha": "74f5ad7e7f1b3ad96f56b9a839ff3c2997554bc9",
+      "id": 141595084268,
+      "name": "reference-write",
+      "run_id": 46341846018,
+      "run_role": "record",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341846018/job/141595084268"
+    },
+    {
+      "conclusion": "success",
+      "head_sha": "74f5ad7e7f1b3ad96f56b9a839ff3c2997554bc9",
+      "id": 141595234022,
+      "name": "write",
+      "run_id": 46341846018,
+      "run_role": "record",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341846018/job/141595234022"
+    }
+  ],
+  "login": "hculap",
+  "main_sha": "74f5ad7e7f1b3ad96f56b9a839ff3c2997554bc9",
+  "notes": [
+    "Merged with verdict red: problem-checks needs an approval from a roster reviewer with role `scientific`, and the roster names none (human gate 8); GitHub does not let the author approve their own PR. Every other problem-route line passed."
+  ],
+  "prs": [
+    {
+      "base_sha": "c21193e8a861cf1fc527da9b65dbb1f959897587",
+      "branch": "selftest/e2e-i3-20261130t023438z",
+      "closed_by_driver": false,
+      "merge_sha": "74f5ad7e7f1b3ad96f56b9a839ff3c2997554bc9",
+      "merged": true,
+      "number": 4,
+      "title": "selftest: i3 20261130T023438Z",
+      "url": "https://github.com/hculap/Open-Physics-Problems/pull/4",
+      "what": "I3: bump problems/selftest version 1 -> 2 (statement_version is hashed)."
+    }
+  ],
+  "repo": "hculap/Open-Physics-Problems",
+  "result": "pass",
+  "runs": [
+    {
+      "attempt": 1,
+      "conclusion": "failure",
+      "created_at": "2026-11-30T02:34:48Z",
+      "event": "pull_request",
+      "head_sha": "32f80d92fbc108402eaf5bc6741399181da99862",
+      "id": 46341746095,
+      "role": "pr-opened",
+      "status": "completed",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341746095",
+      "workflow": ".github/workflows/check-pr.yml"
+    },
+    {
+      "attempt": 1,
+      "conclusion": "failure",
+      "created_at": "2026-11-30T02:35:42Z",
+      "event": "push",
+      "head_sha": "74f5ad7e7f1b3ad96f56b9a839ff3c2997554bc9",
+      "id": 46341846018,
+      "role": "record",
+      "status": "completed",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46341846018",
+      "workflow": ".github/workflows/record.yml"
+    }
+  ],
+  "scenario": "i3",
+  "started_utc": "2026-11-30T02:34:38Z",
+  "trusted_sha256": "sha256:9e1052c6f8ed4095801dd882502c293af09a24ed2c1dd6fd284c0803b65472a4"
+}

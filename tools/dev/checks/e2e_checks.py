@@ -66,13 +66,23 @@ def api_for(ctx) -> e2e.Api:
     return e2e.Api(e2e.GH_REPO, sh=lambda cmd, input_bytes=None, **_: ctx.sh(cmd, timeout=300, input_bytes=input_bytes))
 
 
+def _rel(p: Path) -> str:
+    try:
+        return str(p.relative_to(REPO))
+    except ValueError:
+        return str(p)
+
+
 def load(scenario: str) -> dict:
     p = e2e.evidence_path(scenario)
     if not p.is_file():
-        raise Stale(f"no evidence {p.relative_to(REPO)}: rerun tools/dev/e2e.py {scenario}")
-    doc = json.loads(p.read_text(encoding="utf-8"))
-    if doc.get("contract") != e2e.CONTRACT or doc.get("scenario") != scenario:
-        raise Stale(f"{p.relative_to(REPO)} is not {e2e.CONTRACT} evidence of {scenario}: rerun tools/dev/e2e.py {scenario}")
+        raise Stale(f"no evidence {_rel(p)}: rerun tools/dev/e2e.py {scenario}")
+    try:
+        doc = json.loads(p.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        doc = None
+    if not isinstance(doc, dict) or doc.get("contract") != e2e.CONTRACT or doc.get("scenario") != scenario:
+        raise Stale(f"{_rel(p)} is not {e2e.CONTRACT} evidence of {scenario}: rerun tools/dev/e2e.py {scenario}")
     return doc
 
 

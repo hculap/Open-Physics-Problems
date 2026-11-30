@@ -1,0 +1,193 @@
+"""Offline tests for the e2e driver's parsing (tools/dev/e2e.py), on API JSON and job logs recorded from
+the live runs of 2026-11-30 (trimmed to the fields the driver reads)."""
+from __future__ import annotations
+
+import io
+import json
+import sys
+import zipfile
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "tools" / "dev"))
+sys.path.insert(0, str(REPO / "tools"))
+import e2e  # noqa: E402
+import oppcore as o  # noqa: E402
+
+# Recorded: job 141593702525 (record run 46341384668, job `judge`), first lines of its log.
+JUDGE_LOG = """﻿2026-11-30T02:31:32.2484491Z Current runner version: '2.338.2'
+2026-11-30T02:31:32.2522220Z ##[group]Runner Image
+2026-11-30T02:31:32.2523154Z Image: ubuntu-24.04
+2026-11-30T02:31:32.2527421Z ##[endgroup]
+2026-11-30T02:31:32.2528574Z ##[group]GITHUB_TOKEN Permissions
+2026-11-30T02:31:32.2530964Z Contents: read
+2026-11-30T02:31:32.2531568Z Metadata: read
+2026-11-30T02:31:32.2532101Z ##[endgroup]
+2026-11-30T02:31:32.2535112Z Secret source: Actions
+"""
+
+# Recorded: job 141593929869 (`publish / build` of the same run), its reusable-workflow inputs.
+BUILD_LOG = """2026-11-30T02:32:15.2177438Z ##[group] Inputs
+2026-11-30T02:32:15.2178346Z   main_sha: 40e7d6b483a0f5f5d3424f7a410ae43488dd49ff
+2026-11-30T02:32:15.2179642Z   records_sha: 69ce6757cbab220c0ddc153f7e23b33c5fa41324
+2026-11-30T02:32:15.2180679Z ##[endgroup]
+2026-11-30T02:32:15.2181460Z Complete job name: publish / build
+"""
+
+# Recorded: run 46338863798 (`publish / deploy` before any record existed): an empty input.
+BUILD_LOG_NO_RECORDS = """2026-11-30T02:07:57.2653651Z ##[group] Inputs
+2026-11-30T02:07:57.2654486Z   main_sha: 29d6f7a90dd9193267b599a73eceac17d7fa1cb3
+2026-11-30T02:07:57.2655386Z   records_sha:
+2026-11-30T02:07:57.2656033Z ##[endgroup]
+"""
+
+# Recorded: job 141594006809 (`publish / deploy`), its error lines.
+DEPLOY_LOG = """2026-11-30T02:32:28.7644815Z ##[error]deploy: the production environment has no secret(s): NETLIFY_AUTH_TOKEN NETLIFY_SITE_ID. Nothing was deployed. The site artifact of this run was built and uploaded; add the secret(s) to the production environment and re-run this job.
+2026-11-30T02:32:28.7655967Z ##[error]Process completed with exit code 1.
+"""
+
+HEAD = "0114df014b5f8210304596757fd4893f3c7d04a4"
+# Recorded: GET /actions/runs/46340745135/attempts/1/jobs (W1), trimmed.
+W1_JOBS = json.loads("""{"jobs":[
+{"conclusion":"success","head_sha":"%(h)s","id":141591552824,"name":"gate","run_id":46340745135,"status":"completed"},
+{"conclusion":"success","head_sha":"%(h)s","id":141591671174,"name":"numeric-judge","run_id":46340745135,"status":"completed"},
+{"conclusion":"skipped","head_sha":"%(h)s","id":141591672661,"name":"decision","run_id":46340745135,"status":"completed"},
+{"conclusion":"skipped","head_sha":"%(h)s","id":141591672873,"name":"catalog","run_id":46340745135,"status":"completed"},
+{"conclusion":"skipped","head_sha":"%(h)s","id":141591672902,"name":"formal-env-checks","run_id":46340745135,"status":"completed"},
+{"conclusion":"skipped","head_sha":"%(h)s","id":141591673093,"name":"lean-judge","run_id":46340745135,"status":"completed"},
+{"conclusion":"skipped","head_sha":"%(h)s","id":141591673480,"name":"problem-checks","run_id":46340745135,"status":"completed"},
+{"conclusion":"skipped","head_sha":"%(h)s","id":141591673555,"name":"platform-checks","run_id":46340745135,"status":"completed"},
+{"conclusion":"success","head_sha":"%(h)s","id":141591762349,"name":"verdict","run_id":46340745135,"status":"completed"}],
+"total_count":9}""" % {"h": HEAD})["jobs"]
+# Recorded: GET /actions/runs/46340745135/attempts/1, trimmed.
+W1_RUN = {"conclusion": "success", "created_at": "2026-11-30T02:25:08Z", "event": "pull_request", "head_sha": HEAD,
+          "html_url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46340745135",
+          "id": 46340745135, "path": ".github/workflows/check-pr.yml", "run_attempt": 1, "status": "completed"}
+
+
+def test_token_permissions_block_from_a_real_judge_log():
+    assert e2e.log_group(JUDGE_LOG, "GITHUB_TOKEN Permissions") == ["Contents: read", "Metadata: read"]
+    assert e2e.token_permissions(JUDGE_LOG) == {"Contents": "read", "Metadata": "read"}
+
+
+def test_a_write_scope_in_the_permissions_block_is_reported_as_write():
+    log = JUDGE_LOG.replace("Contents: read", "Contents: write")
+    assert e2e.token_permissions(log) == {"Contents": "write", "Metadata": "read"}
+
+
+def test_a_log_without_the_block_yields_no_permissions():
+    assert e2e.token_permissions(BUILD_LOG) == {}
+    assert e2e.log_group(BUILD_LOG, "GITHUB_TOKEN Permissions") == []
+
+
+def test_reusable_workflow_inputs_from_real_build_logs():
+    assert e2e.workflow_inputs(BUILD_LOG) == {"main_sha": "40e7d6b483a0f5f5d3424f7a410ae43488dd49ff",
+                                              "records_sha": "69ce6757cbab220c0ddc153f7e23b33c5fa41324"}
+    assert e2e.workflow_inputs(BUILD_LOG_NO_RECORDS) == {"main_sha": "29d6f7a90dd9193267b599a73eceac17d7fa1cb3",
+                                                         "records_sha": ""}
+
+
+def test_error_lines_from_the_real_deploy_log():
+    errs = e2e.error_lines(DEPLOY_LOG)
+    assert len(errs) == 2 and errs[0].startswith("deploy: the production environment has no secret(s): NETLIFY_AUTH_TOKEN")
+
+
+def test_route_check_fail_lines():
+    log = ("2026-11-30T02:35:20.1Z ## problem checks\n2026-11-30T02:35:20.1Z - `selftest`: specification validates\n"
+           "2026-11-30T02:35:20.1Z - FAIL: `selftest` needs an approving review on this head commit from a roster "
+           "reviewer with role `scientific`\n")
+    assert e2e.report_fail_lines(log) == ["`selftest` needs an approving review on this head commit from a roster "
+                                          "reviewer with role `scientific`"]
+
+
+def test_verdict_needs_are_rebuilt_from_the_real_job_conclusions():
+    needs = e2e.needs_from_jobs(W1_JOBS)
+    assert set(needs) == set(e2e.VERDICT_NEEDS)
+    assert needs["gate"]["result"] == needs["numeric-judge"]["result"] == "success"
+    assert needs["lean-judge"]["result"] == "skipped"
+    # a Lean judge that ran is listed under its reusable-workflow name
+    ran = [dict(j, name="lean-judge / lean-judge", conclusion="success") if j["name"] == "lean-judge" else j for j in W1_JOBS]
+    assert e2e.needs_from_jobs(ran)["lean-judge"]["result"] == "success"
+
+
+def test_run_and_job_entries_keep_ids_conclusions_and_head():
+    e = e2e.run_entry(W1_RUN, "opened")
+    assert (e["id"], e["attempt"], e["workflow"], e["event"], e["head_sha"], e["conclusion"]) == \
+        (46340745135, 1, ".github/workflows/check-pr.yml", "pull_request", HEAD, "success")
+    js = e2e.job_entries(W1_JOBS, "opened")
+    assert [j["name"] for j in js] == sorted(j["name"] for j in W1_JOBS)
+    assert e2e.job_by_name(js, "verdict")["id"] == 141591762349
+
+
+def test_pick_runs_filters_workflow_head_event_and_known_ids():
+    other = dict(W1_RUN, id=1, path=".github/workflows/record.yml")
+    later = dict(W1_RUN, id=2, created_at="2026-11-30T02:30:00Z")
+    elsewhere = dict(W1_RUN, id=3, head_sha="f" * 40)
+    runs = [later, other, W1_RUN, elsewhere]
+    assert [r["id"] for r in e2e.pick_runs(runs, e2e.CHECK_PR, HEAD, "pull_request")] == [46340745135, 2]
+    assert [r["id"] for r in e2e.pick_runs(runs, e2e.CHECK_PR, HEAD, "pull_request", exclude={46340745135})] == [2]
+    assert e2e.pick_runs(runs, e2e.CHECK_PR, HEAD, "push") == []
+
+
+def test_earliest_check_run_counts_only_commits_that_hold_the_blob():
+    c1, c2, c3 = "1" * 40, "2" * 40, "3" * 40
+    blobs = {c1: None, c2: "b" * 40, c3: "b" * 40}
+    runs = {c1: [dict(W1_RUN, head_sha=c1, created_at="2026-11-30T01:00:00Z")],
+            c2: [dict(W1_RUN, head_sha=c2, created_at="2026-11-30T02:00:00Z"),
+                 dict(W1_RUN, head_sha=c2, created_at="2026-11-30T01:30:00Z", path=e2e.RECORD)],
+            c3: [dict(W1_RUN, head_sha=c3, created_at="2026-11-30T03:00:00Z")]}
+    first = e2e.earliest_check_run([c1, c2, c3], blobs.get, "b" * 40, lambda c: runs[c])
+    assert first == "2026-11-30T02:00:00Z"      # not c1 (no blob), not the record.yml run
+    assert e2e.earliest_check_run([c1], blobs.get, "b" * 40, lambda c: runs[c]) is None
+
+
+def test_deciding_evaluation_is_the_earliest_accepted_record_or_reverify_never_an_audit():
+    ev = lambda kind, run, outcome="accepted", cur=True: {"kind": kind, "run_id": run, "outcome": outcome,
+                                                          "current_spec": cur, "score": {"lo": run, "hi": run}}
+    result = {"evaluations": [ev("audit", "gh-5-1"), ev("reverify", "gh-30-1"), ev("record", "gh-12-1"),
+                              ev("record", "gh-9-2", cur=False), ev("record", "gh-11-1", "error")]}
+    assert e2e.deciding_evaluation(result)["run_id"] == "gh-12-1"
+    assert e2e.deciding_evaluation({"evaluations": [ev("audit", "gh-5-1")]}) is None
+
+
+def test_results_of_finds_an_instance_in_the_leaderboard():
+    lb = {"instances": [{"id": "selftest/n-0002", "results": [{"path": "p", "status": "in-effect"}]},
+                        {"id": "selftest/n-0003", "results": []}]}
+    assert e2e.results_of(lb, "selftest/n-0002") == [{"path": "p", "status": "in-effect"}]
+    assert e2e.results_of(lb, "thomson/n-0010") == []
+
+
+def test_zip_members_reads_an_artifact_without_extracting_it():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("gate.json", json.dumps({"route": "solution-numeric"}))
+        zf.writestr("reports/", "")
+        zf.writestr("reports/0.json", "{}")
+    assert e2e.zip_members(buf.getvalue()) == {"gate.json": b'{"route": "solution-numeric"}', "reports/0.json": b"{}"}
+
+
+@pytest.mark.parametrize("name", ["../x.json", "/abs.json", "reports/../../x.json"])
+def test_artifact_members_with_unsafe_names_are_refused(tmp_path, name):
+    with pytest.raises(RuntimeError, match="unsafe artifact member name"):
+        e2e._artifact_dir({name: b"{}"}, tmp_path)
+
+
+def test_self_test_solution_files_follow_the_contract():
+    policy = o.load_path_policy(REPO)
+    for inst, pts in e2e.POINTS.items():
+        path, data = e2e.numeric_solution("hculap", inst, pts, notes="n", method="m")
+        parsed = o.parse_solution_path(path, policy)
+        assert parsed and parsed["family"] == "selftest" and parsed["instance"] == inst and parsed["login"] == "hculap"
+        assert o.solution_name_ok(path, data)
+        doc = o.load_untrusted_json(data, 200000)
+        assert o.validate(doc, "solution") == []
+        assert o.validate_with(doc["payload"], json.loads((REPO / "problems/selftest/schema.json").read_text())) == []
+
+
+def test_the_lean_solution_is_the_valid_fixture_with_the_drivers_header():
+    text = e2e.lean_solution("r1").decode()
+    h = o.parse_lean_header(text, "selftest-lean", "1")
+    assert h["agent"] == "opp-e2e-driver-r1"
+    assert text.split("-/\n", 1)[1] == (REPO / "tests/lean/valid/Solution.lean").read_text().split("-/\n", 1)[1]

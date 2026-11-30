@@ -399,3 +399,4 @@ def check_s3(ctx):
 
 
 IMPLEMENTATIONS.update({"S2": check_s2, "S3": check_s3})
+from .e2e_checks import IMPLEMENTATIONS as _E2E; IMPLEMENTATIONS.update(_E2E)  # noqa: E402,E702  W1-W5, W7-W10, I3 (e2e slice)
