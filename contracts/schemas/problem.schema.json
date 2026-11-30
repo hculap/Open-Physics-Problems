@@ -87,6 +87,38 @@
         "reviewed"
       ]
     },
+    "published_by": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "login",
+        "decision",
+        "read_by_person",
+        "agent_check"
+      ],
+      "properties": {
+        "login": {
+          "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/login",
+          "description": "the roster maintainer who published it (checked against contracts/roster.yaml)"
+        },
+        "decision": {
+          "type": "string",
+          "pattern": "^D-[0-9]{3}(?![\\s\\S])",
+          "description": "the docs/build/DECISIONS.md entry that records the maintainer's instruction"
+        },
+        "read_by_person": {
+          "type": "boolean",
+          "description": "false: no person read this content before it was published (D-040 c)"
+        },
+        "agent_check": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^docs/build/evidence/content-check/(?:[A-Za-z0-9][A-Za-z0-9._-]{0,80}/)*[A-Za-z0-9][A-Za-z0-9._-]{0,80}\\.yaml(?![\\s\\S])",
+          "description": "the fresh agents' source check of this content (D-040 d); the file must exist"
+        }
+      },
+      "description": "D-040 (b): the record of a maintainer's decision to publish; required with `state: published`, never on a draft (RULES 1.3)"
+    },
     "scientific_status": {
       "enum": [
         "open",
@@ -495,6 +527,69 @@
         }
       },
       "description": "an instance of a `warmup` family is `warmup` (RULES 1.6)"
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "published"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "required": [
+          "published_by"
+        ]
+      },
+      "description": "a published item names who published it and on which decision (RULES 1.3, D-040)"
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "draft"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "published_by": false
+        }
+      },
+      "description": "a draft has not been published"
+    },
+    {
+      "if": {
+        "properties": {
+          "instances": {
+            "contains": {
+              "properties": {
+                "state": {
+                  "const": "published"
+                }
+              },
+              "required": [
+                "state"
+              ]
+            }
+          }
+        },
+        "required": [
+          "instances"
+        ]
+      },
+      "then": {
+        "required": [
+          "published_by"
+        ]
+      },
+      "description": "the family's `published_by` covers its published instances (D-040 b)"
     }
   ],
   "$defs": {

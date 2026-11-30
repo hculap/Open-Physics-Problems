@@ -668,6 +668,7 @@ def test_a_decision_names_its_reviewer():
 
 
 # PRD L520 lists six kinds. The others stay only with a PRD or DECISIONS basis (contracts-followup).
+# Publication is not a decision kind: D-040 records it as `published_by` in the file that holds the state.
 DECISION_KIND_BASIS = {
     "literature-confirmed": "PRD L520 (a confirmed literature check)",
     "resolved": "PRD L520 (a resolved-problem decision); RULES 1.2",
@@ -677,15 +678,14 @@ DECISION_KIND_BASIS = {
     "reinstatement": "PRD L520 (a reinstatement)",
     "correction": "PRD L321 (review decisions: corrections and revocations live in decisions/)",
     "bug-credit": "PRD L857 (the reporter gets an entry in the reported bugs column); D-011; RULES 9",
-    "published": "PRD L134 and L838 (a maintainer checked the sources and the wording); D-010; D-013 (c)",
-    "reviewed": "PRD L135 (a person who knows the field confirmed the status); D-013 (c)",
-    "statement-reviewed": "PRD L252, L840, L851 and L875 (the Lean reviewer's semantic review)",
+    "reviewed": "PRD L135 (a person who knows the field confirmed the status); D-013 (c); D-040",
+    "statement-reviewed": "PRD L252, L840, L851 and L875 (the Lean reviewer's semantic review); D-040",
 }
-PERSON_KINDS = {"published": "maintainer", "reviewed": "scientific", "statement-reviewed": "lean"}
+PERSON_KINDS = {"reviewed": "scientific", "statement-reviewed": "lean"}
 
 
 def person_decision(kind: str, **entry) -> dict:
-    """decisions/<family>/family.yaml with one entry of a person's publication or review decision.
+    """decisions/<family>/family.yaml with one entry of a person's review decision.
     `problem` names the family and `submission_sha256` is null (RULES 3.3)."""
     e = {"kind": kind, "date": "2026-12-01", "reviewer": "hculap", "role": PERSON_KINDS[kind],
          "reason": "I read the verifier, the statement and the sources"}
@@ -697,8 +697,8 @@ def person_decision(kind: str, **entry) -> dict:
 
 
 def catalog_decision(kind: str, **entry) -> dict:
-    e = {"kind": kind, "date": "2026-12-01", "reviewer": "hculap",
-         "role": "scientific" if kind == "resolved" else PERSON_KINDS[kind], "reason": "sources and status checked"}
+    e = {"kind": kind, "date": "2026-12-01", "reviewer": "hculap", "role": "scientific",
+         "reason": "sources and status checked"}
     e.update(entry)
     return {"problem": "catalog/dark-matter", "submission_sha256": None, "entries": [e]}
 
@@ -714,13 +714,13 @@ def test_decision_kinds_are_the_prd_six_plus_kinds_with_a_named_basis():
     rules = (REPO / "contracts" / "RULES.md").read_text(encoding="utf-8")
     for kind in kinds:
         assert f"`{kind}`" in rules.split("### 3.3 Decision files", 1)[1].split("### 3.4", 1)[0], kind
-    for bad in ("deletion", "publish", "approve", "Revocation", None):
+    for bad in ("deletion", "publish", "published", "approve", "Revocation", None):
         assert errors_at(with_(decision(), "entries/0/kind", bad), "decision", "entries/0/kind"), bad
 
 
-def test_a_person_s_publication_and_review_decisions_name_a_login_and_its_roster_role():
-    """Question 9 of the trace-coverage report (RULES 3.3): the record of a person's decision to
-    publish a family, an instance or a catalog entry, to mark one reviewed, to complete a Lean
+def test_a_person_s_review_decisions_name_a_login_and_its_roster_role():
+    """Question 9 of the trace-coverage report, as D-040 narrows it (RULES 3.3): the record of a
+    person's decision to mark a family, an instance or a catalog entry reviewed, to complete a Lean
     statement's review, or to resolve a catalog entry. Whether the login holds the role on the base
     commit's roster is checked by the gate and by tests/contracts/test_no_agent_reviewed.py."""
     for kind in PERSON_KINDS:
@@ -737,36 +737,86 @@ def test_a_person_s_publication_and_review_decisions_name_a_login_and_its_roster
                           "decision"), kind
         assert o.validate({"problem": "selftest/n-0002", "submission_sha256": None, "entries": doc["entries"]},
                           "decision"), kind
-    for kind in ("published", "reviewed"):
-        assert accepts(person_decision(kind, instance="n-0002"), "decision"), kind
-        assert accepts(person_decision(kind, instance=None), "decision"), kind
-        assert o.validate(person_decision(kind, instance="N 2"), "decision"), kind
+    assert accepts(person_decision("reviewed", instance="n-0002"), "decision")
+    assert accepts(person_decision("reviewed", instance=None), "decision")
+    assert o.validate(person_decision("reviewed", instance="N 2"), "decision")
     assert o.validate(person_decision("statement-reviewed", instance="n-0002"), "decision")
     assert o.validate(person_decision("statement-reviewed", statement_version=DELETE), "decision")
     assert o.validate(person_decision("statement-reviewed", statement_version=0), "decision")
-    assert o.validate(person_decision("published", statement_version=1), "decision")
+    assert o.validate(person_decision("reviewed", statement_version=1), "decision")
+    # D-040: publication is never a decision entry
+    assert o.validate(with_(person_decision("reviewed", role="maintainer"), "entries/0/kind", "published"), "decision")
     # family.yaml holds only these kinds, has no submission, and the family `catalog` does not exist
-    assert o.validate(dict(person_decision("published"), entries=decision("revocation")["entries"]), "decision")
-    assert o.validate(dict(person_decision("published"), submission_sha256=SHA), "decision")
-    assert o.validate(dict(person_decision("published"), problem="catalog"), "decision")
+    assert o.validate(dict(person_decision("reviewed"), entries=decision("revocation")["entries"]), "decision")
+    assert o.validate(dict(person_decision("reviewed"), submission_sha256=SHA), "decision")
+    assert o.validate(dict(person_decision("reviewed"), problem="catalog"), "decision")
     for key in ("problem", "submission_sha256"):
-        assert o.validate(with_(person_decision("published"), key, DELETE), "decision"), key
+        assert o.validate(with_(person_decision("reviewed"), key, DELETE), "decision"), key
     # the existing files keep their shape: a submission file and instance.yaml name an instance
     assert o.validate(dict(decision("revocation"), problem="selftest"), "decision")
     assert o.validate(dict(decision("revocation"), problem="catalog/dark-matter"), "decision")
     assert accepts(dict(decision("correction", path=None), submission_sha256=None), "decision")
     assert o.validate(dict(decision("revocation", role="maintainer")), "decision")
-    # a catalog entry: published or reviewed as above, resolved by a roster `scientific`
-    for kind in ("published", "reviewed", "resolved"):
+    # a catalog entry: reviewed or resolved by a roster `scientific`
+    for kind in ("reviewed", "resolved"):
         assert accepts(catalog_decision(kind), "decision"), (kind, o.validate(catalog_decision(kind), "decision"))
         assert o.validate(catalog_decision(kind, role=DELETE), "decision"), kind
-    assert o.validate(catalog_decision("resolved", role="maintainer"), "decision")
-    assert o.validate(catalog_decision("published", instance="x"), "decision")
+        assert o.validate(catalog_decision(kind, role="maintainer"), "decision"), kind
+    assert o.validate(catalog_decision("published", role="maintainer"), "decision")
+    assert o.validate(catalog_decision("reviewed", instance="x"), "decision")
     assert o.validate(catalog_decision("statement-reviewed", role="lean", statement_version=1), "decision")
-    assert o.validate(dict(catalog_decision("published"), problem="catalog/Dark Matter"), "decision")
-    assert o.validate(dict(catalog_decision("published"), submission_sha256=SHA), "decision")
+    assert o.validate(dict(catalog_decision("reviewed"), problem="catalog/Dark Matter"), "decision")
+    assert o.validate(dict(catalog_decision("reviewed"), submission_sha256=SHA), "decision")
     for kind in ("revocation", "literature-confirmed", "correction"):
-        assert o.validate(with_(catalog_decision("published"), "entries/0/kind", kind), "decision"), kind
+        assert o.validate(with_(catalog_decision("reviewed"), "entries/0/kind", kind), "decision"), kind
+
+
+# ---------------------------------------------------------------------------
+# Publication on a maintainer's recorded instruction (RULES 1.3, D-040 b)
+# ---------------------------------------------------------------------------
+
+PUBLISHED_BY = {"login": "hculap", "decision": "D-040", "read_by_person": False,
+                "agent_check": "docs/build/evidence/content-check/thomson.yaml"}
+
+
+def published(doc: dict, **pb) -> dict:
+    return dict(doc, state="published", published_by=dict(PUBLISHED_BY, **pb))
+
+
+@pytest.mark.req("R-A-83")
+@pytest.mark.parametrize("name, doc", [("problem", numeric_problem()), ("problem", formal_problem()),
+                                       ("catalog", o.load_yaml(REPO / "catalog" / "dark-matter.yaml"))])
+def test_published_requires_published_by_and_a_draft_has_none(name, doc):
+    assert doc["state"] == "draft" and "published_by" not in doc
+    assert accepts(published(doc), name), o.validate(published(doc), name)
+    assert accepts(published(doc, read_by_person=True), name)
+    assert o.validate(dict(doc, state="published"), name), "published without published_by"
+    assert o.validate(dict(doc, published_by=PUBLISHED_BY), name), "a draft carries no published_by"
+    assert accepts(dict(published(doc), state="reviewed"), name), "a reviewed item keeps its publication record"
+    for key in PUBLISHED_BY:
+        assert o.validate(with_(published(doc), f"published_by/{key}", DELETE), name), key
+    assert o.validate(with_(published(doc), "published_by/reviewed_by", "hculap"), name)
+    for key, bad in (("login", "Some One"), ("login", "@hculap"), ("login", None),
+                     ("decision", "D-40"), ("decision", "D-0400"), ("decision", "d-040"), ("decision", "D-040 "),
+                     ("read_by_person", "false"), ("read_by_person", 0), ("read_by_person", None),
+                     ("agent_check", "/etc/passwd"), ("agent_check", "docs/build/DECISIONS.md"),
+                     ("agent_check", "docs/build/evidence/content-check/../../../x.yaml"),
+                     ("agent_check", "docs/build/evidence/content-check/.hidden.yaml"),
+                     ("agent_check", "docs/build/evidence/content-check/thomson.md"),
+                     ("agent_check", "docs/build/evidence/content-check/a\nb.yaml"),
+                     ("agent_check", "docs/build/evidence/content-check/" + "a" * 200 + ".yaml")):
+        assert errors_at(with_(published(doc), f"published_by/{key}", bad), name, "published_by"), (key, bad)
+    assert accepts(published(doc, agent_check="docs/build/evidence/content-check/formal/qho-1.yaml"), name)
+
+
+def test_a_family_s_published_by_covers_its_published_instances():
+    fam = numeric_problem()
+    assert all("state" not in i or i["state"] == "draft" for i in fam["instances"])
+    one = with_(fam, "instances/0/state", "published")
+    assert o.validate(one, "problem"), "an instance is published only under its family's published_by"
+    assert accepts(published(one), "problem")
+    assert o.validate(dict(one, published_by=PUBLISHED_BY), "problem"), "a draft family carries no published_by"
+    assert accepts(with_(published(fam), "instances/0/state", "draft"), "problem")
 
 
 # ---------------------------------------------------------------------------

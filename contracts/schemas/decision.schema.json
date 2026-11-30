@@ -49,7 +49,6 @@
               "reinstatement",
               "correction",
               "bug-credit",
-              "published",
               "reviewed",
               "statement-reviewed"
             ]
@@ -130,7 +129,7 @@
                 "pattern": "^[a-z0-9][a-z0-9-]{0,62}(?![\\s\\S])"
               }
             ],
-            "description": "`published` or `reviewed` in family.yaml: the instance whose `state` it sets; null or absent for the family's own `state`"
+            "description": "`reviewed` in family.yaml: the instance whose `state` it sets; null or absent for the family's own `state`"
           },
           "statement_version": {
             "type": "integer",
@@ -163,7 +162,6 @@
               "properties": {
                 "kind": {
                   "enum": [
-                    "published",
                     "reviewed",
                     "statement-reviewed"
                   ]
@@ -187,27 +185,7 @@
                 "login": false
               }
             },
-            "description": "a person's publication or review decision names the roster role it is made in (RULES 3.3)"
-          },
-          {
-            "if": {
-              "properties": {
-                "kind": {
-                  "const": "published"
-                }
-              },
-              "required": [
-                "kind"
-              ]
-            },
-            "then": {
-              "properties": {
-                "role": {
-                  "const": "maintainer"
-                }
-              }
-            },
-            "description": "`published` is decided by a person with the roster role `maintainer` (RULES 3.3)"
+            "description": "a person's review decision names the roster role it is made in (RULES 3.3)"
           },
           {
             "if": {
@@ -271,10 +249,7 @@
               "not": {
                 "properties": {
                   "kind": {
-                    "enum": [
-                      "published",
-                      "reviewed"
-                    ]
+                    "const": "reviewed"
                   }
                 },
                 "required": [
@@ -287,7 +262,7 @@
                 "instance": false
               }
             },
-            "description": "only `published` and `reviewed` name an instance"
+            "description": "only `reviewed` names an instance"
           },
           {
             "if": {
@@ -411,7 +386,6 @@
               "properties": {
                 "kind": {
                   "enum": [
-                    "published",
                     "reviewed",
                     "statement-reviewed"
                   ]
@@ -421,7 +395,7 @@
           }
         }
       },
-      "description": "decisions/<family>/family.yaml: a person's publication and review decisions on the family's problem.yaml (RULES 1.3, 3.3)"
+      "description": "decisions/<family>/family.yaml: a person's review decisions on the family's problem.yaml (RULES 1.3, 1.4, 3.3)"
     },
     {
       "if": {
@@ -447,7 +421,6 @@
               "properties": {
                 "kind": {
                   "enum": [
-                    "published",
                     "reviewed",
                     "resolved"
                   ]
@@ -486,7 +459,7 @@
           }
         }
       },
-      "description": "decisions/catalog/<entry>.yaml: published, reviewed, or resolved by a person with the roster role `scientific` (RULES 1.3, 1.4, 3.3)"
+      "description": "decisions/catalog/<entry>.yaml: reviewed, or resolved, by a person with the roster role `scientific` (RULES 1.3, 1.4, 3.3)"
     }
   ]
 }
