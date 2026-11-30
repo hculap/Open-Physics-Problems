@@ -30,6 +30,7 @@ import oppcore as o  # noqa: E402
 
 IDENTITY = ("Index Test", "index-test@opp.invalid")
 RUN_URL = "https://github.com/opp-test/index/actions/runs/{n}/attempts/{a}"
+CONFIG_SOURCE = "https://example.invalid/config.txt"
 FORMAL_FILES = {"formal/lean-toolchain": "leanprover/lean4:v4.35.0\n",
                 "formal/lake-manifest.json": '{"packages": [], "version": "1.1.0"}\n',
                 "formal/lakefile.toml": 'name = "IndexTest"\n',
@@ -182,8 +183,12 @@ class Scenario:
     def baseline(self, pid: str, *, published: str | None = None, decimals: int | None = None,
                  basis: str = "assumed-rounding", half_width: str | None = None,
                  recomputed: tuple[str, str] | None = None, reference_spec: str | None = None,
-                 reference_run: str = "gh-500-1", backed: bool = True, discrepancy_note: str | None = None) -> None:
-        """Write baselines/<instance>.yaml; with `recomputed`, also the `reference` record that backs it."""
+                 reference_run: str = "gh-500-1", backed: bool = True, discrepancy_note: str | None = None,
+                 configured: bool = False, record_source: str = CONFIG_SOURCE,
+                 recomputed_config: str | None = None) -> None:
+        """Write baselines/<instance>.yaml; with `recomputed`, also the `reference` record that backs it.
+        `configured` names a reference configuration with no `recomputed` yet; `record_source` and
+        `recomputed_config` let the backing record or the copied hash disagree with `reference_config`."""
         fid, iid = pid.split("/")
         pub = None
         if published is not None:
@@ -193,23 +198,27 @@ class Scenario:
                    "source": "synthetic index test value, not a publication", "url": "https://example.invalid/table",
                    "retrieved": "2026-11-01"}
         rec = ref_cfg = None
+        config = o.sha256_id(f"config for {pid}".encode())
+        if recomputed is not None or configured:
+            ref_cfg = {"source": CONFIG_SOURCE, "sha256": config, "format": "xyz", "redistributed": False,
+                       "path": None}
         if recomputed is not None:
-            config = o.sha256_id(f"config for {pid}".encode())
             spec = reference_spec or self.spec(pid)
             rec = {"lo": recomputed[0], "hi": recomputed[1], "spec_id": spec, "run_id": reference_run,
-                   "config_sha256": config}
-            ref_cfg = {"source": "https://example.invalid/config.txt", "sha256": config, "format": "xyz",
-                       "redistributed": False, "path": None}
+                   "config_sha256": recomputed_config or config}
             if backed:
-                self.reference_record(pid, recomputed, run=reference_run, spec=spec, config=config)
+                self.reference_record(pid, recomputed, run=reference_run, spec=spec,
+                                      config=recomputed_config or config, source=record_source)
         doc = {"published": pub, "reference_config": ref_cfg, "recomputed": rec,
                "discrepancy_note": discrepancy_note, "notes": "index test fixture", "version": 1}
         self.write(self.main, f"problems/{fid}/baselines/{iid}.yaml", yaml.safe_dump(doc, sort_keys=False))
         self.set_instance(pid, baseline=f"baselines/{iid}.yaml")
 
-    def reference_record(self, pid: str, score: tuple[str, str], *, run: str, spec: str, config: str) -> None:
+    def reference_record(self, pid: str, score: tuple[str, str], *, run: str, spec: str, config: str,
+                         source: str = CONFIG_SOURCE) -> None:
         doc = self._record_doc(pid, None, run=run, kind="reference", outcome="accepted", score=score, spec=spec)
-        doc["reference"] = {"config_sha256": config, "config_source": "https://example.invalid/config.txt"}
+        doc["reference"] = {"config_sha256": config, "config_source": source,
+                            "payload_sha256": o.sha256_id(f"converted payload of {config}".encode())}
         self.write(self.records, o.reference_record_path(pid, spec, run), json.dumps(doc, indent=2, sort_keys=True))
 
     # -- solutions -------------------------------------------------------------

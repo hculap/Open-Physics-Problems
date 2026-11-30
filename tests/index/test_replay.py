@@ -217,9 +217,42 @@ def test_a_stale_or_unverified_reference_sets_no_record(sc):
         assert inst["baseline"]["reference_state"] == state
         assert inst["record"] is None and r["in_effect"] and not r["sets_record"]
         assert r["claims"]["literature"] == "none"
-        assert inst["history"][0]["kind"] == "reference-stale" and "pending re-verification" in inst["history"][0]["reason"]
+        first = inst["history"][0]
+        assert first["kind"] == f"reference-{state}" and "reference pending re-verification" in first["reason"]
     assert out.inst("fam/n-0003")["baseline"]["reference_state"] == "current"
     assert out.holder("fam/n-0003") == "ann"
+
+
+@pytest.mark.req("R-C-110")
+def test_a_reference_is_unverified_unless_hash_source_and_record_all_agree(sc):
+    """RULES 5.3/5.4.2 (fail closed): a configuration named but not recomputed yet, a copied hash that is not
+    the configuration's, and a backing record downloaded from another source are all `unverified`; none
+    of them seeds the frontier (D-015 applies only when the baseline names no configuration at all)."""
+    sc.family("fam", min_improvement="0.01", instances=("n-0001", "n-0002", "n-0003", "n-0004"))
+    sc.baseline("fam/n-0001", published="100.000", configured=True)
+    sc.baseline("fam/n-0002", recomputed=("100", "100"), recomputed_config=o.sha256_id(b"another configuration"))
+    sc.baseline("fam/n-0003", recomputed=("100", "100"), record_source="https://example.invalid/elsewhere.txt")
+    sc.baseline("fam/n-0004", published="100.000")                  # no configuration at all: `none`
+    sols = {}
+    for n, iid in enumerate(("n-0001", "n-0002", "n-0003", "n-0004")):
+        pid = f"fam/{iid}"
+        sols[iid] = (sc.solution(pid, "ann", f"a{iid}"), sc.solution(pid, "ben", f"b{iid}"))
+        sc.record(sols[iid][0], ("50", "50"), run=f"gh-1{n}-1", first_seen="2026-11-01T00:00:00Z")
+        sc.record(sols[iid][1], ("40", "40"), run=f"gh-2{n}-1", first_seen="2026-11-02T00:00:00Z")
+    out = sc.build()
+    for iid in ("n-0001", "n-0002", "n-0003"):
+        inst = out.inst(f"fam/{iid}")
+        assert inst["baseline"]["reference_state"] == "unverified", iid
+        assert inst["record"] is None and [h["kind"] for h in inst["history"]] == ["reference-unverified"], iid
+        assert all(out.result(s)["in_effect"] and not out.result(s)["sets_record"] for s in sols[iid])
+        assert all(out.result(s)["claims"]["literature"] == "none" for s in sols[iid])
+    assert out.inst("fam/n-0001")["baseline"]["recomputed"] is None
+    assert out.inst("fam/n-0001")["history"][0]["score"] is None
+    none = out.inst("fam/n-0004")
+    assert none["baseline"]["reference_state"] == "none"
+    assert out.holder("fam/n-0004") == "ben"                        # ann seeds, ben improves on her
+    assert [(h["kind"], h["login"]) for h in none["history"]] == [("record", "ben")]
+    assert out.person("ann") is None and out.person("ben")["records_held"] == 1
 
 
 @pytest.mark.req("R-C-110")

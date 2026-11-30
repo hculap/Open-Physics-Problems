@@ -128,6 +128,51 @@ def test_a_verifier_bump_leaves_results_pending_reverification_until_reverified(
         {(v1, "record", False), (inst["spec_id"], "reverify", True)}
 
 
+@pytest.mark.W8
+def test_an_audit_failing_before_the_deciding_run_flags_nothing(sc):
+    """reconcile: audit-error / audit-inconclusive come only from audits after the deciding run."""
+    _family(sc)
+    a, b = sc.solution(PID, "ann", "a"), sc.solution(PID, "ben", "b")
+    sc.record(a, run="gh-5-1", kind="audit", outcome="error")
+    sc.record(a, ("10", "10.1"), run="gh-10-1")
+    sc.record(b, run="gh-6-1", kind="audit", outcome="inconclusive")
+    sc.record(b, ("20", "20.1"), run="gh-11-1")
+    sc.record(b, run="gh-30-1", kind="audit", outcome="inconclusive")
+    out = sc.build()
+    assert (out.result(a)["in_effect"], out.result(a)["audit_flag"]) == (True, None)
+    assert out.result(b)["audit_flag"] == "audit-inconclusive"
+
+
+@pytest.mark.req("R-B-124")
+def test_decision_scoping_the_latest_applicable_revocation_or_reinstatement_decides(sc):
+    """RULES 3.3: for a result (path, sha256), the entries with `path` null or equal to its path apply,
+    and the latest applicable revocation/reinstatement in list order decides."""
+    sc.family("fam", min_improvement="0")
+    a = sc.solution(PID, "ann", "a")
+    copy = sc.copy(a, "cat")
+    sc.record(a, ("90", "90"), run="gh-10-1", first_seen="2026-11-01T00:00:00Z", pr=1)
+    sc.record(copy, ("90", "90"), run="gh-10-1", first_seen="2026-11-03T00:00:00Z", pr=3)
+
+    def statuses():
+        out = sc.build()
+        return out.result(a)["status"], out.result(copy)["status"]
+
+    sc.decision(PID, a.sha, "revocation", reason="Both copies are invalid (index test).", path=None)
+    assert statuses() == ("revoked", "revoked")
+    sc.decision(PID, a.sha, "reinstatement", reason="The original is fine (index test).", path=a.path)
+    assert statuses() == ("in-effect", "revoked")
+    sc.decision(PID, a.sha, "revocation", reason="The copy only, again (index test).", path=copy.path)
+    assert statuses() == ("in-effect", "revoked")
+    sc.decision(PID, a.sha, "reinstatement", reason="Everything is fine (index test).", path=None)
+    assert statuses() == ("in-effect", "in-effect")
+    sc.decision(PID, a.sha, "revocation", reason="The original after all (index test).", path=a.path)
+    out = sc.build()
+    assert (out.result(a)["status"], out.result(copy)["status"]) == ("revoked", "in-effect")
+    revs = [(h["kind"], h["login"]) for h in out.inst(PID)["history"] if h["kind"] in ("revoked", "reinstated")]
+    assert revs == [("revoked", "ann"), ("revoked", "cat"), ("reinstated", "ann"), ("revoked", "cat"),
+                    ("reinstated", "ann"), ("reinstated", "cat"), ("revoked", "ann")]
+
+
 def test_duplicate_content_is_a_second_result_that_cannot_set_a_record(sc):
     sc.family("fam", min_improvement="0")
     sc.baseline(PID, recomputed=("100", "100"))

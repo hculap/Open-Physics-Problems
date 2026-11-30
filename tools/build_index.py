@@ -650,11 +650,17 @@ def _history(it: Inst, eff: list[Res], setters: set[tuple[str, str]]) -> None:
         h.append(_history_item("literature", None, "recomputed reference: our judge on the published configuration",
                                reference=_score_of(rec)))
     elif it.reference_state in ("stale", "unverified"):
-        why = ("recomputed under an earlier spec_id" if it.reference_state == "stale"
-               else "no accepted reference record on records backs the recomputed values")
-        h.append(_history_item("reference-stale", None, f"reference pending re-verification: {why}; "
-                                                        "no result sets a record until it is recomputed",
-                               reference=_score_of(rec)))
+        # RULES 5.3: both states show "reference pending re-verification" and set no record
+        if it.reference_state == "stale":
+            why = "recomputed under an earlier spec_id"
+        elif rec is None:
+            why = "the baseline names a reference configuration that has not been recomputed yet"
+        else:
+            why = ("no accepted reference record on records backs the recomputed values "
+                   "(same spec, run, configuration hash and source, same enclosure)")
+        h.append(_history_item(f"reference-{it.reference_state}", None,
+                               f"reference pending re-verification: {why}; "
+                               "no result sets a record until it is recomputed", reference=_score_of(rec)))
     delta = _dec_text(it.delta)
     for r in eff:
         if r.key in setters:
