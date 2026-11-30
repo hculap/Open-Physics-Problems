@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import filter_bar, row_attrs, prize, state_badge %}
+{% from "_macros.html" import filter_bar, row_attrs, prize, state_badge, unread_label %}
 {% block main %}
 <h1>Catalog</h1>
 <p class="lede">Open problems without a verifier or a Lean statement yet. Each entry names the slice that could be verified, so the catalog is a work queue for verifier and statement authors.</p>
@@ -13,7 +13,7 @@
   <tbody>
   {% for r in rows %}
     <tr {{ row_attrs(r) }}>
-      <td><a href="{{ root }}{{ r.href }}">{{ r.title }}</a> {{ state_badge(r.state) }}{{ prize(r.prize_info) }}</td>
+      <td><a href="{{ root }}{{ r.href }}">{{ r.title }}</a> {{ state_badge(r.state) }}{{ prize(r.prize_info) }}{% if r.unread %}{{ unread_label(r.report_url, "span") }}{% endif %}</td>
       <td>{{ r.field_labels|join(", ") }}</td>
       <td>{{ r.status_label }} (checked {{ r.status_checked }})</td>
       <td data-slice>{{ r.slice }}</td>

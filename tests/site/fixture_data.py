@@ -477,6 +477,12 @@ def report_url(ref: str) -> str:
     return f"https://github.com/{SLUG}/issues/new?title=Error%20report%3A%20{ref.replace('/', '%2F')}"
 
 
+def reviewed_by_person(doc: dict) -> bool:
+    """problems.json `reviewed_by_person` (DECISIONS D-040 c), written out here independently of the
+    builders: true only for `state: reviewed`, false when the file says no person read it."""
+    return doc["state"] == "reviewed" and (doc.get("published_by") or {}).get("read_by_person") is not False
+
+
 def problems_doc(main: Path, main_sha: str, records_sha: str, lb_instances: list[dict]) -> dict:
     by_id = {i["id"]: i for i in lb_instances}
     groups = {"record": "open-record", "object": "open-object", "theorem": "open-theorem",
@@ -492,7 +498,8 @@ def problems_doc(main: Path, main_sha: str, records_sha: str, lb_instances: list
             probs.append({
                 "id": inst.problem_id, "family": fid, "title": prob["title"], "group": groups[inst.kind],
                 "kind": inst.kind, "track": prob["track"], "fields": prob["fields"], "source": prob["source"],
-                "difficulty": prob["difficulty"], "state": prob["state"], "scientific_status": prob["scientific_status"],
+                "difficulty": prob["difficulty"], "state": prob["state"], "reviewed_by_person": reviewed_by_person(prob),
+                "scientific_status": prob["scientific_status"],
                 "activity": "has-results" if lb["results"] else ("pending-review" if lb["pending"] else "untouched"),
                 "prize": bool(prob.get("prize")), "spec_id": lb["spec_id"], "policy_id": lb["policy_id"],
                 "accepts_submissions": prob["track"] == "numeric",
@@ -504,7 +511,8 @@ def problems_doc(main: Path, main_sha: str, records_sha: str, lb_instances: list
     cat = []
     for cid in ("fixture-cat-open", "fixture-cat-reviewed"):
         e = o.load_yaml(main / "catalog" / f"{cid}.yaml")
-        cat.append({"id": cid, "title": e["title"], "state": e["state"], "status": e["status"],
+        cat.append({"id": cid, "title": e["title"], "state": e["state"], "reviewed_by_person": reviewed_by_person(e),
+                    "status": e["status"],
                     "status_checked": e["status_checked"], "fields": e["fields"], "sources": e["sources"],
                     "url": f"catalog/{cid}/", "report_url": report_url("catalog/" + cid)})
     gcount = {}
@@ -649,7 +657,8 @@ def scale(main: Path, index_dir: Path, families: int, per_family: int, results_p
             problems["problems"].append({
                 "id": pid, "family": fid, "title": prob["title"], "group": "open-record", "kind": "record",
                 "track": "numeric", "fields": prob["fields"], "source": prob["source"],
-                "difficulty": prob["difficulty"], "state": "published", "scientific_status": "open",
+                "difficulty": prob["difficulty"], "state": "published", "reviewed_by_person": reviewed_by_person(prob),
+                "scientific_status": "open",
                 "activity": "has-results", "prize": False, "spec_id": spec_id, "policy_id": pol,
                 "accepts_submissions": True, "statement_review": None,
                 "record": {"login": rec["login"], "score": rec["score"], "provisional": False,

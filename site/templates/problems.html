@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import filter_bar, row_attrs, prize, state_badge %}
+{% from "_macros.html" import filter_bar, row_attrs, prize, state_badge, unread_label %}
 {% block main %}
 <h1>Problems</h1>
 <p class="lede">The full list, grouped by the kind of work a problem needs, then by field and source.</p>
@@ -19,7 +19,7 @@
     <tbody>
     {% for r in g.rows %}
       <tr {{ row_attrs(r) }}>
-        <td><a href="{{ root }}{{ r.href }}">{{ r.title }}</a> <code class="id">{{ r.id }}</code> {{ state_badge(r.state) }}{{ prize(r.prize_info) }}</td>
+        <td><a href="{{ root }}{{ r.href }}">{{ r.title }}</a> <code class="id">{{ r.id }}</code> {{ state_badge(r.state) }}{{ prize(r.prize_info) }}{% if r.unread %}{{ unread_label(r.report_url, "span") }}{% endif %}</td>
         <td>{{ r.field_labels|join(", ") }}</td>
         <td>{{ r.source_label }}</td>
         <td>{{ r.track }}</td>

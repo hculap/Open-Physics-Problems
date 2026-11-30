@@ -168,6 +168,10 @@
               "reviewed"
             ]
           },
+          "reviewed_by_person": {
+            "type": "boolean",
+            "description": "DECISIONS D-040 (c): true only for `state: reviewed`; false whenever the file's `published_by.read_by_person` is false, and such an item's page and list row carry the label"
+          },
           "scientific_status": {
             "enum": [
               "open",
@@ -304,6 +308,10 @@
               "published",
               "reviewed"
             ]
+          },
+          "reviewed_by_person": {
+            "type": "boolean",
+            "description": "DECISIONS D-040 (c): true only for `state: reviewed`; false whenever the file's `published_by.read_by_person` is false, and such an item's page and list row carry the label"
           },
           "status": {
             "enum": [

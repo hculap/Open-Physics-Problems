@@ -216,6 +216,25 @@ def https_url(value: Any) -> str | None:
     return value
 
 
+def read_by_no_person(doc: Any) -> bool:
+    """DECISIONS D-040 (b, c): the file itself records that no person read this content before it
+    was published (`published_by.read_by_person: false`). Read from the YAML, never inferred; the
+    same rule as build_index.read_by_no_person."""
+    pb = doc.get("published_by") if isinstance(doc, dict) else None
+    return isinstance(pb, dict) and pb.get("read_by_person") is False
+
+
+def reviewed_by_person(state: str, doc: Any) -> bool:
+    """problems.json `reviewed_by_person`, recomputed from main to check the index (D-040 c)."""
+    return state == "reviewed" and not read_by_no_person(doc)
+
+
+def unread_label(state: str, doc: Any) -> bool:
+    """D-040 (c): a listed (published or reviewed) item whose file says no person read it carries
+    the label on its page and its list row. A draft never does."""
+    return state in ("published", "reviewed") and read_by_no_person(doc)
+
+
 def text_links(text: str) -> list[tuple[str, str | None]]:
     """Split free text into (piece, url-or-None) runs; only https URLs become links."""
     out: list[tuple[str, str | None]] = []
@@ -736,6 +755,7 @@ class Site:
                 raise BuildError(f"problems.json lists {pid}, which is a draft or self-test on main")
             if self._spec(pid) != item["spec_id"]:
                 raise BuildError(f"{pid}: the index spec_id {item['spec_id']} is not the spec_id of main")
+            self._check_reviewed_by_person(pid, item, item["state"], fam.prob)
         for pid, inst_lb in self.lb.items():
             if not PROBLEM_ID.fullmatch(pid) or pid.split("/")[0] != inst_lb["family"]:
                 raise BuildError(f"leaderboard.json: bad instance id {pid[:80]!r}")
@@ -754,6 +774,17 @@ class Site:
                 raise BuildError(f"problems.json catalog lists {cid[:80]!r}, which is not in catalog/ on main")
             if entry["state"] == "draft":
                 raise BuildError(f"problems.json catalog lists {cid}, which is a draft on main")
+            self._check_reviewed_by_person(f"catalog/{cid}", item, entry["state"], entry)
+
+    @staticmethod
+    def _check_reviewed_by_person(ref: str, item: dict, state: str, doc: dict) -> None:
+        """D-040 (c): the index carries the fact the label shows, and it must be main's fact. The
+        schema keeps the key optional for older indexes; the site needs it on every item."""
+        want = reviewed_by_person(state, doc)
+        got = item.get("reviewed_by_person")
+        if item.get("state") != state or got is not want:
+            raise BuildError(f"problems.json: {ref} has reviewed_by_person {got!r} and state {item.get('state')!r}; "
+                             f"main says {want!r} and {state!r} (DECISIONS D-040)")
 
     def _check_feed(self) -> None:
         """feed.xml is published byte for byte, so it must not name a self-test page or id
@@ -830,6 +861,7 @@ class Site:
             "difficulty": prob["difficulty"],
             "state": prob["state"],
             "state_label": STATE_LABELS[prob["state"]],
+            "unread": unread_label(prob["state"], prob),     # its published_by covers every instance (D-040 b)
             "status": STATUS_LABELS.get(prob.get("scientific_status", ""), None),
             "status_checked": prob.get("status_checked"),
             "statement_review": (prob.get("statement") or {}).get("review"),
@@ -1138,10 +1170,14 @@ class Site:
                 "prize": "yes" if item.get("prize") else "no",
                 "prize_info": self.prize(self.main.families[item["family"]].prob.get("prize")),
                 "state": item["state"],
+                "unread": unread_label(item["state"], self.main.families[item["family"]].prob),
+                "report_url": https_url(item["report_url"]),
                 "record": {"login": rec["login"], "score": score_text(rec["score"]),
                            "provisional": rec["provisional"]} if rec else None,
                 "accepts": item["accepts_submissions"],
             })
+            if not rows[-1]["report_url"]:
+                raise BuildError(f"{pid}: report_url is not an https URL")
         return rows
 
     def catalog_rows(self, entries: list[dict], hrefs: bool) -> list[dict]:
@@ -1155,7 +1191,8 @@ class Site:
                 "track": "none", "difficulty": "", "activity": "", "activity_label": "—",
                 "status": e["status"], "status_label": STATUS_LABELS[e["status"]],
                 "prize": "yes" if e.get("prize") else "no", "prize_info": self.prize(e.get("prize")),
-                "state": e["state"], "slice": e["verifiable_slice"], "status_checked": e["status_checked"],
+                "state": e["state"], "unread": unread_label(e["state"], e),
+                "slice": e["verifiable_slice"], "status_checked": e["status_checked"],
                 "sources": [https_url(s) for s in e["sources"] if https_url(s)],
                 "report_url": self.catalog_items[e["id"]]["report_url"] if e["id"] in self.catalog_items else
                 prefilled_issue(self.repo, f"Error report: catalog/{e['id']}",

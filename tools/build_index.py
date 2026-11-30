@@ -1089,6 +1089,21 @@ def build(main_dir: Path, records_dir: Path | None, pending: bytes | None = None
             "feed.xml": _feed(generated, main.sha, records_sha, events, base_url)}
 
 
+def read_by_no_person(doc: dict) -> bool:
+    """DECISIONS D-040 (b, c): the file itself records that no person read this content before it
+    was published (`published_by.read_by_person: false`). Read from the YAML, never inferred; a
+    file without `published_by` says nothing either way. build_site.read_by_no_person is the same
+    rule, and the site refuses an index that disagrees with main."""
+    pb = doc.get("published_by") if isinstance(doc, dict) else None
+    return isinstance(pb, dict) and pb.get("read_by_person") is False
+
+
+def reviewed_by_person(state: str, doc: dict) -> bool:
+    """problems.json `reviewed_by_person` (D-040 c): true only for `state: reviewed` (a person's
+    reviewed decision, RULES 1.3), and false whenever the file says no person read it."""
+    return state == "reviewed" and not read_by_no_person(doc)
+
+
 def _problems_index(main: Checkout, generated: str, records_sha: str | None, policy: dict, fams: dict[str, dict],
                     listed_fam: dict[str, bool], insts: list[Inst], catalog: list[dict],
                     base_url: str | None = None) -> dict:
@@ -1121,6 +1136,7 @@ def _problems_index(main: Checkout, generated: str, records_sha: str | None, pol
             "id": it.pid, "family": it.inst.family, "title": prob["title"], "group": group, "kind": it.kind,
             "track": prob["track"], "fields": prob["fields"], "source": prob["source"],
             "difficulty": prob["difficulty"], "state": prob["state"],
+            "reviewed_by_person": reviewed_by_person(prob["state"], prob),   # the family's published_by covers it
             "scientific_status": prob.get("scientific_status", "open"), "activity": activity,
             "prize": prob.get("prize") is not None, "spec_id": it.spec_id, "policy_id": it.policy_id,
             "accepts_submissions": open_track[prob["track"]] and it.inst.state != "draft",
@@ -1139,6 +1155,7 @@ def _problems_index(main: Checkout, generated: str, records_sha: str | None, pol
         if entry["id"] not in live:         # R-A-59: a catalog entry with a live family leaves this group
             unverifiable += 1
         cat_out.append({"id": entry["id"], "title": entry["title"], "state": entry["state"],
+                        "reviewed_by_person": reviewed_by_person(entry["state"], entry),
                         "status": entry["status"], "status_checked": entry["status_checked"],
                         "fields": entry["fields"], "sources": entry["sources"], "url": f"{base}catalog/{entry['id']}/",
                         "report_url": _report_url("catalog/" + entry["id"])})

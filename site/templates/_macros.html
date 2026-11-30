@@ -30,6 +30,13 @@ data-group="{{ r.group }}" data-field="{{ r.fields|join(' ') }}" data-source="{{
 {% if state == "reviewed" %}<span class="badge badge-reviewed" title="A person who knows the field confirmed the status">Scientifically reviewed</span>{% elif state == "draft" %}<span class="badge badge-draft">Draft</span>{% endif %}
 {% endmacro %}
 
+{# DECISIONS D-040 (c): the file says no person read this before it was published. Plain markup,
+   shown without JavaScript, solid where the draft label is dashed; the link is the item's own
+   report_url. tag is "p" on a page and "span" inside a list row. #}
+{% macro unread_label(report_url, tag="p") -%}
+<{{ tag }} class="unread" data-unread="D-040">Not reviewed by a person. Published by the maintainer without expert review (D-040); checked by agents against its sources. <a href="{{ report_url }}">Report an error</a>.</{{ tag }}>
+{%- endmacro %}
+
 {% macro claim_lines(list) %}
 <dl class="claims">
   {% for c in list %}

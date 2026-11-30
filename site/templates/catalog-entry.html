@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% from "_macros.html" import prize, state_badge %}
+{% from "_macros.html" import prize, state_badge, unread_label %}
 {% block main %}
 <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ root }}catalog/">Catalog</a> › <code>{{ entry.id }}</code></nav>
 <h1>{{ entry.title }} {{ state_badge(entry.state) }}</h1>
+{% if row.unread %}{{ unread_label(row.report_url) }}{% endif %}
 <ul class="facts">
   <li>Group: Open · not yet verifiable</li>
   <li>Field: {{ row.field_labels|join(", ") }}</li>
