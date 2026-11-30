@@ -1,0 +1,30 @@
+id: mub-dimension-6
+title: "Do four mutually unbiased bases exist in dimension 6?"
+kind: unverifiable
+fields: [quantum-information]
+source_kind: published-list
+state: draft
+status: claimed-resolution
+status_note: >-
+  An OpenAI preprint dated 24 September 2026 claims that the maximum number of mutually unbiased
+  bases in dimension 6 is three. Its exclusion of four bases is computer-assisted and is not
+  formalized in Lean. The formal-conjectures entry keeps the problem marked open and records an
+  upper bound of five that has a Lean proof. Issue 6918 there, which proposes the update, was
+  still open on the check date with no decision.
+summary: >-
+  In dimension N at most N + 1 bases can be pairwise mutually unbiased, and complete sets of
+  N + 1 exist when N is a prime or a prime power. Dimension 6, the smallest that is neither, is
+  the first case where the maximum is not known: only sets of three bases have been found.
+  Horodecki, Rudnicki and Życzkowski list it as Problem 2 of their five open problems in quantum
+  information, asking for a set of at least four mutually unbiased bases in dimension 6 or a
+  proof that seven do not exist.
+sources:
+  - "https://arxiv.org/abs/2002.03233v2"
+  - "https://google-deepmind.github.io/formal-conjectures/src/FormalConjectures/OpenQuantumProblems/%C2%AB13%C2%BB/"
+  - "https://github.com/google-deepmind/formal-conjectures/issues/6918"
+verifiable_slice: >-
+  Two separate challenges: a certified residual for four approximate bases (an interval
+  enclosure, since a floating-point residual of zero proves nothing), and an exact construction
+  of four bases checked in exact arithmetic.
+status_checked: 2026-11-30
+added_by: agent

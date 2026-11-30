@@ -1,0 +1,29 @@
+id: sic-povm-existence
+title: "Do SIC-POVMs exist in an infinite sequence of dimensions?"
+kind: unverifiable
+fields: [quantum-information, mathematical-physics]
+source_kind: published-list
+state: draft
+status: open
+status_note: >-
+  A January 2026 preprint that claimed a proof in every dimension (arXiv 2601.13475) has been
+  withdrawn; its author's comment says the proof is not correct. Appleby, Flammia and Kopp
+  (arXiv 2501.03970) give a construction that they prove valid in every case assuming two
+  conjectures from number theory.
+summary: >-
+  A symmetric informationally complete measurement (SIC) in dimension N is a set of N² unit
+  vectors whose pairwise overlaps |⟨ψj|ψk⟩|² all equal 1/(N + 1). Zauner conjectured in 1999 that
+  SICs exist in every dimension. Horodecki, Rudnicki and Życzkowski (2020) report numerical
+  solutions for every N up to 193 and in further sporadic dimensions, and exact solutions in many
+  dimensions, but note that the general conjecture remains unproven. Their Problem 1 asks for SICs
+  in an infinite sequence of dimensions.
+sources:
+  - "https://arxiv.org/abs/2002.03233v2"
+  - "https://arxiv.org/abs/2501.03970"
+  - "https://arxiv.org/abs/2601.13475"
+verifiable_slice: >-
+  Per dimension only: a fiducial vector for a dimension with no published solution, with a
+  certified enclosure of its overlap residual, or an exact solution checked in exact arithmetic.
+  Neither answers the question for an infinite sequence of dimensions.
+status_checked: 2026-11-30
+added_by: agent

@@ -1,0 +1,29 @@
+id: npt-bound-entanglement
+title: "Do bound entangled states with a negative partial transpose exist?"
+kind: unverifiable
+fields: [quantum-information]
+source_kind: published-list
+state: draft
+status: open
+status_note: >-
+  A 2026 preprint by Tabia, Chen and Hsieh (arXiv 2608.08836) still calls the question a
+  longstanding open problem; it refutes a related conjecture about copy numbers and does not
+  settle existence.
+summary: >-
+  Entanglement distillation turns many copies of a noisy entangled state into nearly maximally
+  entangled pairs. All entangled two-qubit states are distillable, but in higher dimensions some
+  entangled states are not: entangled states with a positive partial transpose (PPT) can never be
+  distilled, and such states exist. Problem 4 of Horodecki, Rudnicki and Życzkowski (2020) asks
+  whether bound entangled states with a negative partial transpose (NPT) exist. The paper recalls
+  that they exist if and only if some NPT Werner state in local dimension d > 2 is
+  non-distillable.
+sources:
+  - "https://arxiv.org/abs/2002.03233v2"
+  - "https://arxiv.org/abs/2608.08836"
+verifiable_slice: >-
+  None for the existence question itself. Finite-copy questions have checkable certificates: for
+  a given state and copy number n, a pair of rank-two projectors P and Q for which
+  (P ⊗ Q)[ρ^Γ]^⊗n(P ⊗ Q) has a negative eigenvalue shows n-copy distillability, and can be
+  checked in exact arithmetic.
+status_checked: 2026-11-30
+added_by: agent
