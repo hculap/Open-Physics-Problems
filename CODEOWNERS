@@ -1,0 +1,4 @@
+# Code owners (RULES 6; PRD "Roles"). Every path is owned by the maintainers, and branch protection
+# on main requires a code-owner review (tools/dev/lockdown.py). The repository belongs to a user
+# account, so no team can be named here until it moves to an organization (HUMAN-2).
+* @hculap

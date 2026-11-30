@@ -1,0 +1,340 @@
+"""tools/ci.py verdict: fails closed on anything but a full pass bound to the head SHA (RULES 6, W4)."""
+from __future__ import annotations
+
+import io
+import json
+import shutil
+import zipfile
+
+import pytest
+from ci_helpers import REPO, FakeGitHub, Resp, ci, check_run, o, pr_env, runs_payload, summary_text
+
+HEAD = "1" * 40
+OTHER = "2" * 40
+STARTER = "problems/selftest/starter/n-0002.json"
+
+
+@pytest.fixture(scope="module")
+def numeric_report(tmp_path_factory):
+    """A real pr-check judge output for the self-test starter, from the main-branch runner."""
+    import judge_numeric
+    rep = judge_numeric.run_numeric(REPO, "selftest/n-0002", REPO / STARTER, "pr-check", head_sha=HEAD)
+    assert rep["outcome"] == "accepted" and not o.validate(rep, "judge-output")
+    return rep
+
+
+def lean_report(numeric: dict, **kw) -> dict:
+    rep = dict(numeric, runner=o.RUNNER_LEAN, problem="selftest-lean/v1", path="problems/selftest-lean/solutions/v1/a.lean",
+               score=None, summary=None)
+    rep.update(kw)
+    assert not o.validate(rep, "judge-output")
+    return rep
+
+
+ALL_OK = {j: "success" for js in ci.REQUIREMENTS.values() for j in js}
+
+
+# ---------------------------------------------------------------------------
+# verdict_decision
+# ---------------------------------------------------------------------------
+
+@pytest.mark.W4
+@pytest.mark.parametrize("route", sorted(ci.REQUIREMENTS))
+def test_each_route_passes_only_with_every_requirement(route, numeric_report):
+    reps = {}
+    if route == "solution-numeric":
+        reps["numeric-judge"] = numeric_report
+    if route == "solution-formal":
+        reps["lean-judge"] = lean_report(numeric_report)
+    ok, msg = ci.verdict_decision([route], ALL_OK, HEAD, numeric_report["submission_sha256"], reps)
+    assert ok, msg
+    for job in ci.REQUIREMENTS[route]:
+        for bad in ("failure", "skipped", "cancelled", "neutral", None):
+            jobs = dict(ALL_OK)
+            if bad is None:
+                del jobs[job]
+            else:
+                jobs[job] = bad
+            ok, msg = ci.verdict_decision([route], jobs, HEAD, numeric_report["submission_sha256"], reps)
+            assert not ok and f"required job `{job}` is {bad or 'missing'}" == msg
+
+
+@pytest.mark.W4
+def test_a_union_route_needs_every_requirement():
+    jobs = {"gate": "success", "catalog": "success", "platform-checks": "skipped"}
+    ok, msg = ci.verdict_decision(["catalog", "platform"], jobs, HEAD, None)
+    assert not ok and msg == "required job `platform-checks` is skipped"
+    jobs["platform-checks"] = "success"
+    assert ci.verdict_decision(["catalog", "platform"], jobs, HEAD, None)[0]
+
+
+@pytest.mark.W4
+@pytest.mark.parametrize("routes, why", [
+    ([], "the gate produced no route"), (None, "the gate produced no route"),
+    (["invalid"], "unknown route(s): invalid"), (["mixed-solution"], "unknown route(s): mixed-solution"),
+    (["solution-numeric", "catalog"], "a solution route cannot be combined with another route"),
+])
+def test_no_route_or_an_unknown_route_fails(routes, why):
+    ok, msg = ci.verdict_decision(routes, ALL_OK, HEAD, None)
+    assert not ok and msg == why
+
+
+@pytest.mark.W4
+@pytest.mark.parametrize("change, why", [
+    ({"head_sha": OTHER}, "judged another revision"),
+    ({"submission_sha256": "sha256:" + "0" * 64}, "judged a different file"),
+    ({"kind": "record", "head_sha": None}, "is not a opp-judge-numeric/1 pr-check"),
+    ({"runner": o.RUNNER_LEAN, "score": None}, "is not a opp-judge-numeric/1 pr-check"),
+    ({"outcome": "rejected", "code": "schema", "reason": "bad", "score": None}, "the judge outcome is rejected (schema)"),
+    ({"outcome": "error", "code": "verifier", "reason": "crash", "score": None}, "the judge outcome is error"),
+    ({"contract": "something-else"}, "does not validate"),
+])
+def test_a_judge_report_that_differs_fails(numeric_report, change, why):
+    rep = dict(numeric_report)
+    rep.update(change)
+    ok, msg = ci.verdict_decision(["solution-numeric"], ALL_OK, HEAD, numeric_report["submission_sha256"],
+                                  {"numeric-judge": rep})
+    assert not ok and why in msg
+
+
+@pytest.mark.W4
+def test_a_solution_route_without_a_report_head_or_hash_fails(numeric_report):
+    sha = numeric_report["submission_sha256"]
+    assert ci.verdict_decision(["solution-numeric"], ALL_OK, HEAD, sha, {}) == (False, "no judge report from `numeric-judge`")
+    assert not ci.verdict_decision(["solution-numeric"], ALL_OK, "", sha, {"numeric-judge": numeric_report})[0]
+    assert not ci.verdict_decision(["solution-numeric"], ALL_OK, HEAD, None, {"numeric-judge": numeric_report})[0]
+
+
+# ---------------------------------------------------------------------------
+# cmd_verdict (the job): artifacts, needs and the summary
+# ---------------------------------------------------------------------------
+
+def gate_doc(rep: dict, route="solution-numeric", head=HEAD, ok=True) -> dict:
+    return {"contract": "opp-gate/1", "route": route, "routes": [route], "ok": ok, "message": None, "checks": [],
+            "head_sha": head, "base_sha": "3" * 40, "pr": 7, "problem_id": rep["problem"], "path": rep["path"],
+            "sha256": rep["submission_sha256"], "track": "numeric" if route == "solution-numeric" else "formal",
+            "judge": "numeric"}
+
+
+def run_verdict(tmp_path, gate, reports, needs, event="pull_request", action="synchronize", label=None, api=None):
+    gdir, rdir = tmp_path / "gate", tmp_path / "reports"
+    shutil.rmtree(gdir, ignore_errors=True)
+    shutil.rmtree(rdir, ignore_errors=True)
+    gdir.mkdir()
+    if gate is not None:
+        (gdir / "gate.json").write_text(json.dumps(gate))
+    for sub, reps in reports.items():
+        d = rdir / sub / "reports"
+        d.mkdir(parents=True)
+        for i, r in enumerate(reps):
+            (d / f"{i}.json").write_text(json.dumps(r))
+    env = pr_env(tmp_path, None, event=event, action=action, label=label, head_sha=HEAD, base_sha="3" * 40,
+                 number=7, extra={"OPP_NEEDS": json.dumps(needs) if needs is not None else ""})
+    rc = ci.main(["verdict", "--gate", str(gdir), "--reports", str(rdir)], api=api, env=env)
+    return rc, summary_text(env)
+
+
+def needs_of(results: dict) -> dict:
+    return {k: {"result": v, "outputs": {}} for k, v in results.items()}
+
+
+NUMERIC_NEEDS = {"gate": "success", "numeric-judge": "success", "lean-judge": "skipped", "problem-checks": "skipped",
+                 "formal-env-checks": "skipped", "catalog": "skipped", "decision": "skipped",
+                 "platform-checks": "skipped"}
+
+
+@pytest.mark.W4
+@pytest.mark.req("R-C-95")
+def test_the_verdict_job_passes_and_writes_the_required_checks(tmp_path, numeric_report):
+    rc, text = run_verdict(tmp_path, gate_doc(numeric_report), {"numeric-reports": [numeric_report]},
+                           needs_of(NUMERIC_NEEDS))
+    assert rc == 0, text
+    assert "| gate | success |" in text and "| numeric-judge | success |" in text
+    assert "route: `solution-numeric`" in text and "**PASS**" in text
+
+
+@pytest.mark.W4
+@pytest.mark.req("R-C-95")
+@pytest.mark.parametrize("case", ["no-gate", "gate-other-head", "gate-failed", "two-reports", "other-path",
+                                  "no-needs", "judge-skipped", "judge-cancelled", "no-report"])
+def test_the_verdict_job_fails_closed(tmp_path, numeric_report, case):
+    gate, reports, needs = gate_doc(numeric_report), {"numeric-reports": [numeric_report]}, dict(NUMERIC_NEEDS)
+    if case == "no-gate":
+        gate = None
+    elif case == "gate-other-head":
+        gate = gate_doc(numeric_report, head=OTHER)
+    elif case == "gate-failed":
+        gate = gate_doc(numeric_report, ok=False)
+    elif case == "two-reports":
+        reports = {"numeric-reports": [numeric_report, numeric_report]}
+    elif case == "other-path":
+        reports = {"numeric-reports": [dict(numeric_report, path="problems/selftest/solutions/n-0002/x/2026-11-20-0000000.json")]}
+    elif case == "judge-skipped":
+        needs["numeric-judge"] = "skipped"
+    elif case == "judge-cancelled":
+        needs["numeric-judge"] = "cancelled"
+    elif case == "no-report":
+        reports = {}
+    rc, text = run_verdict(tmp_path, gate, reports, None if case == "no-needs" else needs_of(needs))
+    assert rc == 1 and "**FAIL**" in text, text
+
+
+def _artifact_zip(reports: list[dict], name=None) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for i, r in enumerate(reports):
+            zf.writestr(name or f"reports/{i}.json", json.dumps(r))
+    return buf.getvalue()
+
+
+class ArtifactAPI(FakeGitHub):
+    def __init__(self, blobs: dict[str, bytes], **kw):
+        super().__init__(**kw)
+        self.blobs = blobs
+
+    def download(self, url, limit=20 * 1024 * 1024):
+        self.log.append(("DOWNLOAD", url, {}, None))
+        return self.blobs[url]
+
+
+ART = "https://api.github.com/repos/acme/opp/actions/artifacts/{}/zip"
+
+
+def lean_api(rep: dict, judge_conclusion="success", run_head=HEAD, gate=None, run=None, jobs=None, artifacts=None,
+             blobs=None) -> ArtifactAPI:
+    """The API as an earlier check-pr run on the same head left it: a passed gate artifact for PR 7 and
+    one lean-reports artifact. Each keyword replaces one part, for the negative cases."""
+    if gate is None:
+        gate = gate_doc(rep, route="solution-formal")
+    api = ArtifactAPI(blobs if blobs is not None else
+                      {ART.format(8): _artifact_zip([gate], "gate.json"), ART.format(9): _artifact_zip([rep])})
+    r = run if run is not None else check_run(4001, run_head, "2026-11-20T10:00:00Z")
+    api.on("GET", "/actions/runs", lambda p, b: runs_payload([r] if p.get("head_sha") == HEAD else []))
+    jobs = jobs if jobs is not None else [
+        {"name": "gate", "conclusion": "success"}, {"name": "lean-judge / judge", "conclusion": judge_conclusion}]
+    api.on("GET", "/actions/runs/4001/jobs", {"total_count": len(jobs), "jobs": jobs})
+    arts = artifacts if artifacts is not None else [
+        {"id": 8, "name": "gate", "expired": False, "archive_download_url": ART.format(8)},
+        {"id": 9, "name": "lean-reports", "expired": False, "archive_download_url": ART.format(9)}]
+    api.on("GET", "/actions/runs/4001/artifacts", {"total_count": len(arts), "artifacts": arts})
+    return api
+
+
+FORMAL_NEEDS = dict(NUMERIC_NEEDS, **{"numeric-judge": "skipped", "lean-judge": "skipped"})
+
+
+@pytest.mark.W4
+@pytest.mark.parametrize("event, action, label", [("pull_request_review", "submitted", None),
+                                                  ("pull_request", "labeled", "needs-review")])
+def test_a_review_or_other_label_accepts_an_earlier_lean_judge_success_on_the_same_head(
+        tmp_path, numeric_report, event, action, label):
+    rep = lean_report(numeric_report)
+    gate = gate_doc(rep, route="solution-formal")
+    rc, text = run_verdict(tmp_path, gate, {}, needs_of(FORMAL_NEEDS), event=event, action=action, label=label,
+                           api=lean_api(rep))
+    assert rc == 0, text
+
+
+LEAN_GATE_ART = {"id": 8, "name": "gate", "expired": False, "archive_download_url": ART.format(8)}
+LEAN_REP_ART = {"id": 9, "name": "lean-reports", "expired": False, "archive_download_url": ART.format(9)}
+
+
+def _case(case: str, rep: dict) -> dict:
+    """The lean_api keywords for one way an earlier run can fail to match."""
+    g = gate_doc(rep, route="solution-formal")
+
+    def blobs(gate_docs, reps):
+        return {ART.format(8): _artifact_zip(gate_docs, "gate.json"), ART.format(9): _artifact_zip(reps)}
+    return {
+        "judge-failed": {"judge_conclusion": "failure"},
+        "gate-job-failed": {"jobs": [{"name": "gate", "conclusion": "failure"},
+                                     {"name": "lean-judge", "conclusion": "success"}]},
+        "no-lean-judge-job": {"jobs": [{"name": "gate", "conclusion": "success"}]},
+        "other-head": {"blobs": blobs([g], [dict(rep, head_sha=OTHER)])},
+        "other-file": {"blobs": blobs([g], [dict(rep, submission_sha256="sha256:" + "0" * 64)])},
+        "other-path": {"blobs": blobs([g], [dict(rep, path="problems/selftest-lean/solutions/v1/b.lean")])},
+        "rejected": {"blobs": blobs([g], [dict(rep, outcome="rejected", code="comparator", reason="no")])},
+        "numeric-runner": {"blobs": blobs([g], [dict(rep, runner=o.RUNNER_NUMERIC)])},
+        "two-reports": {"blobs": blobs([g], [rep, rep])},
+        "corrupt-second-report": {"blobs": {ART.format(8): _artifact_zip([g], "gate.json"),
+                                            ART.format(9): _corrupt_second(rep)}},
+        "gate-other-pr": {"gate": dict(g, pr=8)},
+        "gate-other-head": {"gate": dict(g, head_sha=OTHER)},
+        "gate-other-file": {"gate": dict(g, sha256="sha256:" + "0" * 64)},
+        "gate-failed": {"gate": dict(g, ok=False)},
+        "gate-other-route": {"gate": dict(g, routes=["solution-numeric"])},
+        "no-gate-artifact": {"artifacts": [LEAN_REP_ART]},
+        "two-gate-artifacts": {"artifacts": [LEAN_GATE_ART, dict(LEAN_GATE_ART, id=10), LEAN_REP_ART]},
+        "expired-report": {"artifacts": [LEAN_GATE_ART, dict(LEAN_REP_ART, expired=True)]},
+        "foreign-artifact-url": {"artifacts": [LEAN_GATE_ART, dict(
+            LEAN_REP_ART, archive_download_url="https://api.github.com/repos/evil/opp/actions/artifacts/9/zip")]},
+        "run-of-another-pr": {"run": dict(check_run(4001, HEAD, "2026-11-20T10:00:00Z"), pull_requests=[{"number": 8}])},
+        "other-workflow": {"run": check_run(4001, HEAD, "2026-11-20T10:00:00Z", path=".github/workflows/spike.yml")},
+        "push-event": {"run": dict(check_run(4001, HEAD, "2026-11-20T10:00:00Z"), event="push")},
+    }[case]
+
+
+def _corrupt_second(rep: dict) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("reports/0.json", json.dumps(rep))
+        zf.writestr("reports/1.json", "{not json")
+    return buf.getvalue()
+
+
+LOOKUP_CASES = ["judge-failed", "gate-job-failed", "no-lean-judge-job", "other-head", "other-file", "other-path",
+                "rejected", "numeric-runner", "two-reports", "corrupt-second-report", "gate-other-pr",
+                "gate-other-head", "gate-other-file", "gate-failed", "gate-other-route", "no-gate-artifact",
+                "two-gate-artifacts", "expired-report", "foreign-artifact-url", "run-of-another-pr", "other-workflow",
+                "push-event"]
+
+
+@pytest.mark.W4
+@pytest.mark.parametrize("case", LOOKUP_CASES)
+def test_an_earlier_lean_judge_result_counts_only_when_every_check_matches(tmp_path, numeric_report, case):
+    """RULES 6/12: the run's workflow file, PR number, head SHA and gate file hash all have to match."""
+    rep = lean_report(numeric_report)
+    gate = gate_doc(rep, route="solution-formal")
+    rc, text = run_verdict(tmp_path, gate, {}, needs_of(FORMAL_NEEDS), event="pull_request_review",
+                           action="submitted", api=lean_api(rep, **_case(case, rep)))
+    assert rc == 1 and "**FAIL**" in text and "required job `lean-judge` is skipped" in text, text
+
+
+def test_the_run_of_this_pr_is_accepted_when_the_api_lists_it(tmp_path, numeric_report):
+    rep = lean_report(numeric_report)
+    gate = gate_doc(rep, route="solution-formal")
+    run = dict(check_run(4001, HEAD, "2026-11-20T10:00:00Z"), pull_requests=[{"number": 7}])
+    rc, text = run_verdict(tmp_path, gate, {}, needs_of(FORMAL_NEEDS), event="pull_request_review",
+                           action="submitted", api=lean_api(rep, run=run))
+    assert rc == 0, text
+
+
+@pytest.mark.parametrize("where", ["/actions/runs", "/actions/runs/4001/jobs", "/actions/runs/4001/artifacts"])
+def test_an_api_error_in_the_lookup_fails_closed(tmp_path, numeric_report, where):
+    rep = lean_report(numeric_report)
+    gate = gate_doc(rep, route="solution-formal")
+    api = lean_api(rep)
+    api.on("GET", where, Resp(502, {"message": "bad gateway"}))
+    rc, text = run_verdict(tmp_path, gate, {}, needs_of(FORMAL_NEEDS), event="pull_request_review",
+                           action="submitted", api=api)
+    assert rc == 1 and "**FAIL**" in text and "502" in text, text
+
+
+def test_the_lookup_is_never_made_without_the_api(tmp_path, numeric_report):
+    rep = lean_report(numeric_report)
+    rc, text = run_verdict(tmp_path, gate_doc(rep, route="solution-formal"), {}, needs_of(FORMAL_NEEDS),
+                           event="pull_request_review", action="submitted", api=None)
+    assert rc == 1 and "needs the GitHub API" in text
+
+
+@pytest.mark.W4
+@pytest.mark.parametrize("event, action, label", [("pull_request", "synchronize", None),
+                                                  ("pull_request", "labeled", "judge")])
+def test_a_push_or_a_judge_label_never_reuses_an_earlier_run(tmp_path, numeric_report, event, action, label):
+    rep = lean_report(numeric_report)
+    gate = gate_doc(rep, route="solution-formal")
+    api = lean_api(rep)
+    rc, text = run_verdict(tmp_path, gate, {}, needs_of(FORMAL_NEEDS), event=event, action=action, label=label,
+                           api=api)
+    assert rc == 1, text
+    assert api.log == []       # no lookup was made

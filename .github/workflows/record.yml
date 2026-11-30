@@ -1,0 +1,270 @@
+# record: judge every solution on main that has no decisive evaluation under its current spec, write the
+# records to the `records` branch, and publish the site (RULES 3.2, 4; PLAN 2.7).
+#   plan (read) -> judge (read, no secrets, no cache) -> write (records + issues; runs no submission code)
+#   -> publish (build-deploy.yml with both commit ids)
+# The record chain runs only on a push to main (R-C-13). A maintainer can dispatch the workflow with
+# `reference: <family>/<instance>` to recompute that instance's reference configuration (a separate
+# plan -> judge -> write chain, RULES 3.2; it never edits a baseline). A dispatch never runs the record chain.
+# No concurrency group: it could drop a queued run. `write` retries its push with a rebase.
+name: record
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      reference:
+        description: "<family>/<instance> whose reference configuration to recompute (maintainers only)"
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  plan:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      main_sha: ${{ steps.plan.outputs.main_sha }}
+      records_sha: ${{ steps.plan.outputs.records_sha }}
+      numeric: ${{ steps.plan.outputs.numeric }}
+      lean: ${{ steps.plan.outputs.lean }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      - name: Plan the target set
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run main/tools/ci.py plan-record --main main --out plan-out
+      - name: Upload the targets (with the solution bytes, for the judges)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: targets
+          path: plan-out/targets
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload the plan (targets.json only, for the writer)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plan
+          path: plan-out/plan
+          if-no-files-found: error
+          retention-days: 30
+
+  judge:
+    needs: plan
+    if: needs.plan.outputs.numeric == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.main_sha }}
+          path: main
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: targets
+          path: targets
+      - name: Judge
+        run: uv run main/tools/ci.py judge --repo main --targets targets --out out/reports
+      - name: Upload the judge reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: numeric-reports
+          path: out
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # Placeholder until .github/workflows/lean-judge.yml is on main (then `uses:` it with kind: record).
+  lean-judge:
+    needs: plan
+    if: needs.plan.outputs.lean == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: formal track browse-only
+        run: |
+          echo "::error::formal track browse-only: the Lean judge workflow is not on main yet, so no formal solution is judged"
+          exit 1
+
+  write:
+    needs: [plan, judge, lean-judge]
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      issues: write
+      actions: read
+      pull-requests: read
+    outputs:
+      records_sha: ${{ steps.write.outputs.records_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.main_sha }}
+          path: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: plan
+      - name: Download the numeric judge reports
+        if: needs.judge.result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: numeric-reports
+          path: reports/numeric-reports
+      - name: Download the Lean judge reports
+        if: needs.lean-judge.result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lean-reports
+          path: reports/lean-reports
+      - name: Validate the reports and write the records
+        id: write
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPP_MAIN_SHA: ${{ needs.plan.outputs.main_sha }}
+        run: uv run main/tools/ci.py write-records --main main --plan plan --reports reports --work work
+
+  publish:
+    needs: [plan, write]
+    if: always() && needs.plan.result == 'success'
+    uses: ./.github/workflows/build-deploy.yml
+    with:
+      main_sha: ${{ needs.plan.outputs.main_sha }}
+      records_sha: ${{ needs.write.outputs.records_sha || needs.plan.outputs.records_sha }}
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+
+  reference-plan:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      main_sha: ${{ steps.plan.outputs.main_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      - name: Download, check and convert the reference configuration
+        id: plan
+        env:
+          OPP_REFERENCE: ${{ inputs.reference }}
+        run: uv run main/tools/ci.py plan-reference --main main --out plan-out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: targets
+          path: plan-out/targets
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plan
+          path: plan-out/plan
+          if-no-files-found: error
+          retention-days: 30
+
+  reference-judge:
+    needs: reference-plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.reference-plan.outputs.main_sha }}
+          path: main
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: targets
+          path: targets
+      - name: Judge the reference payload
+        run: uv run main/tools/ci.py judge --repo main --targets targets --out out/reports
+      - name: Upload the judge report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: numeric-reports
+          path: out
+          if-no-files-found: ignore
+          retention-days: 30
+
+  reference-write:
+    needs: [reference-plan, reference-judge]
+    if: always() && needs.reference-plan.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.reference-plan.outputs.main_sha }}
+          path: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: plan
+      - name: Download the judge report
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: numeric-reports
+          path: reports/numeric-reports
+      - name: Validate the report and write the reference record
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPP_MAIN_SHA: ${{ needs.reference-plan.outputs.main_sha }}
+        run: uv run main/tools/ci.py write-records --main main --plan plan --reports reports --work work

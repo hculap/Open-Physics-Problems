@@ -1,0 +1,54 @@
+name: Problem proposal
+description: Propose a problem family or an instance. A proposal without a verifier can enter the catalog.
+title: "Problem proposal: "
+labels: ["problem-proposal"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A problem accepts solutions only with a deterministic, cheap check: a numeric `verifier.py` or a
+        Lean statement. Without one it can enter the catalog as "open, not yet verifiable".
+        Adding a problem is one PR from the problem template; this issue is for discussing it first.
+  - type: input
+    id: name
+    attributes:
+      label: Problem
+      description: A short name, and the family id you suggest (lowercase letters, digits and hyphens).
+    validations:
+      required: true
+  - type: dropdown
+    id: track
+    attributes:
+      label: Track
+      options:
+        - numeric (an object checked by a verifier)
+        - formal (a Lean statement)
+        - catalog only (no check exists yet)
+    validations:
+      required: true
+  - type: textarea
+    id: statement
+    attributes:
+      label: Statement and object
+      description: What is optimized or proved, what a submission contains, units and equivalences.
+    validations:
+      required: true
+  - type: textarea
+    id: baseline
+    attributes:
+      label: Best known result and sources
+      description: The published value as printed, with its precision, and https links to the sources.
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: How a submission is checked
+      description: The verifier idea or the Lean statement, and who can review it.
+  - type: checkboxes
+    id: data
+    attributes:
+      label: Data
+      options:
+        - label: The source data may be used, and I have said how its authors ask to be cited.
+          required: true

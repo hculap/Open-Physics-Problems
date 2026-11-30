@@ -1,0 +1,466 @@
+"""tools/ci.py route checks: problem, formal-env, catalog, decision and platform (RULES 3.3, 6; W3)."""
+from __future__ import annotations
+
+import shutil
+
+import pytest
+import yaml
+from ci_helpers import (REPO, add_formal_family, ci, gate_api, make_pr, o, outputs, pr_env, review, solution_doc,
+                        solution_path, summary_text)
+
+POLICY = o.load_path_policy()
+SCI, LEAN_REV = "sci-rev", "lean-rev"
+
+
+def roster_with_reviewers(origin):
+    """A test roster (in the temporary repository only) with a scientific and a lean reviewer."""
+    p = origin.root / "contracts" / "roster.yaml"
+    doc = yaml.safe_load(p.read_text())
+    doc["people"] += [{"login": SCI, "roles": ["scientific"]}, {"login": LEAN_REV, "roles": ["lean"]}]
+    p.write_text(yaml.safe_dump(doc, sort_keys=False))
+
+
+def changes(pr):
+    return o.git_changes(pr.head, pr.base_sha, pr.head_sha)
+
+
+def problem_check(tmp_path, pr, reviews=None, run_tests=False, check_approvals=True):
+    ev = ci.load_event(pr_env(tmp_path, pr))
+    api = gate_api(pr, reviews=reviews or [])
+    return ci.problem_route_check(pr.base, pr.head, ev, changes(pr), POLICY, api, run_tests=run_tests,
+                                  check_approvals=check_approvals)
+
+
+def bump(text: str, to: int = 2) -> str:
+    return text.replace("\nversion: 1\n", f"\nversion: {to}\n", 1)
+
+
+SELFTEST_YAML = (REPO / "problems" / "selftest" / "problem.yaml").read_text()
+VERIFIER = (REPO / "problems" / "selftest" / "verifier.py").read_text()
+EXISTING = solution_doc(note="merged")
+EXISTING_PATH = solution_path(EXISTING, "carol")
+
+
+def with_solution(origin):
+    roster_with_reviewers(origin)
+    origin.write(EXISTING_PATH, EXISTING)
+
+
+# ---------------------------------------------------------------------------
+# problem route
+# ---------------------------------------------------------------------------
+
+@pytest.mark.W3
+@pytest.mark.req("R-A-143", "R-D-259")
+def test_a_verifier_change_without_a_version_bump_fails(tmp_path):
+    pr = make_pr(tmp_path, {"problems/selftest/verifier.py": VERIFIER + "\n# a change\n"}, prepare=with_solution)
+    oks, errors, _ = problem_check(tmp_path, pr, check_approvals=False)
+    assert any("`version` must increase (is 1)" in e for e in errors), errors
+
+
+@pytest.mark.W3
+@pytest.mark.req("R-A-143", "R-C-62")
+def test_a_versioned_verifier_change_passes_and_lists_every_result_to_reverify(tmp_path):
+    pr = make_pr(tmp_path, {"problems/selftest/verifier.py": VERIFIER + "\n# a change\n",
+                            "problems/selftest/problem.yaml": bump(SELFTEST_YAML)}, prepare=with_solution)
+    oks, errors, rv = problem_check(tmp_path, pr, check_approvals=False)
+    assert errors == [], errors
+    old_spec = o.spec_id(pr.base, "selftest/n-0002")
+    assert {"problem": "selftest/n-0002", "path": EXISTING_PATH, "sha256": o.sha256_id(EXISTING),
+            "old_spec_id": old_spec} in rv["results"]
+    assert any("4 instance(s) get a new spec_id" in x for x in oks), oks
+
+
+@pytest.mark.req("R-C-62")
+def test_a_text_only_change_keeps_the_spec_and_lists_nothing(tmp_path):
+    pr = make_pr(tmp_path, {"problems/selftest/statement.md": "# new wording\n"}, prepare=with_solution)
+    oks, errors, rv = problem_check(tmp_path, pr, check_approvals=False)
+    assert errors == [] and rv == {"results": [], "stale_references": []}
+    assert any("no hashed input changed" in x for x in oks)
+
+
+@pytest.mark.parametrize("files, why", [
+    ({"problems/selftest/helper.py": "x = 1\n"}, "the family root may hold only"),
+    ({"problems/selftest/problem.yaml": "id: selftest\n"}, "specification does not validate"),
+    ({"problems/selftest/problem.yaml": SELFTEST_YAML.replace("track: numeric", "track: formal")},
+     "specification does not validate"),
+])
+def test_problem_route_refusals(tmp_path, files, why):
+    pr = make_pr(tmp_path, files, prepare=with_solution)
+    _, errors, _ = problem_check(tmp_path, pr, check_approvals=False)
+    assert any(why in e for e in errors), errors
+
+
+def test_a_pr_may_not_remove_an_instance_or_delete_a_family(tmp_path):
+    no_six = SELFTEST_YAML.replace("  - id: n-0006\n    params: {n: 6}\n    kind: record\n    baseline: baselines/n-0006.yaml\n", "")
+    pr = make_pr(tmp_path, {"problems/selftest/problem.yaml": no_six}, prepare=with_solution)
+    _, errors, _ = problem_check(tmp_path, pr, check_approvals=False)
+    assert any("may not remove an instance (n-0006)" in e for e in errors), errors
+    files = {p.relative_to(REPO).as_posix(): None for p in (REPO / "problems" / "selftest").rglob("*")
+             if p.is_file() and "__pycache__" not in p.parts}
+    files[EXISTING_PATH] = None
+    pr = make_pr(tmp_path / "del", files, prepare=with_solution)
+    _, errors, _ = problem_check(tmp_path / "del", pr, check_approvals=False)
+    assert any("may not delete a family" in e for e in errors), errors
+
+
+@pytest.mark.W3
+@pytest.mark.parametrize("approvers, ok", [([], False), ([SCI], True), (["hculap"], False)])
+def test_a_numeric_family_change_needs_a_scientific_approval_on_the_head_commit(tmp_path, approvers, ok):
+    pr = make_pr(tmp_path, {"problems/selftest/statement.md": "# new\n"}, prepare=with_solution)
+    reviews = [review(u, "APPROVED", pr.head_sha) for u in approvers]
+    _, errors, _ = problem_check(tmp_path, pr, reviews=reviews)
+    assert (errors == []) is ok, errors
+    if not ok:
+        assert any("role `scientific`" in e for e in errors)
+
+
+def test_an_approval_on_an_older_commit_or_a_later_change_request_does_not_count(tmp_path):
+    pr = make_pr(tmp_path, {"problems/selftest/statement.md": "# new\n"}, prepare=with_solution)
+    _, errors, _ = problem_check(tmp_path, pr, reviews=[review(SCI, "APPROVED", pr.base_sha)])
+    assert any("role `scientific`" in e for e in errors)
+    _, errors, _ = problem_check(tmp_path, pr, reviews=[review(SCI, "APPROVED", pr.head_sha),
+                                                         review(SCI, "CHANGES_REQUESTED", pr.head_sha)])
+    assert any("role `scientific`" in e for e in errors)
+    _, errors, _ = problem_check(tmp_path, pr, reviews=[review(SCI, "APPROVED", pr.head_sha),
+                                                         review(SCI, "COMMENTED", pr.head_sha)])
+    assert errors == []
+
+
+def _formal_env(origin):
+    for rel in o.FORMAL_ENV_FILES:
+        origin.write(rel, f"{rel}\n")
+
+
+@pytest.mark.parametrize("approvers, ok", [([SCI], False), ([LEAN_REV], False), ([SCI, LEAN_REV], True)])
+def test_a_formal_family_change_needs_scientific_and_lean_approvals(tmp_path, approvers, ok):
+    def prepare(origin):
+        roster_with_reviewers(origin)
+        _formal_env(origin)
+        add_formal_family(origin)
+    pr = make_pr(tmp_path, {"problems/selftest-lean/statement.md": "# reworded\n"}, prepare=prepare)
+    reviews = [review(u, "APPROVED", pr.head_sha) for u in approvers]
+    _, errors, _ = problem_check(tmp_path, pr, reviews=reviews)
+    assert (errors == []) is ok, errors
+
+
+@pytest.mark.req("R-D-259")
+def test_editing_a_published_lean_statement_needs_a_new_version(tmp_path):
+    def prepare(origin):
+        roster_with_reviewers(origin)
+        _formal_env(origin)
+        add_formal_family(origin)
+    pr = make_pr(tmp_path, {"problems/selftest-lean/Challenge.lean": "theorem warmup : 1 = 1 := by sorry\n"},
+                 prepare=prepare)
+    _, errors, _ = problem_check(tmp_path, pr, check_approvals=False)
+    assert any("`version` must increase" in e for e in errors), errors
+
+
+def _tests_repo(origin, passing: bool):
+    roster_with_reviewers(origin)
+    shutil.copy(REPO / "pyproject.toml", origin.root / "pyproject.toml")
+    shutil.copy(REPO / "uv.lock", origin.root / "uv.lock")
+    src, dst = origin.root / "problems" / "selftest", origin.root / "problems" / "pubfam"
+    shutil.copytree(src, dst)
+    shutil.rmtree(dst / "tests")
+    (dst / "problem.yaml").write_text((dst / "problem.yaml").read_text().replace("id: selftest", "id: pubfam"))
+
+
+@pytest.mark.req("R-A-100")
+@pytest.mark.parametrize("passing", [True, False])
+def test_the_family_tests_run_and_gate_the_problem_route(tmp_path, passing):
+    body = "def test_family():\n    assert True\n" if passing else "def test_family():\n    assert False\n"
+    pr = make_pr(tmp_path, {"problems/pubfam/tests/test_pubfam.py": body}, prepare=lambda r: _tests_repo(r, passing))
+    oks, errors, _ = problem_check(tmp_path, pr, run_tests=True, check_approvals=False)
+    if passing:
+        assert errors == [] and any("family tests exit 0" in x for x in oks), errors
+    else:
+        assert any("family tests exit 1" in e for e in errors), errors
+
+
+@pytest.mark.req("R-A-100")
+def test_a_numeric_family_without_tests_fails(tmp_path):
+    pr = make_pr(tmp_path, {"problems/pubfam/statement.md": "# x\n"}, prepare=lambda r: _tests_repo(r, True))
+    _, errors, _ = problem_check(tmp_path, pr, run_tests=True, check_approvals=False)
+    assert any("needs tests/" in e for e in errors), errors
+
+
+def test_the_problem_checks_refuse_to_run_pr_tests_next_to_a_token(tmp_path):
+    pr = make_pr(tmp_path, {"problems/selftest/statement.md": "# new\n"}, prepare=with_solution)
+    env = pr_env(tmp_path, pr, extra={"GH_TOKEN": "t"})
+    rc = ci.main(["problem-checks", "--base", str(pr.base), "--head", str(pr.head), "--out", str(tmp_path / "o")],
+                 api=gate_api(pr), env=env)
+    assert rc == 1 and "without a token" in summary_text(env)
+
+
+def test_the_problem_checks_job_writes_the_reverify_list(tmp_path):
+    pr = make_pr(tmp_path, {"problems/selftest/verifier.py": VERIFIER + "\n# c\n",
+                            "problems/selftest/problem.yaml": bump(SELFTEST_YAML)}, prepare=with_solution)
+    env = pr_env(tmp_path, pr)
+    out = tmp_path / "o"
+    rc = ci.main(["problem-checks", "--base", str(pr.base), "--head", str(pr.head), "--out", str(out),
+                  "--no-tests"], api=gate_api(pr, reviews=[review(SCI, "APPROVED", pr.head_sha)]), env=env)
+    assert rc == 0, summary_text(env)
+    assert (out / "reverify.json").is_file() and EXISTING_PATH in summary_text(env)
+
+
+# ---------------------------------------------------------------------------
+# formal-env route (fails closed until the Lean judge is on main)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.req("R-C-66")
+def test_a_formal_env_change_fails_closed_and_lists_every_formal_result(tmp_path):
+    def prepare(origin):
+        roster_with_reviewers(origin)
+        _formal_env(origin)
+        add_formal_family(origin)
+        origin.write("problems/selftest-lean/solutions/v1/dave.lean", "x\n")
+    pr = make_pr(tmp_path, {"formal/lean-toolchain": "leanprover/lean4:v9\n"}, prepare=prepare)
+    env = pr_env(tmp_path, pr)
+    out = tmp_path / "o"
+    rc = ci.main(["formal-env-checks", "--base", str(pr.base), "--head", str(pr.head), "--out", str(out)],
+                 api=gate_api(pr, reviews=[review(LEAN_REV, "APPROVED", pr.head_sha)]), env=env)
+    text = summary_text(env)
+    assert rc == 1 and "formal track browse-only" in text
+    import json
+    rv = json.loads((out / "reverify.json").read_text())
+    assert [r["path"] for r in rv["results"]] == ["problems/selftest-lean/solutions/v1/dave.lean"]
+
+
+# ---------------------------------------------------------------------------
+# catalog route
+# ---------------------------------------------------------------------------
+
+def catalog_entry(cid="lieb-conjecture", sources=("https://arxiv.org/abs/1234.5678",), **kw):
+    doc = {"id": cid, "title": "A catalog entry", "kind": "unverifiable", "fields": ["mathematical-physics"],
+           "state": "draft", "status": "open", "summary": "An open problem with no verifier yet.",
+           "sources": list(sources), "verifiable_slice": "No checkable slice is known yet.",
+           "status_checked": "2026-11-20", "added_by": "alice"}
+    doc.update(kw)
+    return yaml.safe_dump(doc, sort_keys=False)
+
+
+def catalog_check(tmp_path, files, prepare=None):
+    pr = make_pr(tmp_path, files, prepare=prepare)
+    ev = ci.load_event(pr_env(tmp_path, pr))
+    return ci.catalog_route_check(pr.head, ev, changes(pr), POLICY)
+
+
+@pytest.mark.W3
+def test_a_valid_catalog_entry_passes(tmp_path):
+    oks, errors = catalog_check(tmp_path, {"catalog/lieb-conjecture.yaml": catalog_entry()})
+    assert errors == [] and oks
+
+
+@pytest.mark.W3
+@pytest.mark.parametrize("files, prepare, why", [
+    ({"catalog/a.yaml": catalog_entry(cid="b")}, None, "id must equal the file name"),
+    ({"catalog/a.yaml": catalog_entry(cid="a", sources=["http://example.org/x"])}, None, "catalog schema"),
+    ({"catalog/a.yaml": catalog_entry(cid="a", sources=["https://user@example.org/x"])}, None, "well-formed https"),
+    ({"catalog/a.yaml": catalog_entry(cid="a", sources=["https://localhost/x"])}, None, "well-formed https"),
+    ({"catalog/a.yaml": catalog_entry(cid="a", kind="record")}, None, "catalog schema"),
+    ({"catalog/a.yaml": "id: a\n"}, None, "catalog schema"),
+    ({"catalog/A b.yaml": catalog_entry(cid="a")}, None, "catalog/<id>.yaml"),
+])
+def test_catalog_refusals(tmp_path, files, prepare, why):
+    _, errors = catalog_check(tmp_path, files, prepare)
+    assert any(why in e for e in errors), errors
+
+
+def test_a_catalog_id_must_be_unique(tmp_path):
+    def prepare(origin):
+        origin.write("catalog/first.yaml", catalog_entry(cid="first"))
+    # a second file whose id collides is caught even though its own name differs
+    _, errors = catalog_check(tmp_path, {"catalog/second.yaml": catalog_entry(cid="first")}, prepare)
+    assert any("not unique" in e for e in errors) and any("equal the file name" in e for e in errors), errors
+
+
+# ---------------------------------------------------------------------------
+# decision route (RULES 3.3)
+# ---------------------------------------------------------------------------
+
+SUB = solution_doc(note="decided")
+SUB_PATH = solution_path(SUB, "carol")
+SUB_HEX = o.sha256_hex(SUB)
+DEC_PATH = f"decisions/selftest/n-0002/{SUB_HEX}.yaml"
+
+
+def entry(kind="literature-confirmed", reviewer=SCI, **kw):
+    e = {"kind": kind, "date": "2026-11-21", "reviewer": reviewer, "reason": "matches the literature value"}
+    e.update(kw)
+    return e
+
+
+def decision(entries, problem="selftest/n-0002", sub=f"sha256:{SUB_HEX}"):
+    return yaml.safe_dump({"problem": problem, "submission_sha256": sub, "entries": entries}, sort_keys=False)
+
+
+def dec_prepare(existing=None):
+    def prepare(origin):
+        roster_with_reviewers(origin)
+        origin.write(SUB_PATH, SUB)
+        if existing is not None:
+            origin.write(DEC_PATH, existing)
+    return prepare
+
+
+def record_name(path: str, run: str = "gh-1-1") -> str:
+    """A records-branch file name for the result at `path` (its 12-hex path discriminator, RULES 3.2)."""
+    return f"records/selftest/n-0002/{SUB_HEX}/{'a' * 64}.{run}.{o.sha256_hex(path.encode())[:12]}.json"
+
+
+RECORDS = {record_name(SUB_PATH): b"{}\n"}
+COPY_PATH = solution_path(SUB, "dave")            # the same bytes at a second path
+
+
+def decision_check(tmp_path, files, existing=None, approvers=(SCI,), records=RECORDS):
+    pr = make_pr(tmp_path, files, prepare=dec_prepare(existing), records=records)
+    ev = ci.load_event(pr_env(tmp_path, pr))
+    api = gate_api(pr, reviews=[review(u, "APPROVED", pr.head_sha) for u in approvers])
+    return ci.decision_route_check(pr.base, pr.head, ev, changes(pr), POLICY, api)
+
+
+@pytest.mark.W3
+def test_a_valid_decision_passes(tmp_path):
+    oks, errors = decision_check(tmp_path, {DEC_PATH: decision([entry()])})
+    assert errors == [], errors
+    assert any("approved this head commit" in x for x in oks)
+
+
+@pytest.mark.W3
+def test_decisions_are_append_only(tmp_path):
+    first = decision([entry()])
+    oks, errors = decision_check(tmp_path, {DEC_PATH: decision([entry(), entry(kind="revocation", reviewer="hculap",
+                                                                           reason="verifier bug")])},
+                                 existing=first, approvers=(SCI, "hculap"))
+    assert errors == [], errors
+    edited = decision([entry(reason="a different reason"), entry()])
+    _, errors = decision_check(tmp_path / "e", {DEC_PATH: edited}, existing=first)
+    assert any("append-only" in e for e in errors), errors
+
+
+@pytest.mark.parametrize("files, why", [
+    ({f"decisions/selftest/n-0002/{'c' * 64}.yaml": decision([entry()], sub="sha256:" + "c" * 64)},
+     "no solution file on main has that sha256"),
+    ({DEC_PATH: decision([entry()], problem="selftest/n-0003")}, "must match its path"),
+    ({DEC_PATH: decision([entry()], sub="sha256:" + "d" * 64)}, "must match its path"),
+    ({"decisions/selftest/n-0002/notes.yaml": decision([entry()])}, "decision files live at"),
+    ({DEC_PATH: decision([entry(kind="bug-credit", reviewer="hculap")])}, "decision schema"),
+    ({DEC_PATH: decision([entry(path="problems/selftest/solutions/n-0002/carol/2026-11-20-0000000.json")])},
+     "names a path that does not hold that submission"),
+    ({"decisions/selftest/n-0002/instance.yaml": decision([entry(kind="correction", reviewer="hculap",
+                                                                  path=SUB_PATH)], sub=None)},
+     "decision schema: entries/0/path"),
+    ({"decisions/selftest/n-0002/instance.yaml": decision([entry()], sub=None)},   # literature-confirmed
+     "decision schema: entries/0/kind"),
+    ({"decisions/nosuch/n-0002/instance.yaml": decision([entry(kind="correction", reviewer="hculap")],
+                                                        problem="nosuch/n-0002", sub=None)},
+     "does not exist on main"),
+])
+def test_decision_refusals(tmp_path, files, why):
+    _, errors = decision_check(tmp_path, files, approvers=(SCI, "hculap"))
+    assert any(why in e for e in errors), errors
+
+
+def test_a_decision_with_a_path_naming_the_submission_passes(tmp_path):
+    _, errors = decision_check(tmp_path, {DEC_PATH: decision([entry(path=SUB_PATH)])})
+    assert errors == [], errors
+
+
+def with_copy(existing=None):
+    inner = dec_prepare(existing)
+
+    def prepare(origin):
+        inner(origin)
+        origin.write(COPY_PATH, SUB)
+    return prepare
+
+
+def test_a_path_bound_entry_needs_a_record_for_that_path(tmp_path):
+    """RULES 3.3/6: the entry references the result at its path; a record for the same bytes at
+    another path is not that result's record."""
+    pr = make_pr(tmp_path, {DEC_PATH: decision([entry(kind="revocation", reviewer="hculap", path=COPY_PATH)])},
+                 prepare=with_copy(), records=RECORDS)
+    api = gate_api(pr, reviews=[review("hculap", "APPROVED", pr.head_sha)])
+    _, errors = ci.decision_route_check(pr.base, pr.head, ci.load_event(pr_env(tmp_path, pr)), changes(pr), POLICY, api)
+    assert any(f"names {COPY_PATH}, which has no record" in e for e in errors), errors
+    pr = make_pr(tmp_path / "b", {DEC_PATH: decision([entry(kind="revocation", reviewer="hculap", path=COPY_PATH)])},
+                 prepare=with_copy(), records={**RECORDS, record_name(COPY_PATH, "gh-2-1"): b"{}\n"})
+    api = gate_api(pr, reviews=[review("hculap", "APPROVED", pr.head_sha)])
+    oks, errors = ci.decision_route_check(pr.base, pr.head, ci.load_event(pr_env(tmp_path / "b", pr)), changes(pr),
+                                          POLICY, api)
+    assert errors == [], errors
+    # oppcore.is_revoked: the path-bound revocation takes out only that path
+    assert f"{DEC_PATH}: after this PR, {COPY_PATH} is revoked" in oks
+    assert f"{DEC_PATH}: after this PR, {SUB_PATH} is not revoked" in oks
+
+
+def test_a_null_path_entry_applies_to_every_copy(tmp_path):
+    pr = make_pr(tmp_path, {DEC_PATH: decision([entry(kind="revocation", reviewer="hculap")])},
+                 prepare=with_copy(), records=RECORDS)
+    api = gate_api(pr, reviews=[review("hculap", "APPROVED", pr.head_sha)])
+    oks, errors = ci.decision_route_check(pr.base, pr.head, ci.load_event(pr_env(tmp_path, pr)), changes(pr), POLICY, api)
+    assert errors == [], errors
+    assert f"{DEC_PATH}: after this PR, {COPY_PATH} is revoked" in oks
+    assert f"{DEC_PATH}: after this PR, {SUB_PATH} is revoked" in oks
+
+
+def test_a_decision_needs_a_record_on_the_records_branch(tmp_path):
+    _, errors = decision_check(tmp_path, {DEC_PATH: decision([entry()])}, records=None)
+    assert any("no record for that submission" in e for e in errors), errors
+
+
+@pytest.mark.parametrize("reviewer, approvers, why", [
+    ("hculap", ("hculap",), "role `scientific`"),        # a maintainer is not a scientific reviewer
+    ("nobody", ("nobody",), "role `scientific`"),
+    (SCI, (), "has not approved this head commit"),
+])
+def test_named_reviewers_need_the_role_and_an_approval(tmp_path, reviewer, approvers, why):
+    _, errors = decision_check(tmp_path, {DEC_PATH: decision([entry(reviewer=reviewer)])}, approvers=approvers)
+    assert any(why in e for e in errors), errors
+
+
+def test_a_decision_file_may_not_be_deleted(tmp_path):
+    _, errors = decision_check(tmp_path, {DEC_PATH: None}, existing=decision([entry()]))
+    assert any("never deleted" in e for e in errors), errors
+
+
+# ---------------------------------------------------------------------------
+# platform route
+# ---------------------------------------------------------------------------
+
+BAD_WORKFLOW = """name: bad
+on: pull_request_target
+permissions: write-all
+jobs:
+  x:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ github.event.pull_request.title }}
+"""
+
+
+@pytest.mark.W3
+@pytest.mark.parametrize("workflow, ok", [(None, True), (BAD_WORKFLOW, False)])
+def test_platform_checks_scan_the_pr_workflows_with_mains_scanner(tmp_path, workflow, ok):
+    def prepare(origin):
+        shutil.copytree(REPO / "tools" / "dev" / "checks", origin.root / "tools" / "dev" / "checks",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+    files = {"tools/new_tool.py": "print('hello')\n"}
+    if workflow:
+        files[".github/workflows/bad.yml"] = workflow
+    pr = make_pr(tmp_path, files, prepare=prepare)
+    env = pr_env(tmp_path, pr)
+    rc = ci.main(["platform-checks", "--base", str(pr.base), "--head", str(pr.head), "--no-tests"], env=env)
+    text = summary_text(env)
+    assert (rc == 0) is ok, text
+    if not ok:
+        assert "FAIL: W6 scan of the PR's workflows" in text and "exit 1" in text
+
+
+def test_platform_checks_refuse_to_run_pr_code_next_to_a_token(tmp_path):
+    pr = make_pr(tmp_path, {"tools/x.py": "pass\n"})
+    env = pr_env(tmp_path, pr, extra={"GH_TOKEN": "t"})
+    rc = ci.main(["platform-checks", "--base", str(pr.base), "--head", str(pr.head)], env=env)
+    assert rc == 1 and "without a token" in summary_text(env)
+    assert outputs(env) == {}
