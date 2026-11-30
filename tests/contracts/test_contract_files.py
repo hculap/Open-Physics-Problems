@@ -415,6 +415,11 @@ def test_a_formal_problem_is_one_instance_named_by_its_statement_version():
 # Single source (R-E-32): no consumer shadows oppcore, reads a schema itself, or lists an enum
 # ---------------------------------------------------------------------------
 
+def contract_ids() -> dict[str, str]:
+    """{contract id: oppcore constant name} for the ids oppcore names (CONTRACT_*)."""
+    return {v: k for k, v in vars(o).items() if k.startswith("CONTRACT_") and isinstance(v, str)}
+
+
 def single_source_problems(sources: dict[str, str]) -> list[str]:
     """Places where a consumer redefines oppcore, lists a frozen enum, or reads a schema itself."""
     core = {n.name for n in ast.parse((REPO / "tools/oppcore.py").read_text(encoding="utf-8")).body
@@ -422,6 +427,7 @@ def single_source_problems(sources: dict[str, str]) -> list[str]:
     enums = {"OUTCOMES": set(o.OUTCOMES), "PUBLICATION_STATES": set(o.PUBLICATION_STATES),
              "SCIENTIFIC_STATUSES": set(o.SCIENTIFIC_STATUSES), "LITERATURE_CLAIMS": set(o.LITERATURE_CLAIMS),
              "GROUPS": set(o.GROUPS)}
+    ids = contract_ids()
     problems = []
     for module, text in sources.items():
         tree = ast.parse(text)
@@ -436,6 +442,9 @@ def single_source_problems(sources: dict[str, str]) -> list[str]:
                 for name, s in enums.items():
                     if vals == s:
                         problems.append(f"{module}:{n.lineno}: a literal copy of oppcore.{name}")
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value in ids:
+                problems.append(f"{module}:{n.lineno}: spells out the contract id {n.value} "
+                                f"(oppcore.{ids[n.value]})")
             if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value.endswith(".schema.json") \
                     and "/" in n.value:
                 problems.append(f"{module}:{n.lineno}: names a schema file path ({n.value})")
@@ -445,11 +454,23 @@ def single_source_problems(sources: dict[str, str]) -> list[str]:
     return problems
 
 
+@pytest.mark.req("R-E-32", "R-E-162")
 def test_no_consumer_shadows_oppcore_reads_a_schema_itself_or_lists_a_frozen_enum():
-    """The checkable half of R-E-32. The row stays open: four contract ids are still written as
-    literals outside oppcore (see the trace-coverage report)."""
+    """The checkable half of R-E-32: no consumer redefines oppcore, lists a frozen enum, reads a schema
+    itself, or spells out a contract id that oppcore names. build_index.py still names its own two
+    (opp-index/1, opp-problems/1); oppcore takes them over with the site slice."""
     found = single_source_problems({m: (REPO / "tools" / m).read_text(encoding="utf-8") for m in CONSUMERS})
     assert not found, "\n".join(found)
+
+
+@pytest.mark.req("R-E-32")
+def test_each_contract_id_oppcore_names_is_a_schemas_own():
+    """oppcore's CONTRACT_* constants are the `contract` const of a schema under contracts/schemas."""
+    consts = {d["properties"]["contract"].get("const") for d in schema_docs().values()
+              if isinstance(d.get("properties", {}).get("contract"), dict)}
+    ids = contract_ids()
+    assert {"opp-record/1", "opp-judge-output/1", "opp-receipt/1"} <= set(ids)
+    assert set(ids) <= consts, sorted(set(ids) - consts)
 
 
 @pytest.mark.parametrize("text, why", [
@@ -458,6 +479,8 @@ def test_no_consumer_shadows_oppcore_reads_a_schema_itself_or_lists_a_frozen_enu
     ("import oppcore as o\nOUT = ('accepted', 'rejected', 'error', 'inconclusive')\n", "copy of oppcore.OUTCOMES"),
     ("import oppcore as o\nP = 'contracts/schemas/record.schema.json'\n", "names a schema file path"),
     ("import oppcore as o\nP = ROOT / 'contracts' / 'schemas'\n", "builds a path into contracts/schemas"),
+    ("import oppcore as o\nC = 'opp-record/1'\n", "spells out the contract id opp-record/1 (oppcore.CONTRACT_RECORD)"),
+    ("import oppcore as o\nd = {'contract': 'opp-judge-output/1'}\n", "spells out the contract id opp-judge-output/1"),
 ])
 def test_the_single_source_scan_finds_a_planted_copy(text, why):
     [msg] = single_source_problems({"planted.py": text})
