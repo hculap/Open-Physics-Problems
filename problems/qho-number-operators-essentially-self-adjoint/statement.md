@@ -48,4 +48,4 @@ The statement stays `provisional` until a Lean reviewer completes the semantic r
 
 - the definition of `Q.numberOperator i` (domain `SchwartzSubmodule d`) and of `Q.HS` at the pinned commit;
 - the reading of "the number operators" as one statement for every index `i : Fin d`, and the case `d = 0`, where `Fin 0` is empty;
-- the cited result the reviewer compares it with, which the upstream file does not name.
+- the cited result the reviewer compares it with: the references section of `NumberOperator.lean` reads "* None.", and `Operators/Unbounded.lean`, which defines `IsEssentiallySelfAdjoint`, cites Reed and Simon, *Methods of Modern Mathematical Physics*, Vol. I, and Schmüdgen, *Unbounded Self-Adjoint Operators on Hilbert Space*.

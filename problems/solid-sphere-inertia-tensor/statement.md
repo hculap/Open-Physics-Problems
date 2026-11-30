@@ -1,4 +1,4 @@
-# The inertia tensor of a uniform solid sphere
+# The inertia tensor of a solid sphere
 
 **Draft formal challenge.** The family is `state: draft` and its statement is `review: provisional`: no Lean reviewer and no scientific reviewer has read it yet, and it accepts no submissions until a maintainer publishes it (`contracts/RULES.md` 6). It was transcribed by an agent from the Physlib to-do list; its shortlist entry is `solid-sphere-inertia-tensor` in `formal/SHORTLIST.yaml`. The group is Known result · formalize.
 
@@ -47,6 +47,6 @@ The time limit is 600 seconds and every process has at most 7 GB of memory; a ru
 
 The statement stays `provisional` until a Lean reviewer completes the semantic review (PRD "Admitting a problem"): its assumptions, domains and definitions, a check that it is not vacuously true, and a comparison with the cited result. Points to read for this statement:
 
-- the definitions of `RigidBody`, `RigidBody.solidSphere` (the mass distribution over `Metric.closedBall 0 R` in `Space 3`) and `RigidBody.inertiaTensor` at the pinned commit;
-- how the elaborated right-hand side reads: `m.1` and `R.1` are the real values of the `ℝ≥0` arguments and `1` is the identity matrix of size 3;
+- the definitions of `RigidBody`, `RigidBody.solidSphere` (line 28, which integrates over `Metric.closedBall (0 : Space d) R` with the factor `m / volume.real (Metric.closedBall (0 : Space d) R)`) and `RigidBody.inertiaTensor` (a `Matrix (Fin d) (Fin d) ℝ`) at the pinned commit;
+- how the elaborated right-hand side reads: `m.1` and `R.1` are the real values of the `ℝ≥0` arguments, and `1` is the identity of `Matrix (Fin 3) (Fin 3) ℝ`;
 - the cited result the reviewer compares it with, which the upstream file does not name.

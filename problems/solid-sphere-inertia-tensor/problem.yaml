@@ -1,5 +1,5 @@
 id: solid-sphere-inertia-tensor
-title: "The inertia tensor of a uniform solid sphere"
+title: "The inertia tensor of a solid sphere"
 kind: formalize           # Known result · formalize (PRD "Families": Physlib to-do list)
 track: formal
 objective: satisfy

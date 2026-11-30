@@ -49,5 +49,5 @@ The time limit is 600 seconds and every process has at most 7 GB of memory; a ru
 The statement stays `provisional` until a Lean reviewer completes the semantic review (PRD "Admitting a problem"): its assumptions, domains and definitions, a check that it is not vacuously true, and a comparison with the cited result. Points to read for this statement:
 
 - the domain that `Q.hamiltonian` carries at the pinned commit (it is the sum of two `LinearPMap`s, `Q.kineticOperator` and `Q.potentialOperator`), and whether essential self-adjointness on that domain is what the informal lemma means;
-- the structure `QuantumMechanics.HarmonicOscillator d` (mass `m` and frequencies `ω`, both positive) and the case `d = 0`;
-- the cited result the reviewer compares it with, which the upstream file does not name.
+- the structure `QuantumMechanics.HarmonicOscillator d` (`Basic.lean`, line 59: a mass `m` with `hm : 0 < m` and natural frequencies `ω : Fin d → ℝ` with `hω : ∀ i, 0 < ω i`) and the case `d = 0`;
+- the cited result the reviewer compares it with: the references section of `Basic.lean` reads "* None.", and `Operators/Unbounded.lean`, which defines `IsEssentiallySelfAdjoint`, cites Reed and Simon, *Methods of Modern Mathematical Physics*, Vol. I, and Schmüdgen, *Unbounded Self-Adjoint Operators on Hilbert Space*.
