@@ -562,16 +562,15 @@ def leaderboard_doc(main_sha: str, records_sha: str, lb_instances: list[dict], p
             "verifiers": 0, "statements": 0, "bugs": 0, "catalog": 0, "originals": 0, "improvements": 0}
     # D-031 as amended by D-039 (a) and D-047, over the in-effect results of ranked instances: alice
     # names the literature and set a record (an improvement: every declared derivation is one), kim
-    # set a record naming nothing (an original), and on the object and formalize instances every
-    # result counts (nina, lena, mike: originals). bob (no record over alice's) and ivan (stale
+    # set a record naming nothing (an original), and on the object instance the first correct
+    # result counts (nina: an original, RULES 5.7). bob (no record over alice's) and ivan (stale
     # reference, so no record) are on record instances and set none, so they count in no ranking
-    # (D-047); hank is a copy (neither, D-033), judy is a warm-up and the self-test results are not
-    # counted
+    # (D-047); hank is a copy (neither, D-033), judy is a warm-up, lena and mike proved a statement
+    # that is still provisional (no credit before it is reviewed, PRD L252), and the self-test
+    # results are not counted
     people = [{"login": "alice", **zero, "records_held": 1, "records_set": 1, "improvements": 1},
               {"login": "kim", **zero, "records_held": 1, "records_set": 1, "originals": 1},
               {"login": "nina", **zero, "open_resolved": 1, "originals": 1},
-              {"login": "lena", **zero, "originals": 1},
-              {"login": "mike", **zero, "originals": 1},
               {"login": "fixture-proposer", **zero, "problems": 3},
               {"login": "fixture-verifier", **zero, "verifiers": 2},
               {"login": "fixture-curator", **zero, "catalog": 2},

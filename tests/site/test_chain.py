@@ -64,6 +64,17 @@ def _check_pages(index: dict[str, bytes], site) -> dict:
     for page in (p for p in site.files if p.startswith("p/") and p.endswith(".html")):
         labelled = LABEL in Doc(site.text(page)).text
         assert labelled == any(page.startswith(f"p/{fam}/") for fam in selftest), page
+    # CONF3-02: the "original" and "improvement" labels on the pages sum to the index's counts;
+    # every other result is labelled "unranked"
+    labels: dict[str, dict[str, int]] = {}
+    for inst in lb["instances"]:
+        for login, _status, kind in _results_on_page(site, inst["id"]):
+            assert kind in ("original", "improvement", "unranked"), (inst["id"], login, kind)
+            if kind != "unranked":
+                row = labels.setdefault(login, {"originals": 0, "improvements": 0})
+                row[kind + "s"] += 1
+    assert labels == {p["login"]: {"originals": p["originals"], "improvements": p["improvements"]}
+                      for p in lb["people"] if p["originals"] or p["improvements"]}
     return lb
 
 
@@ -105,13 +116,15 @@ def test_a_scaled_pair_chains_through_both_builders(tmp_path):
     for inst in insts:
         # every later result improves on the one before it: the last one holds the record. With no
         # baseline the first result seeds the frontier without setting a record (RULES 5.4.2,
-        # D-015), so on this minimize instance it counts as neither (D-047)
+        # D-015). These are self-test instances, so no result counts in any ranking, the record
+        # setters included (CONF3-02): every result shows the neutral label
         assert inst["record"]["login"] == "scale-user-3"
         assert [r["sets_record"] for r in inst["results"]] == [False, True, True]
         shown = _results_on_page(site, inst["id"])
         assert sorted(shown) == [("scale-user-1", "in-effect", "unranked"),
-                                 ("scale-user-2", "in-effect", "improvement"),
-                                 ("scale-user-3", "in-effect", "improvement")], inst["id"]
+                                 ("scale-user-2", "in-effect", "unranked"),
+                                 ("scale-user-3", "in-effect", "unranked")], inst["id"]
+        assert site.text(f"p/{inst['id']}/index.html").count('data-origin-reason="self-test"') == 3
     # self-test style: built, never listed, counted or ranked
     problems = json.loads(index["problems.json"])
     assert problems["problems"] == [] and problems["counts"]["instances"] == 0
