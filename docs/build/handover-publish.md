@@ -116,6 +116,9 @@ These need a person. Each needs a decision file next to the change, in the same 
    - `state: reviewed` on a family, or under `instances[]` for one instance;
    - `statement.review: reviewed`;
    - or, in `catalog/<entry>.yaml`, `state: reviewed` or `status: resolved`.
+
+   An earlier `published_by` block may stay. On `reviewed` it means nothing: the item counts as read by a
+   person and carries no "Not reviewed by a person" label (D-043).
 3. Append one entry to the decision file. Create the file if it does not exist. Never edit or remove
    an earlier entry: the entries on `main` must stay an exact prefix.
 4. Every person named as `reviewer` in a new entry approves the PR's head commit, and approves again
