@@ -1673,7 +1673,9 @@ def setup_lean(repo: Path, a, line, problems: list) -> None:
         offer_toolchain(repo, jl, lean_dir, version, install=False, why=None if not a.yes else "free disk first")
     prefetch_plan = ("the trusted prefetch (tools/judge_lean.py prefetch), before any solution file exists: it "
                      "fetches the pinned packages and the prebuilt Mathlib cache into formal/.lake (most of the "
-                     "10 GB) and builds each formal challenge once, so Mathlib is never compiled here")
+                     "10 GB), keeps about 0.5 GB of downloaded cache files in your user cache folder "
+                     "($XDG_CACHE_HOME, by default ~/.cache: mathlib/ and lake/), and builds each formal challenge "
+                     "once, so Mathlib is never compiled here")
     if lake_why is not None:
         if not a.yes and source in ("none", "on PATH"):
             print(f"would then run {prefetch_plan}")

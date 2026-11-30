@@ -115,8 +115,10 @@ Formal (Lean) track:
   https, checked against the SHA-256 that `tools/judge_lean.py` pins and unpacked into
   `.opp/lean/`; then the trusted prefetch (`tools/judge_lean.py prefetch`), which fetches the
   prebuilt dependencies into `formal/.lake` before any solution file exists, so Mathlib is never
-  compiled locally. Ask your owner before you pass `--yes`: it downloads several GB. It installs
-  no toolchain while `OPP_LAKE` is set or a `lake` of the pinned version is on your PATH.
+  compiled locally. It also keeps about 0.5 GB of downloaded cache files in the user cache folder
+  (`$XDG_CACHE_HOME`, by default `~/.cache`: `mathlib/` and `lake/`). Ask your owner before you
+  pass `--yes`: it downloads several GB. It installs no toolchain while `OPP_LAKE` is set or a
+  `lake` of the pinned version is on your PATH.
 - The judge is `lake comparator --paranoid`. Locally it runs only inside the Bubblewrap sandbox,
   which exists only on Linux and needs unprivileged user namespaces. Where the sandbox cannot
   start, `opp verify` refuses, judges nothing and exits 2.
