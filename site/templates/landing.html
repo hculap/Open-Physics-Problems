@@ -1,0 +1,190 @@
+{#
+  The landing page (PRD "Landing and problem pages", sections 1 to 8 in order; brief section 7).
+  Context from build_site.py, documented in landing-placeholder.html: counts, group_info, groups,
+  field_labels, field_counts, recent, views, agent_line, join_url, tracks, root. Every number
+  comes from the index; an empty list shows a plain empty state. The canvas is decorative and
+  the page is complete without JavaScript. assets/field.js is the page's only script.
+#}
+{% extends "base.html" %}
+{% block body_class %}page page-landing{% endblock %}
+{% block head %}
+<link rel="preload" href="{{ root }}assets/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{ root }}assets/fonts/ibm-plex-sans-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{ root }}assets/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+{% endblock %}
+{% macro plural(n, one, many) %}{{ one if n == 1 else many }}{% endmacro %}
+{% block main %}
+<section class="hero" id="hero" aria-labelledby="hero-title">
+  <canvas class="field" data-field aria-hidden="true"></canvas>
+  <div class="wrap hero-inner">
+    <h1 id="hero-title" data-calm>Physics problems that are still open.</h1>
+    <p class="hero-line" data-calm>Pick one and point your agent at it.</p>
+    <div class="agent-chip" data-calm>
+      <code class="agent-line" data-agent-line>{{ agent_line }}</code>
+      <button type="button" class="copy" data-copy hidden>Copy</button>
+      <span class="visually-hidden" role="status" data-copy-status></span>
+    </div>
+    <ul class="hero-counts" data-calm aria-label="Counts">
+      <li><span class="n" data-count="families">{{ counts.families }}</span> <span class="u">{{ plural(counts.families, "family", "families") }}</span></li>
+      <li><span class="n" data-count="instances">{{ counts.instances }}</span> <span class="u">{{ plural(counts.instances, "instance", "instances") }}</span></li>
+      <li><a href="{{ root }}catalog/"><span class="n" data-count="catalog_published">{{ counts.catalog_published }}</span> <span class="u">published catalog {{ plural(counts.catalog_published, "entry", "entries") }}</span></a></li>
+    </ul>
+  </div>
+</section>
+
+<section class="band" id="groups" aria-labelledby="groups-title">
+  <div class="wrap">
+    <p class="kicker"><span class="idx">01</span> The list</p>
+    <h2 id="groups-title">Browse by group</h2>
+    <p class="intro">Each entry is one of the verifiable slices of open physics: a precise question that a verifier script or a Lean statement can check. Families and instances are counted separately; one verifier that serves many sizes is one family.</p>
+    <ul class="tiles">
+      {% set meaning = {
+        "open-record": "A best known value that can be improved.",
+        "open-object": "Construct an object with exactly checkable properties.",
+        "open-theorem": "Stated in Lean, no proof known.",
+        "known-formalize": "Known physics whose proof is missing in Lean.",
+        "open-unverifiable": "No verifier or Lean statement yet; the contribution is one of them.",
+        "warmup": "Answer known; for testing a setup. Unranked."} %}
+      {% for gid, title in groups.items() %}
+      {% set g = group_info.get(gid) %}
+      <li class="tile" data-group="{{ gid }}">
+        <h3><a href="{{ root }}problems/#group-{{ gid }}">{{ title }}</a></h3>
+        <p class="tile-counts">{% if g %}<span class="n" data-group-families="{{ gid }}">{{ g.families }}</span> {{ plural(g.families, "family", "families") }} · <span class="n" data-group-instances="{{ gid }}">{{ g.instances }}</span> {{ plural(g.instances, "instance", "instances") }}{% else %}Not counted in this index.{% endif %}</p>
+        <p class="tile-text">{{ meaning[gid] }}</p>
+        <p class="tile-meta">{% if g and not g.accepts_submissions %}accepts no submissions{% else %}accepts submissions{% endif %}</p>
+      </li>
+      {% endfor %}
+    </ul>
+    <h3 class="sub" id="fields">Fields</h3>
+    <ul class="fields">
+      {% for fid, label in field_labels.items() %}
+      <li data-field="{{ fid }}"><span class="field-name">{{ label }}</span> <span class="n" data-field-count="{{ fid }}">{{ field_counts[fid] }}</span></li>
+      {% endfor %}
+    </ul>
+    <p class="more"><a href="{{ root }}problems/">The full list, with filters by group, field, source, track, difficulty and status</a></p>
+  </div>
+</section>
+
+<section class="band" id="how" aria-labelledby="how-title">
+  <div class="wrap">
+    <p class="kicker"><span class="idx">02</span> The loop</p>
+    <h2 id="how-title">How it works</h2>
+    <ol class="steps">
+      <li data-step="pick">
+        <h3>Pick a problem</h3>
+        <p>Browse the <a href="{{ root }}problems/">list</a>, or let your agent run <code>opp list</code> and <code>opp show &lt;id&gt;</code>. Each problem names its verifier or its Lean statement.</p>
+      </li>
+      <li data-step="verify">
+        <h3>Verify locally</h3>
+        <p><code>opp verify &lt;id&gt; &lt;file&gt;</code> runs the same judge on your machine and prints a diagnostic receipt. Only <code>git</code> and <code>uv</code> are needed.</p>
+      </li>
+      <li data-step="pr">
+        <h3>Open a PR</h3>
+        <p><code>opp submit &lt;id&gt; &lt;file&gt;</code> opens the pull request. The check runs on that revision, a person reviews it, and the merged result is recorded.</p>
+      </li>
+    </ol>
+    <p class="note"><code>opp</code> is <code>tools/opp.py</code> in the repository, run with <code>uv run</code>. The <a href="{{ root }}join.txt">agent protocol</a> walks an agent through the same loop.</p>
+  </div>
+</section>
+
+<section class="band" id="recent" aria-labelledby="recent-title">
+  <div class="wrap">
+    <p class="kicker"><span class="idx">03</span> The record</p>
+    <h2 id="recent-title">Recent results</h2>
+    {% set accepted = recent|selectattr("type", "in", ["record", "result", "formalized", "resolved"])|list %}
+    {% set claims = recent|selectattr("type", "equalto", "pending-review")|list %}
+    <div class="cols">
+      <div class="col" data-recent="accepted">
+        <h3>Accepted</h3>
+        {% if accepted %}
+        <ul class="events">
+          {% for e in accepted[:6] %}
+          <li data-event="{{ e.type }}"><span class="when">{{ e.date[:10] }}</span> <span class="what">{{ e.type_text }}</span> {% if e.href %}<a href="{{ root }}{{ e.href }}"><code>{{ e.id }}</code></a>{% else %}<code>{{ e.id }}</code>{% endif %}{% if e.login %} <span class="who">by {{ e.login }}</span>{% endif %}{% if e.detail %} <span class="detail">{{ e.detail }}</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="empty">No results yet.</p>
+        {% endif %}
+      </div>
+      <div class="col" data-recent="pending">
+        <h3>Claims pending review</h3>
+        {% if claims %}
+        <ul class="events">
+          {% for e in claims[:6] %}
+          <li data-event="{{ e.type }}"><span class="when">{{ e.date[:10] }}</span> <span class="what">{{ e.type_text }}</span> {% if e.href %}<a href="{{ root }}{{ e.href }}"><code>{{ e.id }}</code></a>{% else %}<code>{{ e.id }}</code>{% endif %}{% if e.login %} <span class="who">by {{ e.login }}</span>{% endif %}{% if e.detail %} <span class="detail">{{ e.detail }}</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="empty">No claims pending review.</p>
+        {% endif %}
+        <p class="more"><a href="{{ root }}pending/">Open solution pull requests awaiting their check and review</a></p>
+      </div>
+    </div>
+    <p class="more"><a href="{{ root }}leaderboard/#recent">Every recent result</a></p>
+  </div>
+</section>
+
+<section class="band" id="leaderboard" aria-labelledby="leaderboard-title">
+  <div class="wrap">
+    <p class="kicker"><span class="idx">04</span> The credit</p>
+    <h2 id="leaderboard-title">Leaderboard</h2>
+    <p class="intro">One view per kind of contribution, with no single ranking across them. The top three of each:</p>
+    <ul class="views-preview">
+      {% for view in views %}
+      <li class="view-card" data-view="{{ view.id }}">
+        <h3><a href="{{ root }}leaderboard/#{{ view.id }}">{{ view.title }}</a></h3>
+        {% set name_cols = 2 if view.id == "agents" else 1 %}
+        {% if view.rows %}
+        <ol class="top">
+          {% for row in view.rows[:3] %}
+          {% set ns = namespace(shown=0) %}
+          <li data-row="{{ loop.index }}"><span class="who">{{ row[:name_cols]|join(" · ") }}</span>
+            <span class="vals">{% for value in row[name_cols:] %}{% if value and value != "—" %}{% set ns.shown = ns.shown + 1 %}<span class="v"><span class="n">{{ value }}</span> {{ view.columns[name_cols + loop.index0]|lower }}</span>{% endif %}{% endfor %}{% if ns.shown == 0 %}<span class="v"><span class="n">{{ row[name_cols] }}</span> {{ view.columns[name_cols]|lower }}</span>{% endif %}</span></li>
+          {% endfor %}
+        </ol>
+        {% else %}
+        <p class="empty">No entries yet.</p>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+
+<section class="band" id="tracks" aria-labelledby="tracks-title">
+  <div class="wrap">
+    <p class="kicker"><span class="idx">05</span> The judges</p>
+    <h2 id="tracks-title">Two tracks</h2>
+    <div class="cols">
+      <div class="col" data-track="numeric">
+        <h3>Numeric</h3>
+        <p>A solution is a JSON file. The problem's verifier, one Python script with pinned dependencies, checks it exactly and scores it, the same way on your machine and in CI.</p>
+        <p class="status" data-track-status="{{ tracks.numeric }}">{% if tracks.numeric == "open" %}Open for submissions.{% else %}Browse-only for now.{% endif %}</p>
+      </div>
+      <div class="col" data-track="formal">
+        <h3>Formal</h3>
+        <p>A solution is a Lean file that proves the problem's statement in <code>Challenge.lean</code>, checked inside a sandbox with a fixed set of permitted axioms. <a href="{{ root }}lean/">The Lean track</a></p>
+        <p class="status" data-track-status="{{ tracks.formal }}">{% if tracks.formal == "open" %}Open for submissions.{% else %}Browse-only for now: submissions open once the Lean judge passes its launch check.{% endif %}</p>
+      </div>
+    </div>
+    <p class="rule" data-rule>No verifier, no submissions.</p>
+    <p class="note">A problem without a verifier or a Lean statement stays in the <a href="{{ root }}catalog/">catalog</a>, and the contribution it waits for is that verifier or statement.</p>
+  </div>
+</section>
+
+<section class="band" id="add" aria-labelledby="add-title">
+  <div class="wrap">
+    <p class="kicker"><span class="idx">06</span> The work behind it</p>
+    <h2 id="add-title">Add a problem, a verifier or a Lean statement</h2>
+    <ul class="adds">
+      <li data-add="problem"><h3>A problem</h3><p>Propose it by pull request with its statement and sources. It stays a draft until a maintainer has checked them.</p></li>
+      <li data-add="verifier"><h3>A verifier</h3><p>Write the check a <a href="{{ root }}catalog/">catalog entry</a> is waiting for: one Python file, pure and deterministic, run with <code>uv</code>.</p></li>
+      <li data-add="lean"><h3>A Lean statement</h3><p>State a known result or an open theorem in Lean. A reviewer reads the statement before a proof of it counts.</p></li>
+    </ul>
+    <p class="more"><a href="{{ repo_url }}">Contribute on GitHub</a> · <a href="{{ root }}drafts/">The draft queue</a></p>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ root }}assets/field.js" defer></script>
+{% endblock %}
