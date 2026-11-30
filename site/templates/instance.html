@@ -122,7 +122,7 @@
       {% if r.sets_record and not r.holds_record %} · set a record{% endif %}
     </p>
     <p>{% if r.first_seen %}First seen {{ r.first_seen }}{% if r.first_seen_basis and r.first_seen_basis != "check-run" %} ({{ r.first_seen_basis }}){% endif %} · {% endif %}File {% if r.file_url %}<a href="{{ r.file_url }}"><code>{{ r.path }}</code></a>{% else %}<code>{{ r.path }}</code>{% endif %} · <code title="{{ r.sha }}">{{ r.sha|short }}</code></p>
-    <p class="origin" data-origin="{{ r.origin_kind }}">{{ r.origin }}{% if r.chain and r.origin_kind != "copy" %}, derived from {% for c in r.chain %}{% if c.href %}<a href="{{ root }}{{ c.href }}">{{ c.text }}</a>{% else %}{{ c.text }}{% endif %}{% if not loop.last %} ← {% endif %}{% endfor %}{% endif %}</p>
+    <p class="origin" data-origin="{{ r.origin_kind }}"{% if r.origin_reason %} data-origin-reason="{{ r.origin_reason }}"{% endif %}>{{ r.origin }}{% if r.chain and not r.duplicate_of %}{% if r.origin_reason %} Derived from {% else %}, derived from {% endif %}{% for c in r.chain %}{% if c.href %}<a href="{{ root }}{{ c.href }}">{{ c.text }}</a>{% else %}{{ c.text }}{% endif %}{% if not loop.last %} ← {% endif %}{% endfor %}{% endif %}</p>
     {% if r.duplicate_of %}<p class="note">Same bytes as the earlier file <code>{{ r.duplicate_of }}</code>; a copy never sets a record, never holds one, and counts neither as an original discovery nor as an improvement.</p>{% endif %}
     {% if r.audit %}<p class="audit" data-audit="{{ r.audit_flag }}">{{ r.audit }}</p>{% endif %}
     <p class="meta" data-self-declared>Self-declared by the author: agent {{ r.meta.agent }}, model {{ r.meta.model }}, human role {{ r.meta.human_role }}.</p>

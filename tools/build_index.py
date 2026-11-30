@@ -765,30 +765,75 @@ def declares_derivation(r: Res) -> bool:
     on something, whatever it names: a merged result, `literature:<family>/<instance>`, or a hash
     that no file on main carries (that breaks the open-PR rule, but the derivation was declared).
     It is an original only when `derived_from` is none, after any `derivative` decision. This splits
-    the results that count; which results count at all is `_origins`'s rule (D-047)."""
+    the results that count; which results count at all is `origin`'s rule (D-047)."""
     return bool(r.derived_from)
 
 
+# `origin` returns one of COUNTED, or the reason a result counts in no ranking (one of UNCOUNTED).
+# build_site labels every result with the same call on leaderboard.json, so a page never shows an
+# origin that the counts do not hold (CONF3-02).
+COUNTED = ("original", "improvement")
+UNCOUNTED = ("not-in-effect", "copy", "self-test", "warm-up", "no-record", "provisional-statement", "not-first")
+
+
+def origin_facts(prob: dict, kind: str, ranked: bool) -> dict:
+    """The instance facts `origin` needs, from problem.yaml and the instance kind. `ranked` is
+    "counted and not a warm-up": the index passes its own flag (self-tests count only with
+    --include-selftest); the site passes `not selftest and kind != "warmup"`, as the deployed
+    index is built without that switch (RULES 7)."""
+    return {"ranked": ranked, "warmup": kind == "warmup",
+            "ordered": prob["track"] == "numeric" and prob["objective"] in ("minimize", "maximize"),
+            "provisional_statement": (prob["track"] == "formal"
+                                      and (prob.get("statement") or {}).get("review") != "reviewed")}
+
+
+def origin(*, in_effect: bool, duplicate_of: str | None, sets_record: bool, holds_record: bool,
+           derived_from: str | None, ranked: bool, warmup: bool, ordered: bool,
+           provisional_statement: bool) -> str:
+    """How one result counts in the origin split: "original" or "improvement" (COUNTED), or why it
+    counts in no ranking (UNCOUNTED). DECISIONS D-031 as amended by D-039 (a) and D-047; RULES 5.7.
+
+    - Only a result in effect counts, and a byte copy of an earlier file (RULES 2.1) is neither:
+      it discovered nothing and improved nothing (D-033).
+    - Warm-ups and self-tests (without the switch) count in no ranking.
+    - On a minimize or maximize instance only a result that set a record in the priority-order
+      replay counts (D-047): a baseline reproduction, or any result that set no record, counts in
+      no ranking, whatever its derived_from says.
+    - On a satisfy, theorem or formalize instance the first correct result holds the credit and a
+      later one is valid and counted in no ranking (RULES 5.7, `oppcore.first_wins`: the holder
+      `_derive_instance` already computed). On the formal track the holder counts only once the
+      statement is `reviewed` (PRD L252: credit starts then).
+
+    The result and instance facts are plain values, so build_index (from its model) and build_site
+    (from leaderboard.json and problem.yaml) apply this one rule."""
+    if not in_effect:
+        return "not-in-effect"
+    if duplicate_of is not None:
+        return "copy"
+    if not ranked:
+        return "warm-up" if warmup else "self-test"
+    if ordered:
+        if not sets_record:
+            return "no-record"
+    elif provisional_statement:
+        return "provisional-statement"
+    elif not holds_record:
+        return "not-first"
+    return "improvement" if derived_from else "original"
+
+
 def _origins(insts: list[Inst]) -> dict[str, dict[str, int]]:
-    """Original discovery and later improvement per login (DECISIONS D-031 as amended by D-039 (a)
-    and D-047), after every instance has been derived (a `derivative` decision may have replaced
-    derived_from). Counted: in-effect results on ranked instances (no warm-up, no self-test without
-    the switch). On a minimize or maximize instance only a result that set a record in the
-    priority-order replay counts (D-047, from `sets_record`): a baseline reproduction, or any other
-    accepted result that set no record, counts in no ranking, whatever its derived_from says. On a
-    satisfy instance every in-effect result counts. A byte copy of an earlier file (RULES 2.1,
-    `duplicate_of`) is neither: it discovered nothing and improved nothing (D-033)."""
+    """Original discovery and later improvement per login, by `origin`, after every instance has
+    been derived (a `derivative` decision may have replaced derived_from)."""
     out: dict[str, dict[str, int]] = {}
     for it in insts:
-        if not it.ranked:
-            continue
+        facts = origin_facts(it.prob, it.kind, it.ranked)
         for r in it.results:
-            if not r.in_effect or r.duplicate_of is not None:
-                continue
-            if it.ordered and not r.sets_record:
-                continue
-            row = out.setdefault(r.login, {"originals": 0, "improvements": 0})
-            row["improvements" if declares_derivation(r) else "originals"] += 1
+            kind = origin(in_effect=r.in_effect, duplicate_of=r.duplicate_of, sets_record=r.sets_record,
+                          holds_record=r.holds_record, derived_from=r.derived_from, **facts)
+            if kind in COUNTED:
+                row = out.setdefault(r.login, {"originals": 0, "improvements": 0})
+                row[kind + "s"] += 1
     return out
 
 

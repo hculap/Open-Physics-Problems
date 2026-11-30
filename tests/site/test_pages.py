@@ -288,39 +288,38 @@ def test_meta_is_labeled_the_authors_own_declaration(built):
 @pytest.mark.req("R-C-118", "R-C-147", "R-D-265")
 def test_original_discovery_and_improvement_are_shown_with_the_derived_chain(built):
     """D-031 as amended by D-039 (a) and D-047: every declared derivation is an improvement, here
-    the literature baseline (alice, who set the record); a result naming nothing (frank) is an
+    the literature baseline (alice, who set the record); a record naming nothing (kim) is an
     original discovery; a copy (hank) is neither (D-033). On this minimize instance an in-effect
     result that set no record (bob, who names alice's merged result) is neither too (D-047), and
     its derivation chain is still shown."""
     doc = built.doc(A1)
-    alice, bob, frank, hank = (_result(doc, n) for n in ("alice", "bob", "frank", "hank"))
+    alice, bob, hank = (_result(doc, n) for n in ("alice", "bob", "hank"))
+    kim = _result(built.doc("p/fixture-alpha/a-0004/index.html"), "kim")
     assert 'data-origin="improvement"' in alice and "Later improvement" in Doc(alice).text
     assert "the literature baseline of fixture-alpha/a-0001" in alice
-    assert 'data-origin="unranked"' in bob and "Later improvement" not in Doc(bob).text
+    assert 'data-origin="unranked" data-origin-reason="no-record"' in bob and "Later improvement" not in Doc(bob).text
     assert "Set no record, so it counts as neither an original discovery nor an improvement" in Doc(bob).text
     chain = re.search(r'<p class="origin"[^>]*>(.*?)</p>', bob, re.S).group(1)
     assert chain.count("<a ") == 2 and " ← " in chain
     assert re.search(r"alice&#39;s result [0-9a-f]{12} on fixture-alpha/a-0001", chain)
-    assert 'data-origin="original"' in frank and "Original discovery" in Doc(frank).text
-    assert 'data-origin="copy"' in hank and "Original discovery" not in Doc(hank).text
+    assert 'data-origin="original"' in kim and "Original discovery" in Doc(kim).text
+    assert 'data-origin="unranked" data-origin-reason="copy"' in hank and "Original discovery" not in Doc(hank).text
     assert "counts neither as an original discovery nor as an improvement" in Doc(hank).text
 
 
 def _origin_labels(built) -> dict[str, dict[str, int]]:
-    """Per login, the origin labels of in-effect results on ranked (record, formalize, object, ...)
-    published instance pages: the results the index counts (D-031). A copy (D-033) and, on a
-    minimize or maximize instance, a result that set no record (D-047) are labelled as neither."""
+    """Per login, the "original" and "improvement" labels on every instance page, whatever the
+    result's status or the instance (warm-up and self-test pages included): exactly the results
+    the index counts (D-031). Every other result is labelled "unranked" (CONF3-02)."""
     out: dict[str, dict[str, int]] = {}
-    for pid, inst in {i["id"]: i for i in LB["instances"]}.items():
-        if inst.get("selftest") or inst["kind"] == "warmup" or pid not in {p["id"] for p in INDEX["problems"]}:
-            continue
+    for pid in (i["id"] for i in LB["instances"]):
         raw = built.text(f"p/{pid}/index.html")
-        for status, login, body in re.findall(
-                r'<article class="result" id="[^"]+" data-status="([a-z-]+)">\s*<h3><strong>([^<]+)</strong>(.*?)</article>',
+        for login, body in re.findall(
+                r'<article class="result" id="[^"]+" data-status="[a-z-]+">\s*<h3><strong>([^<]+)</strong>(.*?)</article>',
                 raw, re.S):
             kind = re.search(r'data-origin="([a-z]+)"', body).group(1)
-            assert kind in ("original", "improvement", "copy", "unranked"), (pid, login, kind)
-            if status == "in-effect" and kind in ("original", "improvement"):
+            assert kind in ("original", "improvement", "unranked"), (pid, login, kind)
+            if kind != "unranked":
                 row = out.setdefault(login, {"originals": 0, "improvements": 0})
                 row["originals" if kind == "original" else "improvements"] += 1
     return out
@@ -338,9 +337,13 @@ def test_the_leaderboard_shows_originals_and_improvements_side_by_side(built):
     assert shown == index and shown["alice"] == {"originals": 0, "improvements": 1}
     assert "hank" not in shown and "judy" not in shown          # a copy and a warm-up count for neither
     assert "bob" not in shown and "ivan" not in shown           # in effect on record instances, set no record (D-047)
+    assert "lena" not in shown and "mike" not in shown          # proofs of a provisional statement (PRD L252)
     note = Doc(section).text
     assert "On a minimize or maximize problem only a result that set a record counts" in note
     assert "a baseline reproduction, or any other result that set no record, counts as neither" in note
+    assert "On the other problems only the first correct result counts" in note                 # RULES 5.7
+    assert "a proof counts only once its Lean statement is reviewed" in note                    # PRD L252
+    assert "On the other problems every result in effect counts" not in note
     assert [r[0] for r in rows] == sorted(shown, key=lambda k: (-shown[k]["originals"], -shown[k]["improvements"], k))
     assert '<a href="#origins">' in doc.raw
     # every result page agrees with the counts: the labels sum to the index numbers
@@ -356,6 +359,66 @@ def test_an_empty_leaderboard_says_so_for_the_origins_too(tmp_path, rich):
     files = build_site.build(rich[0], index, tmp_path / "out")
     section = Doc(files["leaderboard/index.html"].decode()).section("origins")
     assert "No results yet." in section and "data-originals" not in section
+
+
+# What build_index's `_origins` counts on the fixture, written out by hand from fixture_data.py
+# (D-031 as amended by D-039 a and D-047; RULES 5.7; PRD L252): (instance, login) -> origin for
+# the three counted results, and the reason for every other result. Every result on a self-test
+# instance is "self-test" (the deployed index is built without --include-selftest, RULES 7).
+COUNTED = {("fixture-alpha/a-0001", "alice"): ("improvement", "Later improvement"),
+           ("fixture-alpha/a-0004", "kim"): ("original", "Original discovery"),
+           ("fixture-delta/d-0001", "nina"): ("original", "Original discovery")}
+NOT_COUNTED = {("fixture-alpha/a-0001", "bob"): "no-record",           # in effect, set no record
+               ("fixture-alpha/a-0001", "carol"): "not-in-effect",     # pending re-verification
+               ("fixture-alpha/a-0001", "dave"): "not-in-effect",      # merged, awaiting its record
+               ("fixture-alpha/a-0001", "erin"): "not-in-effect",      # revoked
+               ("fixture-alpha/a-0001", "frank"): "not-in-effect",     # rejected
+               ("fixture-alpha/a-0001", "gina"): "not-in-effect",      # record failed
+               ("fixture-alpha/a-0001", "hank"): "copy",
+               ("fixture-alpha/a-0002", "ivan"): "no-record",          # stale reference: no record
+               ("fixture-alpha/a-0003", "judy"): "warm-up",            # holds the warm-up's record
+               ("fixture-beta/v1", "lena"): "provisional-statement",   # holds the credit, statement provisional
+               ("fixture-beta/v1", "mike"): "provisional-statement"}
+NEUTRAL = "Not counted in any ranking."
+
+
+@pytest.mark.req("R-C-149", "R-A-188")
+def test_every_result_the_index_does_not_count_shows_the_neutral_label(built):
+    """CONF3-02: the origin label on a result page agrees with what the index counts. A result
+    that is not in effect (revoked, rejected, record failed, awaiting its record, pending
+    re-verification), a copy, a result on a warm-up or a self-test (the holder included), and a
+    proof of a provisional statement show the neutral label with its reason, never "Original
+    discovery" or "Later improvement"."""
+    seen: dict[tuple[str, str], str] = {}
+    for inst in LB["instances"]:
+        pid = inst["id"]
+        raw = built.text(f"p/{pid}/index.html")
+        for r in inst["results"]:
+            key = (pid, r["login"])
+            body = re.search(rf'<article class="result" id="{re.escape(build_site.anchor_for(r))}"[^>]*>(.*?)</article>',
+                             raw, re.S).group(1)
+            attrs, label = re.search(r'<p class="origin"([^>]*)>(.*?)</p>', body, re.S).groups()
+            text = Doc(label).text
+            if key in COUNTED:
+                kind, words = COUNTED[key]
+                assert attrs == f' data-origin="{kind}"', key
+                assert text.startswith(words) and NEUTRAL not in text, key
+            else:
+                why = "self-test" if inst.get("selftest") else NOT_COUNTED[key]
+                assert attrs == f' data-origin="unranked" data-origin-reason="{why}"', key
+                assert text.startswith(NEUTRAL), key
+                assert "Original discovery" not in Doc(body).text and "Later improvement" not in Doc(body).text, key
+            seen[key] = r["status"]
+    assert set(COUNTED) | set(NOT_COUNTED) <= set(seen)          # the tables name only results of the fixture
+    assert {"revoked", "rejected", "record-failed", "awaiting-record", "pending-reverification"} <= set(seen.values())
+    selftest = [r for i in LB["instances"] if i.get("selftest") for r in i["results"]]
+    assert selftest and any(r["holds_record"] for r in selftest)      # the self-test holder was checked
+
+
+def test_every_origin_the_index_can_give_has_its_label():
+    """The site labels by build_index.origin: each counted kind and each reason has its text."""
+    assert set(build_site.ORIGIN_LABELS) == set(build_site.build_index.COUNTED)
+    assert set(build_site.NOT_COUNTED_REASONS) == set(build_site.build_index.UNCOUNTED)
 
 
 @pytest.mark.req("R-D-63", "R-D-05")

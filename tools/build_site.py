@@ -66,6 +66,7 @@ sys.path.insert(0, str(TOOLS))
 
 import oppcore as o  # noqa: E402
 import lean_project  # noqa: E402  (the formal judge's project files; not a judge module, S1)
+import build_index  # noqa: E402  (its origin rule only, so the labels match the counts; no judge, S1)
 
 import jinja2  # noqa: E402
 from markdown_it import MarkdownIt  # noqa: E402
@@ -120,6 +121,20 @@ RESULT_STATUS = {
     "record-failed": "Record run failed; it is retried, then left to a maintainer",
     "rejected": "Rejected under the current specification",
     "revoked": "Revoked by a decision",
+}
+# The origin label of a result, from build_index.origin (the rule the leaderboard counts by):
+# a counted result is an original discovery or a later improvement; every other result shows the
+# neutral label and the reason the index has for not counting it (CONF3-02).
+ORIGIN_LABELS = {"original": "Original discovery", "improvement": "Later improvement"}
+NOT_COUNTED = "Not counted in any ranking."
+NOT_COUNTED_REASONS = {
+    "not-in-effect": "Only a result in effect counts.",
+    "copy": "It is a copy of an earlier file.",
+    "self-test": "Results on the pipeline self-test earn no credit.",
+    "warm-up": "Warm-ups count in no ranking.",
+    "no-record": "Set no record, so it counts as neither an original discovery nor an improvement.",
+    "provisional-statement": "The Lean statement is provisional: credit starts when it is reviewed.",
+    "not-first": "The first correct result holds the credit; a later one is valid and counts in no ranking.",
 }
 AUDIT_FLAGS = {
     None: None,
@@ -1013,19 +1028,18 @@ class Site:
         return chain
 
     @staticmethod
-    def origin(r: dict, ordered: bool) -> tuple[str, str]:
-        """(data-origin, label), as build_index counts them (DECISIONS D-031 as amended by D-039 a
-        and D-047): any declared derivation (a merged result, `literature:`, a hash no file carries)
-        is an improvement, and only a result with no `derived_from` is an original. A copy is neither
-        (D-033). On a minimize or maximize instance (`ordered`) an in-effect result that set no
-        record, such as a baseline reproduction, is neither either (D-047)."""
-        if r["duplicate_of"] is not None:
-            return "copy", "Copy of an earlier file"
-        if ordered and r["in_effect"] and not r["sets_record"]:
-            return "unranked", "Set no record, so it counts as neither an original discovery nor an improvement"
-        if r["derived_from"]:
-            return "improvement", "Later improvement"
-        return "original", "Original discovery"
+    def origin(r: dict, facts: dict) -> tuple[str, str | None, str]:
+        """(data-origin, reason, label) of one leaderboard.json result, by build_index.origin, the
+        rule the leaderboard counts by (DECISIONS D-031 as amended by D-039 a and D-047; RULES 5.7).
+        A counted result is "original" or "improvement" with no reason; every other result is
+        "unranked", with the index's reason and the neutral label. `facts` is
+        build_index.origin_facts for its instance."""
+        kind = build_index.origin(in_effect=r["in_effect"], duplicate_of=r["duplicate_of"],
+                                  sets_record=r["sets_record"], holds_record=r["holds_record"],
+                                  derived_from=r["derived_from"], **facts)
+        if kind in build_index.COUNTED:
+            return kind, None, ORIGIN_LABELS[kind]
+        return "unranked", kind, f"{NOT_COUNTED} {NOT_COUNTED_REASONS[kind]}"
 
     def origin_counts(self) -> list[dict]:
         """People with originals or improvements (leaderboard.json, D-031 as amended by D-039 a and
@@ -1034,8 +1048,8 @@ class Site:
         rows.sort(key=lambda p: (-p["originals"], -p["improvements"], p["login"]))
         return [{"login": p["login"], "originals": p["originals"], "improvements": p["improvements"]} for p in rows]
 
-    def result_view(self, pid: str, r: dict, inst_lb: dict, ordered: bool) -> dict:
-        origin_kind, origin_text = self.origin(r, ordered)
+    def result_view(self, pid: str, r: dict, inst_lb: dict, facts: dict) -> dict:
+        origin_kind, origin_reason, origin_text = self.origin(r, facts)
         return {
             "anchor": anchor_for(r),
             "login": r["login"],
@@ -1058,6 +1072,7 @@ class Site:
             "duplicate_of": r["duplicate_of"],
             "origin": origin_text,
             "origin_kind": origin_kind,
+            "origin_reason": origin_reason,
             "chain": self.derived_chain(r["derived_from"]),
             "meta": r["meta"],
             "evaluations": [{
@@ -1133,8 +1148,9 @@ class Site:
         if base_file or (inst_lb and inst_lb["baseline"]):
             view["baseline"] = self.baseline_view(base_file, inst_lb["baseline"] if inst_lb else None)
         if inst_lb:
-            ordered = fam.prob["track"] == "numeric" and fam.prob["objective"] in ("minimize", "maximize")
-            view["results"] = [self.result_view(pid, r, inst_lb, ordered) for r in inst_lb["results"]]
+            # the deployed index is built without --include-selftest (RULES 7): a self-test is not ranked
+            facts = build_index.origin_facts(fam.prob, inst.kind, not fam.selftest and inst.kind != "warmup")
+            view["results"] = [self.result_view(pid, r, inst_lb, facts) for r in inst_lb["results"]]
             rec = inst_lb["record"]
             if rec:
                 view["record"] = {"login": rec["login"], "score": score_text(rec["score"]),
