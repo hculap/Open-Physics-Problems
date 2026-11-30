@@ -207,11 +207,13 @@ table.list tr[hidden] { display: none; }
 .ideas > li { padding-top: 1rem; border-top: 1px solid var(--line); }
 .ideas p { margin: 0 0 0.6rem; }
 .ideas .idea-rule { font-weight: 600; }
-.ideas .kinds, .ideas .claims { margin: 0 0 0.6rem; padding-left: 1.1rem; }
-.ideas .kinds li, .ideas .claims li { padding: 0.15rem 0; }
+/* .idea-claims, not .claims: .claims is the instance page's dt/dd grid. */
+.ideas .kinds, .ideas .idea-claims { margin: 0 0 0.6rem; padding-left: 1.1rem; }
+.ideas .kinds li, .ideas .idea-claims li { padding: 0.15rem 0; }
 .flow { display: flex; flex-wrap: wrap; gap: 0.5rem 0; margin: 2.25rem 0 0; padding: 0; list-style: none; font: 400 0.95rem/1.5 var(--mono); }
 .flow li { white-space: nowrap; }
-.flow li + li::before { content: "\2192"; margin: 0 0.75rem; color: var(--muted); }
+/* The arrow trails each step, so a row that wraps ends a line with it and never starts one. */
+.flow li:not(:last-child)::after { content: "\2192"; margin: 0 0.75rem; color: var(--muted); }
 .page-landing .beta { margin: 1.5rem 0 0; font-size: 0.9rem; color: var(--muted); }
 
 .tiles, .fields, .steps, .events, .views-preview, .adds { margin: 0; padding: 0; list-style: none; }
