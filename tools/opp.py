@@ -77,7 +77,7 @@ import oppcore as o
 
 DEFAULT_REPO = TOOLS.parent
 ZERO_SHA = "0" * 40
-RECEIPT_CONTRACT = "opp-receipt/1"
+RECEIPT_CONTRACT = o.CONTRACT_RECEIPT
 RECEIPTS = Path(".opp") / "receipts"
 SUBMIT_STAGE = Path(".opp") / "submit"
 # Tests only: another name for OPP_BWRAP (the Bubblewrap binary the Lean judge starts), for example

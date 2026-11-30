@@ -1,6 +1,8 @@
 # /// script
 # requires-python = ">=3.12"
 # dependencies = ["pyyaml==6.0.2", "jsonschema==4.23.0", "referencing==0.35.1"]
+# [tool.uv]
+# exclude-newer = "2026-11-01T00:00:00Z"
 # ///
 """Numeric judge runner (docs/build/PLAN.md section 2.2).
 
@@ -55,7 +57,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import oppcore as o
 
-CONTRACT = "opp-judge-output/1"
+CONTRACT = o.CONTRACT_JUDGE_OUTPUT
 KINDS = ("pr-check", "record", "reverify", "audit", "reference")
 MEMORY_LIMIT_BYTES = 2 * 1024 ** 3
 PREPARE_TIMEOUT_S = 900
