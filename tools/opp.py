@@ -122,9 +122,10 @@ def tool(name: str, why: str) -> str:
     return path
 
 
-def git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+def git(repo: Path, *args: str, check: bool = True, input: bytes | None = None) -> subprocess.CompletedProcess:
     exe = tool("git", "opp needs git")
-    r = subprocess.run([exe, "-C", str(repo), *args], capture_output=True, timeout=300, check=False)
+    r = subprocess.run([exe, "-C", str(repo), *args], capture_output=True, timeout=300, check=False,
+                       input=input, stdin=None if input is not None else subprocess.DEVNULL)
     if check and r.returncode != 0:
         detail = r.stderr.decode("utf-8", "replace").strip().splitlines()
         raise Fail(f"git {args[0]} failed: {safe(detail[0] if detail else 'exit ' + str(r.returncode))}")
@@ -862,8 +863,9 @@ def _show(repo: Path, sha: str, rel: str) -> bytes | None:
 
 
 def solution_checks(repo: Path, base_sha: str, rel: str, parsed: dict, policy: dict,
-                    login: str | None) -> list[str]:
-    """The gate's file rules that need no API, read against the base commit. Returns failures."""
+                    login: str | None, committed: bool = False) -> list[str]:
+    """The gate's file rules that need no API, read against the base commit. The file is read from
+    HEAD with `committed`, else from the working tree. Returns failures."""
     msgs = policy["messages"]
     family = parsed["family"]
     raw = _show(repo, base_sha, f"problems/{family}/problem.yaml")
@@ -882,7 +884,11 @@ def solution_checks(repo: Path, base_sha: str, rel: str, parsed: dict, policy: d
     if login is not None and parsed["login"] != login:
         fails.append(f"the login in the path ({parsed['login']}) is not {login}; it must equal the PR author's login")
     path = repo / rel
-    if not path.is_file():
+    if committed:
+        content = _show(repo, "HEAD", rel)
+        if content is None:
+            return fails + [f"{rel} is not in HEAD"]
+    elif not path.is_file():
         return fails + [f"{rel} is not in the working tree"]
     if prob["track"] == "numeric":
         inst = next((i for i in prob["instances"] if i["id"] == parsed["instance"]), None)
@@ -896,7 +902,10 @@ def solution_checks(repo: Path, base_sha: str, rel: str, parsed: dict, policy: d
             fails.append(f"{family} is at statement version {prob['statement']['version']}, "
                          f"the path names v{parsed['version']}")
         limit = prob["formal"]["max_solution_bytes"]
-    data = path.read_bytes() if path.stat().st_size <= limit else None
+    if committed:
+        data = content if len(content) <= limit else None
+    else:
+        data = path.read_bytes() if path.stat().st_size <= limit else None
     if data is None:
         return fails + [f"the file is larger than {limit} bytes, the limit for this problem"]
     if prob["track"] == "numeric":
@@ -915,7 +924,7 @@ def solution_checks(repo: Path, base_sha: str, rel: str, parsed: dict, policy: d
             o.parse_lean_header(data.decode("utf-8", "replace"), family, parsed["version"])
         except o.ContractError as exc:
             fails.append(msgs["header-mismatch"] if "the path names" in str(exc) else str(exc))
-    blob = git(repo, "hash-object", "--", rel).stdout.decode("ascii").strip()
+    blob = git(repo, "hash-object", "--stdin", input=data).stdout.decode("ascii").strip()
     folder = f"problems/{family}/solutions/{parsed.get('instance') or 'v' + parsed['version']}/"
     listing = git(repo, "ls-tree", "-r", "-z", base_sha, "--", folder).stdout.split(b"\0")
     for entry in listing:
@@ -942,27 +951,31 @@ def _numeric_content(repo: Path, base_sha: str, family: str, instance: str, data
     return []
 
 
-def gate(repo: Path, base: str, login: str | None) -> dict:
+def gate(repo: Path, base: str, login: str | None, committed: bool = False) -> dict:
     ref, base_sha = resolve_base(repo, base)
     raw = _show(repo, base_sha, "contracts/path-policy.yaml")
     if raw is None:
         raise Fail(f"contracts/path-policy.yaml is missing on {ref}")
     policy = o.load_yaml_text(raw.decode("utf-8"), f"{ref}:contracts/path-policy.yaml")
-    changes, clean = working_changes(repo, base_sha)
+    if committed:      # exactly what a push of HEAD would put in the PR, as the CI gate reads it
+        changes, clean = o.git_changes(repo, base_sha, "HEAD"), True
+    else:
+        changes, clean = working_changes(repo, base_sha)
     route = o.classify(changes, policy)
     fails = [] if route.ok else [route.message]
     if route.ok and route.route in ("solution-numeric", "solution-formal"):
-        fails += solution_checks(repo, base_sha, changes[0].path, route.solution, policy, login)
+        fails += solution_checks(repo, base_sha, changes[0].path, route.solution, policy, login, committed)
     return {"base": ref, "base_sha": base_sha, "clean": clean, "changes": changes, "route": route,
             "failures": fails, "ok": not fails}
 
 
 def cmd_check_pr(a) -> int:
     repo = check_repo(a.repo)
-    g = gate(repo, a.base, a.login)
+    g = gate(repo, a.base, a.login, a.committed)
     route = g["route"]
     print(f"base: {g['base']} ({g['base_sha'][:12]})"
-          + ("" if g["clean"] else "  (includes uncommitted and untracked files)"))
+          + ("  (committed changes only)" if a.committed else
+             "" if g["clean"] else "  (includes uncommitted and untracked files)"))
     for c in g["changes"][:50]:
         print(safe(f"  {c.status} {c.path}"))
     if len(g["changes"]) > 50:
@@ -1049,7 +1062,9 @@ def submit_plan(repo: Path, src: Path, inst: o.Instance, login: str, upstream: s
     stage = (SUBMIT_STAGE / f"{digest[:16]}{src.suffix}").as_posix()
     body = (SUBMIT_STAGE / f"pr-body-{digest[:16]}.md").as_posix()
     src_text = rel_to(repo, src) or str(src)
-    opp_text = rel_to(repo, Path(__file__)) or str(Path(__file__).resolve())
+    opp_text = rel_to(repo, Path(__file__))
+    check_tail = [] if opp_text else ["--repo", str(repo)]     # opp.py lives outside this clone
+    opp_text = opp_text or str(Path(__file__).resolve())
     push_url = f"https://github.com/{owner if same_repo else login}/{name}.git"
     steps: list[list[str]] = []
     if not same_repo:
@@ -1062,7 +1077,7 @@ def submit_plan(repo: Path, src: Path, inst: o.Instance, login: str, upstream: s
         ["cp", "--", stage, dest],
         ["git", "add", "--", dest],
         ["git", "commit", "--only", "--message", title, "--", dest],
-        ["uv", "run", opp_text, "check-pr", "--base", base, "--login", login],
+        ["uv", "run", opp_text, "check-pr", "--committed", "--base", base, "--login", login, *check_tail],
         ["git", "push", push_url, f"HEAD:refs/heads/{branch}"],
         ["gh", "pr", "create", "--repo", upstream, "--base", "main", "--head",
          branch if same_repo else f"{login}:{branch}", "--title", title, "--body-file", body],
@@ -1104,7 +1119,7 @@ def run_steps(repo: Path, steps: list[list[str]], gh: str) -> int:
             shutil.copyfile(src, repo / argv[3])
             continue
         if argv[0] == "uv" and argv[3] == "check-pr":
-            g = gate(repo, argv[5], argv[7])
+            g = gate(repo, argv[argv.index("--base") + 1], argv[argv.index("--login") + 1], committed=True)
             if not g["ok"]:
                 for f in g["failures"]:
                     warn(f"FAIL: {f}")
@@ -1273,6 +1288,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("check-pr", parents=[common], help="run the PR gate locally on this working tree")
     p.add_argument("--base", default="main", help="the PR's base branch (default: main, else origin/main)")
     p.add_argument("--login", help="also check that the solution path names this login")
+    p.add_argument("--committed", action="store_true",
+                   help="check only the commits (what a push would send), not the working tree")
     p.set_defaults(func=cmd_check_pr)
     return ap
 
