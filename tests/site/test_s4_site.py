@@ -241,3 +241,16 @@ def test_pending_review_page_lists_the_open_prs_of_published_problems(built):
     assert "olga" in doc.text and "fixture-alpha/a-0001" in doc.text
     inst = built.doc("p/fixture-alpha/a-0001/index.html")
     assert "PR #31" in Doc(inst.section("pending")).text
+
+
+@pytest.mark.req("R-D-39")
+def test_the_landing_lists_the_same_open_prs_as_the_pending_page(built):
+    """D-034 (d): the landing's pending column shows the rows of /pending/, nothing more."""
+    landing = built.doc("index.html").section("recent")
+    col = re.search(r'<div class="col" data-recent="pending">(.*?)</div>', landing, re.S).group(1)
+    on_landing = re.findall(r'<li data-pr="(\d+)">', col)
+    page = [a["data-pr"] for a in built.doc("pending/index.html").all("tr") if "data-pr" in a]
+    assert on_landing == page == ["31"]
+    item = re.search(r'<li data-pr="31">(.*?)</li>', col, re.S).group(1)
+    assert f'href="https://github.com/{fd.SLUG}/pull/31"' in item and "olga" in item
+    assert 'href="./p/fixture-alpha/a-0001/"' in item and "selftest" not in col

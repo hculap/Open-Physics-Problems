@@ -1402,7 +1402,7 @@ def render_site(site: Site) -> dict[str, bytes]:
     landing_ctx = {
         "counts": counts, "group_info": group_info, "views": views, "recent": recent,
         "agent_line": site.agent_line(), "join_url": site.join_url(), "tracks": site.main.tracks,
-        "field_labels": FIELD_LABELS,
+        "field_labels": FIELD_LABELS, "prs": site.pending_rows(),
         "field_counts": {f: sum(1 for r in rows if f in r["fields"]) for f in FIELD_LABELS},
     }
     landing = "landing.html" if (SITE / "templates" / "landing.html").is_file() else "landing-placeholder.html"

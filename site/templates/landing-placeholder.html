@@ -6,6 +6,9 @@
     groups       group id -> title, in list order
     field_labels field id -> label; field_counts field id -> published instances in it
     recent       Recent results rows (type, type_text, id, href or none, login, date, detail)
+    prs          open solution PRs on published entries, the same rows as pending/ (number, url,
+                 author, created_at, draft, judge_label, files: path, problem, href, earliest_run);
+                 [] without a pending.json snapshot (DECISIONS D-034 d)
     views        leaderboard views (id, title, note, columns, rows, secondary); the full
                  view is at leaderboard/#<id>
     agent_line   "Read <base>/join.txt and follow it."; join_url (none without --base-url)

@@ -363,9 +363,11 @@ def test_every_agent_line_is_absolute_and_has_a_copy_button_that_needs_javascrip
         buttons = [a for a in doc.all("button") if "data-copy" in a]
         assert len(buttons) == 1 and buttons[0].get("type") == "button" and "hidden" in buttons[0], rel
         assert [a for a in doc.all("span") if "data-copy-status" in a and a.get("role") == "status"], rel
-        assert any(s.get("src", "").endswith("assets/tables.js") for s in doc.all("script")), rel
+        script = "assets/field.js" if rel == "index.html" else "assets/tables.js"     # D-034 (a)
+        assert any(s.get("src", "").endswith(script) for s in doc.all("script")), rel
     assert "Read https://example.invalid/opp-site/join.txt and follow it. Work on fixture-alpha/a-0001." \
         in built.text(A1)
+    assert "index.html" in pages
     js = (fd.REPO / "site/assets/tables.js").read_text()
     assert 'querySelectorAll("button[data-copy]")' in js and 'execCommand("copy")' in js
     assert "button.hidden = false" in js
