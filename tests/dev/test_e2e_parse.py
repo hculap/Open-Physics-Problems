@@ -3,6 +3,7 @@ the live runs of 2026-11-30 (trimmed to the fields the driver reads)."""
 from __future__ import annotations
 
 import io
+import subprocess
 import json
 import sys
 import zipfile
@@ -277,3 +278,40 @@ def test_w3_expected_red_lines_are_route_specific_and_exact():
 
 def test_unmd_undoes_the_ci_escaping():
     assert e2e.unmd(r"\`selftest\`: 4 instance\(s\) get a new spec\_id") == "`selftest`: 4 instance(s) get a new spec_id"
+
+
+# Recorded: job 141601664386 (`lean-judge`, lean-judge.yml dispatched on main, run 46343911325), trimmed.
+# The workflow passes -v, but the repository's addopts carry -q, so pytest prints the progress line.
+W7_LOG = """2026-11-30T03:01:28.1554201Z ##[group]Run uv run pytest tests/lean_judge/hosted_w7.py -v -p no:cacheprovider
+2026-11-30T03:01:30.4581570Z platform linux -- Python 3.12.3, pytest-8.3.4, pluggy-1.7.0
+2026-11-30T03:05:35.2089373Z tests/lean_judge/hosted_w7.py ...........                                [100%]
+2026-11-30T03:05:35.2092195Z ======================== 11 passed in 246.06s (0:04:06) ========================
+"""
+
+
+def test_pytest_outcomes_from_the_real_w7_log():
+    res = e2e.pytest_outcomes(W7_LOG)
+    assert res["progress"] == "." * 11 and res["counts"] == {"passed": 11} and res["verbose"] == []
+    assert res["summary"] == "======================== 11 passed in 246.06s (0:04:06) ========================"
+
+
+def test_pytest_outcomes_see_a_failure_in_either_form():
+    bad = W7_LOG.replace("...........", "....F......").replace("11 passed", "1 failed, 10 passed")
+    res = e2e.pytest_outcomes(bad)
+    assert res["progress"] == "....F......" and res["counts"] == {"failed": 1, "passed": 10}
+    verbose = ("2026-11-30T03:05:35.1Z tests/lean_judge/hosted_w7.py::test_run_lean_on_the_fixtures[valid] PASSED [ 9%]\n"
+               "2026-11-30T03:05:35.1Z tests/lean_judge/hosted_w7.py::test_the_time_limit_stops_a_real_run FAILED [18%]\n"
+               "2026-11-30T03:05:35.2Z =================== 1 failed, 1 passed, 2 warnings in 3.10s ===================\n")
+    res = e2e.pytest_outcomes(verbose)
+    assert len(res["verbose"]) == 2 and res["counts"] == {"failed": 1, "passed": 1, "warning": 2}
+
+
+def test_collected_count_reads_the_collect_only_line():
+    out = subprocess.CompletedProcess([], 0, stdout=b"tests/lean_judge/hosted_w7.py: 11\n", stderr=b"")
+    assert e2e.collected_count(REPO, run=lambda cmd, cwd: out) == 11
+    fail = subprocess.CompletedProcess([], 2, stdout=b"ERROR collecting\n", stderr=b"")
+    assert e2e.collected_count(REPO, run=lambda cmd, cwd: fail) is None
+
+
+def test_the_hosted_w7_file_collects_in_this_tree():
+    assert (e2e.collected_count(REPO) or 0) >= 6

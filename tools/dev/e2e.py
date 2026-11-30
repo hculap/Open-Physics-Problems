@@ -396,6 +396,38 @@ def failed_tests(text: str) -> list[str]:
     return out
 
 
+W7_FILE = "tests/lean_judge/hosted_w7.py"
+
+
+def pytest_outcomes(text: str, test_file: str = W7_FILE) -> dict:
+    """What a job log says about one pytest file: the progress characters (`.` pass, `F` fail, `E` error,
+    `s` skip, `x`/`X` xfail/xpass), any verbose `PASSED`/`FAILED` lines, and the counts of the final
+    `= N passed ... in Xs =` line. The repository's pytest addopts carry `-q`, so `-v` in the workflow
+    nets out to the progress line, not one line per test."""
+    lines = log_lines(text)
+    progress = "".join(m.group(1) for l in lines
+                       if (m := re.fullmatch(re.escape(test_file) + r" ([.FEsxX]+)\s*(?:\[\s*\d+%\])?", l.strip())))
+    verbose = [l.strip() for l in lines if f"{test_file}::" in l
+               and re.search(r" (PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b", l)]
+    counts: dict[str, int] = {}
+    summary = [l.strip() for l in lines if re.fullmatch(r"=+ .* in [0-9.]+s(?: \([0-9:]+\))? =+", l.strip())]
+    if summary:
+        for n, what in re.findall(r"(\d+) (passed|failed|errors?|skipped|xfailed|xpassed|deselected|warnings?)",
+                                  summary[-1]):
+            counts[what.rstrip("s") if what.startswith(("error", "warning")) else what] = int(n)
+    return {"progress": progress, "verbose": verbose, "summary": summary[-1] if summary else None, "counts": counts}
+
+
+def collected_count(root: Path, test_file: str = W7_FILE,
+                    run: Callable[..., subprocess.CompletedProcess] | None = None) -> int | None:
+    """How many tests pytest collects from `test_file` in the checkout `root` (no test runs)."""
+    run = run or (lambda cmd, cwd: subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=600))
+    p = run(["uv", "run", "--frozen", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", test_file], root)
+    out = (p.stdout or b"").decode("utf-8", "replace") if isinstance(p.stdout, bytes) else (p.stdout or "")
+    m = re.search(r"^" + re.escape(test_file) + r": (\d+)$", out, re.M)
+    return int(m.group(1)) if p.returncode == 0 and m else None
+
+
 # W3: the red lines a route job may show for a reason outside the route itself. Anything else on a
 # route PR fails the scenario and the check. Each entry: (route, line pattern, reason).
 SELFTEST_COPY_TEST = ("problems/selftest/tests/test_selftest_family.py::"
@@ -1467,15 +1499,17 @@ def scenario_w7(s: Session) -> None:
     s.add_run(run, "dispatch-fixtures", jobs)
     j = job_by_name(jobs, "lean-judge")
     log = s.job_log(j["id"]) if j else ""
-    lines = log_lines(log)
-    tests = [l for l in lines if "hosted_w7.py::" in l and (" PASSED" in l or " FAILED" in l or " ERROR" in l)]
-    summary = [l for l in lines if re.search(r"=+ .*(passed|failed|error).* in [0-9.]+s", l)]
+    res = pytest_outcomes(log)
+    with Worktrees() as wt:
+        n = collected_count(wt.at(run["head_sha"], "main"))
     s.doc["claims"] = {"run": run["id"], "head_sha": run["head_sha"], "job": j and {"id": j["id"], "conclusion": j["conclusion"]},
-                       "tests": tests, "summary": summary,
-                       "token_permissions": token_permissions(log)}
+                       "test_file": W7_FILE, "collected_at_head": n, "progress": res["progress"], "tests": res["verbose"],
+                       "summary": res["summary"], "counts": res["counts"], "token_permissions": token_permissions(log)}
     s.pin(run["head_sha"])
     expect(j is not None and j["conclusion"] == "success", "the Lean judge fixture job did not succeed")
-    expect(bool(tests) and all(" PASSED" in t for t in tests), "a W7 test did not pass")
+    expect(n is not None and n > 0, f"could not collect {W7_FILE} at {run['head_sha']}")
+    expect(res["counts"] == {"passed": n} and res["progress"] == "." * n,
+           f"the hosted W7 tests did not all pass: {res['summary']} progress {res['progress']!r}, {n} collected")
 
 
 def scenario_w8(s: Session) -> None:

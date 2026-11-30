@@ -460,7 +460,6 @@ def check_w5(ctx, rep: Report):
 # W7
 # ---------------------------------------------------------------------------
 
-W7_TESTS = 6   # tests/lean_judge/hosted_w7.py
 
 
 @guarded
@@ -470,12 +469,13 @@ def check_w7(ctx, rep: Report):
     j = jobs.get("lean-judge") or {}
     rep.need(runs["dispatch-fixtures"].get("conclusion") == "success" and j.get("conclusion") == "success",
              f"lean-judge.yml dispatched on main (fixture mode): job {j.get('id')} {j.get('conclusion')}")
-    lines = e2e.log_lines(api.raw(f"/actions/jobs/{j['id']}/logs").decode("utf-8", "replace")) if j.get("id") else []
-    tests = [l for l in lines if "hosted_w7.py::" in l and any(w in l for w in (" PASSED", " FAILED", " ERROR"))]
-    rep.need(len(tests) >= W7_TESTS and all(" PASSED" in t for t in tests),
-             f"{len(tests)} hosted W7 tests in the log, all PASSED")
-    rep.lines += [f"log: {t.strip()}" for t in tests]
-    rep.lines += [f"log: {l.strip()}" for l in lines if re.search(r"=+ .*passed.* in [0-9.]+s", l)][:2]
+    log = api.raw(f"/actions/jobs/{j['id']}/logs").decode("utf-8", "replace") if j.get("id") else ""
+    res = e2e.pytest_outcomes(log)
+    n = e2e.collected_count(REPO, run=lambda cmd, cwd: ctx.sh(cmd, cwd=cwd, timeout=600))
+    rep.need(bool(n) and res["counts"] == {"passed": n} and res["progress"] == "." * n,
+             f"{e2e.W7_FILE}: {n} test(s) collected in this tree; the job log says {res['summary']!r}, "
+             f"progress {res['progress']!r}")
+    rep.lines += [f"log: {t}" for t in res["verbose"]]
     lean = load("lean")
     fresh(lean, rep)
     _, llive = refetch(api, lean, rep)
