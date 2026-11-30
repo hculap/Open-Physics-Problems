@@ -251,8 +251,16 @@ def mixed_message(root: Path = REPO) -> str | None:
     return m.group(1) if m else None
 
 
+W3_UNIT = ["test_f9_catalog_and_decision_routes"]
+W3_UNIT_PATHS = ["tests/contracts/test_step0_fixtures.py", "tests/ci"]
+
+
 @guarded
 def check_w3(ctx, rep: Report):
+    unit = _marker(ctx, "W3", W3_UNIT, W3_UNIT_PATHS)
+    rep.lines += [f"unit: {e}" for e in unit.evidence]
+    if unit.status != _t()[1]:
+        rep.bad(f"unit tests: {unit.detail}")
     doc, api, runs, live = start(ctx, "w3", rep)
     routes = doc["claims"]["routes"]
     msg = mixed_message()
@@ -520,7 +528,8 @@ def check_w7(ctx, rep: Report):
 W8_UNIT = ["test_an_audit_ending_in_error_or_inconclusive_keeps_the_acceptance_and_is_shown",
            "test_f5_audit_error_keeps_acceptance", "test_f6_audit_inconclusive_keeps_acceptance"]
 I3_UNIT = ["test_a_verifier_bump_leaves_results_pending_reverification_until_reverified",
-           "test_f4_two_spec_versions_both_kept", "test_each_manifest_rebuilds_from_its_main_commit"]
+           "test_f4_two_spec_versions_both_kept", "test_each_manifest_rebuilds_from_its_main_commit",
+           "test_f7_site_only_change_keeps_every_spec_id"]
 INDEX_UNIT_PATHS = ["tests/index", "tests/contracts/test_step0_fixtures.py", "tests/fixtures/step0", "tests/ci"]
 
 
