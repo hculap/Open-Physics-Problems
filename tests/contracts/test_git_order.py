@@ -124,6 +124,7 @@ AMENDED_BY = {
     "c4ae205a3c787174a8c233e915f6b2a09d5239a2": ("D-040",),           # known_gaps (D-040 c)
     "86d0566b5cb1a104e9fa306e11e3eca9358ecbe8": ("D-040",),           # published_by: the two rules only
     "b1fcc7a5d01bc9af392c6ad132034bbab8e5d89a": ("D-040",),           # known_gaps items up to 1200 chars
+    "9368117e35e02b54af496ef4cb230f7bc513b0f2": ("D-040",),           # publish flip: formal track open (D-040 e)
     "0ca5536229cf2c8852deadb7589400ce81dec9a3": ("D-024",),           # lean-env-route runner re-pin (lean_project refactor)
     "6f8e54ab2438dc34de26ea541f19c31e42319c0a": ("D-039",),           # site-followup: RULES 7 --base-url, OPP_SITE_URL
     "3f03ae4d0371a641fa453bb333239b0fb93ef3ff": ("D-040",),           # site-followup: reviewed_by_person in problems-index

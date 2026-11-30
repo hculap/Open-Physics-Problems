@@ -3,7 +3,12 @@ title: "What is the mechanism of high-temperature superconductivity?"
 kind: unverifiable
 fields: [condensed-soft-matter]
 source_kind: published-list
-state: draft
+state: published           # D-040: published by the maintainer without a person's read
+published_by:
+  login: hculap
+  decision: D-040
+  read_by_person: false
+  agent_check: docs/build/evidence/content-check/catalog.yaml
 status: open
 summary: >-
   Wikipedia's list of unsolved problems asks what mechanism makes certain materials

@@ -3,7 +3,18 @@ title: "Lowest-energy Lennard-Jones clusters"
 kind: unverifiable
 fields: [condensed-soft-matter]
 source_kind: ccd
-state: draft
+state: published           # D-040: published by the maintainer without a person's read
+published_by:
+  login: hculap
+  decision: D-040
+  read_by_person: false
+  agent_check: docs/build/evidence/content-check/catalog-recheck.yaml
+known_gaps:
+  - "This entry is marked as needing a status refresh, but its status note does not say why. Its only source, the Cambridge Cluster Database page on Lennard-Jones clusters, carries no date in its text later than its '© 1997' footer. The linked table for N = 3 to 150 cites no work after 1999, and Xueguang Shao's linked page none after 2005. Whether the tabulated energies are still the lowest known has not been checked against later work."
+  - "The database page calls every tabulated structure a 'global minimum'. It gives no proof that any of them is, and it asks readers to report better results."
+  - "The page does not say which sizes its statement that most global minima are based on the Mackay icosahedron covers. Its text describes the authors' work up to N = 110 and carries a 1997 copyright. The tables for N above 150 were provided by Xueguang Shao's group, whose linked page cites work from 2002 to 2005."
+  - "The page text, marked © 1997, gives the list of exceptions. Its own linked N = 3–150 table credits the N = 98 structure to a 1999 paper by Leary and Doye, 'New Tetrahedral Global Minimum for the 98-atom Lennard-Jones Cluster', and the page text does not mention N = 98."
+  - "The verifiable slice does not say which table gives the published value for each N. The database hosts the tables for N = 3 to 150 (its own) and N = 310 to 1000 (provided by Xueguang Shao). The tables for N = 151 to 309 and N = 1001 to 1610 are on Shao's site. The slice also does not say that the tables use the pair well depth as the unit of energy and sigma as the unit of length."
 status: needs-refresh
 status_note: >-
   The database page does not claim that the tabulated minima are proven global minima.

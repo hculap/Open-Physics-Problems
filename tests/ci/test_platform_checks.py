@@ -86,7 +86,7 @@ def test_the_platform_site_build_needs_no_api_and_builds_from_a_clean_clone(tmp_
     build_site can name the repository; it makes no API call (the job holds no token)."""
     clone = tmp_path / "head"
     git(tmp_path, "clone", "-q", "--no-local", str(REPO), str(clone))
-    assert ci.platform_site_build(clone, "acme/opp", TS) == 0
+    assert ci.platform_site_build(clone, "hculap/Open-Physics-Problems", TS) == 0   # the repository the index names
     assert git(clone, "status", "--porcelain") == "", "nothing is written into the checkout"
     with pytest.raises(ci.CIError, match="GITHUB_REPOSITORY is not owner/name"):
         ci.platform_site_build(clone, "", TS)

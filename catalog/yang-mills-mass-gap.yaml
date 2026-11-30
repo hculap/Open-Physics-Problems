@@ -3,7 +3,15 @@ title: "Yang–Mills existence and mass gap"
 kind: unverifiable
 fields: [particles-fields, mathematical-physics]
 source_kind: published-list
-state: draft
+state: published           # D-040: published by the maintainer without a person's read
+published_by:
+  login: hculap
+  decision: D-040
+  read_by_person: false
+  agent_check: docs/build/evidence/content-check/catalog.yaml
+known_gaps:
+  - "The opening question follows Wikipedia's wording, 'any compact gauge group'. The official problem description by Jaffe and Witten, linked from the Clay page, asks it for any compact simple gauge group, with the theory on four-dimensional space-time (R4)."
+  - "Baez does not himself pose this as a question. He asks whether interacting quantum field theories in four dimensions have a rigorous formulation, and reports the Clay prize for Yang-Mills theory."
 status: open
 summary: >-
   For any compact gauge group, does a non-trivial quantum Yang–Mills theory with a finite mass
