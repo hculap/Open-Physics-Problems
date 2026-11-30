@@ -7,7 +7,7 @@ import shutil
 import zipfile
 
 import pytest
-from ci_helpers import REPO, FakeGitHub, ci, check_run, o, pr_env, runs_payload, summary_text
+from ci_helpers import REPO, FakeGitHub, Resp, ci, check_run, o, pr_env, runs_payload, summary_text
 
 HEAD = "1" * 40
 OTHER = "2" * 40
@@ -179,11 +179,11 @@ def test_the_verdict_job_fails_closed(tmp_path, numeric_report, case):
     assert rc == 1 and "**FAIL**" in text, text
 
 
-def _artifact_zip(reports: list[dict]) -> bytes:
+def _artifact_zip(reports: list[dict], name=None) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
         for i, r in enumerate(reports):
-            zf.writestr(f"reports/{i}.json", json.dumps(r))
+            zf.writestr(name or f"reports/{i}.json", json.dumps(r))
     return buf.getvalue()
 
 
@@ -197,15 +197,26 @@ class ArtifactAPI(FakeGitHub):
         return self.blobs[url]
 
 
-def lean_api(rep: dict, judge_conclusion="success", run_head=HEAD) -> ArtifactAPI:
-    url = "https://api.github.com/repos/acme/opp/actions/artifacts/9/zip"
-    api = ArtifactAPI({url: _artifact_zip([rep])})
-    api.on("GET", "/actions/runs", lambda p, b: runs_payload([check_run(4001, run_head, "2026-11-20T10:00:00Z")]
-                                                               if p.get("head_sha") == HEAD else []))
-    api.on("GET", "/actions/runs/4001/jobs", {"total_count": 2, "jobs": [
-        {"name": "gate", "conclusion": "success"}, {"name": "lean-judge", "conclusion": judge_conclusion}]})
-    api.on("GET", "/actions/runs/4001/artifacts", {"total_count": 1, "artifacts": [
-        {"name": "lean-reports", "expired": False, "archive_download_url": url}]})
+ART = "https://api.github.com/repos/acme/opp/actions/artifacts/{}/zip"
+
+
+def lean_api(rep: dict, judge_conclusion="success", run_head=HEAD, gate=None, run=None, jobs=None, artifacts=None,
+             blobs=None) -> ArtifactAPI:
+    """The API as an earlier check-pr run on the same head left it: a passed gate artifact for PR 7 and
+    one lean-reports artifact. Each keyword replaces one part, for the negative cases."""
+    if gate is None:
+        gate = gate_doc(rep, route="solution-formal")
+    api = ArtifactAPI(blobs if blobs is not None else
+                      {ART.format(8): _artifact_zip([gate], "gate.json"), ART.format(9): _artifact_zip([rep])})
+    r = run if run is not None else check_run(4001, run_head, "2026-11-20T10:00:00Z")
+    api.on("GET", "/actions/runs", lambda p, b: runs_payload([r] if p.get("head_sha") == HEAD else []))
+    jobs = jobs if jobs is not None else [
+        {"name": "gate", "conclusion": "success"}, {"name": "lean-judge / judge", "conclusion": judge_conclusion}]
+    api.on("GET", "/actions/runs/4001/jobs", {"total_count": len(jobs), "jobs": jobs})
+    arts = artifacts if artifacts is not None else [
+        {"id": 8, "name": "gate", "expired": False, "archive_download_url": ART.format(8)},
+        {"id": 9, "name": "lean-reports", "expired": False, "archive_download_url": ART.format(9)}]
+    api.on("GET", "/actions/runs/4001/artifacts", {"total_count": len(arts), "artifacts": arts})
     return api
 
 
@@ -224,25 +235,106 @@ def test_a_review_or_other_label_accepts_an_earlier_lean_judge_success_on_the_sa
     assert rc == 0, text
 
 
+LEAN_GATE_ART = {"id": 8, "name": "gate", "expired": False, "archive_download_url": ART.format(8)}
+LEAN_REP_ART = {"id": 9, "name": "lean-reports", "expired": False, "archive_download_url": ART.format(9)}
+
+
+def _case(case: str, rep: dict) -> dict:
+    """The lean_api keywords for one way an earlier run can fail to match."""
+    g = gate_doc(rep, route="solution-formal")
+
+    def blobs(gate_docs, reps):
+        return {ART.format(8): _artifact_zip(gate_docs, "gate.json"), ART.format(9): _artifact_zip(reps)}
+    return {
+        "judge-failed": {"judge_conclusion": "failure"},
+        "gate-job-failed": {"jobs": [{"name": "gate", "conclusion": "failure"},
+                                     {"name": "lean-judge", "conclusion": "success"}]},
+        "no-lean-judge-job": {"jobs": [{"name": "gate", "conclusion": "success"}]},
+        "other-head": {"blobs": blobs([g], [dict(rep, head_sha=OTHER)])},
+        "other-file": {"blobs": blobs([g], [dict(rep, submission_sha256="sha256:" + "0" * 64)])},
+        "other-path": {"blobs": blobs([g], [dict(rep, path="problems/selftest-lean/solutions/v1/b.lean")])},
+        "rejected": {"blobs": blobs([g], [dict(rep, outcome="rejected", code="comparator", reason="no")])},
+        "numeric-runner": {"blobs": blobs([g], [dict(rep, runner=o.RUNNER_NUMERIC)])},
+        "two-reports": {"blobs": blobs([g], [rep, rep])},
+        "corrupt-second-report": {"blobs": {ART.format(8): _artifact_zip([g], "gate.json"),
+                                            ART.format(9): _corrupt_second(rep)}},
+        "gate-other-pr": {"gate": dict(g, pr=8)},
+        "gate-other-head": {"gate": dict(g, head_sha=OTHER)},
+        "gate-other-file": {"gate": dict(g, sha256="sha256:" + "0" * 64)},
+        "gate-failed": {"gate": dict(g, ok=False)},
+        "gate-other-route": {"gate": dict(g, routes=["solution-numeric"])},
+        "no-gate-artifact": {"artifacts": [LEAN_REP_ART]},
+        "two-gate-artifacts": {"artifacts": [LEAN_GATE_ART, dict(LEAN_GATE_ART, id=10), LEAN_REP_ART]},
+        "expired-report": {"artifacts": [LEAN_GATE_ART, dict(LEAN_REP_ART, expired=True)]},
+        "foreign-artifact-url": {"artifacts": [LEAN_GATE_ART, dict(
+            LEAN_REP_ART, archive_download_url="https://api.github.com/repos/evil/opp/actions/artifacts/9/zip")]},
+        "run-of-another-pr": {"run": dict(check_run(4001, HEAD, "2026-11-20T10:00:00Z"), pull_requests=[{"number": 8}])},
+        "other-workflow": {"run": check_run(4001, HEAD, "2026-11-20T10:00:00Z", path=".github/workflows/spike.yml")},
+        "push-event": {"run": dict(check_run(4001, HEAD, "2026-11-20T10:00:00Z"), event="push")},
+    }[case]
+
+
+def _corrupt_second(rep: dict) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("reports/0.json", json.dumps(rep))
+        zf.writestr("reports/1.json", "{not json")
+    return buf.getvalue()
+
+
+LOOKUP_CASES = ["judge-failed", "gate-job-failed", "no-lean-judge-job", "other-head", "other-file", "other-path",
+                "rejected", "numeric-runner", "two-reports", "corrupt-second-report", "gate-other-pr",
+                "gate-other-head", "gate-other-file", "gate-failed", "gate-other-route", "no-gate-artifact",
+                "two-gate-artifacts", "expired-report", "foreign-artifact-url", "run-of-another-pr", "other-workflow",
+                "push-event"]
+
+
 @pytest.mark.W4
-@pytest.mark.parametrize("case", ["judge-failed", "other-head", "other-file", "rejected", "synchronize", "judge-label"])
-def test_an_earlier_lean_judge_result_counts_only_when_it_matches(tmp_path, numeric_report, case):
+@pytest.mark.parametrize("case", LOOKUP_CASES)
+def test_an_earlier_lean_judge_result_counts_only_when_every_check_matches(tmp_path, numeric_report, case):
+    """RULES 6/12: the run's workflow file, PR number, head SHA and gate file hash all have to match."""
     rep = lean_report(numeric_report)
     gate = gate_doc(rep, route="solution-formal")
-    event, action, label = "pull_request_review", "submitted", None
-    api_rep, conclusion = rep, "success"
-    if case == "judge-failed":
-        conclusion = "failure"
-    elif case == "other-head":
-        api_rep = lean_report(numeric_report, head_sha=OTHER)
-    elif case == "other-file":
-        api_rep = lean_report(numeric_report, submission_sha256="sha256:" + "0" * 64)
-    elif case == "rejected":
-        api_rep = lean_report(numeric_report, outcome="rejected", code="comparator", reason="no")
-    elif case == "synchronize":
-        event, action = "pull_request", "synchronize"
-    elif case == "judge-label":
-        event, action, label = "pull_request", "labeled", "judge"
+    rc, text = run_verdict(tmp_path, gate, {}, needs_of(FORMAL_NEEDS), event="pull_request_review",
+                           action="submitted", api=lean_api(rep, **_case(case, rep)))
+    assert rc == 1 and "**FAIL**" in text and "required job `lean-judge` is skipped" in text, text
+
+
+def test_the_run_of_this_pr_is_accepted_when_the_api_lists_it(tmp_path, numeric_report):
+    rep = lean_report(numeric_report)
+    gate = gate_doc(rep, route="solution-formal")
+    run = dict(check_run(4001, HEAD, "2026-11-20T10:00:00Z"), pull_requests=[{"number": 7}])
+    rc, text = run_verdict(tmp_path, gate, {}, needs_of(FORMAL_NEEDS), event="pull_request_review",
+                           action="submitted", api=lean_api(rep, run=run))
+    assert rc == 0, text
+
+
+@pytest.mark.parametrize("where", ["/actions/runs", "/actions/runs/4001/jobs", "/actions/runs/4001/artifacts"])
+def test_an_api_error_in_the_lookup_fails_closed(tmp_path, numeric_report, where):
+    rep = lean_report(numeric_report)
+    gate = gate_doc(rep, route="solution-formal")
+    api = lean_api(rep)
+    api.on("GET", where, Resp(502, {"message": "bad gateway"}))
+    rc, text = run_verdict(tmp_path, gate, {}, needs_of(FORMAL_NEEDS), event="pull_request_review",
+                           action="submitted", api=api)
+    assert rc == 1 and "**FAIL**" in text and "502" in text, text
+
+
+def test_the_lookup_is_never_made_without_the_api(tmp_path, numeric_report):
+    rep = lean_report(numeric_report)
+    rc, text = run_verdict(tmp_path, gate_doc(rep, route="solution-formal"), {}, needs_of(FORMAL_NEEDS),
+                           event="pull_request_review", action="submitted", api=None)
+    assert rc == 1 and "needs the GitHub API" in text
+
+
+@pytest.mark.W4
+@pytest.mark.parametrize("event, action, label", [("pull_request", "synchronize", None),
+                                                  ("pull_request", "labeled", "judge")])
+def test_a_push_or_a_judge_label_never_reuses_an_earlier_run(tmp_path, numeric_report, event, action, label):
+    rep = lean_report(numeric_report)
+    gate = gate_doc(rep, route="solution-formal")
+    api = lean_api(rep)
     rc, text = run_verdict(tmp_path, gate, {}, needs_of(FORMAL_NEEDS), event=event, action=action, label=label,
-                           api=lean_api(api_rep, judge_conclusion=conclusion))
+                           api=api)
     assert rc == 1, text
+    assert api.log == []       # no lookup was made

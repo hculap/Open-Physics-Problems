@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       partitions:
-        description: number of rejudge partitions (1 to 20)
+        description: number of rejudge partitions (1 to 8)
         required: false
         default: "4"
         type: string
@@ -138,13 +138,65 @@ jobs:
         with:
           name: plan
           path: plan
-      - name: Download the rejudge reports
-        if: needs.rejudge.result != 'skipped'
+      # One step per partition: download-artifact takes only a literal `name` and a `path` (W6 R11),
+      # so the partition count is capped at MAX_PARTITIONS (8) in tools/ci.py. A partition that did not
+      # upload leaves its targets without a report, which audit-report counts as an environment
+      # failure (exit 1, nothing revoked).
+      - name: Download the rejudge reports of partition 0
+        if: needs.rejudge.result != 'skipped' && fromJSON(needs.plan.outputs.partition_count) > 0
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: numeric-reports-*
-          merge-multiple: true
+          name: numeric-reports-0
+          path: reports/numeric-reports
+      - name: Download the rejudge reports of partition 1
+        if: needs.rejudge.result != 'skipped' && fromJSON(needs.plan.outputs.partition_count) > 1
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: numeric-reports-1
+          path: reports/numeric-reports
+      - name: Download the rejudge reports of partition 2
+        if: needs.rejudge.result != 'skipped' && fromJSON(needs.plan.outputs.partition_count) > 2
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: numeric-reports-2
+          path: reports/numeric-reports
+      - name: Download the rejudge reports of partition 3
+        if: needs.rejudge.result != 'skipped' && fromJSON(needs.plan.outputs.partition_count) > 3
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: numeric-reports-3
+          path: reports/numeric-reports
+      - name: Download the rejudge reports of partition 4
+        if: needs.rejudge.result != 'skipped' && fromJSON(needs.plan.outputs.partition_count) > 4
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: numeric-reports-4
+          path: reports/numeric-reports
+      - name: Download the rejudge reports of partition 5
+        if: needs.rejudge.result != 'skipped' && fromJSON(needs.plan.outputs.partition_count) > 5
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: numeric-reports-5
+          path: reports/numeric-reports
+      - name: Download the rejudge reports of partition 6
+        if: needs.rejudge.result != 'skipped' && fromJSON(needs.plan.outputs.partition_count) > 6
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: numeric-reports-6
+          path: reports/numeric-reports
+      - name: Download the rejudge reports of partition 7
+        if: needs.rejudge.result != 'skipped' && fromJSON(needs.plan.outputs.partition_count) > 7
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: numeric-reports-7
           path: reports/numeric-reports
       - name: Write the audit evaluations and issues
         env:

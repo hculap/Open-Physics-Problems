@@ -7,7 +7,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from ci_helpers import (T0, FakeGitHub, Repo, Resp, check_run, ci, git, o, outputs, pr_env, pr_obj, review,
+from ci_helpers import (FakeGitHub, Repo, Resp, check_run, ci, git, o, outputs, pr_env, pr_obj, review,
                         runs_payload, solution_doc, solution_path, summary_text)
 
 POLICY = o.load_path_policy()

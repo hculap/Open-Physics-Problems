@@ -72,11 +72,12 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Check out main at the pinned commit
+      - name: Check out main at the pinned commit (full history; the index refuses a shallow main)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.snapshot.outputs.main_sha }}
           path: main
+          fetch-depth: 0
           persist-credentials: false
       - name: Check out records at the pinned commit
         if: needs.snapshot.outputs.records_sha != ''
@@ -106,6 +107,10 @@ jobs:
             args+=(--records records)
           fi
           uv run main/tools/build_index.py "${args[@]}"
+          if [ ! -f main/tools/build_site.py ]; then
+            echo "::error::build: tools/build_site.py is not on main yet. The index was built; no site was built and nothing is deployed."
+            exit 1
+          fi
           uv run main/tools/build_site.py --main main --index index --out site
           uv run main/tools/ci.py stage-site --site site --pending snapshot/pending.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

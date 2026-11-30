@@ -586,9 +586,11 @@ class Priority:
                     continue
                 path = r.get("path")
                 if isinstance(path, str) and (path == CHECK_PR_PATH or path.startswith(CHECK_PR_PATH + "@")) \
-                        and r.get("head_sha") == head_sha:
+                        and r.get("head_sha") == head_sha and r.get("event") == "pull_request":
+                    prs = r.get("pull_requests") if isinstance(r.get("pull_requests"), list) else []
                     keep.append({"id": v_int(r.get("id"), "run id"), "created_at": v_utc(r.get("created_at")),
-                                 "head_sha": head_sha})
+                                 "head_sha": head_sha,
+                                 "prs": [x.get("number") for x in prs if isinstance(x, dict)]})
             self._runs[head_sha] = keep
         return self._runs[head_sha]
 
@@ -1031,6 +1033,9 @@ def cmd_gate(a, env, api) -> int:
 # Judge (PLAN 2.7): judge downloaded targets with the main-branch runner
 # ---------------------------------------------------------------------------
 
+MAX_PARTITIONS = 8     # audit.yml's report job has one download step per partition (W6 R11)
+
+
 def partition_of(path: str, partitions: int) -> int:
     """Audit partition key (R-C-37): the first 8 hex of sha256(path), modulo the partition count."""
     return int(o.sha256_hex(path.encode("utf-8"))[:8], 16) % partitions
@@ -1091,13 +1096,12 @@ def cmd_judge(a, env, api) -> int:
         kind = t.get("kind", doc["kind"])
         head = doc["head_sha"] if kind == "pr-check" else None
         try:
-            report = judge_numeric.run_numeric(repo, t["problem_id"], dest, kind, head_sha=head)
             if kind == "reference":
-                # RULES 3.2: in a reference judge output, path is reference_config.source
+                # RULES 3.2: the runner sets path to reference_config.source and head_sha to null
                 rc = (o.load_baseline(repo, t["problem_id"]) or {}).get("reference_config") or {}
-                report["path"] = rc.get("source")
-                if o.validate(report, "judge-output"):
-                    raise o.ContractError("the reference judge output does not validate")
+                report = judge_numeric.run_numeric(repo, t["problem_id"], dest, kind, source=rc.get("source"))
+            else:
+                report = judge_numeric.run_numeric(repo, t["problem_id"], dest, kind, head_sha=head)
         except (o.ContractError, ValueError) as exc:
             failures += 1
             lines.append(f"- target {n} ({md(t['problem_id'])}): the runner refused it: {md(str(exc)[:200])}")
@@ -1174,46 +1178,86 @@ def _read_reports(d: Path | None) -> list[dict]:
     return out
 
 
-def earlier_lean_report(api: GitHub, head_sha: str, file_sha256: str, current_run: int | None) -> dict | None:
-    """RULES 6: on a non-judge label or a review event, a lean-judge success from an earlier check-pr
-    run on the same head SHA counts, if its judge report names that SHA and the gate's file hash."""
+def earlier_lean_report(api: GitHub, pr: int, head_sha: str, gate: dict, current_run: int | None) -> dict | None:
+    """RULES 6 and 12: on a non-judge label or a review event, a lean-judge success from an earlier
+    check-pr run counts. This is the one cross-run read in the system, and it lives only here, never
+    in a workflow step (W6 R11). A run counts only when every check holds:
+      - it is a `pull_request` run of .github/workflows/check-pr.yml on the same head SHA (and, when
+        the API lists its pull requests, one of them is this PR);
+      - its own `gate` artifact passed and names this PR number, head SHA, problem, path and file hash;
+      - its `gate` and `lean-judge` jobs succeeded;
+      - its `lean-reports` artifact holds exactly one report, an accepted opp-judge-lean/1 pr-check
+        for this head SHA, problem, path and file hash.
+    A run that fails a check is not used; with no run left the result is None and the verdict fails.
+    Any API error raises (fails closed)."""
+    want = {"pr": pr, "head_sha": head_sha, "problem_id": gate.get("problem_id"), "path": gate.get("path"),
+            "sha256": gate.get("sha256")}
+    if not isinstance(pr, int) or any(not isinstance(v, (str, int)) for v in want.values()):
+        return None
     prio = Priority(api)
     for run in sorted(prio.check_runs(head_sha), key=lambda r: r["created_at"], reverse=True):
-        if run["id"] == current_run:
+        if run["id"] == current_run or (run["prs"] and pr not in run["prs"]):
             continue
         jobs = api.paginate(f"/actions/runs/{run['id']}/jobs", key="jobs")
-        ok = any(isinstance(j, dict) and isinstance(j.get("name"), str)
-                 and (j["name"] == "lean-judge" or j["name"].startswith("lean-judge / "))
-                 and j.get("conclusion") == "success" for j in jobs)
-        if not ok:
+        concl: dict[str, list] = {}
+        for j in jobs:
+            if isinstance(j, dict) and isinstance(j.get("name"), str):
+                name = "lean-judge" if j["name"].startswith("lean-judge / ") else j["name"]
+                concl.setdefault(name, []).append(j.get("conclusion"))
+        if concl.get("gate") != ["success"] or not concl.get("lean-judge") \
+                or any(c != "success" for c in concl["lean-judge"]):
             continue
+        arts: dict[str, list] = {}
         for art in api.paginate(f"/actions/runs/{run['id']}/artifacts", key="artifacts"):
-            if not isinstance(art, dict) or art.get("name") != "lean-reports" or art.get("expired"):
-                continue
-            url = art.get("archive_download_url")
-            if not isinstance(url, str) or not url.startswith(api.base + "/"):
-                continue
-            for rep in _zip_reports(api.download(url)):
-                if not o.validate(rep, "judge-output") and rep.get("head_sha") == head_sha \
-                        and rep.get("submission_sha256") == file_sha256 and rep.get("outcome") == "accepted" \
-                        and rep.get("runner") == o.RUNNER_LEAN and rep.get("kind") == "pr-check":
-                    return rep
+            if isinstance(art, dict) and isinstance(art.get("name"), str):
+                arts.setdefault(art["name"], []).append(art)
+        gate_docs = _artifact_json(api, arts.get("gate"), "gate.json")
+        if len(gate_docs) != 1:
+            continue
+        g = gate_docs[0]
+        if g.get("ok") is not True or g.get("routes") != ["solution-formal"] \
+                or any(g.get(k) != v for k, v in want.items()):
+            continue
+        reps = _artifact_json(api, arts.get("lean-reports"), None)
+        if len(reps) != 1:
+            continue
+        rep = reps[0]
+        if not o.validate(rep, "judge-output") and rep.get("head_sha") == head_sha \
+                and rep.get("submission_sha256") == want["sha256"] and rep.get("problem") == want["problem_id"] \
+                and rep.get("path") == want["path"] and rep.get("outcome") == "accepted" \
+                and rep.get("runner") == o.RUNNER_LEAN and rep.get("kind") == "pr-check":
+            return rep
     return None
 
 
-def _zip_reports(blob: bytes) -> list[dict]:
+def _artifact_json(api: GitHub, arts: list | None, name: str | None) -> list[dict]:
+    """The JSON files of one unexpired artifact of this repository (exactly one by that name), or [].
+    `name` picks one file at the archive root; None takes every .json file."""
+    if not arts or len(arts) != 1 or arts[0].get("expired"):
+        return []
+    art = arts[0]
+    aid = art.get("id")
+    url = art.get("archive_download_url")
+    if not isinstance(aid, int) or url != f"{api.base}/repos/{api.repo}/actions/artifacts/{aid}/zip":
+        return []
+    docs = _zip_reports(api.download(url), name)
+    return [d for d in docs if isinstance(d, dict)]
+
+
+def _zip_reports(blob: bytes, only: str | None = None) -> list[dict]:
     out = []
     try:
         zf = zipfile.ZipFile(io.BytesIO(blob))
     except zipfile.BadZipFile:
         return out
     for info in zf.infolist()[:100]:
-        if info.is_dir() or not info.filename.endswith(".json") or info.file_size > MAX_REPORT_BYTES:
+        if info.is_dir() or not info.filename.endswith(".json") or info.file_size > MAX_REPORT_BYTES \
+                or (only is not None and info.filename != only):
             continue
         try:
             out.append(o.load_untrusted_json(zf.read(info), MAX_REPORT_BYTES))
         except (o.ContractError, zipfile.BadZipFile, KeyError):
-            continue
+            out.append({"invalid": True})       # counted, so a corrupt file never leaves "exactly one"
     return out
 
 
@@ -1256,7 +1300,7 @@ def cmd_verdict(a, env, api) -> int:
             and (ev.name == "pull_request_review" or (ev.name == "pull_request" and ev.action == "labeled")):
         if api is None:
             raise CIError("the verdict needs the GitHub API to look up an earlier Lean judge run")
-        rep = earlier_lean_report(api, head_sha, file_sha, int(env.get("GITHUB_RUN_ID", "0") or 0))
+        rep = earlier_lean_report(api, ev.pr, head_sha, gate, int(env.get("GITHUB_RUN_ID", "0") or 0))
         if rep is not None:
             jobs["lean-judge"] = "success"
             reports["lean-judge"] = rep
@@ -1574,22 +1618,32 @@ def decision_route_check(base: Path, head: Path, ev: Event, changes: list[o.Chan
         except (o.ContractError, OSError):
             errors.append(f"{c.path}: {pid} does not exist on main")
             continue
-        if want_sub is None and any(e.get("path") is not None for e in new_entries):
-            errors.append(f"{c.path}: an instance decision names no submission, so its entries cannot set `path`")
-            continue
         if want_sub is not None:
             paths = _paths_with_hash(base, pid, want_sub)
             if not paths:
                 errors.append(f"{c.path}: no solution file on main has that sha256")
                 continue
-            for e in new_entries:
-                if e.get("path") is not None and e["path"] not in paths:
-                    errors.append(f"{c.path}: an entry names a path that does not hold that submission")
+            bad_path = [e for e in new_entries if e.get("path") is not None and e["path"] not in paths]
+            if bad_path:
+                errors.append(f"{c.path}: an entry names a path that does not hold that submission")
+                continue
             rec_dir = f"records/{m['family']}/{m['instance']}/{m['name']}"
             has_ref = git(head, "rev-parse", "--verify", "--quiet", records_ref, check=False).strip()
-            if not has_ref or not git(head, "ls-tree", "--name-only", records_ref, "--", rec_dir + "/", check=False).strip():
+            names = git(head, "ls-tree", "--name-only", records_ref, "--", rec_dir + "/", check=False).decode() \
+                if has_ref else ""
+            recorded = {p for p in paths if any(n.endswith(f".{o.sha256_hex(p.encode('utf-8'))[:12]}.json")
+                                                for n in names.split())}
+            if not recorded:
                 errors.append(f"{c.path}: no record for that submission exists on `records`")
                 continue
+            # RULES 3.3/6: a path-bound entry references the result at that path, so that path needs a record
+            # of its own; an entry with `path: null` references the submission, which has one
+            unrecorded = sorted({e["path"] for e in new_entries if e.get("path") is not None} - recorded)
+            if unrecorded:
+                errors.append(f"{c.path}: an entry names {unrecorded[0]}, which has no record on `records`")
+                continue
+            for p in paths:
+                oks.append(f"{c.path}: after this PR, {p} is {'revoked' if o.is_revoked(doc['entries'], p) else 'not revoked'}")
         for e in new_entries:
             role = (roster.get("decision_roles") or {}).get(e["kind"])
             if role is None or role not in roster_roles(roster, e["reviewer"]):
@@ -1878,29 +1932,31 @@ REFERENCE_CONVERTER = "tools/reference_convert.py"
 
 
 def load_converter(main: Path):
-    """tools/reference_convert.py `convert(family, fmt, data: bytes) -> dict` (RULES 3.2, D-022), from
-    the same trusted checkout. Missing: the reference chain fails closed."""
+    """tools/reference_convert.py from the same trusted checkout (RULES 3.2, D-022): the module, with
+    `convert(family, fmt, data: bytes) -> dict` and `document_bytes(doc) -> bytes`. Missing: the
+    reference chain fails closed."""
     if not (main / REFERENCE_CONVERTER).is_file():
-        raise CIError(f"{REFERENCE_CONVERTER} is not on main yet, so no reference configuration can be "
+        raise CIError(f"{REFERENCE_CONVERTER} is not on main, so no reference configuration can be "
                       "converted and nothing is judged (fails closed)")
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("reference_convert", main / REFERENCE_CONVERTER)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    if not callable(getattr(mod, "convert", None)):
-        raise CIError(f"{REFERENCE_CONVERTER} has no convert(family, fmt, data)")
-    return mod.convert
+    for fn in ("convert", "document_bytes"):
+        if not callable(getattr(mod, fn, None)):
+            raise CIError(f"{REFERENCE_CONVERTER} has no {fn}()")
+    return mod
 
 
-def plan_reference(main: Path, reference: str, out: Path, fetch: Callable[[str, int], bytes] = _https_fetch,
-                   convert: Callable[[str, str, bytes], dict] | None = None) -> dict:
-    """The reference chain's plan (RULES 3.2): validate `reference` (a problem id, full match), download
-    reference_config.source, check its sha256, convert it to a solution document, and hand the payload
-    to the judge as a `reference` target whose sha256 is payload_sha256."""
+def reference_payload(main: Path, reference: str, fetch: Callable[[str, int], bytes] = _https_fetch,
+                      converter=None) -> tuple[dict, bytes]:
+    """RULES 3.2: validate `reference` (a problem id, full match), download reference_config.source,
+    check its sha256 and convert it. Returns (reference_config, payload bytes); the payload's sha256 is
+    payload_sha256. The plan and the write job both call this, so the write job recomputes the payload
+    from a fresh download instead of trusting the artifact."""
     if not isinstance(reference, str) or not PROBLEM_ID.fullmatch(reference):
         raise CIError("the `reference` input must be <family>/<instance>")
-    policy = o.load_path_policy(main)
     try:
         inst = o.get_instance(main, reference)
     except (o.ContractError, OSError):
@@ -1911,17 +1967,27 @@ def plan_reference(main: Path, reference: str, out: Path, fetch: Callable[[str, 
     rc = (bl or {}).get("reference_config")
     if not rc:
         raise CIError(f"{reference} has no reference_config in its baseline")
-    convert = convert or load_converter(main)
+    converter = converter or load_converter(main)
     data = fetch(rc["source"], MAX_REFERENCE_BYTES)
     if o.sha256_id(data) != rc["sha256"]:
         raise CIError("the downloaded reference configuration does not match reference_config.sha256")
     try:
-        doc = convert(inst.family, rc["format"], data)
+        doc = converter.convert(inst.family, rc["format"], data)
+        payload = converter.document_bytes(doc) if isinstance(doc, dict) else None
     except Exception as exc:  # noqa: BLE001 (the converter parses external data; any failure stops the chain)
         raise CIError(f"the converter refused the configuration ({type(exc).__name__})") from None
-    if not isinstance(doc, dict) or o.validate(doc, "solution") or doc.get("problem") != reference:
+    if not isinstance(doc, dict) or o.validate(doc, "solution") or doc.get("problem") != reference \
+            or not isinstance(payload, bytes):
         raise CIError("the converter did not return a solution document for this instance")
-    payload = o.canonical_json(doc)
+    return rc, payload
+
+
+def plan_reference(main: Path, reference: str, out: Path, fetch: Callable[[str, int], bytes] = _https_fetch,
+                   converter=None) -> dict:
+    """The reference chain's plan: the payload goes to the judge as a `reference` target whose sha256
+    is payload_sha256 (RULES 3.2)."""
+    policy = o.load_path_policy(main)
+    _, payload = reference_payload(main, reference, fetch, converter)
     target = {"problem_id": reference, "path": reference_target_path(reference), "sha256": o.sha256_id(payload),
               "track": "numeric"}
     return write_targets(out, None, "reference", [target], {target["path"]: payload}, policy)
@@ -1932,7 +1998,7 @@ def cmd_plan_reference(a, env, api) -> int:
     if not maintainer_dispatch_ok(main, env):
         raise CIError("only a maintainer on contracts/roster.yaml may dispatch a reference run")
     out = Path(a.out)
-    doc = plan_reference(main, env.get("OPP_REFERENCE", ""), out / "targets")
+    doc = plan_reference(main, env.get("OPP_REFERENCE", ""), out / "targets", a.fetch, a.converter)
     write_json(out / "plan" / "targets.json", doc)
     set_output(env, "main_sha", v_sha40(git(main, "rev-parse", "HEAD").decode().strip()))
     summary(env, ["## reference plan", "",
@@ -2099,13 +2165,17 @@ def _issue_lines(pid: str, path: str | None, sha: str | None, spec: str, outcome
 
 
 def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[Any], records: list[tuple[str, dict]],
-                 run_id: str, run_url: str, run_created_at: str, api: GitHub | None) -> Writes:
+                 run_id: str, run_url: str, run_created_at: str, api: GitHub | None,
+                 recomputed: dict[str, str] | None = None) -> Writes:
     """Everything one record/audit/reference run adds, validated, before anything is pushed. An API
-    error raises (first_seen never falls back)."""
+    error raises (first_seen never falls back). For a reference run, `recomputed` maps each problem id
+    to the payload hash the write job computed itself from a fresh download (RULES 3.2)."""
     if not RUN_ID.fullmatch(run_id):
         raise CIError("records are written only by GitHub runs (run_id gh-<run>-<attempt>)")
     if tdoc["kind"] == "pr-check":
         raise CIError("a pr-check is advice and is never stored as an evaluation")
+    if tdoc["kind"] == "reference" and recomputed is None:
+        raise CIError("a reference record needs the payload hash recomputed by the write job")
     w = Writes()
     by_key = {(_report_path(main, tdoc["kind"], t), t["sha256"]): t for t in tdoc["targets"]}
     done = set()
@@ -2131,6 +2201,10 @@ def build_writes(main: Path, main_sha: str, tdoc: dict, reports: list[Any], reco
         w.manifests[o.manifest_path(spec)] = stored
         kind = t.get("kind", tdoc["kind"])
         if tdoc["kind"] == "reference":
+            if rep["submission_sha256"] != (recomputed or {}).get(t["problem_id"]):
+                w.rejected.append(f"report {n} ({t['problem_id']}): submission_sha256 is not the payload hash "
+                                  "the write job recomputed from the configuration")
+                continue
             bl = o.load_baseline(main, t["problem_id"]) or {}
             rc = bl.get("reference_config") or {}
             doc = {"contract": "opp-record/1", "problem": t["problem_id"], "submission": None,
@@ -2245,8 +2319,16 @@ def write_run(a, env, api, expect_kinds: tuple[str, ...], title: str) -> int:
     remote, auth = records_remote(env), _auth_env(env)
     fetch_records(remote, rec, auth)
     records = load_records(rec)
+    recomputed = None
+    if tdoc["kind"] == "reference":
+        # RULES 3.2: download the configuration again, check its hash and convert it again with
+        # main's converter (trusted code on data; no verifier runs here)
+        recomputed = {}
+        for t in tdoc["targets"]:
+            _, payload = reference_payload(main, t["problem_id"], a.fetch, a.converter)
+            recomputed[t["problem_id"]] = o.sha256_id(payload)
     writes = build_writes(main, main_sha, tdoc, [r if r is not None else {} for r in reports], records,
-                          ev.run_id, ev.run_url, created, api)
+                          ev.run_id, ev.run_url, created, api, recomputed)
     planned = {(t["path"], t["sha256"]) for t in tdoc["targets"]}
     missing = len(planned) - (len(writes.files))
     new_sha = push_records(rec, remote, auth, writes,
@@ -2391,7 +2473,26 @@ def cmd_stage_site(a, env, api) -> int:
 # Audit (R-B-32, R-C-37, R-C-40, W8)
 # ---------------------------------------------------------------------------
 
+def decision_entries(main: Path, problem_id: str, sha256: str) -> list[dict]:
+    """The entries of decisions/<family>/<instance>/<submission hex>.yaml on main ([] without one).
+    A file that does not validate stops the caller: every decision file on main passed the
+    `decision` route, so a bad one is a fault, not data to skip."""
+    fam, inst = problem_id.split("/", 1)
+    rel = f"decisions/{fam}/{inst}/{sha256.removeprefix('sha256:')}.yaml"
+    f = main / rel
+    if not f.exists():
+        return []
+    if f.is_symlink() or not f.is_file():
+        raise CIError(f"{rel} is not a regular file")
+    doc = o.load_yaml(f)
+    if o.validate(doc, "decision") or doc.get("problem") != problem_id or doc.get("submission_sha256") != sha256:
+        raise CIError(f"{rel} does not validate as the decision file of that submission")
+    return doc["entries"]
+
+
 def audit_target_set(main: Path, records: list[tuple[str, dict]], policy: dict) -> list[dict]:
+    """Every in-effect result (RULES 4): accepted under the current spec and not revoked by a decision
+    file (RULES 3.3, oppcore.is_revoked)."""
     sols, _ = main_solutions(main, policy)
     out = []
     specs: dict[str, str] = {}
@@ -2399,7 +2500,7 @@ def audit_target_set(main: Path, records: list[tuple[str, dict]], policy: dict) 
         if s.problem_id not in specs:
             specs[s.problem_id] = o.spec_id(main, s.problem_id)
         rec = o.reconcile(records_for(records, s.problem_id, s.sha256, s.path), specs[s.problem_id])
-        if rec["state"] == "in-effect":
+        if rec["state"] == "in-effect" and not o.is_revoked(decision_entries(main, s.problem_id, s.sha256), s.path):
             out.append({"problem_id": s.problem_id, "path": s.path, "sha256": s.sha256, "track": s.track})
     return out
 
@@ -2408,8 +2509,8 @@ def cmd_audit_plan(a, env, api) -> int:
     main, out = Path(a.main), Path(a.out)
     policy = o.load_path_policy(main)
     n = a.partitions
-    if not 1 <= n <= 20:
-        raise CIError("partitions must be 1..20")
+    if not 1 <= n <= MAX_PARTITIONS:
+        raise CIError(f"partitions must be 1..{MAX_PARTITIONS} (audit.yml downloads each partition by name)")
     main_sha = v_sha40(git(main, "rev-parse", "HEAD").decode().strip())
     with tempfile.TemporaryDirectory() as td:
         rec_dir = Path(td) / "records"
@@ -2504,9 +2605,12 @@ NEEDS_API = {"gate", "verdict", "problem-checks", "formal-env-checks", "decision
              "audit-report", "first-seen", "pending-snapshot", "resolve-pins"}
 
 
-def main(argv: list[str] | None = None, api: GitHub | None = None, env=None) -> int:
+def main(argv: list[str] | None = None, api: GitHub | None = None, env=None,
+         fetch: Callable[[str, int], bytes] | None = None, converter=None) -> int:
+    """`fetch` and `converter` replace the https download and tools/reference_convert.py in tests."""
     env = os.environ if env is None else env
     a = build_parser().parse_args(argv)
+    a.fetch, a.converter = fetch or _https_fetch, converter
     if api is None and a.cmd in NEEDS_API and (env.get("GH_TOKEN") or env.get("GITHUB_TOKEN")):
         api = GitHub.from_env(env)
     try:

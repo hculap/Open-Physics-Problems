@@ -304,7 +304,13 @@ def dec_prepare(existing=None):
     return prepare
 
 
-RECORDS = {f"records/selftest/n-0002/{SUB_HEX}/{'a' * 64}.gh-1-1.{'b' * 12}.json": b"{}\n"}
+def record_name(path: str, run: str = "gh-1-1") -> str:
+    """A records-branch file name for the result at `path` (its 12-hex path discriminator, RULES 3.2)."""
+    return f"records/selftest/n-0002/{SUB_HEX}/{'a' * 64}.{run}.{o.sha256_hex(path.encode())[:12]}.json"
+
+
+RECORDS = {record_name(SUB_PATH): b"{}\n"}
+COPY_PATH = solution_path(SUB, "dave")            # the same bytes at a second path
 
 
 def decision_check(tmp_path, files, existing=None, approvers=(SCI,), records=RECORDS):
@@ -344,8 +350,11 @@ def test_decisions_are_append_only(tmp_path):
      "names a path that does not hold that submission"),
     ({"decisions/selftest/n-0002/instance.yaml": decision([entry(kind="correction", reviewer="hculap",
                                                                   path=SUB_PATH)], sub=None)},
-     "cannot set `path`"),
-    ({"decisions/nosuch/n-0002/instance.yaml": decision([entry()], problem="nosuch/n-0002", sub=None)},
+     "decision schema: entries/0/path"),
+    ({"decisions/selftest/n-0002/instance.yaml": decision([entry()], sub=None)},   # literature-confirmed
+     "decision schema: entries/0/kind"),
+    ({"decisions/nosuch/n-0002/instance.yaml": decision([entry(kind="correction", reviewer="hculap")],
+                                                        problem="nosuch/n-0002", sub=None)},
      "does not exist on main"),
 ])
 def test_decision_refusals(tmp_path, files, why):
@@ -356,6 +365,44 @@ def test_decision_refusals(tmp_path, files, why):
 def test_a_decision_with_a_path_naming_the_submission_passes(tmp_path):
     _, errors = decision_check(tmp_path, {DEC_PATH: decision([entry(path=SUB_PATH)])})
     assert errors == [], errors
+
+
+def with_copy(existing=None):
+    inner = dec_prepare(existing)
+
+    def prepare(origin):
+        inner(origin)
+        origin.write(COPY_PATH, SUB)
+    return prepare
+
+
+def test_a_path_bound_entry_needs_a_record_for_that_path(tmp_path):
+    """RULES 3.3/6: the entry references the result at its path; a record for the same bytes at
+    another path is not that result's record."""
+    pr = make_pr(tmp_path, {DEC_PATH: decision([entry(kind="revocation", reviewer="hculap", path=COPY_PATH)])},
+                 prepare=with_copy(), records=RECORDS)
+    api = gate_api(pr, reviews=[review("hculap", "APPROVED", pr.head_sha)])
+    _, errors = ci.decision_route_check(pr.base, pr.head, ci.load_event(pr_env(tmp_path, pr)), changes(pr), POLICY, api)
+    assert any(f"names {COPY_PATH}, which has no record" in e for e in errors), errors
+    pr = make_pr(tmp_path / "b", {DEC_PATH: decision([entry(kind="revocation", reviewer="hculap", path=COPY_PATH)])},
+                 prepare=with_copy(), records={**RECORDS, record_name(COPY_PATH, "gh-2-1"): b"{}\n"})
+    api = gate_api(pr, reviews=[review("hculap", "APPROVED", pr.head_sha)])
+    oks, errors = ci.decision_route_check(pr.base, pr.head, ci.load_event(pr_env(tmp_path / "b", pr)), changes(pr),
+                                          POLICY, api)
+    assert errors == [], errors
+    # oppcore.is_revoked: the path-bound revocation takes out only that path
+    assert f"{DEC_PATH}: after this PR, {COPY_PATH} is revoked" in oks
+    assert f"{DEC_PATH}: after this PR, {SUB_PATH} is not revoked" in oks
+
+
+def test_a_null_path_entry_applies_to_every_copy(tmp_path):
+    pr = make_pr(tmp_path, {DEC_PATH: decision([entry(kind="revocation", reviewer="hculap")])},
+                 prepare=with_copy(), records=RECORDS)
+    api = gate_api(pr, reviews=[review("hculap", "APPROVED", pr.head_sha)])
+    oks, errors = ci.decision_route_check(pr.base, pr.head, ci.load_event(pr_env(tmp_path, pr)), changes(pr), POLICY, api)
+    assert errors == [], errors
+    assert f"{DEC_PATH}: after this PR, {COPY_PATH} is revoked" in oks
+    assert f"{DEC_PATH}: after this PR, {SUB_PATH} is revoked" in oks
 
 
 def test_a_decision_needs_a_record_on_the_records_branch(tmp_path):
