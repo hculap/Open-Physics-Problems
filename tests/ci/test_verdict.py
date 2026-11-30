@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 import shutil
+import sys
 import zipfile
 
 import pytest
@@ -470,3 +471,83 @@ def test_a_solution_gate_that_failed_early_keeps_its_own_reason(tmp_path):
     rc, text = run_verdict(tmp_path, dict(doc, head_sha=HEAD), {}, needs, outputs=dict(outputs, head_sha=HEAD))
     assert rc == 1 and "**FAIL**" in text and "outputs are incomplete" not in text, text
     assert "route: `solution-numeric`" in text, text
+
+
+# ---------------------------------------------------------------------------
+# CONF4-03: the verdict names every failing reason on its one **FAIL** line
+# ---------------------------------------------------------------------------
+
+def fail_reasons(text: str) -> list[str]:
+    """The reasons on the verdict's one `**FAIL**: ` line, in order."""
+    lines = [line for line in text.splitlines() if line.startswith("**FAIL**: ")]
+    assert len(lines) == 1, text
+    return lines[0][len("**FAIL**: "):].split("; ")
+
+
+@pytest.mark.W4
+def test_the_decision_names_every_required_job_that_did_not_pass():
+    ok, msg = ci.verdict_decision(["catalog", "platform"], {"gate": "success", "catalog": "failure"}, HEAD, None)
+    assert not ok and msg == "required job `catalog` is failure; required job `platform-checks` is missing"
+
+
+@pytest.mark.W4
+def test_the_decision_names_every_fault_of_a_judge_report(numeric_report):
+    rep = dict(numeric_report, head_sha=OTHER, submission_sha256="sha256:" + "0" * 64, outcome="rejected",
+               code="schema", reason="bad", score=None)
+    ok, msg = ci.verdict_decision(["solution-numeric"], dict(ALL_OK, **{"numeric-judge": "failure"}), HEAD,
+                                  numeric_report["submission_sha256"], {"numeric-judge": rep})
+    assert not ok and msg.split("; ") == [
+        "required job `numeric-judge` is failure", "the `numeric-judge` report judged another revision",
+        "the `numeric-judge` report judged a different file", "the judge outcome is rejected (schema)"], msg
+
+
+PROBLEM_RED = dict(ROUTE_NEEDS, **{"problem-approvals": "failure", "problem-tests": "success"})
+
+
+@pytest.mark.W3
+@pytest.mark.parametrize("second", ["artifact-differs", "other-revision", "gate-failed"])
+def test_a_route_red_by_design_still_shows_a_second_error(tmp_path, second):
+    """CONF4-03: a problem PR's approvals job is red until a scientific reviewer approves (D-035 c), and the
+    verdict reported only that, so a second error behind it (the gate artifact, the revision, the gate
+    itself) never reached the log. Every failing reason is on the one **FAIL** line, joined by '; '."""
+    gate = route_gate_doc("problem")
+    outputs = outputs_of(gate)
+    needs = dict(PROBLEM_RED)
+    want = {"artifact-differs": "the gate artifact differs from the gate job's outputs (`sha256`)",
+            "other-revision": "the gate ran on another revision", "gate-failed": "the gate failed"}[second]
+    if second == "artifact-differs":
+        gate = dict(gate, sha256="sha256:" + "0" * 64)
+    elif second == "other-revision":
+        gate = dict(gate, head_sha=OTHER)
+        outputs = outputs_of(gate)
+    else:
+        gate = route_gate_doc("problem", ok=False)
+        outputs = outputs_of(gate)
+        needs["gate"] = "failure"
+    rc, text = run_verdict(tmp_path, gate, {}, needs_of(needs), outputs=outputs)
+    reasons = fail_reasons(text)
+    assert rc == 1 and "required job `problem-approvals` is failure" in reasons and want in reasons, reasons
+    assert len(reasons) == len(set(reasons)), reasons
+
+
+@pytest.mark.W3
+def test_w3_reads_every_reason_on_the_line_the_verdict_prints(tmp_path):
+    """The real verdict summary, as the job log carries it, through the W3 check (tools/dev/checks/e2e_checks):
+    a second reason that names no failed route job fails W3; route jobs alone do not."""
+    sys.path.insert(0, str(REPO / "tools" / "dev"))
+    from checks import e2e_checks as ec
+
+    def log(text: str) -> str:
+        return "".join(f"2026-11-30T12:52:25.5170012Z {line}\n" for line in text.splitlines())
+    owns = ["problem-approvals", "problem-tests"]
+    jobs = {"problem-approvals": "failure", "problem-tests": "success", "verdict": "failure"}
+    rc, text = run_verdict(tmp_path, dict(route_gate_doc("problem"), sha256="sha256:" + "0" * 64), {},
+                           needs_of(PROBLEM_RED), outputs=outputs_of(route_gate_doc("problem")))
+    assert rc == 1
+    assert ec.w3_verdict_problem(owns, jobs, log(text)) == \
+        "red for another reason: the gate artifact differs from the gate job's outputs (`sha256`)"
+    both = dict(PROBLEM_RED, **{"problem-tests": "failure"})
+    (tmp_path / "both").mkdir()
+    rc, text = run_verdict(tmp_path / "both", route_gate_doc("problem"), {}, needs_of(both))
+    assert rc == 1 and len(fail_reasons(text)) == 2, text
+    assert ec.w3_verdict_problem(owns, dict(jobs, **{"problem-tests": "failure"}), log(text)) is None

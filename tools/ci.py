@@ -1631,50 +1631,65 @@ def cmd_judge(a, env, api) -> int:
 # Verdict (RULES 6)
 # ---------------------------------------------------------------------------
 
-def verdict_decision(routes: list[str], jobs: dict[str, str], head_sha: str, gate_file_sha256: str | None,
-                     judge_reports: dict | None = None) -> tuple[bool, str]:
-    """True only if every requirement of the route(s) succeeded and, for a solution route, the judge
-    report names this head SHA, the gate's file hash and outcome `accepted`. Fails closed on anything
-    missing, skipped, cancelled, neutral or unknown."""
+VERDICT_SEP = "; "      # CONF4-03: between the reasons on the verdict's **FAIL** line (no reason contains it)
+
+
+def verdict_reasons(routes: list[str], jobs: dict[str, str], head_sha: str, gate_file_sha256: str | None,
+                    judge_reports: dict | None = None) -> list[str]:
+    """Why the route(s) did not pass: every requirement that did not succeed and, for a solution route,
+    every way the judge report fails to name this head SHA, the gate's file hash and outcome `accepted`
+    (CONF4-03: all of them, never only the first). Empty only on a full pass. Fails closed on anything
+    missing, skipped, cancelled, neutral or unknown. A route set that cannot be read, a missing report
+    and a report that does not validate leave nothing further to check."""
     if not isinstance(routes, list) or not routes:
-        return False, "the gate produced no route"
+        return ["the gate produced no route"]
     unknown = [r for r in routes if r not in REQUIREMENTS]
     if unknown:
-        return False, f"unknown route(s): {', '.join(map(str, unknown))[:200]}"
+        return [f"unknown route(s): {', '.join(map(str, unknown))[:200]}"]
     solution = [r for r in routes if r in JUDGE_JOB]
     if solution and len(routes) != 1:
-        return False, "a solution route cannot be combined with another route"
+        return ["a solution route cannot be combined with another route"]
     need: list[str] = []
     for r in routes:
         for j in REQUIREMENTS[r]:
             if j not in need:
                 need.append(j)
     jobs = jobs if isinstance(jobs, dict) else {}
-    for j in need:
-        res = jobs.get(j)
-        if res != "success":
-            return False, f"required job `{j}` is {res if isinstance(res, str) else 'missing'}"
+    reasons = [f"required job `{j}` is {jobs.get(j) if isinstance(jobs.get(j), str) else 'missing'}"
+               for j in need if jobs.get(j) != "success"]
     if solution:
         job, runner = JUDGE_JOB[solution[0]]
-        if not isinstance(head_sha, str) or not SHA40.fullmatch(head_sha):
-            return False, "no head SHA to bind the verdict to"
-        if not isinstance(gate_file_sha256, str) or not SHA256_ID.fullmatch(gate_file_sha256):
-            return False, "the gate did not record the solution file hash"
+        head_ok = isinstance(head_sha, str) and SHA40.fullmatch(head_sha) is not None
+        file_ok = isinstance(gate_file_sha256, str) and SHA256_ID.fullmatch(gate_file_sha256) is not None
+        if not head_ok:
+            reasons.append("no head SHA to bind the verdict to")
+        if not file_ok:
+            reasons.append("the gate did not record the solution file hash")
         rep = (judge_reports or {}).get(job)
         if not isinstance(rep, dict):
-            return False, f"no judge report from `{job}`"
-        errs = o.validate(rep, "judge-output")
-        if errs:
-            return False, f"the `{job}` report does not validate against judge-output.schema.json"
-        if rep.get("kind") != "pr-check" or rep.get("runner") != runner:
-            return False, f"the `{job}` report is not a {runner} pr-check"
-        if rep.get("head_sha") != head_sha:
-            return False, f"the `{job}` report judged another revision"
-        if rep.get("submission_sha256") != gate_file_sha256:
-            return False, f"the `{job}` report judged a different file"
-        if rep.get("outcome") != "accepted":
-            return False, f"the judge outcome is {rep.get('outcome')}" + \
-                (f" ({safe_code(rep.get('code'))})" if rep.get("code") else "")
+            reasons.append(f"no judge report from `{job}`")
+        elif o.validate(rep, "judge-output"):
+            reasons.append(f"the `{job}` report does not validate against judge-output.schema.json")
+        else:
+            if rep.get("kind") != "pr-check" or rep.get("runner") != runner:
+                reasons.append(f"the `{job}` report is not a {runner} pr-check")
+            if head_ok and rep.get("head_sha") != head_sha:
+                reasons.append(f"the `{job}` report judged another revision")
+            if file_ok and rep.get("submission_sha256") != gate_file_sha256:
+                reasons.append(f"the `{job}` report judged a different file")
+            if rep.get("outcome") != "accepted":
+                reasons.append(f"the judge outcome is {rep.get('outcome')}"
+                               + (f" ({safe_code(rep.get('code'))})" if rep.get("code") else ""))
+    return reasons
+
+
+def verdict_decision(routes: list[str], jobs: dict[str, str], head_sha: str, gate_file_sha256: str | None,
+                     judge_reports: dict | None = None) -> tuple[bool, str]:
+    """True only if every requirement of the route(s) succeeded (verdict_reasons is empty); otherwise
+    False and every reason, joined by VERDICT_SEP."""
+    reasons = verdict_reasons(routes, jobs, head_sha, gate_file_sha256, judge_reports)
+    if reasons:
+        return False, VERDICT_SEP.join(reasons)
     return True, f"route {'+'.join(routes)}: every requirement passed on {head_sha}"
 
 
@@ -1848,27 +1863,31 @@ def cmd_verdict(a, env, api) -> int:
     routes = gate["routes"] if gate else None
     file_sha = gate["sha256"] if gate else None
     reports: dict = {}
-    ok_extra, why = True, ""
+    # CONF4-03: every failing reason is collected and reported, never only the first
+    extra: list[str] = []
     if gate is None:
-        ok_extra, why = False, why_gate
-    elif not isinstance(artifact, dict):
-        ok_extra, why = False, "no gate result"
-    elif any(artifact.get(k) != gate[k] for k in GATE_BOUND):
-        field_ = next(k for k in GATE_BOUND if artifact.get(k) != gate[k])
-        ok_extra, why = False, f"the gate artifact differs from the gate job's outputs (`{field_}`)"
-    elif gate["head_sha"] != head_sha:
-        ok_extra, why = False, "the gate ran on another revision"
-    elif gate["ok"] is not True:
-        ok_extra, why = False, "the gate failed"
+        extra.append(why_gate)
+    else:
+        if not isinstance(artifact, dict):
+            extra.append("no gate result")
+        else:
+            differ = [k for k in GATE_BOUND if artifact.get(k) != gate[k]]
+            if differ:
+                extra.append("the gate artifact differs from the gate job's outputs ("
+                             + ", ".join(f"`{k}`" for k in differ) + ")")
+        if gate["head_sha"] != head_sha:
+            extra.append("the gate ran on another revision")
+        if gate["ok"] is not True:
+            extra.append("the gate failed")
     for job, sub in (("numeric-judge", "numeric-reports"), ("lean-judge", "lean-reports")):
         reps = _read_reports(Path(a.reports) / sub)
         if len(reps) == 1:
             reports[job] = reps[0]
         elif len(reps) > 1:
-            ok_extra, why = False, f"`{job}` produced {len(reps)} reports for one solution"
+            extra.append(f"`{job}` produced {len(reps)} reports for one solution")
         if reports.get(job) is not None and gate is not None:
             if reports[job].get("problem") != gate["problem_id"] or reports[job].get("path") != gate["path"]:
-                ok_extra, why = False, f"the `{job}` report is for another problem or path"
+                extra.append(f"the `{job}` report is for another problem or path")
     if gate is not None and routes == ["solution-formal"] and jobs.get("lean-judge") == "skipped" \
             and ev.pr is not None and not is_judge_label(ev) \
             and (ev.name == "pull_request_review" or (ev.name == "pull_request" and ev.action == "labeled")):
@@ -1879,9 +1898,12 @@ def cmd_verdict(a, env, api) -> int:
         if rep is not None:
             jobs["lean-judge"] = "success"
             reports["lean-judge"] = rep
-    ok, msg = verdict_decision(routes if isinstance(routes, list) else [], jobs, head_sha, file_sha, reports)
-    if not ok_extra and (ok or gate is None):
-        ok, msg = False, why
+    # Without trusted gate outputs there is no route to check, so its only reason is why_gate.
+    reasons = verdict_reasons(routes, jobs, head_sha, file_sha, reports) if gate is not None else []
+    reasons += extra
+    ok = not reasons
+    msg = VERDICT_SEP.join(reasons) if reasons else \
+        f"route {'+'.join(routes)}: every requirement passed on {head_sha}"
     need = []
     for r in routes if isinstance(routes, list) else []:
         need += [j for j in REQUIREMENTS.get(r, ()) if j not in need]

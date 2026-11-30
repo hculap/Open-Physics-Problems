@@ -302,6 +302,30 @@ def test_a_red_verdict_without_its_line_fails_w3():
     assert ec.w3_verdict_problem(PROBLEM_OWNS, jobs, "") == "no verdict line found in its log"
 
 
+# Not recorded: the line cmd_verdict prints (CONF4-03) with every failing reason joined by "; ".
+SECOND_REASON_LOG = E2E07_VERDICT_LOG.replace(
+    "the gate job's outputs are incomplete",
+    "required job \\`problem-approvals\\` is failure; the gate artifact differs from the gate job's outputs \\(\\`sha256\\`\\)")
+BOTH_JOBS_LOG = E2E07_VERDICT_LOG.replace(
+    "the gate job's outputs are incomplete",
+    "required job \\`problem-approvals\\` is failure; required job \\`problem-tests\\` is failure")
+
+
+def test_a_second_reason_behind_a_failed_route_job_fails_w3():
+    """CONF4-03: the verdict names every failing reason. A line that starts with a failed route job no
+    longer hides a second error: each reason must name a failed route job."""
+    jobs = {"problem-approvals": "failure", "problem-tests": "success", "verdict": "failure"}
+    assert ec.w3_verdict_problem(PROBLEM_OWNS, jobs, SECOND_REASON_LOG) == \
+        "red for another reason: the gate artifact differs from the gate job's outputs (`sha256`)"
+
+
+def test_a_verdict_red_on_every_failed_route_job_passes_w3():
+    jobs = {"problem-approvals": "failure", "problem-tests": "failure", "verdict": "failure"}
+    assert ec.w3_verdict_problem(PROBLEM_OWNS, jobs, BOTH_JOBS_LOG) is None
+    assert ec.w3_verdict_problem(PROBLEM_OWNS, dict(jobs, **{"problem-tests": "success"}), BOTH_JOBS_LOG) == \
+        "red for another reason: required job `problem-tests` is failure"
+
+
 # ---------------------------------------------------------------------------
 # W5 (D-050): the fetch made right after the deploy names both commits
 # ---------------------------------------------------------------------------
