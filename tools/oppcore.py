@@ -288,7 +288,9 @@ def load_yaml_text(text: str, name: str = "<yaml>") -> Any:
         doc = _normalize_yaml(yaml.load(text, Loader=_StrictLoader))  # noqa: S506 (strict SafeLoader subclass)
     except ContractError:
         raise
-    except (yaml.YAMLError, TypeError, ValueError, RecursionError) as exc:
+    except RecursionError:
+        raise ContractError(f"{name}: YAML nested too deeply") from None
+    except (yaml.YAMLError, TypeError, ValueError) as exc:
         raise ContractError(f"{name}: not valid YAML ({type(exc).__name__})") from None
     _check_strings(doc)
     return doc
