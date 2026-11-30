@@ -18,13 +18,14 @@ def section(title: str) -> str:
 
 def test_readme_covers_what_the_brief_asks():
     titles = [s.title for s in sections(read("README.md")) if s.level]
-    for want in ("Open Physics Problems", "Status: public beta", "The list", "Two tracks", "How to start",
+    for want in ("Open Physics Problems", "Status: not yet published", "The list", "Two tracks", "How to start",
                  "How a result is judged and recorded", "Where the rules live", "Licenses"):
         assert want in titles, want
 
 
-def test_public_beta_with_drafts_awaiting_review():
-    text = section("Status: public beta")
+def test_not_yet_published_with_drafts_awaiting_review():
+    text = section("Status: not yet published")
+    assert "Nothing is published yet" in text
     assert "every problem in it is a draft awaiting review" in text
     assert "browse-only" in text
 
