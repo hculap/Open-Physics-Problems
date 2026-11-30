@@ -52,7 +52,7 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parent
 if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
-import oppcore as o  # noqa: E402
+import oppcore as o
 
 DEFAULT_REPO = TOOLS.parent
 ZERO_SHA = "0" * 40
@@ -81,7 +81,7 @@ _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}")
 _UPSTREAM = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}/[A-Za-z0-9._-]{1,100}")
 _DERIVED = re.compile(r"[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}/[0-9a-f]{64}"
                       r"|literature:[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}")
-_TERMINAL_UNSAFE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f؜‎‏‪-‮⁦-⁩]")
+_TERMINAL_UNSAFE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 
 
 class Fail(Exception):
@@ -98,7 +98,7 @@ class Fail(Exception):
 
 def safe(text: object) -> str:
     """Text from files on main is contributor-written: never let it drive the terminal."""
-    return _TERMINAL_UNSAFE.sub("�", str(text))
+    return _TERMINAL_UNSAFE.sub("\ufffd", str(text))
 
 
 def warn(message: str) -> None:
@@ -172,7 +172,7 @@ def display(repo: Path, path: Path) -> str:
 
 
 def utc_today() -> dt.date:
-    return dt.datetime.now(dt.timezone.utc).date()
+    return dt.datetime.now(dt.UTC).date()
 
 
 def check_repo(repo: Path) -> Path:
@@ -389,7 +389,7 @@ def cmd_list(a) -> int:
             if not r["accepts_submissions"]:
                 flags.append("not open for submissions")
             tail = f"  [{', '.join(flags)}]" if flags else ""
-            print(safe(f"  {r['id']}  {r['track']} · {r['kind']} · {', '.join(r['fields'])}  "
+            print(safe(f"  {r['id']}  {r['track']} \u00b7 {r['kind']} \u00b7 {', '.join(r['fields'])}  "
                        f"baseline: {base}  record: {record_text(index, r['id'])}{tail}"))
             print(safe(f"      {r['title']}"))
     hidden = "" if a.drafts else " Drafts are hidden; pass --drafts to see them."
@@ -445,7 +445,7 @@ def cmd_get(a) -> int:
     family, insts = parse_target(repo, a.id)
     src = repo / "problems" / family
     dest = Path(a.dir).resolve() / family
-    if dest.exists() and any(dest.iterdir()):
+    if dest.exists() and (not dest.is_dir() or any(dest.iterdir())):
         raise Fail(f"{dest} already exists and is not empty; choose another --dir")
     written = []
     for name in FAMILY_FILES:
@@ -571,15 +571,17 @@ def new_numeric(repo: Path, inst: o.Instance, login: str, agent: str, model: str
     if len(data) > max_bytes:
         raise Fail(f"the solution file would be {len(data)} bytes; the limit for this problem is {max_bytes}")
     folder = repo / "problems" / inst.family / "solutions" / inst.id / login
-    folder.mkdir(parents=True, exist_ok=True)
-    tmp = folder / f".opp-new-{secrets.token_hex(6)}.tmp"
+    staging = repo / ".opp" / "new"        # ignored by git, so a crash leaves nothing under solutions/
+    staging.mkdir(parents=True, exist_ok=True)
+    tmp = staging / f"{secrets.token_hex(8)}.json"
     tmp.write_bytes(data)
     h7 = sha256_file(tmp)[:7]             # computed after writing, from the bytes on disk
     final = folder / f"{utc_today().isoformat()}-{h7}.json"
     if final.exists():
         tmp.unlink()
         raise Fail(f"{display(repo, final)} already exists")
-    tmp.rename(final)
+    folder.mkdir(parents=True, exist_ok=True)
+    os.replace(tmp, final)
     rel = display(repo, final)
     policy = o.load_path_policy(repo)
     if not o.parse_solution_path(rel, policy) or not o.solution_name_ok(rel, final.read_bytes()):
@@ -1101,8 +1103,9 @@ def pr_body(repo: Path, plan: dict) -> str:
             receipt = doc
             break
     if receipt:
-        lines += ["Local receipt from `opp verify` (diagnostic only, never authoritative; CI judges the "
-                  "current revision):", "", "```json", dumps(receipt).rstrip("\n"), "```"]
+        intro = ("Local receipt from `opp verify` (diagnostic only, never authoritative; CI judges the "
+                 "current revision):")
+        lines += [intro, "", "```json", dumps(receipt).rstrip("\n"), "```"]
     else:
         lines += ["No local receipt for these bytes was found (`opp verify` writes one)."]
     return "\n".join(lines) + "\n"
