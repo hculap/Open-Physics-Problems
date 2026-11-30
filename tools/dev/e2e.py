@@ -72,6 +72,7 @@ LEAN_JUDGE = ".github/workflows/lean-judge.yml"
 AUDIT = ".github/workflows/audit.yml"
 
 POLL_S = 15                      # never poll faster than this
+W8_CANCEL_TRIES = 4              # audits dispatched to catch one cancelled mid-judge
 RUN_CAP_S = 75 * 60              # per run: above the longest job limit in check-pr.yml (60 min) plus queueing
 JUDGE_LABEL = "judge"
 OTHER_LABEL = "selftest"         # a label that is not `judge` (RULES 6: it never starts the Lean judge)
@@ -1027,25 +1028,29 @@ ZERO_VECTOR_N3 = [["0", "0", "0"], ["0", "1", "-1"], ["-1", "0", "1"]]
 
 
 def _wait_judge_and_cancel(s: Session, run: dict, job_names: tuple[str, ...]) -> tuple[dict, list[dict], str | None]:
-    """Poll the run's jobs and cancel the run while one of `job_names` is in progress."""
+    """Poll the run's jobs and cancel the run while one of `job_names` is in progress. The state is set only when
+    one of those jobs really ended cancelled: a judge that finished before the cancel landed gives None (W8 run
+    46478469752 recorded "cancelled" for an audit whose re-judge jobs had all succeeded)."""
     t0 = time.monotonic()
-    state = None
+    sent = False
     while True:
         jobs = s.jobs(run["id"])
         js = [j for j in jobs if j.get("name") in job_names]
         if any(j.get("status") == "in_progress" for j in js):
             s.api.post(f"/actions/runs/{run['id']}/cancel", {})
-            state = "cancelled while the judge was in progress"
+            sent = True
             break
         if js and all(j.get("status") == "completed" for j in js):
-            state = None
             break
         r = s.api.get(f"/actions/runs/{run['id']}")
         if r.get("status") == "completed" or time.monotonic() - t0 > RUN_CAP_S:
             break
         time.sleep(POLL_S)
     done = s.wait_done(run["id"])
-    return done, s.jobs(run["id"]), state
+    jobs = s.jobs(run["id"])
+    cancelled = sorted(j["name"] for j in jobs if j.get("name") in job_names and j.get("conclusion") == "cancelled")
+    state = f"cancelled while the judge was in progress ({', '.join(cancelled)} cancelled)" if sent and cancelled else None
+    return done, jobs, state
 
 
 def scenario_lean(s: Session) -> None:
@@ -1785,9 +1790,17 @@ def scenario_w8(s: Session) -> None:
         claims["index_after_audit"] = res
     s.doc["claims"] = claims
     # a second audit, cancelled while a partition re-judges (an audit that ends in error)
-    run2 = _dispatch(s, "audit.yml", {"partitions": "2"}, "audit-cancelled")
-    done2, jobs2, how = _wait_judge_and_cancel(s, run2, ("rejudge (0)", "rejudge (1)"))
-    s.add_run(done2, "audit-cancelled", jobs2)
+    # A re-judge job can finish between two polls; then the run is not an audit cancelled mid-judge, so it is
+    # recorded under another role and the audit is dispatched again, at most W8_CANCEL_TRIES times.
+    for attempt in range(W8_CANCEL_TRIES):
+        run2 = _dispatch(s, "audit.yml", {"partitions": "2"}, "audit-cancelled")
+        done2, jobs2, how = _wait_judge_and_cancel(s, run2, ("rejudge (0)", "rejudge (1)"))
+        if how is not None or attempt == W8_CANCEL_TRIES - 1:
+            s.add_run(done2, "audit-cancelled", jobs2)
+            break
+        s.add_run(done2, "audit-cancel-missed", jobs2)
+        s.doc["notes"].append(f"Audit run {done2['id']}: its re-judge jobs finished before the cancel landed "
+                              f"({sorted((j['name'], j.get('conclusion')) for j in jobs2)}); dispatched again.")
     fetch_refs()
     r2 = _git("rev-parse", "refs/remotes/origin/records").decode().strip()
     changed2 = _git("diff", "--no-renames", "--name-status", r1, r2).decode().splitlines()

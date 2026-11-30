@@ -340,7 +340,7 @@ def check_w3(ctx, rep: Report):
                             f"unexpected {res['unexpected']}")
                          + ("; printed: " + " | ".join(l for ls in printed.values() for l in ls) if printed else ""))
     return finish(rep, "each PR took its own route and failed only on the listed expected red lines (missing approvals, "
-                       "the formal-env stub, the self-test copy test); the mixed PR failed with the split message")
+                       "the self-test copy test); the mixed PR failed with the split message")
 
 
 # ---------------------------------------------------------------------------
@@ -663,7 +663,9 @@ def check_w8(ctx, rep: Report):
              f"records {c['records_before'][:12]}..{c['records_after'][:12]}: only additions")
     can = c.get("cancelled_audit") or {}
     cjobs = {n: j.get("conclusion") for n, j in jobs_of_role(doc, live, "audit-cancelled").items()}
-    rep.ok(f"cancelled audit run {can.get('run')}: {can.get('how')}; jobs {sorted(cjobs.items())}")
+    rep.ok(f"cancelled audit run {can.get('run')}: "
+           + (can.get("how") or "no re-judge job was cancelled in time (the error case rests on fixtures F5/F6)")
+           + f"; jobs {sorted(cjobs.items())}")
     with Trees(ctx) as t:
         lb = index(ctx, t, t.at(doc["main_sha"], "main"), t.at(ctx.sh(["git", "rev-parse", ref]).stdout.decode().strip(), "rec"), "idx")
         for a in c["audit_records"]:
