@@ -171,10 +171,14 @@ HASHED_SCRIPTS: dict[str, tuple[frozenset[str], bool]] = {
     # then build_index and build_site from main at the pinned commit with that address as --base-url
     "62a2c5dcf2e1a371d67b9c3c1887e5cea473c0055057290d2c4a5694b5b53c55": (frozenset({"build-deploy.yml:build"}), False),
     "cd797f4d97677d5d1a143154440d78e6d941d97f2924d1cff7b3f70775e3efb0": (frozenset({"build-deploy.yml:build"}), False),
-    # build-deploy.yml deploy: the secret check, the site digest check (SEC-11), the Netlify deploy
-    "0262077101c8c1c37cabda8c1a6284b3a0aa155f78ee8b9aae1c1659ab1ad3e4": (frozenset({"build-deploy.yml:deploy"}), False),
-    "ac783762aa63925e17e598a9b24cd278fc645470375a072d28501b7da9a2f577": (frozenset({"build-deploy.yml:deploy"}), False),
-    "ef641e730f285b2bece6550bc3d44ab2b2854e9b9f521c72c325fb02b08789e8": (frozenset({"build-deploy.yml:deploy"}), False),
+    # the deploy jobs (build-deploy.yml's, and record.yml's for a record run, E2E-06): the secret check,
+    # the site digest check (SEC-11), the Netlify deploy
+    "0262077101c8c1c37cabda8c1a6284b3a0aa155f78ee8b9aae1c1659ab1ad3e4":
+        (frozenset({"build-deploy.yml:deploy", "record.yml:deploy"}), False),
+    "ac783762aa63925e17e598a9b24cd278fc645470375a072d28501b7da9a2f577":
+        (frozenset({"build-deploy.yml:deploy", "record.yml:deploy"}), False),
+    "ef641e730f285b2bece6550bc3d44ab2b2854e9b9f521c72c325fb02b08789e8":
+        (frozenset({"build-deploy.yml:deploy", "record.yml:deploy"}), False),
 }
 CHECKOUT_PATH_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 # An artifact lands in its own directory: relative and plain, or under the runner's temp directory. It
@@ -197,9 +201,9 @@ CALLS = {
     ("check-pr.yml", "lean-judge.yml"): {"kind": "pr-check", "main_sha": TRUSTED},
     ("record.yml", "lean-judge.yml"): {"kind": "record", "main_sha": TRUSTED},
     ("audit.yml", "lean-judge.yml"): {"kind": "audit", "main_sha": TRUSTED},
-    ("record.yml", "build-deploy.yml"): {"main_sha": TRUSTED, "records_sha": TRUSTED},
+    ("record.yml", "build-deploy.yml"): {"main_sha": TRUSTED, "records_sha": TRUSTED, "called": True},
 }
-CALL_REQUIRED = {"lean-judge.yml": {"kind", "main_sha"}, "build-deploy.yml": {"main_sha"}}
+CALL_REQUIRED = {"lean-judge.yml": {"kind", "main_sha"}, "build-deploy.yml": {"main_sha", "called"}}
 CALLEES = {"lean-judge.yml", "build-deploy.yml"}
 EXECUTING_CALLEES = {"lean-judge.yml"}
 PR_CALLED = {callee for (caller, callee) in CALLS if caller == "check-pr.yml"}

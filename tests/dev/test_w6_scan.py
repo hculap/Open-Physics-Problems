@@ -2,6 +2,7 @@
 re-reviews found (P2-02, P2R2-01/02, P2R3-10, P2R4-01..07, P2R4-14) is a regression case."""
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -154,6 +155,7 @@ jobs:
     uses: ./.github/workflows/build-deploy.yml
     with:
       main_sha: ${{{{ needs.write.outputs.main_sha }}}}
+      called: true
 """
 
 WRITE_ANCHOR = "      - name: write\n"
@@ -629,6 +631,52 @@ def test_a_pinned_script_runs_only_where_it_is_listed(monkeypatch):
     monkeypatch.setitem(w6.HASHED_SCRIPTS, digest, (frozenset({"record.yml:write"}), True))
     found = w6.scan_text(text, "record.yml")
     assert any(v.rule == "R13" and "runs submission code" in v.message for v in found), [str(v) for v in found]
+
+
+REAL_RECORD = (REPO / ".github" / "workflows" / "record.yml").read_text(encoding="utf-8")
+PUBLISH_WITH = "      called: true\n"
+
+
+@pytest.mark.parametrize("new, message", [
+    ("      called: true\n    secrets: inherit\n", "a reusable call never passes secrets"),
+    ("      called: true\n    secrets:\n      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}\n",
+     "a reusable call never passes secrets"),
+    ("", "a call to build-deploy.yml must pass `called`"),
+    ("      called: false\n", "`called` must be True for this call"),
+])
+def test_r14_refuses_secrets_and_requires_called_on_the_real_record_call(new, message):
+    """E2E-06: the record run's deploy is record.yml's own job, never a call holding secrets; the call
+    to build-deploy always says `called: true`, so the callee's own deploy job stays off."""
+    assert REAL_RECORD.count(PUBLISH_WITH) == 1
+    assert w6.scan_text(REAL_RECORD, "record.yml") == []
+    found = w6.scan_text(REAL_RECORD.replace(PUBLISH_WITH, new, 1), "record.yml")
+    assert any(v.rule == "R14" and v.job == "publish" and message in v.message for v in found), [str(v) for v in found]
+
+
+CALL_LINE_RE = re.compile(r"^    uses: \./\.github/workflows/[a-z-]+\.yml\n", re.M)
+REAL_CALLS = [(f.name, m.start()) for f in sorted((REPO / ".github" / "workflows").glob("*.yml"))
+              for m in CALL_LINE_RE.finditer(f.read_text(encoding="utf-8"))]
+
+
+def test_the_real_workflows_make_the_four_known_calls():
+    assert sorted(f for f, _ in REAL_CALLS) == ["audit.yml", "check-pr.yml", "record.yml", "record.yml"]
+
+
+@pytest.mark.parametrize("secrets", [
+    "    secrets: inherit\n",
+    "    secrets:\n      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}\n",
+])
+@pytest.mark.parametrize("name, at", REAL_CALLS)
+def test_r14_refuses_secrets_on_every_real_call(name, at, secrets):
+    """E2E-06: no reusable call of any real workflow may pass secrets, neither `inherit` nor a mapping;
+    the record run deploys in its own job instead."""
+    text = (REPO / ".github" / "workflows" / name).read_text(encoding="utf-8")
+    assert w6.scan_text(text, name) == []
+    jid = re.findall(r"^  ([A-Za-z0-9_-]+):\n", text[:at], re.M)[-1]
+    end = text.index("\n", at) + 1
+    found = w6.scan_text(text[:end] + secrets + text[end:], name)
+    assert any(v.rule == "R14" and v.job == jid and "a reusable call never passes secrets" in v.message
+               for v in found), [str(v) for v in found]
 
 
 @pytest.mark.W6
