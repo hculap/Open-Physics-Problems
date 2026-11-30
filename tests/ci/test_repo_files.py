@@ -15,7 +15,7 @@ def maintainers() -> set[str]:
     return {p["login"].casefold() for p in roster["people"] if "maintainer" in p["roles"]}
 
 
-@pytest.mark.req("R-B-64", "R-D-268")
+@pytest.mark.req("R-B-64", "R-D-268", "R-C-63")
 def test_codeowners_gives_the_maintainers_every_path():
     rules = [line.split() for line in (REPO / "CODEOWNERS").read_text().splitlines()
              if line.strip() and not line.lstrip().startswith("#")]

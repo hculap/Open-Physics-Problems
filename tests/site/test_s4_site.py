@@ -25,7 +25,7 @@ def _ids(site, page: str) -> set[str]:
     return {a["id"] for _t, a in Doc(site.files[page].decode()).tags if "id" in a}
 
 
-@pytest.mark.req("R-F-106", "R-B-20", "R-D-60", "R-E-80")
+@pytest.mark.req("R-F-106", "R-B-20", "R-D-60", "R-E-80", "R-D-15")
 def test_every_internal_link_and_anchor_resolves(built):
     refs = local_refs(built)
     assert len(refs) > 300, "the checker found suspiciously few links"
@@ -130,7 +130,7 @@ def _counts(doc: Doc) -> dict[str, int]:
             for a in doc.all("span") if "data-count" in a}
 
 
-@pytest.mark.req("R-A-79", "R-E-128", "R-D-225")
+@pytest.mark.req("R-A-79", "R-E-128", "R-D-225", "R-D-186")
 def test_drafts_are_outside_every_counter_and_only_in_the_draft_queue(built):
     index = json.loads((fd.DATA / "problems.json").read_bytes())
     counts = index["counts"]

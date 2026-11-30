@@ -86,3 +86,17 @@ def test_the_order_check_is_not_vacuous():
     for path in EVIDENCE.values():
         evidence = first_add(path)
         assert evidence != oldest and not is_ancestor(oldest, evidence), path
+
+
+@pytest.mark.req("R-F-99")
+def test_the_selftest_family_stays_as_the_canary():
+    """Brief section 6: problems/selftest/ is on the final commit, and no commit after its creation
+    deletes it or any file in it."""
+    if git("rev-parse", "--is-shallow-repository").strip() != "false":
+        pytest.fail("a shallow clone cannot show the history; fetch the full history")
+    for name in ("problem.yaml", "statement.md", "verifier.py", "schema.json"):
+        assert git("cat-file", "-t", f"HEAD:problems/selftest/{name}").strip() == "blob", name
+    assert first_add("problems/selftest/problem.yaml")
+    deleted = git("log", "--no-renames", "--diff-filter=D", "--name-only", "--format=@%H", "--",
+                  "problems/selftest").split()
+    assert not deleted, deleted
