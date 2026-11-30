@@ -28,6 +28,9 @@ if str(REPO / "tools") not in sys.path:
 
 import oppcore as o  # noqa: E402
 
+# a published fixture family or entry carries the record of who published it (RULES 1.3, D-040 b)
+PUBLISHED_BY = {"login": "opp-maintainer", "decision": "D-040", "read_by_person": False,
+                "agent_check": "docs/build/evidence/content-check/fixture.yaml"}
 IDENTITY = ("Index Test", "index-test@opp.invalid")
 RUN_URL = "https://github.com/opp-test/index/actions/runs/{n}/attempts/{a}"
 CONFIG_SOURCE = "https://example.invalid/config.txt"
@@ -123,6 +126,8 @@ class Scenario:
                review: str = "provisional", bound: dict | None = None, tag: str = "v1") -> None:
         base = {"id": fid, "title": f"Index test family {fid}", "kind": kind, "track": track, "objective": objective}
         common = {"fields": ["electromagnetism"], "source": "community", "difficulty": 1, "state": state}
+        if state == "published":
+            common["published_by"] = dict(PUBLISHED_BY)
         if selftest:
             common["selftest"] = True
         if track == "numeric":
@@ -303,6 +308,8 @@ class Scenario:
                "summary": "A synthetic catalog entry for the index tests.", "sources": ["https://example.invalid/src"],
                "verifiable_slice": "None; this entry exists only for the index tests.",
                "status_checked": "2026-11-01", "added_by": added_by}
+        if state == "published":
+            doc["published_by"] = dict(PUBLISHED_BY)
         self.write(self.main, f"catalog/{cid}.yaml", yaml.safe_dump(doc, sort_keys=False))
 
     @staticmethod

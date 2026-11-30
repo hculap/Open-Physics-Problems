@@ -67,8 +67,8 @@
 | R-B-63 | Layout L326 | `AGENTS.md` is byte-identical to the deployed `/join.txt`. | content | S4 | docs | no |
 | R-B-64 | Layout L328 | `CODEOWNERS` has a rule that gives the maintainers ownership of every path. | security | unit:codeowners catch-all | workflows | no |
 | R-B-65 | Layout L328 | A person chooses the owners named in `CODEOWNERS`. | security | HUMAN-2 | workflows | yes |
-| R-B-66 | Layout L330–338 | Every numeric family folder contains `problem.yaml`, `statement.md`, `verifier.py`, `schema.json`, `baselines/`, `tests/`, `starter/` and `solutions/`. | contract | unit:layout numeric family | contracts | no |
-| R-B-67 | Layout L332 | `statement.md` gives the statement, the represented object, the physics context and references. | content | unit:layout statement sections | contracts | yes |
+| R-B-66 | Layout L330–338 | Every numeric family folder contains `problem.yaml`, `statement.md`, `verifier.py`, `schema.json`, `baselines/`, `tests/`, `starter/` and `solutions/`. | contract | unit:layout numeric family (no `solutions/` placeholder: the gate routes any other file under `solutions/` to `invalid`, path-policy.yaml `solutions_area`, so the folder appears with the first merged solution) | contracts | no |
+| R-B-67 | Layout L332 | `statement.md` gives the statement, the represented object, the physics context and references. | content | unit:layout statement sections (the self-test; `problems/thomson/statement.md` has no physics context section yet) | contracts | yes |
 | R-B-68 | Layout L333 | `verifier.py` is a single file, and its PEP 723 header pins every dependency to an exact version. | contract | unit:verifier header pins | numeric-judge | no |
 | R-B-69 | Layout L334 | `schema.json` is a JSON Schema, and the gate validates every solution payload of the family against it. | contract | unit:gate schema | contracts | no |
 | R-B-70 | Layout L336 | `tests/` holds valid, invalid, duplicate, close-but-distinct and near-threshold cases, and the family's test run executes them all. | content | unit:family tests | numeric-judge | no |

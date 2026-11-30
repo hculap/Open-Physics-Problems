@@ -38,6 +38,7 @@ def _write_solution(tmp_path: Path, problem: str, points: list[list[str]]) -> Pa
 
 
 # F1: exact duplicate Thomson directions, one a positive multiple -> rejected, reason named
+@pytest.mark.N2
 def test_f1_duplicate_direction_positive_multiple_rejected(tmp_path):
     import judge_numeric
 
@@ -52,6 +53,7 @@ def test_f1_duplicate_direction_positive_multiple_rejected(tmp_path):
 # F2: distinct directions too close for the first precision -> precision raised, then inconclusive.
 # Both coordinates of the close pair cancel (no exact zero), so the outcome does not depend on the
 # interval library (review P2-11); the literal stays within the 120-character limit.
+@pytest.mark.N3
 def test_f2_close_distinct_directions_inconclusive(tmp_path):
     import judge_numeric
 
@@ -64,6 +66,7 @@ def test_f2_close_distinct_directions_inconclusive(tmp_path):
 
 
 # F2b: the same shape at 1e-50 fails the first rung and certifies at a higher one -> accepted
+@pytest.mark.N3
 def test_f2b_ladder_step_then_accepted(tmp_path):
     import judge_numeric
 
@@ -75,6 +78,7 @@ def test_f2b_ladder_step_then_accepted(tmp_path):
 
 
 # F3: beats the recomputed reference but not the published value -> platform record, no literature claim
+@pytest.mark.N6
 def test_f3_platform_record_without_literature_claim():
     E = o.Enclosure
     baseline = {
@@ -194,6 +198,7 @@ def test_f6_audit_inconclusive_keeps_acceptance(tmp_path):
 
 
 # F7: a commit that changes only site/ -> every spec_id stays the same
+@pytest.mark.I3
 def test_f7_site_only_change_keeps_every_spec_id(tmp_path):
     clone = tmp_path / "clone"
     subprocess.run(["git", "clone", "-q", "--no-hardlinks", str(REPO), str(clone)], check=True)
@@ -232,8 +237,12 @@ def test_f8_review_order_does_not_change_credit(tmp_path):
 
 
 # F9: a catalog or decision PR with no solution -> its own route satisfies verdict
+# (the family.yaml and catalog decision files of RULES 3.3 take the decision route too)
+@pytest.mark.W3
 @pytest.mark.parametrize("path,route", [("catalog/new-entry.yaml", "catalog"),
-                                        ("decisions/selftest/n-0002/" + "a" * 64 + ".yaml", "decision")])
+                                        ("decisions/selftest/n-0002/" + "a" * 64 + ".yaml", "decision"),
+                                        ("decisions/selftest/family.yaml", "decision"),
+                                        ("decisions/catalog/dark-matter.yaml", "decision")])
 def test_f9_catalog_and_decision_routes(path, route):
     policy = o.load_path_policy()
     r = o.classify([o.Change("A", path)], policy)

@@ -152,6 +152,18 @@ def _yaml_list(items: list[str]) -> str:
     return "[" + ", ".join(items) + "]"
 
 
+# a published fixture family or entry carries the record of who published it (RULES 1.3, D-040 b)
+PUBLISHED_BY_LINES = ["published_by:", "  login: opp-maintainer", "  decision: D-040", "  read_by_person: false",
+                      "  agent_check: docs/build/evidence/content-check/fixture.yaml"]
+
+
+def as_draft(text: str) -> str:
+    """A published fixture problem.yaml or catalog entry turned back into a draft, which carries no
+    `published_by` (RULES 1.3)."""
+    assert "\n".join(PUBLISHED_BY_LINES) + "\n" in text, "a published fixture carries its record"
+    return text.replace("\n".join(PUBLISHED_BY_LINES) + "\n", "").replace("state: published", "state: draft")
+
+
 def problem_yaml(fid: str, spec: dict) -> str:
     lines = [f"# Site test fixture (tests/site/fixture_data.py): synthetic, not a physics problem.",
              f"id: {fid}", f'title: "{spec["title"]}"', f"kind: {spec['kind']}", f"track: {spec['track']}",
@@ -161,6 +173,8 @@ def problem_yaml(fid: str, spec: dict) -> str:
     lines += [f"fields: {_yaml_list(spec['fields'])}", f"source: {spec['source']}",
               f"difficulty: {spec['difficulty']}", f"state: {spec['state']}", "scientific_status: open",
               'status_checked: "2026-11-20"', "version: 1"]
+    if spec["state"] == "published":
+        lines += PUBLISHED_BY_LINES
     if spec["track"] == "numeric":
         lines += ["verifier:", "  entry: verifier.py", "  time_limit_s: 60", "  max_solution_bytes: 100000",
                   '  python: "3.12.8"', "comparison:", '  min_improvement: "0.001"']
@@ -222,6 +236,7 @@ def write_overlay(main: Path) -> None:
         files[f"catalog/{cid}.yaml"] = (
             f"# Site test fixture catalog entry: synthetic.\nid: {cid}\ntitle: \"{title}\"\nkind: unverifiable\n"
             f"fields: [quantum-mechanics]\nsource_kind: community\nstate: {state}\nstatus: claimed-resolution\n"
+            + ("\n".join(PUBLISHED_BY_LINES) + "\n" if state == "published" else "") +
             f"status_note: \"Synthetic status note.\"\nsummary: \"Synthetic catalog summary for the site tests.\"\n"
             f"sources: [\"{SOURCE}{cid}\"]\nverifiable_slice: \"Synthetic verifiable slice: check a finite case.\"\n"
             f"status_checked: \"2026-11-20\"\nadded_by: fixture-curator\nprize: null\n").encode()

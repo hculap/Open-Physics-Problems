@@ -1,6 +1,8 @@
 # /// script
 # requires-python = ">=3.12"
 # dependencies = ["pyyaml==6.0.2", "jsonschema==4.23.0", "referencing==0.35.1"]
+# [tool.uv]
+# exclude-newer = "2026-11-01T00:00:00Z"
 # ///
 """Lean judge runner, runner id opp-judge-lean/1 (docs/build/PLAN.md 2.3 and 2.7).
 
@@ -69,7 +71,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import oppcore as o
 
-CONTRACT = "opp-judge-output/1"
+CONTRACT = o.CONTRACT_JUDGE_OUTPUT
 KINDS = ("pr-check", "record", "reverify", "audit")
 GIT_SHA = re.compile(r"[0-9a-f]{40}")
 ZERO_SHA = "0" * 40
@@ -1104,12 +1106,36 @@ def prefetch(repo: Path, *, require_clean: bool = False) -> int:
 
 TARGETS_MAX_BYTES = 2_000_000
 _TARGET_KEYS = {"problem_id", "path", "sha256", "track"}
+_TARGET_KINDS = ("record", "reverify")     # SEC-04: per-target kinds of a record run (ci.py record_target_set)
+
+
+def _error_report(repo: Path, problem_id: str, path: str, sha: str, kind: str, head: str | None,
+                  reason: str) -> dict:
+    """SEC-04: the report for a target the judge could not run (outcome `error`, code `infrastructure`),
+    so the write job counts the attempt and its cap applies instead of the target going unjudged forever."""
+    prob = o.get_instance(repo, problem_id).problem
+    manifest, env_pre = o.spec_manifest(repo, problem_id)
+    if kind == "pr-check" and head is None:
+        head = _git_head(repo) or ZERO_SHA            # as run_lean does for a pr-check
+    rep = {"contract": CONTRACT, "problem": problem_id, "path": path,
+           "submission_sha256": "sha256:" + sha.removeprefix("sha256:"),
+           "spec_id": o.sha256_id(o.canonical_json(manifest)), "env_id": o.env_id(env_pre),
+           "main_sha": _git_head(repo) or ZERO_SHA, "head_sha": head, "kind": kind,
+           "budget_s": prob["formal"]["time_limit_s"], "runner": o.RUNNER_LEAN, "outcome": "error",
+           "code": "infrastructure", "reason": _clip(reason), "score": None, "summary": None, "seconds": 0.0}
+    errs = o.validate(rep, "judge-output")
+    if errs:
+        raise o.ContractError("error report does not validate: " + "; ".join(errs[:3]))
+    return rep
 
 
 def judge_targets(repo: Path, targets_dir: Path, kind: str, out_dir: Path) -> int:
     """PLAN 2.7 hand-off: judge every formal target of `targets_dir/targets.json` and write
-    `out_dir/reports/<n>.json` (n = the target's index in the list). Fails closed (exit 2, no
-    reports) on anything malformed: the verdict then sees no report and fails."""
+    `out_dir/reports/<n>.json` (n = the target's index in the list). A malformed artifact fails closed
+    (exit 2, no reports): the verdict then sees no report and fails. A record run's target may name its
+    own kind (`record` or `reverify`, SEC-04), which its report carries. A well-formed target the judge
+    cannot run (its staged file is missing, not a regular file or not the planned bytes, or the run
+    itself fails) gets an `error` / `infrastructure` report, so the write job's attempt cap applies."""
     repo, targets_dir, out_dir = Path(repo), Path(targets_dir), Path(out_dir)
     policy = o.load_path_policy(repo)
     try:
@@ -1125,8 +1151,11 @@ def judge_targets(repo: Path, targets_dir: Path, kind: str, out_dir: Path) -> in
             raise o.ContractError("targets must be a list")
         jobs = []
         for n, t in enumerate(doc["targets"]):
-            if not isinstance(t, dict) or set(t) != _TARGET_KEYS:
-                raise o.ContractError(f"target {n} needs exactly {sorted(_TARGET_KEYS)}")
+            if not isinstance(t, dict) or not (_TARGET_KEYS <= set(t) <= _TARGET_KEYS | {"kind"}):
+                raise o.ContractError(f"target {n} needs exactly {sorted(_TARGET_KEYS)} and an optional kind")
+            t_kind = t.get("kind", kind)
+            if "kind" in t and (kind != "record" or t_kind not in _TARGET_KINDS):
+                raise o.ContractError(f"target {n}: a per-target kind is record or reverify, in a record run only")
             if t["track"] != "formal":
                 continue
             path = t["path"]
@@ -1138,33 +1167,43 @@ def judge_targets(repo: Path, targets_dir: Path, kind: str, out_dir: Path) -> in
             sha = t["sha256"]
             if not (isinstance(sha, str) and re.fullmatch(r"(sha256:)?[0-9a-f]{64}", sha)):
                 raise o.ContractError(f"target {n}: sha256 is malformed")
-            file = targets_dir / "files" / path
-            st = os.lstat(file)
-            if not stat.S_ISREG(st.st_mode) or not file.resolve().is_relative_to(targets_dir.resolve()):
-                raise o.ContractError(f"target {n}: the staged file is not a regular file in the artifact")
-            if o.sha256_id(file.read_bytes()) != "sha256:" + sha.removeprefix("sha256:"):
-                raise o.ContractError(f"target {n}: the staged file does not match its sha256")
-            jobs.append((n, t["problem_id"], path, file))
+            prob = o.get_instance(repo, t["problem_id"]).problem
+            if prob["track"] != "formal":
+                raise o.ContractError(f"target {n}: {t['problem_id']} is not a formal problem on this checkout")
+            o.spec_manifest(repo, t["problem_id"])
+            jobs.append((n, t["problem_id"], path, sha, t_kind))
     except (OSError, o.ContractError, KeyError, TypeError) as exc:
         print(f"judge_lean targets: {exc}", file=sys.stderr)
         return 2
     reports = out_dir / "reports"
     reports.mkdir(parents=True, exist_ok=True)
-    for n, problem_id, path, file in jobs:
+    for n, problem_id, path, sha, t_kind in jobs:
         try:
-            report = run_lean(repo, problem_id, file, kind, head_sha=head, log_dir=out_dir / "logs" / str(n))
-        except (o.ContractError, ValueError) as exc:
+            report = _judge_one(repo, targets_dir, n, problem_id, path, sha, t_kind, head, out_dir)
+        except (o.ContractError, ValueError, OSError) as exc:
             print(f"judge_lean targets: target {n}: {exc}", file=sys.stderr)
-            return 2
-        report["path"] = path
-        errs = o.validate(report, "judge-output")
-        if errs:
-            print(f"judge_lean targets: target {n}: {errs[0]}", file=sys.stderr)
-            return 2
+            report = _error_report(repo, problem_id, path, sha, t_kind, head, f"the judge could not run: {exc}")
         (reports / f"{n}.json").write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8")
-        print(f"target {n}: {problem_id} {report['outcome']} {report.get('code') or ''} ({report['seconds']} s)")
+        print(f"target {n}: {problem_id} {t_kind} {report['outcome']} {report.get('code') or ''} ({report['seconds']} s)")
     print(f"judged {len(jobs)} formal target(s)")
     return 0
+
+
+def _judge_one(repo: Path, targets_dir: Path, n: int, problem_id: str, path: str, sha: str, kind: str,
+               head: str | None, out_dir: Path) -> dict:
+    """One target: its staged file must be a regular file inside the artifact with the planned bytes."""
+    file = targets_dir / "files" / path
+    st = os.lstat(file)
+    if not stat.S_ISREG(st.st_mode) or not file.resolve().is_relative_to(targets_dir.resolve()):
+        raise o.ContractError("the staged file is not a regular file in the artifact")
+    if o.sha256_id(file.read_bytes()) != "sha256:" + sha.removeprefix("sha256:"):
+        raise o.ContractError("the staged file does not match its sha256")
+    report = run_lean(repo, problem_id, file, kind, head_sha=head, log_dir=out_dir / "logs" / str(n))
+    report["path"] = path
+    errs = o.validate(report, "judge-output")
+    if errs:
+        raise o.ContractError(f"the report does not validate: {errs[0]}")
+    return report
 
 
 def check_env(repo: Path) -> int:
@@ -1191,10 +1230,12 @@ def check_env(repo: Path) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="The Lean judge (lake comparator --paranoid in bubblewrap).")
+    # SEC-02: no option abbreviations (`--u` must never mean --unsandboxed); set on every parser
+    ap = argparse.ArgumentParser(description="The Lean judge (lake comparator --paranoid in bubblewrap).",
+                                 allow_abbrev=False)
     ap.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent.parent)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    j = sub.add_parser("judge", help="judge one solution file")
+    j = sub.add_parser("judge", help="judge one solution file", allow_abbrev=False)
     j.add_argument("problem_id", help="<family>/v<version>, for example selftest-lean/v1")
     j.add_argument("solution", type=Path)
     j.add_argument("--kind", default="pr-check", choices=KINDS)
@@ -1203,14 +1244,14 @@ def main(argv: list[str] | None = None) -> int:
     j.add_argument("--log-dir", type=Path)
     j.add_argument("--unsandboxed", action="store_true",
                    help="DIAGNOSTIC ONLY: the file runs with your permissions; never for a file you did not write")
-    t = sub.add_parser("targets", help="judge the formal targets of a targets artifact (PLAN 2.7)")
+    t = sub.add_parser("targets", help="judge the formal targets of a targets artifact (PLAN 2.7)", allow_abbrev=False)
     t.add_argument("--dir", type=Path, required=True)
     t.add_argument("--kind", required=True)
     t.add_argument("--out", type=Path, required=True)
-    p = sub.add_parser("prefetch", help="trusted phase: packages, Mathlib cache, challenge builds")
+    p = sub.add_parser("prefetch", help="trusted phase: packages, Mathlib cache, challenge builds", allow_abbrev=False)
     p.add_argument("--require-clean", action="store_true")
-    sub.add_parser("check-env", help="toolchain, packages and sandbox")
-    sub.add_parser("toolchain", help="print the pinned tarball for formal/lean-toolchain as KEY=VALUE")
+    sub.add_parser("check-env", help="toolchain, packages and sandbox", allow_abbrev=False)
+    sub.add_parser("toolchain", help="print the pinned tarball for formal/lean-toolchain as KEY=VALUE", allow_abbrev=False)
     a = ap.parse_args(argv)
     if a.cmd == "toolchain":
         try:

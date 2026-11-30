@@ -151,7 +151,7 @@ def test_refuses_a_published_entry_without_a_source_link(plain):
 def test_refuses_a_listed_problem_that_is_a_draft_on_main(plain):
     main, index, out = plain
     p = main / "problems/fixture-delta/problem.yaml"
-    p.write_text(p.read_text().replace("state: published", "state: draft"))
+    p.write_text(fd.as_draft(p.read_text()))
     _refuses(main, index, out, r"problems\.json lists fixture-delta/d-0001, which is a draft or self-test on main")
 
 

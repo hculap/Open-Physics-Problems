@@ -103,7 +103,10 @@ def test_no_step_caches_or_reads_another_run(name):
             if u.startswith("astral-sh/setup-uv@"):
                 assert w.get("enable-cache") is False, jid
             if u.startswith("actions/download-artifact@"):
-                assert set(w) <= {"name", "path"} and isinstance(w.get("name"), str), (jid, w)
+                allowed = {"name", "path"}
+                if (name, jid, w.get("name")) in (("build-deploy", "deploy", "site"), ("record", "deploy", "site")):
+                    allowed |= {"skip-decompress"}         # SEC-11: the archive, for its digest
+                assert set(w) <= allowed and isinstance(w.get("name"), str), (jid, w)
 
 
 @pytest.mark.W6
@@ -136,6 +139,33 @@ def test_no_dangerous_trigger_and_no_auto_merge(name):
     assert "pull_request_target" not in t and "workflow_run" not in t
     assert not re.search(r"auto-?merge|--auto\b|enablePullRequestAutoMerge", t, re.I)
     assert load(name).get("permissions") == {}, "workflow-level permissions are empty; each job asks for its own"
+
+
+def _pep723(path) -> dict:
+    import tomllib
+    m = re.search(r"(?ms)^# /// script\n(.*?)^# ///$", path.read_text(encoding="utf-8"))
+    assert m, f"{path} has no PEP 723 block"
+    return tomllib.loads("\n".join(line[2:] for line in m.group(1).splitlines()))
+
+
+# Owned by site-followup (docs/build/PLAN.md path ownership); the lead adds the same two header lines.
+_HEADER_ELSEWHERE = {"tools/build_index.py", "tools/build_site.py"}
+
+
+def test_every_tool_a_workflow_runs_resolves_no_newer_than_the_verifiers():
+    """SEC-06: the PEP 723 block of each tool a workflow runs (and of W6, which platform-checks runs, and
+    of the two runners) pins `[tool.uv] exclude-newer` to the verifiers' date, so the transitive
+    dependencies of a write or build job cannot float."""
+    want = {_pep723(REPO / "problems" / fam / "verifier.py")["tool"]["uv"]["exclude-newer"] for fam in ("thomson",)}
+    assert len(want) == 1
+    ran = {m.group(1) for n in (*NAMES, "lean-judge") for m in
+           re.finditer(r"uv run (?:[a-z]+/)?(tools/[A-Za-z0-9_/]+\.py)", text(n))}
+    assert {"tools/ci.py", "tools/judge_lean.py"} <= ran and _HEADER_ELSEWHERE <= ran
+    tools = (ran - _HEADER_ELSEWHERE) | {"tools/dev/checks/w6.py", "tools/judge_numeric.py", "tools/dev/lockdown.py"}
+    for t in sorted(tools):
+        meta = _pep723(REPO / t)
+        assert meta.get("tool", {}).get("uv", {}).get("exclude-newer") in want, t
+        assert all("==" in d for d in meta["dependencies"]), t
 
 
 @pytest.mark.req("R-F-101")
@@ -182,7 +212,13 @@ def test_record_runs_its_chain_only_on_a_push_to_main():
 def test_build_deploy_triggers():
     on = triggers(load("build-deploy"))
     assert set(on) == {"workflow_call", "schedule", "workflow_dispatch"}
-    assert set(on["workflow_call"]["inputs"]) == {"main_sha", "records_sha"}
+    assert set(on["workflow_call"]["inputs"]) == {"main_sha", "records_sha", "called"}
+    assert on["workflow_call"]["inputs"]["called"] == {
+        "description": "true from record.yml, whose own deploy job deploys the site this call builds",
+        "required": True, "type": "boolean"}
+    assert on["workflow_call"]["outputs"] == {"site_digest": {
+        "description": "the sha256 of the `site` artifact as the build job uploaded it (SEC-11)",
+        "value": "${{ jobs.build.outputs.site_digest }}"}}
     (cron,) = [c["cron"] for c in on["schedule"]]
     minute, hour, *rest = cron.split()
     assert minute.isdigit() and hour == "*" and rest == ["*", "*", "*"], "hourly"
@@ -213,6 +249,40 @@ def test_every_check_pr_job_needs_the_gate():
         if jid != "gate":
             needs = job["needs"] if isinstance(job["needs"], list) else [job["needs"]]
             assert "gate" in needs, jid
+
+
+@pytest.mark.req("R-B-36")
+def test_the_gate_exports_every_field_the_verdict_trusts():
+    """SEC-01: the verdict reads the route, the routes, the judge, ok, the head and main commits and the
+    solution from the gate job's outputs, which only the gate job (base tools, no PR code) sets."""
+    out = jobs("check-pr")["gate"]["outputs"]
+    assert out == {k: f"${{{{ steps.gate.outputs.{k} }}}}" for k in ci.GATE_OUTPUTS}
+    assert set(ci.GATE_OUTPUTS) >= {"route", "routes", "judge", "problem_id", "path", "sha256"}
+
+
+@pytest.mark.req("R-B-07")
+def test_problem_checks_are_split_into_approvals_and_tests():
+    """SEC-01: the job with the token runs no PR code and is the only one that uploads; the job that
+    runs the PR's family tests holds no token and uploads nothing. Nothing downloads `reverify`."""
+    js = jobs("check-pr")
+    assert "problem-checks" not in js
+    a, t = js["problem-approvals"], js["problem-tests"]
+    for j in (a, t):
+        assert j["needs"] == "gate" and j["if"] == "contains(needs.gate.outputs.routes, '\"problem\"')"
+    assert perms(a) == {"contents": "read", "pull-requests": "read"} and perms(t) == {"contents": "read"}
+    a_runs = [s for s in steps(a) if "run" in s]
+    assert [s["run"] for s in a_runs] == [
+        "uv run base/tools/ci.py problem-checks --base base --head head --out problem-out --no-tests"]
+    assert a_runs[0]["env"] == {"GH_TOKEN": "${{ github.token }}"}
+    t_runs = [s for s in steps(t) if "run" in s]
+    assert [s["run"] for s in t_runs] == [
+        "uv run base/tools/ci.py problem-checks --base base --head head --out problem-out --no-approvals"]
+    assert "github.token" not in yaml.safe_dump(t) and all("env" not in s for s in steps(t))
+    assert not [s for s in steps(t) if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+    ups = [s["with"]["name"] for s in steps(a) if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+    assert ups == ["reverify"]
+    assert all("reverify" not in downloads(job) for _, _, job in all_jobs())
+    assert ci.REQUIREMENTS["problem"] == ("gate", "problem-approvals", "problem-tests")
 
 
 @pytest.mark.W4
@@ -288,18 +358,129 @@ def test_snapshot_and_build_are_read_only_and_build_pins_both_commits():
     assert checkouts[0]["with"]["fetch-depth"] == 0, "the index refuses a shallow main"
 
 
+DEPLOY_JOBS = (("build-deploy", "deploy"), ("record", "deploy"))   # E2E-06: the record run deploys itself
+
+
 @pytest.mark.req("R-C-33", "R-B-05", "R-E-189")
 def test_the_netlify_secrets_are_referenced_only_by_deploy():
     """The one secret pair in the system (D-001); no other job of any workflow names a secret."""
     for name, jid, job in all_jobs():
         dumped = yaml.safe_dump(job)
         found = set(re.findall(r"secrets\.([A-Za-z0-9_]+)", dumped))
-        if (name, jid) == ("build-deploy", "deploy"):
+        if (name, jid) in DEPLOY_JOBS:
             assert found == {"NETLIFY_AUTH_TOKEN", "NETLIFY_SITE_ID"}
             for s in steps(job):
                 assert "secrets." not in str(s.get("run", "")), "secrets reach the script only through env"
         else:
             assert not found and job.get("secrets") is None, (name, jid)
+
+
+@pytest.mark.req("R-C-34")
+def test_deploy_checks_the_site_archive_against_the_build_jobs_digest():
+    """SEC-11: the build job exports its upload step's `artifact-digest`; deploy downloads the archive
+    as uploaded and checks its sha256 before it unpacks and zips it for Netlify."""
+    js = jobs("build-deploy")
+    b, d = js["build"], js["deploy"]
+    assert b["outputs"] == {"site_digest": "${{ steps.upload-site.outputs.artifact-digest }}"}
+    (up,) = [s for s in steps(b) if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+    assert up["id"] == "upload-site" and up["with"]["name"] == "site"
+    names = [s.get("name") or s["uses"].split("@")[0] for s in steps(d)]
+    assert names == ["Check the Netlify secrets", "actions/download-artifact",
+                     "Check the site archive against the build job's digest", "Deploy to Netlify"]
+    dl = steps(d)[1]
+    assert dl["with"] == {"name": "site", "path": "site-zip", "skip-decompress": True}
+    check = steps(d)[2]
+    assert check["env"] == {"OPP_SITE_DIGEST": "${{ needs.build.outputs.site_digest }}"}
+
+
+def _digest_check_script(name: str = "build-deploy") -> str:
+    (s,) = [s for s in steps(jobs(name)["deploy"]) if s.get("name", "").startswith("Check the site archive")]
+    return s["run"]
+
+
+def test_the_record_run_deploys_in_its_own_job_with_the_environment():
+    """E2E-06: a called workflow's job gets no `production` secrets when the caller passes none (and
+    no call passes any, W6 R14). So record.yml deploys in its own job: environment `production`, no
+    token, after `publish` succeeded, with build-deploy's deploy steps byte for byte and the digest
+    that build-deploy's build job returned through the call's output."""
+    r, b = jobs("record")["deploy"], jobs("build-deploy")["deploy"]
+    assert r["environment"] == "production" and r["permissions"] == {} and r["needs"] == "publish"
+    assert r["if"] == "${{ !cancelled() && needs.publish.result == 'success' }}"
+    assert r["runs-on"] == b["runs-on"] and r["timeout-minutes"] == b["timeout-minutes"]
+    rs, bs = steps(r), steps(b)
+    assert [s.get("run") for s in rs] == [s.get("run") for s in bs], "the same scripts: W6 pins one hash for both"
+    assert [s.get("uses") for s in rs] == [s.get("uses") for s in bs] and [s.get("with") for s in rs] == \
+        [s.get("with") for s in bs]
+    assert [s.get("env") for s in rs if "OPP_SITE_DIGEST" not in (s.get("env") or {})] == \
+        [s.get("env") for s in bs if "OPP_SITE_DIGEST" not in (s.get("env") or {})]
+    (check,) = [s for s in rs if "OPP_SITE_DIGEST" in (s.get("env") or {})]
+    assert check["env"] == {"OPP_SITE_DIGEST": "${{ needs.publish.outputs.site_digest }}"}
+    assert downloads(r) == ["site"] and "uv run" not in runs(r) and "tools/" not in runs(r)
+    pub = jobs("record")["publish"]
+    assert pub["uses"] == "./.github/workflows/build-deploy.yml" and "secrets" not in pub
+
+
+def test_the_callee_never_deploys_when_it_is_called():
+    """build-deploy's own deploy job runs on schedule and dispatch only: it is off whenever `called` is
+    true, and every call of build-deploy passes `called: true`."""
+    assert jobs("build-deploy")["deploy"]["if"] == "${{ !inputs.called }}"
+    calls = [(name, jid, job) for name, jid, job in all_jobs()
+             if str(job.get("uses", "")).endswith("/build-deploy.yml")]
+    assert [(n, j) for n, j, _ in calls] == [("record", "publish")]
+    assert all(job["with"].get("called") is True for _, _, job in calls)
+    # no other job of build-deploy holds the environment or a secret, so nothing else needs the guard
+    for jid, job in jobs("build-deploy").items():
+        if jid != "deploy":
+            assert "environment" not in job and "secrets." not in yaml.safe_dump(job), jid
+
+
+@pytest.mark.parametrize("name", ["build-deploy", "record"])
+def test_both_deploy_jobs_run_the_same_digest_check(name):
+    assert _digest_check_script(name) == _digest_check_script("build-deploy")
+
+
+@pytest.mark.parametrize("case,rc,out", [
+    ("match", 0, "matches the build job's upload"),
+    ("other-archive", 1, "the site archive is not the one the build job uploaded"),
+    ("no-digest", 1, "the build job returned no site digest"),
+    ("bad-digest", 1, "the build job returned no site digest"),
+    ("two-files", 1, "expected exactly one site archive"),
+    ("no-file", 1, "expected exactly one site archive"),
+    ("symlink", 1, "expected exactly one site archive"),
+])
+@pytest.mark.parametrize("wf", ["build-deploy", "record"])
+def test_the_digest_check_deploys_only_the_built_archive(tmp_path, case, rc, out, wf):
+    """Each deploy job's digest step, run under bash as the runner runs it, on a real zip."""
+    import hashlib
+    import zipfile
+    src = tmp_path / "zips"
+    src.mkdir()
+    good = src / "site.zip"
+    with zipfile.ZipFile(good, "w") as z:
+        z.writestr("index.html", "<!doctype html><title>OPP</title>\n")
+    forged = src / "forged.zip"
+    with zipfile.ZipFile(forged, "w") as z:
+        z.writestr("index.html", "<!doctype html><title>forged</title>\n")
+    work = tmp_path / "w"
+    (work / "site-zip").mkdir(parents=True)
+    digest = hashlib.sha256(good.read_bytes()).hexdigest()
+    if case in ("match", "no-digest", "bad-digest"):
+        (work / "site-zip" / "site.zip").write_bytes(good.read_bytes())
+    elif case == "other-archive":
+        (work / "site-zip" / "site.zip").write_bytes(forged.read_bytes())
+    elif case == "two-files":
+        (work / "site-zip" / "site.zip").write_bytes(good.read_bytes())
+        (work / "site-zip" / ".extra").write_bytes(b"x")
+    elif case == "symlink":
+        (work / "site-zip" / "site.zip").symlink_to(good)
+    env = {"PATH": "/usr/bin:/bin", "OPP_SITE_DIGEST": {"no-digest": "", "bad-digest": "sha256:" + digest}.get(case, digest)}
+    p = subprocess.run(["bash", "-e", "-c", _digest_check_script(wf)], cwd=work, capture_output=True, text=True,
+                       env=env, timeout=60)
+    assert p.returncode == rc and out in p.stdout, p.stdout + p.stderr
+    if rc == 0:
+        assert (work / "site" / "index.html").read_text() == "<!doctype html><title>OPP</title>\n"
+    else:
+        assert not (work / "site").exists(), "nothing is unpacked unless the digest matches"
 
 
 @pytest.mark.req("R-C-34", "R-B-06")
@@ -312,8 +493,8 @@ def test_deploy_receives_only_the_site_artifact():
     assert "curl" in runs(d) and "api.netlify.com" in runs(d)
 
 
-def _secret_check_script() -> str:
-    (s,) = [s for s in steps(jobs("build-deploy")["deploy"]) if s.get("name") == "Check the Netlify secrets"]
+def _secret_check_script(name: str = "build-deploy") -> str:
+    (s,) = [s for s in steps(jobs(name)["deploy"]) if s.get("name") == "Check the Netlify secrets"]
     return s["run"]
 
 
@@ -325,9 +506,10 @@ def _secret_check_script() -> str:
     ({"NETLIFY_AUTH_TOKEN": "t", "NETLIFY_SITE_ID": "opp/../x"}, 1, "NETLIFY_SITE_ID is not a site id or name"),
     ({"NETLIFY_AUTH_TOKEN": "t", "NETLIFY_SITE_ID": "0f6c-site.example"}, 0, "Netlify secrets present."),
 ])
-def test_deploy_fails_clearly_without_its_secrets(env, rc, out):
-    """The deploy job's first step, run under bash as the runner runs it: it never pretends success."""
-    p = subprocess.run(["bash", "-e", "-c", _secret_check_script()], capture_output=True, text=True,
+@pytest.mark.parametrize("wf", ["build-deploy", "record"])
+def test_deploy_fails_clearly_without_its_secrets(env, rc, out, wf):
+    """Each deploy job's first step, run under bash as the runner runs it: it never pretends success."""
+    p = subprocess.run(["bash", "-e", "-c", _secret_check_script(wf)], capture_output=True, text=True,
                        env={"PATH": "/usr/bin:/bin", **env}, timeout=30)
     assert p.returncode == rc and out in p.stdout, p.stdout + p.stderr
 

@@ -30,10 +30,18 @@ jobs:
       contents: read
       pull-requests: read
       actions: read
+    # Every field the verdict trusts comes from these outputs, which only this job (base tools, no PR
+    # code) sets; the gate artifact is compared with them field by field (SEC-01).
     outputs:
       route: ${{ steps.gate.outputs.route }}
       routes: ${{ steps.gate.outputs.routes }}
       judge: ${{ steps.gate.outputs.judge }}
+      ok: ${{ steps.gate.outputs.ok }}
+      head_sha: ${{ steps.gate.outputs.head_sha }}
+      main_sha: ${{ steps.gate.outputs.main_sha }}
+      problem_id: ${{ steps.gate.outputs.problem_id }}
+      path: ${{ steps.gate.outputs.path }}
+      sha256: ${{ steps.gate.outputs.sha256 }}
     steps:
       - name: Check out the base commit (trusted tools and policy)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -117,13 +125,17 @@ jobs:
       contents: read
     uses: ./.github/workflows/lean-judge.yml
     with:
+      main_sha: ${{ needs.gate.outputs.main_sha }}
       kind: pr-check
 
-  problem-checks:
+  # A problem PR is checked by two jobs (SEC-01): the approvals job holds the token and runs no PR code
+  # (it writes the re-verification list); the tests job runs the PR's family tests with no token, and
+  # uploads nothing. The verdict requires both.
+  problem-approvals:
     needs: gate
     if: contains(needs.gate.outputs.routes, '"problem"')
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: read
@@ -143,14 +155,10 @@ jobs:
         with:
           version: "0.13.4"
           enable-cache: false
-      # The token step runs first and runs no PR code; the PR's family tests run after it, with no token.
-      - name: Specification and reviewer approvals
+      - name: Specification, reviewer approvals and re-verification list
         env:
           GH_TOKEN: ${{ github.token }}
         run: uv run base/tools/ci.py problem-checks --base base --head head --out problem-out --no-tests
-      - name: Specification, family tests and re-verification list
-        if: success() || failure()
-        run: uv run base/tools/ci.py problem-checks --base base --head head --out problem-out --no-approvals
       - name: Upload the re-verification list
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -159,6 +167,32 @@ jobs:
           path: problem-out/reverify.json
           if-no-files-found: ignore
           retention-days: 30
+
+  problem-tests:
+    needs: gate
+    if: contains(needs.gate.outputs.routes, '"problem"')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          path: base
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.4"
+          enable-cache: false
+      - name: Specification and family tests (the PR's code, no token)
+        run: uv run base/tools/ci.py problem-checks --base base --head head --out problem-out --no-approvals
 
   formal-env-checks:
     needs: gate
@@ -267,11 +301,14 @@ jobs:
         with:
           version: "0.13.4"
           enable-cache: false
+      - name: Install the browser the site and landing tests drive (main's ci.py, before any PR code)
+        run: uv run base/tools/ci.py browser-setup
       - name: Lint, unit tests and site build (the PR's code, no token)
         run: uv run base/tools/ci.py platform-checks --base base --head head
 
   verdict:
-    needs: [gate, numeric-judge, lean-judge, problem-checks, formal-env-checks, catalog, decision, platform-checks]
+    needs: [gate, numeric-judge, lean-judge, problem-approvals, problem-tests, formal-env-checks, catalog, decision,
+            platform-checks]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10

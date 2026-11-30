@@ -1,6 +1,8 @@
 # /// script
 # requires-python = ">=3.12"
 # dependencies = ["pyyaml==6.0.2"]
+# [tool.uv]
+# exclude-newer = "2026-11-01T00:00:00Z"
 # ///
 """W6: workflows are safe by construction (static scan, closed world).
 
@@ -41,13 +43,32 @@ of bypasses came from shapes a deny-list did not model). Rules:
   R12 tokens: `github.token` appears only as the value `${{ github.token }}` of a step `env` key
       `GH_TOKEN`, on a step whose `run` is one line `uv run <p>/tools/ci.py <sub> ...` with no
       `working-directory` and no `shell`, where `<p>` is the path of a checkout of a trusted ref in
-      the same job. In a job that executes submission code every token step comes before every other
-      run step. `secrets.GITHUB_TOKEN` never appears; other secrets only from ALLOWED_SECRETS, only
-      in step `env`.
+      the same job, and whose other env keys are on TOKEN_ENV. In a job that executes submission code
+      every token step comes before every other run step. `secrets.GITHUB_TOKEN` never appears; other
+      secrets only from ALLOWED_SECRETS, only in step `env`.
+  R13 closed world for what runs (SEC-02): every `run` is either (a) exactly one line
+      `uv run <p>/tools/ci.py <sub> <args>`, where `<p>` is a checkout of a trusted ref in the same job,
+      `<sub>` is a ci.py subcommand (CI_SUBCOMMANDS) and each argument is a plain word or `"$VAR"` as
+      the value of the `--flag` before it (shlex tokens must agree with the raw text), or (b) a script
+      whose sha256 is on HASHED_SCRIPTS for that `<file>:<job>`. The subcommands that run submission
+      code (`judge`, `platform-checks`, `problem-checks` without `--no-tests`) never run in a job that
+      holds a token, a write permission or a secret. Every checkout is of a trusted ref, or, in a
+      pull_request workflow, exactly the PR head (data, never `<p>`), or of a records commit a trusted
+      job pinned. `needs.<job>.outputs.*` is trusted only from a job of the same workflow that runs no
+      submission code. Every `env` key is on ENV_KEYS.
+  R14 reusable workflows: only the calls on CALLS (caller file, callee file), with exactly the inputs
+      it names: `kind` a literal and every SHA input built only from trusted `needs` outputs. A call
+      job never passes `secrets`; a call to a callee that executes submission code holds no write
+      permission. A file with a `workflow_call` trigger is a known callee.
+  R15 artifacts are bound to the job that makes them: a job uploads only the names of its class
+      (UPLOAD_CLASSES, by job id), and a job that runs submission code uploads none of the trusted
+      hand-off artifacts (gate, targets, plan, pending, site, reverify).
+  R16 a job `verdict` runs with exactly `if: always()` and needs every other job of its workflow.
 """
 from __future__ import annotations
 
 import ast
+import hashlib
 import re
 import shlex
 import sys
@@ -67,9 +88,13 @@ ALLOWED_ACTIONS = tuple(PINS)
 ACTION_INPUTS = {
     "actions/checkout": {"ref", "path", "fetch-depth", "persist-credentials"},
     "actions/upload-artifact": {"name", "path", "if-no-files-found", "retention-days"},
-    "actions/download-artifact": {"name", "path"},
+    "actions/download-artifact": {"name", "path", "skip-decompress"},
     "astral-sh/setup-uv": {"enable-cache", "version"},
 }
+UV_VERSION = "0.13.4"           # setup-uv always pins this uv (SEC-05)
+# SEC-11: deploy reads the `site` archive as uploaded (to check its digest); no other download may
+# skip decompression.
+RAW_DOWNLOADS = {"site"}
 # Artifact names. A download of anything outside SAFE_DOWNLOADS (above all `targets`) makes the job
 # executing (R5). Uploads and downloads must name a KNOWN artifact.
 SAFE_DOWNLOADS = {"plan", "gate", "pending", "site", "numeric-reports", "lean-reports", "reverify"}
@@ -113,8 +138,86 @@ CROSS_RUN_TEXT_RE = re.compile(
     r"|actions/cache\b|github-script", re.I)
 TOKEN_RE = re.compile(r"github\.token|secrets\.GITHUB_TOKEN|secrets\s*\[", re.I)
 TOKEN_STEP_RE = re.compile(r'^uv run ([a-z0-9-]+)/tools/ci\.py [a-z][a-z-]*( ([A-Za-z0-9_./=-]+|"\$[A-Z_][A-Z0-9_]*"))*$')
+CI_LINE_RE = re.compile(r'^uv run ([a-z0-9-]+)/tools/ci\.py ([a-z][a-z-]*)((?: (?:[A-Za-z0-9_./=-]+|"\$[A-Z_][A-Z0-9_]*"))*)$')
 ALLOWED_RUNNER = "ubuntu-24.04"
 RESERVED_ENV_RE = re.compile(r"^(INPUT_|ACTIONS_|GITHUB_|RUNNER_|CI$)", re.I)
+
+# R13: the ci.py subcommands (tools/ci.py build_parser; tests/dev/test_w6_scan.py keeps them equal).
+CI_SUBCOMMANDS = {"gate", "judge", "verdict", "problem-checks", "formal-env-checks", "catalog-checks",
+                  "decision-checks", "platform-checks", "plan-record", "plan-reference", "write-records",
+                  "audit-report", "first-seen", "pending-snapshot", "resolve-pins", "stage-site", "audit-plan",
+                  "browser-setup"}
+# and problem-checks without --no-tests; browser-setup runs code fetched at run time (Playwright, its
+# Chromium, apt packages through sudo), so it is held to the same rule: no write permission, no secret
+CI_EXECUTING = {"judge", "platform-checks", "browser-setup"}
+# R13 (b): every other script, pinned by the sha256 of its exact text to the `<file>:<job>` places it
+# may run in, and whether it runs submission code. A change to one of these scripts is a review item:
+# the scanner prints the new hash in its violation.
+_LJ = frozenset({"lean-judge.yml:lean-judge"})
+HASHED_SCRIPTS: dict[str, tuple[frozenset[str], bool]] = {
+    # lean-judge.yml: the main_sha guard, runner facts, bubblewrap build, userns gate, toolchain, prefetch
+    "ad0d13aed57bc8b1ef8c1f16219440aa8b2e57c4db11aab8af47be3829ad7017": (_LJ, False),
+    "769fa8f3d1d625a955ef101f820287b333dece871efcf52c3c6b10b72930963e": (_LJ, False),
+    "664b33285fb94387a78fbfaeaaaf91dc4c0b27f9fd8768494660b45362cc5393": (_LJ, False),
+    "84dfb143dc7386d1ef82cc8b6f7bcbecae9240ca4ce58350ef9203979207ea59": (_LJ, False),
+    "57b47f20cdc485e3b590a5eaa7665a55edebeff839dd953593bde5de02da73c3": (_LJ, False),
+    "d67c876611214a463e6928c8f9672f454f8414b47fe17ed5716201387e075133": (_LJ, False),
+    # lean-judge.yml: the credential fixture (writes the marker file, runs nothing)
+    "08206b25a6ef1a59ff9ab674119bb73f4371785a9bf6ac6552aec0e3e48521f6": (_LJ, False),
+    # lean-judge.yml: judging the targets, and the W7 fixtures through run_lean (submission code)
+    "c81e1c149abb03c7ff796f80911e30810f9637d69beccf8e97a29bae9bc330c8": (_LJ, True),
+    "dfd42057d45c33a585f3f9076fe86eeb27cbdad8afd22e6df05a02e6e63fac0f": (_LJ, True),
+    # build-deploy.yml build: the site address check (the repository variable OPP_SITE_URL, through env),
+    # then build_index and build_site from main at the pinned commit with that address as --base-url
+    "62a2c5dcf2e1a371d67b9c3c1887e5cea473c0055057290d2c4a5694b5b53c55": (frozenset({"build-deploy.yml:build"}), False),
+    "cd797f4d97677d5d1a143154440d78e6d941d97f2924d1cff7b3f70775e3efb0": (frozenset({"build-deploy.yml:build"}), False),
+    # the deploy jobs (build-deploy.yml's, and record.yml's for a record run, E2E-06): the secret check,
+    # the site digest check (SEC-11), the Netlify deploy
+    "0262077101c8c1c37cabda8c1a6284b3a0aa155f78ee8b9aae1c1659ab1ad3e4":
+        (frozenset({"build-deploy.yml:deploy", "record.yml:deploy"}), False),
+    "ac783762aa63925e17e598a9b24cd278fc645470375a072d28501b7da9a2f577":
+        (frozenset({"build-deploy.yml:deploy", "record.yml:deploy"}), False),
+    "ef641e730f285b2bece6550bc3d44ab2b2854e9b9f521c72c325fb02b08789e8":
+        (frozenset({"build-deploy.yml:deploy", "record.yml:deploy"}), False),
+}
+CHECKOUT_PATH_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+# An artifact lands in its own directory: relative and plain, or under the runner's temp directory. It
+# never lands in or over a checkout (an artifact a job running submission code uploaded, unpacked over
+# base/tools, would be run by the next ci.py step).
+DOWNLOAD_PATH_RE = re.compile(r"^(\$\{\{ runner\.temp \}\}/)?[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$")
+PR_HEAD_REF = "${{ github.event.pull_request.head.sha || github.sha }}"
+TRUSTED_NEEDS_OUTPUT = re.compile(r"^needs\.([a-z0-9-]+)\.outputs\.(main_sha|records_sha)$")
+FIXTURE_IF = "${{ !inputs.kind }}"
+# R12/R13: env keys. A token step carries only TOKEN_ENV; any env mapping only ENV_KEYS (no BASH_ENV,
+# LD_PRELOAD, PYTHONPATH, UV_* or other loader and interpreter hooks).
+TOKEN_ENV = {"GH_TOKEN", "OPP_NEEDS", "OPP_MAIN_SHA", "OPP_RECORDS_SHA", "OPP_PARTITIONS", "OPP_REFERENCE",
+             "MAIN_SHA", "RECORDS_SHA"}
+ENV_KEYS = TOKEN_ENV | {"PARTITION", "PARTITIONS", "NETLIFY_AUTH_TOKEN", "NETLIFY_SITE_ID", "BWRAP_VERSION",
+                        "BWRAP_SHA256", "OPP_BWRAP", "JUDGE_KIND", "OPP_W7_OUT", "OPP_W7_MARKER_FILE",
+                        "OPP_SITE_URL", "OPP_SITE_DIGEST"}
+# R14: the reusable calls. TRUSTED marks an input that must be built only from trusted needs outputs.
+TRUSTED = object()
+CALLS = {
+    ("check-pr.yml", "lean-judge.yml"): {"kind": "pr-check", "main_sha": TRUSTED},
+    ("record.yml", "lean-judge.yml"): {"kind": "record", "main_sha": TRUSTED},
+    ("audit.yml", "lean-judge.yml"): {"kind": "audit", "main_sha": TRUSTED},
+    ("record.yml", "build-deploy.yml"): {"main_sha": TRUSTED, "records_sha": TRUSTED, "called": True},
+}
+CALL_REQUIRED = {"lean-judge.yml": {"kind", "main_sha"}, "build-deploy.yml": {"main_sha", "called"}}
+CALLEES = {"lean-judge.yml", "build-deploy.yml"}
+EXECUTING_CALLEES = {"lean-judge.yml"}
+PR_CALLED = {callee for (caller, callee) in CALLS if caller == "check-pr.yml"}
+# R15: upload names per job class (job id); the trusted hand-offs never come from a job that runs
+# submission code.
+UPLOAD_CLASSES = [
+    (re.compile(r"^gate$"), {"gate", "targets"}),
+    (re.compile(r"^([a-z]+-)?plan$"), {"plan", "targets"}),
+    (re.compile(r"^snapshot$"), {"pending"}),
+    (re.compile(r"^build$"), {"site"}),
+    (re.compile(r"^problem-approvals$"), {"reverify"}),
+    (re.compile(r"judge"), {"numeric-reports", "lean-reports", "lean-judge-logs"} | UPLOAD_EXPR_NAMES),
+]
+HANDOFF_ARTIFACTS = {"gate", "targets", "plan", "pending", "site", "reverify"}
 
 
 @dataclass(frozen=True)
@@ -226,6 +329,8 @@ def scan_text(text: str, name: str, siblings: set[str] | None = None) -> list[Vi
     for t in sorted(trig - TRIGGERS - {"pull_request_target", "workflow_run"}):
         add("", "R0", f"trigger `{t}` is not allowed")
     pr_workflow = bool(trig & PR_TRIGGERS)
+    if "workflow_call" in trig and name not in CALLEES:
+        add("", "R14", f"`{name}` has a workflow_call trigger but is not a known callee {sorted(CALLEES)}")
     if "permissions" not in doc:
         add("", "R1", "no top-level `permissions`")
     elif doc["permissions"] != {}:
@@ -234,6 +339,10 @@ def scan_text(text: str, name: str, siblings: set[str] | None = None) -> list[Vi
     if not isinstance(jobs, dict) or not jobs:
         add("", "R0", "no jobs")
         return v
+    trusted_jobs = {j for j, job in jobs.items() if isinstance(j, str) and isinstance(job, dict)
+                    and not _runs_submission_code(j, job)}
+    ctx = {"name": name, "pr": pr_workflow, "trusted_jobs": trusted_jobs, "jobs": jobs,
+           "pr_called": name in PR_CALLED}
     for jid, job in jobs.items():
         if not isinstance(jid, str):
             add(str(jid), "R0", "non-string job id")
@@ -241,11 +350,82 @@ def scan_text(text: str, name: str, siblings: set[str] | None = None) -> list[Vi
         if not isinstance(job, dict):
             add(jid, "R0", "job is not a mapping")
             continue
-        _scan_job(jid, job, pr_workflow, siblings, add)
+        _scan_job(jid, job, pr_workflow, siblings, add, ctx)
     return v
 
 
-def _scan_job(jid, job, pr_workflow, siblings, add):
+def ci_line(script) -> tuple[str, str, list[str]] | None:
+    """R13 (a): (<p>, <sub>, args) of a one-line `uv run <p>/tools/ci.py <sub> <args>`, or None. The raw
+    words and the shell's words (shlex) must agree, and `"$VAR"` only follows a `--flag`."""
+    if not isinstance(script, str):
+        return None
+    s = script.strip()
+    m = CI_LINE_RE.match(s)
+    if not m or "\n" in s:
+        return None
+    raw = s.split(" ")
+    try:
+        if shlex.split(s) != [t[1:-1] if t.startswith('"') else t for t in raw]:
+            return None
+    except ValueError:
+        return None
+    args = raw[4:]
+    for i, a in enumerate(args):
+        if a.startswith('"') and (i == 0 or not args[i - 1].startswith("--") or "=" in args[i - 1]):
+            return None
+    return m.group(1), m.group(2), args
+
+
+def _ci_executes(sub: str, args: list[str]) -> bool:
+    return sub in CI_EXECUTING or (sub == "problem-checks" and "--no-tests" not in args)
+
+
+def _runs_submission_code(jid: str, job: dict) -> bool:
+    """Whether a job runs submission or PR code (its outputs and uploads are then untrusted). Anything
+    the scanner cannot read counts as running it."""
+    if "uses" in job:
+        m = LOCAL_WF_RE.match(str(job["uses"]))
+        return not m or m.group(1) in EXECUTING_CALLEES
+    if "judge" in jid.lower():
+        return True
+    steps = job.get("steps")
+    if not isinstance(steps, list):
+        return True
+    for st in steps:
+        if not isinstance(st, dict):
+            return True
+        if "run" in st:
+            r = st["run"]
+            if not isinstance(r, str) or EXEC_RE.search(r):
+                return True
+            line = ci_line(r)
+            if line is not None and _ci_executes(line[1], line[2]):
+                return True
+            if line is None:
+                pinned = HASHED_SCRIPTS.get(hashlib.sha256(r.encode("utf-8")).hexdigest())
+                if pinned is None or pinned[1]:
+                    return True
+        u = str(st.get("uses", ""))
+        if u.split("@", 1)[0] == "actions/download-artifact":
+            nm = (st.get("with") or {}).get("name") if isinstance(st.get("with"), dict) else None
+            if not (isinstance(nm, str) and (nm in SAFE_DOWNLOADS or SAFE_DOWNLOAD_RE.match(nm))):
+                return True
+    return False
+
+
+def _needs_trusted(expr, ctx) -> bool:
+    """An expression whose every context is needs.<job>.outputs.main_sha|records_sha of a job of the same
+    workflow that runs no submission code."""
+    if not isinstance(expr, str) or not expr.startswith("${{") or not expr.endswith("}}") or expr.count("${{") != 1 \
+            or not _expr_ok(expr):
+        return False
+    found = _contexts(expr)
+    return bool(found) and all((m := TRUSTED_NEEDS_OUTPUT.match(c)) and m.group(1) in ctx["trusted_jobs"]
+                               for c in found)
+
+
+def _scan_job(jid, job, pr_workflow, siblings, add, ctx=None):
+    ctx = ctx or {"name": "", "pr": pr_workflow, "trusted_jobs": set(), "jobs": {}, "pr_called": False}
     for k in job:
         if not isinstance(k, str) or k not in JOB_KEYS:
             add(jid, "R0", f"job key `{k}` is not allowed")
@@ -271,6 +451,17 @@ def _scan_job(jid, job, pr_workflow, siblings, add):
         add(jid, "R0", "job `defaults` may only be `run: {shell: bash}`")
     if "secrets" in job and job["secrets"] != "inherit":
         add(jid, "R0", "job `secrets` may only be `inherit`")
+    if isinstance(job.get("env"), dict):
+        _env_keys(jid, "job env", job["env"], add)
+    # R16 the verdict
+    if jid == "verdict":
+        if job.get("if") != "always()":
+            add(jid, "R16", f"verdict must run with exactly `if: always()`, has {job.get('if')!r}")
+        needs = job.get("needs")
+        needs = [needs] if isinstance(needs, str) else needs if isinstance(needs, list) else []
+        others = {j for j in ctx["jobs"] if j != "verdict"}
+        if set(needs) != others:
+            add(jid, "R16", f"verdict must need every other job: missing {sorted(others - set(needs))}")
     # reusable call
     if "uses" in job:
         m = LOCAL_WF_RE.match(str(job["uses"]))
@@ -283,6 +474,10 @@ def _scan_job(jid, job, pr_workflow, siblings, add):
         if pr_workflow or "judge" in jid.lower():
             if "secrets" in job:
                 add(jid, "R5", "reusable call passes secrets from a submission-executing context")
+        if "secrets" in job:
+            add(jid, "R14", "a reusable call never passes secrets")
+        if m:
+            _scan_call(jid, job, m.group(1), writes, pr_workflow, add, ctx)
         return
     steps = job.get("steps")
     if not isinstance(steps, list) or not steps:
@@ -304,6 +499,8 @@ def _scan_job(jid, job, pr_workflow, siblings, add):
         for k in ("with", "env"):
             if k in st:
                 _mapping_of_scalars(jid, f"step {i} {k}", st[k], add, exprs=True)
+        if isinstance(st.get("env"), dict):
+            _env_keys(jid, f"step {i} env", st["env"], add)
         if "run" in st and not isinstance(st["run"], str):
             add(jid, "R0", f"step {i}: `run` must be a string")
             continue
@@ -311,6 +508,9 @@ def _scan_job(jid, job, pr_workflow, siblings, add):
     # R3 / R11 actions
     downloads_unsafe = False
     checkouts = {}
+    trusted_paths: list[str] = []
+    data_paths: list[str] = []
+    download_roots: list[str] = []
     for i, st in good_steps:
         if "uses" not in st:
             continue
@@ -333,10 +533,33 @@ def _scan_job(jid, job, pr_workflow, siblings, add):
         if base == "actions/checkout":
             if w.get("persist-credentials") not in (False, "false"):
                 add(jid, "R11", f"step {i}: checkout needs `persist-credentials: false`")
-            checkouts[str(w.get("path", "."))] = w.get("ref")
-        if base == "astral-sh/setup-uv" and w.get("enable-cache") not in (False, "false"):
-            add(jid, "R11", f"step {i}: setup-uv needs `enable-cache: false`")
+            ref = w.get("ref")
+            path = w.get("path", ".")
+            if not isinstance(path, str) or not (path == "." or CHECKOUT_PATH_RE.match(path)):
+                add(jid, "R13", f"step {i}: a checkout path is one plain directory name, is {path!r}")
+                continue
+            if _trusted_ref(ref, pr_workflow, ctx, st.get("if")):
+                checkouts[path] = ref
+                trusted_paths.append(path)
+            elif pr_workflow and ref == PR_HEAD_REF:
+                data_paths.append(path)                # the PR head: data, never the tools
+            elif not pr_workflow and _needs_trusted(ref, ctx) and _contexts(ref) and all(
+                    c.endswith(".records_sha") for c in _contexts(ref)):
+                data_paths.append(path)                # a records commit a trusted job pinned: data
+            else:
+                add(jid, "R13", f"step {i}: checkout of an untrusted ref {ref!r}")
+        if base == "astral-sh/setup-uv":
+            if w.get("enable-cache") not in (False, "false"):
+                add(jid, "R11", f"step {i}: setup-uv needs `enable-cache: false`")
+            if str(w.get("version")) != UV_VERSION:
+                add(jid, "R11", f"step {i}: setup-uv must pin `version: \"{UV_VERSION}\"`")
         if base == "actions/download-artifact":
+            dp = w.get("path")
+            if not isinstance(dp, str) or not DOWNLOAD_PATH_RE.match(dp):
+                add(jid, "R13", f"step {i}: a download path is a plain relative directory or "
+                                f"${{{{ runner.temp }}}}/<dir>, is {dp!r}")
+            elif not dp.startswith("${{"):
+                download_roots.append(dp.split("/", 1)[0])
             nm = w.get("name")
             if not isinstance(nm, str) or nm != nm.strip() or "${{" in nm or not (
                     nm in KNOWN_ARTIFACTS or SAFE_DOWNLOAD_RE.match(nm)):
@@ -344,14 +567,36 @@ def _scan_job(jid, job, pr_workflow, siblings, add):
                 downloads_unsafe = True
             elif not (nm in SAFE_DOWNLOADS or SAFE_DOWNLOAD_RE.match(nm)):
                 downloads_unsafe = True
+            if "skip-decompress" in w and (w["skip-decompress"] not in (True, "true") or nm not in RAW_DOWNLOADS):
+                add(jid, "R11", f"step {i}: only {sorted(RAW_DOWNLOADS)} may be downloaded with `skip-decompress: true`")
         if base == "actions/upload-artifact":
             nm = w.get("name")
             if not isinstance(nm, str) or not (nm in KNOWN_ARTIFACTS or SAFE_DOWNLOAD_RE.match(nm)
                                                or nm in UPLOAD_EXPR_NAMES):
                 add(jid, "R11", f"step {i}: upload name must be a known artifact name, is {nm!r}")
+            else:
+                allowed = set().union(*[names for pat, names in UPLOAD_CLASSES if pat.search(jid)])
+                if nm not in allowed and not (SAFE_DOWNLOAD_RE.match(nm) and "judge" in jid.lower()):
+                    add(jid, "R15", f"step {i}: job `{jid}` may not upload `{nm}` (its class uploads {sorted(allowed)})")
+                elif nm in HANDOFF_ARTIFACTS and jid not in ctx["trusted_jobs"] and ctx["jobs"]:
+                    add(jid, "R15", f"step {i}: `{nm}` never comes from a job that runs submission code")
+    # R13: a data checkout never shares a directory with another checkout (the PR head written over or
+    # into the trusted tools); `.` is the whole workspace
+    for d in data_paths:
+        if d == "." or "." in trusted_paths or d in trusted_paths or data_paths.count(d) > 1:
+            add(jid, "R13", f"checkout path `{d}` of a data checkout overlaps another checkout")
+            break
+    for d in download_roots:
+        if d in trusted_paths or d in data_paths or "." in trusted_paths or "." in data_paths:
+            add(jid, "R13", f"download path `{d}` lands in or over a checkout")
     runs = [(i, st["run"]) for i, st in good_steps if "run" in st]
     run_text = "\n".join(r for _, r in runs)
-    executes = pr_workflow or "judge" in jid.lower() or bool(EXEC_RE.search(run_text)) or downloads_unsafe
+    lines = {i: ci_line(r) for i, r in runs}
+    hashed = {i: HASHED_SCRIPTS.get(hashlib.sha256(r.encode("utf-8")).hexdigest()) for i, r in runs if lines[i] is None}
+    runs_exec_ci = any(ln is not None and _ci_executes(ln[1], ln[2]) for ln in lines.values()) or any(
+        h is None or h[1] for h in hashed.values())
+    executes = pr_workflow or "judge" in jid.lower() or bool(EXEC_RE.search(run_text)) or downloads_unsafe \
+        or runs_exec_ci
     # R4
     for i, r in runs:
         if "${{" in r:
@@ -360,6 +605,33 @@ def _scan_job(jid, job, pr_workflow, siblings, add):
     for i, r in runs:
         for msg in _command_problems(r):
             add(jid, "R9", f"step {i}: {msg}")
+    # R13 closed world: every run is a ci.py line from a trusted checkout, or a pinned script
+    secret_job = bool(re.search(r"secrets\.", yaml.safe_dump(job, sort_keys=True)))
+    token_job = any(TOKEN_RE.search(str(st.get("env", ""))) for _, st in good_steps)
+    for i, st in good_steps:
+        if "run" in st and ("working-directory" in st or "shell" in st):
+            add(jid, "R13", f"step {i}: a run step takes no `working-directory` and no `shell`")
+    for i, r in runs:
+        ln = lines[i]
+        if ln is None:
+            digest = hashlib.sha256(r.encode("utf-8")).hexdigest()
+            where = f"{ctx['name']}:{jid}"
+            pinned = hashed[i]
+            if pinned is None or where not in pinned[0]:
+                add(jid, "R13", f"step {i}: a run is one line `uv run <checkout>/tools/ci.py <sub> <args>` or a "
+                                f"script pinned on HASHED_SCRIPTS for {where} (this one: sha256 {digest})")
+            elif pinned[1] and (token_job or writes or secret_job):
+                add(jid, "R13", f"step {i}: this pinned script runs submission code, so it never runs in a job "
+                                "holding a token, a write permission or a secret")
+            continue
+        p_, sub, args = ln
+        if sub not in CI_SUBCOMMANDS:
+            add(jid, "R13", f"step {i}: `{sub}` is not a ci.py subcommand")
+        if p_ not in checkouts:
+            add(jid, "R13", f"step {i}: ci.py runs from `{p_}/`, which is not a checkout of a trusted ref in this job")
+        if _ci_executes(sub, args) and (token_job or writes or secret_job):
+            add(jid, "R13", f"step {i}: `ci.py {sub}` runs submission code, so it never runs in a job holding a "
+                            "token, a write permission or a secret")
     # R12 tokens
     token_steps = []
     for i, st in good_steps:
@@ -371,12 +643,15 @@ def _scan_job(jid, job, pr_workflow, siblings, add):
         ok = (tok_keys == ["GH_TOKEN"] and env["GH_TOKEN"] == "${{ github.token }}" and "run" in st
               and "working-directory" not in st and "shell" not in st)
         m = TOKEN_STEP_RE.match(st.get("run", "").strip()) if ok else None
-        if not m:
+        if not m or lines.get(i) is None:
             add(jid, "R12", f"step {i}: a token goes only as GH_TOKEN: ${{{{ github.token }}}} to one line "
                             "`uv run <checkout>/tools/ci.py <sub> ...`")
             continue
+        extra = sorted(set(env) - TOKEN_ENV)
+        if extra:
+            add(jid, "R12", f"step {i}: a token step carries only {sorted(TOKEN_ENV)}, not {extra}")
         p = m.group(1)
-        if p not in checkouts or not _trusted_ref(checkouts[p], pr_workflow):
+        if p not in checkouts:
             add(jid, "R12", f"step {i}: ci.py runs from `{p}/`, which is not a checkout of a trusted ref in this job")
     for k in ("env", "with", "outputs"):
         if TOKEN_RE.search(str(job.get(k, ""))):
@@ -453,8 +728,25 @@ def _emit(words: list[str]):
         yield words[0], words[1:], words[0]
 
 
+UNSANDBOXED = "--unsandboxed"
+
+
+def _unsandboxed_prefix(word: str) -> bool:
+    """A word argparse could expand to --unsandboxed (`--u`, `--unsand`, `--unsandboxed=...`)."""
+    w = word.split("=", 1)[0]
+    return len(w) >= 3 and UNSANDBOXED.startswith(w)
+
+
 def _command_problems(script: str) -> list[str]:
     out = []
+    try:
+        words = shlex.split(script, comments=True)
+    except ValueError:
+        words = script.split()
+    for w in words:
+        for part in re.split(r"[\s;|&()]+", w):
+            if _unsandboxed_prefix(part):
+                out.append(f"`{part}` is --unsandboxed or an abbreviation of it (the Lean judge always sandboxes)")
     for line in _logical_lines(script):
         if not line.lstrip().startswith("#") and re.search(r"\bcomparator\b", line):
             out.append("run scripts never name comparator (the Lean judge runs only through tools/judge_lean.py)")
@@ -475,14 +767,59 @@ def _sourced_ok(args) -> bool:
     return len(args) == 1 and re.fullmatch(r"\$RUNNER_TEMP/[A-Za-z0-9_./-]+\.env", args[0]) is not None
 
 
-def _trusted_ref(ref, pr_workflow: bool) -> bool:
+def _trusted_ref(ref, pr_workflow: bool, ctx: dict | None = None, step_if=None) -> bool:
+    """A checkout ref whose every context is trusted. `github.sha` is the PR merge commit in a
+    pull_request workflow and the caller's commit in a callee that check-pr calls (there it is trusted
+    only on a step that runs in dispatch mode, `if: ${{ !inputs.kind }}`). With `ctx` (a scan), a
+    `needs` output is trusted only from a job of the same workflow that runs no submission code."""
+    pr_called = bool(ctx and ctx.get("pr_called"))
     if ref is None:
-        return not pr_workflow
-    if not isinstance(ref, str) or not ref.startswith("${{") or not ref.endswith("}}") or ref.count("${{") != 1:
+        return not pr_workflow and (not pr_called or step_if == FIXTURE_IF)
+    if not isinstance(ref, str) or not ref.startswith("${{") or not ref.endswith("}}") or ref.count("${{") != 1 \
+            or not _expr_ok(ref):
         return False
-    ctx = _contexts(ref)
-    allowed = set(TRUSTED_REF_CONTEXTS) | (set() if pr_workflow else {"github.sha"})
-    return bool(ctx) and all(c in allowed or TRUSTED_REF_NEEDS.match(c) for c in ctx)
+    found = _contexts(ref)
+    sha_ok = not pr_workflow and (not pr_called or step_if == FIXTURE_IF)
+    allowed = set(TRUSTED_REF_CONTEXTS) | ({"github.sha"} if sha_ok else set())
+
+    def needs_ok(c):
+        m = TRUSTED_REF_NEEDS.match(c)
+        return bool(m) and (ctx is None or c.split(".")[1] in ctx["trusted_jobs"])
+    return bool(found) and all(c in allowed or needs_ok(c) for c in found)
+
+
+def _env_keys(jid, where, env: dict, add) -> None:
+    for k in env:
+        if isinstance(k, str) and k not in ENV_KEYS and not RESERVED_ENV_RE.match(k):
+            add(jid, "R13", f"{where}: `{k}` is not an allowed env key {sorted(ENV_KEYS)}")
+
+
+def _scan_call(jid, job, callee, writes, pr_workflow, add, ctx) -> None:
+    """R14 (and R5 for the call): the fixed map of reusable calls and their inputs."""
+    spec = CALLS.get((ctx["name"], callee))
+    if spec is None:
+        add(jid, "R14", f"`{ctx['name']}` may not call `{callee}` (allowed calls: {sorted(CALLS)})")
+        return
+    if callee in EXECUTING_CALLEES or pr_workflow:
+        if writes:
+            add(jid, "R5", f"a call to {callee} holds write permission: {writes}")
+    w = job.get("with")
+    if not isinstance(w, dict):
+        add(jid, "R14", f"a call to {callee} passes its inputs in `with`")
+        return
+    for k in sorted(set(w) - set(spec)):
+        add(jid, "R14", f"input `{k}` may not be passed to {callee}")
+    for k in sorted(CALL_REQUIRED.get(callee, set()) - set(w)):
+        add(jid, "R14", f"a call to {callee} must pass `{k}`")
+    for k, want in spec.items():
+        if k not in w:
+            continue
+        if want is TRUSTED:
+            if not _needs_trusted(w[k], ctx):
+                add(jid, "R14", f"`{k}` must come only from the main_sha/records_sha outputs of a trusted job, "
+                                f"is {w[k]!r}")
+        elif w[k] != want:
+            add(jid, "R14", f"`{k}` must be {want!r} for this call, is {w[k]!r}")
 
 
 def _mapping_of_scalars(jid, where, m, add, exprs: bool):

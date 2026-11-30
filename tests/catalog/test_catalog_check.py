@@ -104,7 +104,11 @@ def test_every_field_slug_of_the_contract_is_accepted(tmp_path):
 @pytest.mark.parametrize("state", ["draft", "published", "reviewed"])
 def test_publication_states_accepted(tmp_path, state):
     # publication state is a reviewer's call, never the check's (RULES 6, catalog route)
-    write(tmp_path, "example-entry.yaml", entry(state=state))
+    # a published entry carries the record of who published it (RULES 1.3, D-040 b)
+    published_by = {"login": "opp-maintainer", "decision": "D-040", "read_by_person": False,
+                    "agent_check": "docs/build/evidence/content-check/fixture.yaml"}
+    write(tmp_path, "example-entry.yaml", entry(state=state, **({"published_by": published_by}
+                                                                if state == "published" else {})))
     assert run_check(tmp_path).errors == []
 
 
