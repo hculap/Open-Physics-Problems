@@ -1,0 +1,22 @@
+Self-hosted fonts for the site (no third-party font requests).
+
+Two families, both under the SIL Open Font License 1.1 (license texts in this folder):
+  IBM Plex Sans  - text and headings   (OFL-IBM-Plex-Sans.txt)
+  IBM Plex Mono  - numbers, ids, code  (OFL-IBM-Plex-Mono.txt)
+
+Each file is the Latin subset built by Fontsource from the upstream IBM Plex release,
+downloaded unchanged on 2026-11-30 from the npm packages @fontsource/ibm-plex-sans@5.1.0
+and @fontsource/ibm-plex-mono@5.1.0 (served by https://cdn.jsdelivr.net/npm/).
+The unicode-range in site.css is the one Fontsource publishes for this subset (400.css).
+
+sha256                                                            file
+db71f8a28ad8501544fb4e7668e3c6d0b731760b6f20de3525ebaeba597f1922  ibm-plex-sans-latin-400-normal.woff2
+  from https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.1.0/files/ibm-plex-sans-latin-400-normal.woff2
+31535a91ce3f6b8ed3ddedadab1e49957e2220263a640df1a3f14f6fdfe15eb6  ibm-plex-sans-latin-600-normal.woff2
+  from https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.1.0/files/ibm-plex-sans-latin-600-normal.woff2
+3c5a451f9ec27a354b0c2bcca636c6ec17a651281aabf29f8427e210a1d31e85  ibm-plex-mono-latin-400-normal.woff2
+  from https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.1.0/files/ibm-plex-mono-latin-400-normal.woff2
+b7281c58df5d3b75d98dfa9a6a598705042f4cd8f90b92d9edb1c2db1b8275b9  OFL-IBM-Plex-Sans.txt
+  from https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.1.0/LICENSE
+75bbaf6297cdb14f613e4a7344dbcb71d7b5383c5fed54d15ecce3189326f94a  OFL-IBM-Plex-Mono.txt
+  from https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.1.0/LICENSE
