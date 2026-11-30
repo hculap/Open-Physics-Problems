@@ -315,6 +315,93 @@ def test_instance_baselines_resolve_to_baselines_named_for_the_instance():
     assert seen >= 4
 
 
+@pytest.mark.req("R-B-150")
+def test_a_bound_is_null_or_a_proven_bound_in_decimal_text():
+    bound = {"kind": "lower", "value": "24", "source": "a proof, cited"}
+    for ok in (None, bound, dict(bound, value="-1.5e-3"), dict(bound, kind="upper", value="0.125")):
+        assert errors_at(with_(numeric_problem(), "bound", ok), "problem", "bound") == [], ok
+    # RULES 1.6: the value is exact decimal text, read like every other number (RULES 3.4)
+    for bad in (24, 24.0, "24 vectors", "1/3", ".5", "+1", "0x18", "NaN", "Infinity", "", "1e-6 "):
+        assert errors_at(with_(numeric_problem(), "bound", dict(bound, value=bad)), "problem", "bound"), bad
+    assert errors_at(with_(numeric_problem(), "bound", dict(bound, kind="exact")), "problem", "bound")
+    assert errors_at(with_(numeric_problem(), "bound", {"kind": "lower", "value": "24"}), "problem", "bound")
+    assert o.dec(bound["value"]) == 24
+
+
+@pytest.mark.parametrize("field", [
+    pytest.param("proposer", marks=pytest.mark.req("R-B-151")),
+    pytest.param("verifier_author", marks=pytest.mark.req("R-B-152")),
+])
+def test_proposer_and_verifier_author_are_github_logins_or_null(field):
+    for ok in (None, "hculap", "Bob-2", "a", "a" * 39):
+        assert errors_at(with_(numeric_problem(), field, ok), "problem", field) == [], ok
+    # the login grammar of contracts/path-policy.yaml login_pattern (defs.schema.json login)
+    for bad in ("", "-bob", "bob-", "bo--b", "a" * 40, "bob smith", "@bob", "bob\n", "<login>", "Bób", 7, ["bob"]):
+        assert errors_at(with_(numeric_problem(), field, bad), "problem", field), bad
+    assert o.load_path_policy()["login_pattern"] in o.schema("defs")["$defs"]["login"]["pattern"]
+
+
+@pytest.mark.req("R-B-158")
+def test_an_instance_kind_is_the_family_kind_or_warmup():
+    """PRD L410: "small instances can be marked warmup". The instance kinds are `record` and `warmup`
+    for a record family. `object` stays for an object family's instances (PRD L110: "Open · object",
+    numeric, accepts submissions; L385 family kinds), so an instance is its family's kind or a warm-up."""
+    at = "instances/0/kind"
+    record_family = numeric_problem()
+    assert record_family["kind"] == "record"
+    for ok in ("record", "warmup"):
+        assert errors_at(with_(record_family, at, ok), "problem", at) == [], ok
+    for bad in ("object", "theorem", "formalize", "Record", None):
+        assert errors_at(with_(record_family, at, bad), "problem", at), bad
+    object_family = with_(with_(record_family, "kind", "object"), "objective", "satisfy")
+    for ok in ("object", "warmup"):
+        assert errors_at(with_(object_family, at, ok), "problem", at) == [], ok
+    assert errors_at(with_(object_family, at, "record"), "problem", at)
+    warmup_family = with_(record_family, "kind", "warmup")
+    assert errors_at(with_(warmup_family, at, "warmup"), "problem", at) == []
+    for bad in ("record", "object"):
+        assert errors_at(with_(warmup_family, at, bad), "problem", at), bad
+    for fam in o.list_families(REPO):
+        prob = o.load_problem(REPO, fam)
+        for inst in prob.get("instances", []):
+            assert inst["kind"] in (prob["kind"], "warmup"), (fam, inst["id"])
+
+
+@pytest.mark.req("R-A-84")
+def test_a_scientific_status_always_carries_its_note_field_and_check_date():
+    """RULES 1.4: catalog entries and problems carry the scientific status apart from sources and
+    dates, and every entry that carries one carries `status_checked`, a date."""
+    entry = o.load_yaml(REPO / "catalog" / "dark-matter.yaml")
+    assert accepts(entry, "catalog")
+    cat = o.schema("catalog")
+    assert {"status", "status_checked"} <= set(cat["required"]) and "status_note" in cat["properties"]
+    for key in ("status", "status_checked"):
+        assert errors_at(with_(entry, key, DELETE), "catalog", "<root>"), key
+    for bad in ("2026-13-01", "yesterday", "2026-11-30T00:00:00Z", 20261130):
+        assert errors_at(with_(entry, "status_checked", bad), "catalog", "status_checked"), bad
+    assert errors_at(with_(entry, "status_note", 7), "catalog", "status_note")
+    # a problem family may carry a scientific status; then it carries the check date too, and the reverse
+    prob = numeric_problem()
+    assert "scientific_status" not in prob and accepts(prob, "problem")
+    both = dict(prob, scientific_status="open", status_checked="2026-11-30")
+    assert accepts(both, "problem")
+    assert errors_at(with_(both, "status_checked", DELETE), "problem", "<root>")
+    assert errors_at(with_(both, "scientific_status", DELETE), "problem", "<root>")
+    assert errors_at(with_(both, "status_checked", "soon"), "problem", "status_checked")
+    for fam in o.list_families(REPO):
+        p = o.load_problem(REPO, fam)
+        assert ("scientific_status" in p) == ("status_checked" in p), fam
+
+
+def test_the_family_id_catalog_is_reserved_for_catalog_decisions():
+    """RULES 3.3: decisions/catalog/<entry>.yaml holds a catalog entry's decisions, so no family is
+    called `catalog`."""
+    assert errors_at(with_(numeric_problem(), "id", "catalog"), "problem", "id")
+    for ok in ("catalogue", "catalog-2", "thomson"):
+        assert errors_at(with_(numeric_problem(), "id", ok), "problem", "id") == [], ok
+    assert "catalog" not in o.list_families(REPO)
+
+
 # ---------------------------------------------------------------------------
 # Baselines (PRD Baseline L420-L435, RULES 5.3)
 # ---------------------------------------------------------------------------

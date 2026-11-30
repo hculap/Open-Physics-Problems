@@ -21,7 +21,11 @@
   "properties": {
     "id": {
       "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9-]{0,62}(?![\\s\\S])"
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}(?![\\s\\S])",
+      "not": {
+        "const": "catalog"
+      },
+      "description": "the family folder name; `catalog` is reserved for decisions/catalog/ (RULES 3.3)"
     },
     "title": {
       "type": "string",
@@ -225,7 +229,8 @@
               ]
             },
             "value": {
-              "type": "string"
+              "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/decimal",
+              "description": "the proven bound as exact decimal text (RULES 1.6)"
             },
             "source": {
               "type": "string"
@@ -235,21 +240,32 @@
       ]
     },
     "proposer": {
-      "type": [
-        "string",
-        "null"
-      ]
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/login"
+        }
+      ],
+      "description": "a GitHub login (RULES 9)"
     },
     "verifier_author": {
-      "type": [
-        "string",
-        "null"
-      ]
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/login"
+        }
+      ],
+      "description": "a GitHub login (RULES 9)"
     },
     "reviewers": {
       "type": "array",
+      "uniqueItems": true,
       "items": {
-        "type": "string"
+        "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/login"
       }
     },
     "references": {
@@ -325,6 +341,14 @@
       }
     }
   },
+  "dependentRequired": {
+    "scientific_status": [
+      "status_checked"
+    ],
+    "status_checked": [
+      "scientific_status"
+    ]
+  },
   "allOf": [
     {
       "if": {
@@ -385,6 +409,92 @@
           ]
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "record"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "instances": {
+            "items": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "record",
+                    "warmup"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "an instance of a `record` family is `record` or `warmup` (RULES 1.6)"
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "object"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "instances": {
+            "items": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "object",
+                    "warmup"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "an instance of a `object` family is `object` or `warmup` (RULES 1.6)"
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "warmup"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "instances": {
+            "items": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "warmup"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "an instance of a `warmup` family is `warmup` (RULES 1.6)"
     }
   ],
   "$defs": {

@@ -33,7 +33,7 @@ The site never shows a stronger claim than the field says. `literature` is never
 `draft` → `published` → `reviewed`. Agents write only `draft`. Drafts appear only in the labeled draft queue and in no counter.
 
 ### 1.4 Scientific statuses (catalog entries and problems)
-`open`, `claimed-resolution`, `resolved`, `needs-refresh`. Every entry carries `status_checked` (a date).
+`open`, `claimed-resolution`, `resolved`, `needs-refresh`. Every catalog entry carries `status`, `status_checked` (a date) and may carry `status_note`. A problem family may carry `scientific_status`; when it does, it carries `status_checked` too, and neither appears without the other (both schemas enforce it).
 
 Lean statement review: `provisional` → `reviewed`. Agents write only `provisional`.
 
@@ -42,6 +42,12 @@ Lean statement review: `provisional` → `reviewed`. Agents write only `provisio
 - `inconclusive`: `precision` (ladder exhausted), `budget` (time or memory budget exhausted).
 - `error`: `environment` (dependency resolution or toolchain setup failed), `verifier` (crash, non-zero exit, extra or malformed output, or a code this list does not give for that outcome), `params` (the verifier rejects the instance parameters), `request` (the verifier received a malformed request), `judge-output` (the runner's own output failed validation), `sandbox` (the Lean sandbox could not start), `infrastructure` (anything else outside the object).
 - A verifier may return only the `rejected`, `inconclusive` and `params`/`request` codes above; the runner turns any other code into `error`/`verifier` (`judge_numeric.VERIFIER_CODES`).
+
+### 1.6 Problem fields
+- `bound` is `null` or `{kind: lower | upper, value, source}`, and `value` is exact decimal text in the `defs` decimal grammar (3.4), never a JSON number.
+- `proposer` and `verifier_author` are GitHub logins (the path policy's `login_pattern`) or `null`, and every `reviewers` item is a login. Section 9 credits them.
+- An instance's `kind` is its family's kind or `warmup`: `record` or `warmup` in a `record` family, `object` or `warmup` in an `object` family (PRD "Open · object" is a numeric group that accepts submissions), and `warmup` in a `warmup` family.
+- The family id `catalog` is reserved for the catalog's decision files (3.3).
 
 ## 2. Identities
 
