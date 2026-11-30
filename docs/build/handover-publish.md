@@ -85,8 +85,8 @@ The tests on `main` also read the state from these files:
 
 A throwaway flip of Thomson, `lorentz-restricted-connected` and `catalog/dark-matter.yaml` (scratch
 clone, never pushed) showed two failures outside this slice:
-- **Catalog entry pages:** `tools/build_site.py` renders a published entry's page with
-  `entry.status_note`. An entry with `status: open` has no `status_note`, so the build stops with a
+- **Catalog entry pages:** `tools/build_site.py` renders a published entry's page through
+  `site/templates/catalog-entry.html`, whose line 13 tests `entry.status_note`. An entry with `status: open` has no `status_note`, so the build stops with a
   jinja2 `UndefinedError`. This breaks the `build-deploy` build step (`tests/ci/test_workflows.py`).
 - **The CLI tests' pending list:** `tests/cli/conftest.py` line 19 names `opp-test/open-physics-problems`
   as the pending repository. Once an item is published, the index's `report_url` links name
