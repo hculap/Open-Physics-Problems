@@ -71,6 +71,9 @@ W1_JOBS = json.loads("""{"jobs":[
 # listing when the scenarios are re-recorded.
 W1_JOBS_SPLIT = [j for j in W1_JOBS if j["name"] != "problem-checks"] + [
     dict(next(j for j in W1_JOBS if j["name"] == "problem-checks"), name=n) for n in ("problem-approvals", "problem-tests")]
+# Adapted by hand the same way for E2E-03: the formal-env route gained a skipped `formal-env-approvals`
+# job beside `formal-env-checks` (no hosted run of it exists yet). Replace with a recorded listing.
+W1_JOBS_SPLIT += [dict(next(j for j in W1_JOBS if j["name"] == "formal-env-checks"), name="formal-env-approvals")]
 # Recorded: GET /actions/runs/46340745135/attempts/1, trimmed.
 W1_RUN = {"conclusion": "success", "created_at": "2026-11-30T02:25:08Z", "event": "pull_request", "head_sha": HEAD,
           "html_url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46340745135",
@@ -230,7 +233,8 @@ def test_recorded_needs_must_match_the_runs_jobs_and_carry_the_gate_outputs():
     assert not e2e.needs_match_jobs(old, plat)
     split = {k: v for k, v in old.items() if k != "problem-checks"}
     split.update({"problem-approvals": {"result": "skipped", "outputs": {}},
-                  "problem-tests": {"result": "skipped", "outputs": {}}})
+                  "problem-tests": {"result": "skipped", "outputs": {}},
+                  "formal-env-approvals": {"result": "skipped", "outputs": {}}})
     assert e2e.needs_match_jobs(split, plat)
     assert not e2e.needs_match_jobs(dict(split, gate={"result": "success", "outputs": {}}), plat)
     assert not e2e.needs_match_jobs(dict(split, catalog={"result": "success", "outputs": {}}), plat)
