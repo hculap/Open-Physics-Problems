@@ -2,6 +2,7 @@
 links that are absolute under the deployed address when one is given (CONF-22, D-032)."""
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import xml.etree.ElementTree as ET
@@ -16,6 +17,15 @@ NS = {"a": "http://www.w3.org/2005/Atom"}
 BASE = "https://opp-site.example.invalid/sub/"
 REPO = Path(__file__).resolve().parents[2]
 TAG = re.compile(r"tag:[a-z0-9.-]+\.[a-z]+,\d{4}(?:-\d{2}(?:-\d{2})?)?:\S+")   # RFC 4151 shape
+
+
+# DECISIONS D-039 (e): an IP-address host in every spelling a browser reads as one, userinfo, a
+# query and a fragment are refused, wherever they appear
+BAD_HOSTS = ["https://192.168.1.1/", "https://127.0.0.1/sub/", "https://127.1/", "https://10.0.0.1",
+             "https://1.2.3.0x4/", "https://example.0x7f/", "https://[::1]/", "https://[2001:db8::1]/sub/",
+             "https://0x7f000001/", "https://user:secret@opp.example.invalid/", "https://@opp.example.invalid/",
+             "https://opp.example.invalid@evil.example/", "https://opp.example.invalid/sub/?q=1",
+             "https://opp.example.invalid?q", "https://opp.example.invalid/sub/#top", "https://opp.example.invalid#x"]
 
 
 def _populated(sc) -> None:
@@ -74,8 +84,15 @@ def test_a_base_url_makes_every_link_absolute_and_changes_nothing_else(sc):
     _populated(sc)
     plain = build_index.build(sc.main, sc.records)
     based = build_index.build(sc.main, sc.records, base_url=BASE.rstrip("/"))   # the final slash is added
-    for name in ("problems.json", "leaderboard.json"):
-        assert plain[name] == based[name], name
+    assert plain["leaderboard.json"] == based["leaderboard.json"]
+    # problems.json differs only in `url`, the page address under the base (D-039 b)
+    p_plain, p_based = json.loads(plain["problems.json"]), json.loads(based["problems.json"])
+    assert [i["url"] for i in p_plain["problems"]] == [f"p/{i['id']}/" for i in p_plain["problems"]] != []
+    assert [i["url"] for i in p_based["problems"]] == [f"{BASE}p/{i['id']}/" for i in p_based["problems"]]
+    for doc in (p_plain, p_based):
+        for item in doc["problems"] + doc["catalog"]:
+            item.pop("url")
+    assert p_plain == p_based
     root, root_plain = ET.fromstring(based["feed.xml"]), ET.fromstring(plain["feed.xml"])
     links = _links(root)
     assert links[:2] == [BASE, BASE + "feed.xml"]
@@ -91,7 +108,8 @@ def test_a_base_url_makes_every_link_absolute_and_changes_nothing_else(sc):
                                  "https://opp.example.invalid/#x", "https://OPP.example.invalid/",
                                  "https://localhost/", "https://opp.example.invalid/a b/",
                                  "https://opp.example.invalid/../x/", "https://opp.example.invalid//x/",
-                                 "javascript:alert(1)", "https://opp.example.invalid/\n", "https://-x.invalid/"])
+                                 "javascript:alert(1)", "https://opp.example.invalid/\n", "https://-x.invalid/",
+                                 *BAD_HOSTS])
 def test_a_bad_base_url_is_refused(sc, bad):
     _populated(sc)
     with pytest.raises(build_index.IndexError_, match=r"--base-url must be https://host\[/path\]/"):
@@ -114,3 +132,25 @@ def test_the_cli_passes_the_base_url_to_the_feed(sc, tmp_path):
                          timeout=600, env=env)
     assert bad.returncode == 1 and "--base-url must be https://host[/path]/" in bad.stderr
     assert not (tmp_path / "x").exists()
+
+
+@pytest.mark.req("R-D-05")
+@pytest.mark.parametrize("good", ["https://123.example.invalid/", "https://a1.b2.example/x/", "https://x.co/"])
+def test_a_dns_name_with_digits_is_still_accepted(good):
+    assert build_index.normalize_base_url(good) == good
+
+
+def test_the_tag_authority_is_a_fixed_constant_never_the_repository_owner(sc, monkeypatch):
+    """D-039 (d): RFC 4151 pins the authority to the name and the date its minter held it. A
+    repository transfer (REPOSITORY changes) must change no feed id."""
+    assert build_index.FEED_AUTHORITY == "hculap.github.io,2026-11-30"
+    assert build_index.FEED_TAG == "tag:hculap.github.io,2026-11-30:open-physics-problems"
+    assert build_index.FEED_ID.startswith(build_index.FEED_TAG) and build_index.FEED_NS.startswith(build_index.FEED_TAG)
+    _populated(sc)
+    before = build_index.build(sc.main, sc.records)["feed.xml"]
+    monkeypatch.setattr(build_index, "REPOSITORY", "someone-else/moved-repository")
+    after = build_index.build(sc.main, sc.records)["feed.xml"]
+    ids = lambda raw: [i.text for i in ET.fromstring(raw).iter(f"{ATOM}id")]   # noqa: E731
+    assert ids(before) == ids(after) and all(i.startswith("tag:hculap.github.io,2026-11-30:") for i in ids(before))
+    src = (REPO / "tools" / "build_index.py").read_text(encoding="utf-8")
+    assert re.search(r'^FEED_AUTHORITY = "hculap\.github\.io,2026-11-30"$', src, re.M)
