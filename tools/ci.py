@@ -69,6 +69,7 @@ from typing import Any, Callable, Iterable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import oppcore as o  # noqa: E402
+import publication  # noqa: E402  (tools/publication.py: the D-040 publication guard, SR3-04)
 
 REPO = Path(__file__).resolve().parent.parent
 CHECK_PR_PATH = ".github/workflows/check-pr.yml"
@@ -1910,6 +1911,10 @@ def problem_route_check(base: Path, head: Path, ev: Event, changes: list[o.Chang
                 errors.append(f"`{fam}`: specification does not validate: {str(exc)[:200]}")
                 continue
             oks.append(f"`{fam}`: specification validates ({len(insts)} instance(s))")
+            rel = f"problems/{fam}/problem.yaml"
+            if any(c.path == rel and c.status != "D" for c in changes):
+                # SR3-04: publication holds against the base's roster, DECISIONS and agent checks
+                errors += [_one_line(e, 600) for e in publication.route_problems(base, rel, new)]
             if on_base:
                 old = o.load_problem(base, fam)
                 old_insts = {i.id: i for i in o.instances(base, fam)}
@@ -2352,10 +2357,13 @@ def _one_line(text: str, limit: int = 300) -> str:
     return s if len(s) <= limit else s[: limit - 3] + "..."
 
 
-def catalog_route_check(head: Path, ev: Event, changes: list[o.Change], policy: dict) -> tuple[list[str], list[str]]:
+def catalog_route_check(base: Path, head: Path, ev: Event, changes: list[o.Change],
+                        policy: dict) -> tuple[list[str], list[str]]:
     """Run tools/dev/catalog_check.py's offline checks over the whole catalog/ of the PR head, so the
     route is never weaker than the checker. Any finding fails the route, also one in a file the PR
-    did not touch."""
+    did not touch. A changed entry with `state: published` must also hold as published against the
+    base checkout's roster, DECISIONS and agent checks (SR3-04, D-040 b-d: tools/publication.py), so a
+    PR cannot add the decision or the check that backs its own publication."""
     checker = catalog_checker()
     oks: list[str] = []
     changed = sorted({c.path for c in changes if c.path.startswith("catalog/") and c.status != "D"})
@@ -2364,6 +2372,9 @@ def catalog_route_check(head: Path, ev: Event, changes: list[o.Change], policy: 
         export_catalog(head, ev.head_sha, folder, checker.MAX_ENTRY_BYTES, checker.MAX_FILES)
         rep = checker.check_catalog(folder, login_pattern=policy["login_pattern"])
     errors = [_one_line(e) for e in rep.errors]
+    for path in changed:
+        doc = rep.entries.get(path[len("catalog/"):])      # a valid entry only; the checker names the rest
+        errors += [_one_line(e, 600) for e in publication.route_problems(base, path, doc)]
     oks.append(f"catalog check (tools/dev/catalog_check.py): {len(rep.entries)} entries valid, "
                f"{len(rep.errors)} findings")
     oks += [_one_line(line) for line in rep.oks if any(line.startswith(p + ": ") for p in changed)]
@@ -2375,7 +2386,7 @@ def catalog_route_check(head: Path, ev: Event, changes: list[o.Change], policy: 
 
 def cmd_catalog_checks(a, env, api) -> int:
     ev, policy, changes = _changes_for(a, env)
-    oks, errors = catalog_route_check(Path(a.head), ev, changes, policy)
+    oks, errors = catalog_route_check(Path(a.base), Path(a.head), ev, changes, policy)
     return _report(env, "catalog checks", oks, errors)
 
 
