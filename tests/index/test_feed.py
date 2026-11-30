@@ -4,12 +4,22 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import build_index
 import pytest
+
+
+def _tool_path() -> str:
+    """A minimal PATH that still finds this host's uv: setup-uv installs it outside the usual directories
+    on a hosted runner (/opt/hostedtoolcache/uv/<version>/x86_64, W3 run 46440858812)."""
+    uv = shutil.which("uv")
+    dirs = ([str(Path(uv).parent)] if uv else []) + ["/usr/local/bin", "/usr/bin", "/bin", str(Path.home() / ".local/bin")]
+    return ":".join(dict.fromkeys(dirs))
+
 
 PID = "fam/n-0001"
 ATOM = "{http://www.w3.org/2005/Atom}"
@@ -118,7 +128,7 @@ def test_a_bad_base_url_is_refused(sc, bad):
 
 def test_the_cli_passes_the_base_url_to_the_feed(sc, tmp_path):
     _populated(sc)
-    env = {"PATH": "/usr/local/bin:/usr/bin:/bin:" + str(Path.home() / ".local/bin"), "HOME": str(Path.home()),
+    env = {"PATH": _tool_path(), "HOME": str(Path.home()),
            "LANG": "C.UTF-8"}
     out = tmp_path / "out"
     p = subprocess.run(["uv", "run", "--quiet", str(REPO / "tools" / "build_index.py"), "--main", str(sc.main),

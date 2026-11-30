@@ -5,11 +5,20 @@ from __future__ import annotations
 
 import re
 import shlex
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
+
+
+def _tool_path() -> str:
+    """A minimal PATH that still finds this host's uv: setup-uv installs it outside the usual directories
+    on a hosted runner (/opt/hostedtoolcache/uv/<version>/x86_64, W3 run 46440858812)."""
+    uv = shutil.which("uv")
+    dirs = ([str(Path(uv).parent)] if uv else []) + ["/usr/local/bin", "/usr/bin", "/bin", str(Path.home() / ".local/bin")]
+    return ":".join(dict.fromkeys(dirs))
 
 REPO = Path(__file__).resolve().parents[2]
 WF = REPO / ".github" / "workflows" / "build-deploy.yml"
@@ -63,6 +72,6 @@ def test_an_unset_site_address_fails_the_build_before_anything_is_deployed(value
 
 def test_the_workflow_passes_w6():
     p = subprocess.run(["uv", "run", "--quiet", str(REPO / "tools/dev/checks/w6.py")], cwd=REPO, capture_output=True,
-                       text=True, timeout=600, env={"PATH": "/usr/local/bin:/usr/bin:/bin:" + str(Path.home() / ".local/bin"),
+                       text=True, timeout=600, env={"PATH": _tool_path(),
                                                     "HOME": str(Path.home()), "LANG": "C.UTF-8"})
     assert p.returncode == 0 and " 0 violation(s)" in p.stdout, p.stdout + p.stderr

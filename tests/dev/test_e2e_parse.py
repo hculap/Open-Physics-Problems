@@ -392,6 +392,23 @@ def test_failed_tests_lists_pytest_node_ids():
         "tests/ci/test_routes.py::test_a_verifier_change_without_a_version_bump_fails"]
 
 
+
+# Not recorded; shaped like W3 run 46440858812 job 141925333402: a test's captured output holds a nested
+# pytest run with its own summary, before the outer run's summary.
+NESTED_LOG = """2026-11-30T14:40:00.0000000Z ---------------------------- Captured stdout call -----------------------------
+2026-11-30T14:40:00.0000001Z =========================== short test summary info ============================
+2026-11-30T14:40:00.0000002Z FAILED problems/pubfam/tests/test_pubfam.py::test_family - assert False
+2026-11-30T14:40:00.0000003Z 1 failed in 0.01s
+2026-11-30T14:46:09.0000000Z =========================== short test summary info ============================
+2026-11-30T14:46:09.0000001Z PASSED tests/ci/test_gate.py::test_x
+2026-11-30T14:46:09.0000002Z FAILED tests/index/test_feed.py::test_the_cli_passes_the_base_url_to_the_feed - FileNotFoundError
+2026-11-30T14:46:09.0000003Z 1 failed, 1 passed in 600.00s
+"""
+
+
+def test_failed_tests_reads_only_the_outer_runs_summary():
+    assert e2e.failed_tests(NESTED_LOG) == ["tests/index/test_feed.py::test_the_cli_passes_the_base_url_to_the_feed"]
+
 def test_w3_expected_red_lines_are_job_specific_and_exact():
     approval = "`selftest` needs an approving review on this head commit from a roster reviewer with role `scientific`"
     family = "`selftest`: family tests exit 1"

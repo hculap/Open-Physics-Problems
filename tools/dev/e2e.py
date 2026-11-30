@@ -402,9 +402,13 @@ def report_fail_lines(text: str) -> list[str]:
 
 
 def failed_tests(text: str) -> list[str]:
-    """pytest `FAILED <node id>` lines in a job log."""
+    """pytest `FAILED <node id>` lines in a job log, read from the outermost run's short test summary only:
+    the last `short test summary info` section. Nested pytest output that a test captured comes before
+    it and is never counted (a fixture family's own FAILED line, W3 run 46440858812)."""
     out = []
-    for line in log_lines(text):
+    lines = log_lines(text)
+    heads = [i for i, line in enumerate(lines) if re.fullmatch(r"=+ short test summary info =+", line.strip())]
+    for line in lines[heads[-1] + 1:] if heads else lines:
         m = re.match(r"FAILED (\S+)", line)
         if m and m.group(1) not in out:
             out.append(m.group(1))

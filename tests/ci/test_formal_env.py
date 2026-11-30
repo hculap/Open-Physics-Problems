@@ -143,7 +143,7 @@ def test_a_hostile_manifest_is_refused_before_any_build(case):
     (b"\xef\xbb\xbf" + REAL[MAN], "not strict JSON"),
     (b"[]", "must hold exactly the keys"),
     (b"x" * 2_000_000, "not strict JSON"),
-])
+], ids=["duplicate-key", "byte-order-mark", "not-an-object", "two-megabytes-of-x"])   # never the data: see test_test_ids.py
 def test_a_manifest_that_is_not_strict_json_is_refused(data, why):
     errs = check({MAN: data})
     assert errs and any(why in e for e in errs), errs
