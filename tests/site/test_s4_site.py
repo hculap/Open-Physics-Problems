@@ -16,7 +16,7 @@ from io import BytesIO
 import fixture_data as fd
 import oppcore as o
 import pytest
-from sitecheck import ABSOLUTE, Doc, local_refs, target
+from sitecheck import ABSOLUTE, BASE_URL, Doc, local_refs, target
 
 pytestmark = pytest.mark.S4
 
@@ -105,24 +105,38 @@ def test_served_json_validates_and_is_the_index_copy(built, name, schema):
     assert o.validate(o.load_untrusted_json(data, 64 * 1024 * 1024), schema) == []
 
 
+ATOM = "{http://www.w3.org/2005/Atom}"
+TAG_URI = re.compile(r"tag:[a-z0-9.-]+\.[a-z]+,\d{4}(?:-\d{2}(?:-\d{2})?)?:\S+")
+
+
 @pytest.mark.req("R-F-109", "R-E-81")
-def test_feed_is_a_valid_rss_2_feed(built):
-    data = (built.out / "feed.xml").read_bytes()
-    assert data == (fd.DATA / "feed.xml").read_bytes()
+def test_feed_is_the_atom_feed_that_build_index_writes(chained):
+    """CONF-12/22: the published feed.xml is the real build_index output, byte for byte, and is a
+    valid Atom 1.0 feed whose ids are tag: URIs and whose links are absolute under --base-url and
+    land on built pages (the fixture repositories through both builders, conftest.chained)."""
+    index, site = chained
+    data = (site.out / "feed.xml").read_bytes()
+    assert data == index["feed.xml"]
     assert b"<!DOCTYPE" not in data and b"<!ENTITY" not in data
     root = ET.fromstring(data)
-    assert root.tag == "rss" and root.get("version") == "2.0"
-    channels = root.findall("channel")
-    assert len(channels) == 1
-    ch = channels[0]
-    for req in ("title", "link", "description"):
-        assert (ch.findtext(req) or "").strip(), req
-    items = ch.findall("item")
-    assert items
-    for item in items:
-        assert (item.findtext("title") or item.findtext("description") or "").strip()
-        link = item.findtext("link")
-        assert link and link.startswith("https://") and "selftest" not in link
+    assert root.tag == f"{ATOM}feed"
+    for req in ("id", "title", "updated", "author"):
+        assert (root.find(f"{ATOM}{req}") is not None), req
+    entries = root.findall(f"{ATOM}entry")
+    assert entries
+    ids = [root.findtext(f"{ATOM}id")] + [e.findtext(f"{ATOM}id") for e in entries]
+    assert all(TAG_URI.fullmatch(i or "") for i in ids) and len(set(ids)) == len(ids), ids
+    for e in entries:
+        for req in ("id", "title", "updated", "link"):
+            assert e.find(f"{ATOM}{req}") is not None, req
+        assert (e.findtext(f"{ATOM}title") or "").strip()
+    links = [link.get("href") for link in root.iter(f"{ATOM}link")]
+    assert links[:2] == [BASE_URL, BASE_URL + "feed.xml"]
+    for href in links:
+        assert href.startswith(BASE_URL) and "selftest" not in href, href
+        page, _ = target("index.html", href[len(BASE_URL):] or "./")
+        assert page in site.files, href
+    assert "openphysicsproblems.com" not in data.decode()
 
 
 def _counts(doc: Doc) -> dict[str, int]:

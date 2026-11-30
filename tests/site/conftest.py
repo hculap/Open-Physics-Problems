@@ -1,8 +1,9 @@
 """Shared fixtures for the site tests.
 
 The site is built from the Step 0 fixture repositories (tests/fixtures/step0, replayed as git)
-plus the synthetic overlay of tests/site/fixture_data.py, with the committed index under
-tests/site/data/. build_index.py is never imported: the index is test input here.
+plus the synthetic overlay of tests/site/fixture_data.py. `built` uses the committed index under
+tests/site/data/ (hand-built test input). `chained` builds the index from those repositories with
+the real tools/build_index.py and the site from that index, the way build-deploy does (CONF-03).
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ sys.path.insert(0, str(HERE))
 import build_site  # noqa: E402
 import fixture_data as fd  # noqa: E402
 import oppcore as o  # noqa: E402,F401
+from chainbuild import chain  # noqa: E402
 from sitecheck import BASE_URL, Site  # noqa: E402
 
 
@@ -34,3 +36,9 @@ def built(rich, tmp_path_factory):
     out = tmp_path_factory.mktemp("site") / "out"
     files = build_site.build(rich[0], fd.DATA, out, base_url=BASE_URL)
     return Site(out, files)
+
+
+@pytest.fixture(scope="session")
+def chained(rich, tmp_path_factory):
+    """(index files, site): the fixture repos through the real index builder and the site builder."""
+    return chain(rich[0], rich[1], tmp_path_factory.mktemp("chain"))

@@ -39,8 +39,8 @@ def _launch_index(main: Path, main_sha: str, records_sha: str, pending: bool) ->
     lb = {"contract": "opp-index/1", "generated": repos.records_time("v1"), "main_sha": main_sha,
           "records_sha": records_sha, "pending_snapshot": o.sha256_id(snapshot) if snapshot else None,
           "people": [], "agents": [], "instances": selftest, "events": []}
-    feed = fd.FEED.split("<item>")[0] + "</channel>\n</rss>\n"   # the fixture feed with no item
-    files = {"problems.json": fd._dump(problems), "leaderboard.json": fd._dump(lb), "feed.xml": feed.encode()}
+    files = {"problems.json": fd._dump(problems), "leaderboard.json": fd._dump(lb),
+             "feed.xml": fd.feed(lb)}                                   # the Atom feed with no entry
     if snapshot:
         files["pending.json"] = snapshot
     for name, schema in (("problems.json", "problems-index"), ("leaderboard.json", "leaderboard")):

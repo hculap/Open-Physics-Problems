@@ -9,6 +9,7 @@ import os
 import shutil
 from pathlib import Path
 
+import build_index
 import build_site
 import fixture_data as fd
 import oppcore as o
@@ -192,26 +193,83 @@ def test_refuses_a_symlinked_statement(plain):
 
 def test_refuses_a_feed_with_entity_declarations(plain):
     main, index, out = plain
-    (index / "feed.xml").write_bytes(b'<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY x "y">]><rss version="2.0">'
-                                     b"<channel><title>&x;</title><link>https://e.invalid/</link>"
-                                     b"<description>d</description></channel></rss>")
+    (index / "feed.xml").write_bytes(b'<?xml version="1.0"?><!DOCTYPE feed [<!ENTITY x "y">]>'
+                                     b'<feed xmlns="http://www.w3.org/2005/Atom"><id>tag:e.invalid,2026:x</id>'
+                                     b"<title>&x;</title><updated>2026-11-20T00:00:00Z</updated>"
+                                     b"<author><name>a</name></author></feed>")
     _refuses(main, index, out, r"feed\.xml: DOCTYPE and entity declarations are not allowed")
 
 
 @pytest.mark.S4
 @pytest.mark.req("R-F-98")
 def test_refuses_a_feed_that_links_a_selftest_page(plain):
+    """The fixture events written by build_index's own Atom writer, self-test record included."""
     main, index, out = plain
-    feed = fd.FEED.replace("</channel>", "<item><title>Record: selftest/n-0002 by early</title>"
-                           "<link>https://example.invalid/site-fixture/p/selftest/n-0002/</link></item>\n</channel>")
-    (index / "feed.xml").write_text(feed)
+    lb = json.loads((index / "leaderboard.json").read_bytes())
+    assert any(e["id"].startswith("selftest/") for e in lb["events"])
+    (index / "feed.xml").write_bytes(build_index._feed(lb["generated"], lb["main_sha"], lb["records_sha"],
+                                                       lb["events"]))
     _refuses(main, index, out, r"feed\.xml names the self-test family selftest: a self-test page is never linked")
 
 
-def test_refuses_a_feed_that_is_not_rss_or_atom(plain):
+RSS_2 = (b'<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0"><channel><title>t</title>'
+         b"<link>https://example.invalid/opp-site/</link><description>d</description>"
+         b"<item><title>x</title></item></channel></rss>\n")
+
+
+@pytest.mark.req("R-D-23")
+@pytest.mark.parametrize("data", [b"<html><body>not a feed</body></html>", RSS_2,
+                                  b'<feed xmlns="http://www.w3.org/2005/Atom/"><id>x</id></feed>'],
+                         ids=["html", "rss-2.0", "wrong-namespace"])
+def test_refuses_a_feed_that_is_not_atom(plain, data):
+    """CONF-12: Atom 1.0, as build_index writes it, is the one frozen format; RSS 2.0 is refused."""
     main, index, out = plain
-    (index / "feed.xml").write_bytes(b"<html><body>not a feed</body></html>")
-    _refuses(main, index, out, r"feed\.xml is neither an RSS 2\.0 nor an Atom 1\.0 feed")
+    (index / "feed.xml").write_bytes(data)
+    _refuses(main, index, out, r"feed\.xml is not an Atom 1\.0 feed \(the index writes Atom only\)")
+
+
+def _atom(entry: bytes, author: bool = True, link: bytes = b"") -> bytes:
+    return (b'<feed xmlns="http://www.w3.org/2005/Atom"><id>tag:e.invalid,2026:x</id><title>t</title>'
+            b"<updated>2026-11-20T00:00:00Z</updated>" + (b"<author><name>a</name></author>" if author else b"")
+            + link + entry + b"</feed>")
+
+
+@pytest.mark.parametrize("data,match", [
+    (_atom(b"<entry><title>x</title><updated>2026-11-20T00:00:00Z</updated></entry>"),
+     r"Atom <entry> lacks <id>"),
+    (_atom(b"<entry><id>tag:e.invalid,2026:y</id><title>x</title><updated>2026-11-20T00:00:00Z</updated></entry>",
+           author=False), r"Atom needs an <author> on the feed or on every entry"),
+    (_atom(b"", link=b'<link rel="alternate"/>'), r"an Atom <link> lacks href"),
+])
+def test_refuses_an_incomplete_atom_feed(plain, data, match):
+    main, index, out = plain
+    (index / "feed.xml").write_bytes(data)
+    _refuses(main, index, out, r"feed\.xml: " + match)
+
+
+@pytest.mark.S4
+@pytest.mark.parametrize("base,href,match", [
+    (None, "https://example.invalid/opp-site/p/fixture-alpha/", r"which is not relative \(no --base-url was given\)"),
+    ("https://second.invalid/", "https://example.invalid/opp-site/p/fixture-alpha/",
+     r"which is not under --base-url https://second\.invalid/"),
+    (None, "/p/fixture-alpha/", r"which is not relative"),
+])
+def test_refuses_a_feed_built_for_another_address(plain, base, href, match):
+    """CONF-22: the index and the site are built with the same --base-url; a feed whose links point
+    elsewhere is refused instead of being published."""
+    main, index, out = plain
+    (index / "feed.xml").write_bytes(_atom(b"", link=f'<link rel="alternate" href="{href}"/>'.encode()))
+    with pytest.raises(BuildError, match=r"feed\.xml links .*" + match):
+        build_site.build(main, index, out, base_url=base)
+
+
+@pytest.mark.S4
+def test_refuses_a_feed_link_to_a_page_that_is_not_built(plain):
+    main, index, out = plain
+    entry = (b"<entry><id>tag:e.invalid,2026:y</id><title>x</title><updated>2026-11-20T00:00:00Z</updated>"
+             b'<link rel="alternate" href="p/fixture-alpha/a-9999/"/></entry>')
+    (index / "feed.xml").write_bytes(_atom(entry))
+    _refuses(main, index, out, r"feed\.xml: link 'p/fixture-alpha/a-9999/' does not resolve")
 
 
 def test_refuses_a_non_empty_output_directory(plain):
@@ -223,12 +281,35 @@ def test_refuses_a_non_empty_output_directory(plain):
     assert (out / "keep.txt").read_text() == "not ours"
 
 
-@pytest.mark.parametrize("url", ["javascript:alert(1)", "https://example.invalid/?q=1", "ftp://example.invalid/",
-                                 "https://user@example.invalid/"])
+BAD_BASE_URLS = ["javascript:alert(1)", "https://example.invalid/?q=1", "ftp://example.invalid/",
+                 "https://user@example.invalid/", "http://example.invalid/", "", "https://example.invalid:8443/",
+                 "https://example.invalid/#x", "https://Example.invalid/", "https://localhost/",
+                 "https://example.invalid/a b/", "https://example.invalid/../x/", "https://example.invalid//x/",
+                 "https://example.invalid/\n", "//example.invalid/", "https://-x.invalid/"]
+
+
+@pytest.mark.req("R-D-05")
+@pytest.mark.parametrize("url", BAD_BASE_URLS)
 def test_refuses_a_bad_base_url(plain, url):
+    """D-032: the deployed address is https://host[/path]/ and nothing else."""
     main, index, out = plain
-    with pytest.raises(BuildError, match=r"--base-url must be an http\(s\) URL without query or fragment"):
+    with pytest.raises(BuildError, match=r"--base-url must be https://host\[/path\]/"):
         build_site.build(main, index, out, base_url=url)
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("url", BAD_BASE_URLS + ["https://example.invalid/opp-site", "https://a.b.example/x/y/",
+                                                 "https://opp-x.netlify.app"])
+def test_the_site_and_the_index_accept_the_same_base_urls(url):
+    """build_site and build_index validate --base-url by one rule (each carries a copy)."""
+    def run(fn, err):
+        try:
+            return fn(url)
+        except err:
+            return "refused"
+    assert run(build_site.normalize_base_url, BuildError) == run(build_index.normalize_base_url, build_index.IndexError_)
+    if url.startswith("https://") and "refused" != run(build_site.normalize_base_url, BuildError):
+        assert build_site.normalize_base_url(url).endswith("/")
 
 
 def test_cli_reports_one_message_and_exit_1(plain, capsys):
