@@ -2,8 +2,9 @@
 # records to the `records` branch, and publish the site (RULES 3.2, 4; PLAN 2.7).
 #   plan (read) -> judge (read, no secrets, no cache) -> write (records + issues; runs no submission code)
 #   -> publish (build-deploy.yml with both commit ids)
-# A maintainer can dispatch it with `reference: <family>/<instance>` to recompute that instance's
-# reference configuration instead (a separate plan -> judge -> write chain; it never edits a baseline).
+# The record chain runs only on a push to main (R-C-13). A maintainer can dispatch the workflow with
+# `reference: <family>/<instance>` to recompute that instance's reference configuration (a separate
+# plan -> judge -> write chain, RULES 3.2; it never edits a baseline). A dispatch never runs the record chain.
 # No concurrency group: it could drop a queued run. `write` retries its push with a rebase.
 name: record
 
@@ -13,16 +14,15 @@ on:
   workflow_dispatch:
     inputs:
       reference:
-        description: "<family>/<instance> whose reference configuration to recompute (maintainers only); empty for a normal record run"
-        required: false
-        default: ""
+        description: "<family>/<instance> whose reference configuration to recompute (maintainers only)"
+        required: true
         type: string
 
 permissions: {}
 
 jobs:
   plan:
-    if: github.event_name == 'push' || inputs.reference == ''
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -168,7 +168,7 @@ jobs:
       actions: read
 
   reference-plan:
-    if: github.event_name == 'workflow_dispatch' && inputs.reference != '' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

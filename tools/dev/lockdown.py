@@ -21,6 +21,8 @@ Settings (RULES 3.2 and 6, R-B-88, R-C-41, R-E-180, R-E-196, R-E-202):
     automation needs an organization repository (gap otherwise).
   - Actions: default workflow token read-only and unable to approve reviews; approval required before
     workflows run for first-time outside contributors.
+  - read-back only: no Actions cache entry exists, and none under a `refs/pull/*` ref (RULES 12, R-B-49);
+    no workflow saves one, so an entry means something outside the four workflows wrote it.
 """
 from __future__ import annotations
 
@@ -157,6 +159,19 @@ def read_back(api: ci.GitHub, enforce_admins: bool = True) -> tuple[dict, list[s
                     "first-time contributors\" in Settings > Actions (R-E-180)")
     elif ap.get("approval_policy") not in (APPROVAL_POLICY, "all_external_contributors"):
         gaps.append(f"first-run approval policy is {ap.get('approval_policy')!r}, wanted {APPROVAL_POLICY!r}")
+    try:
+        caches = api.paginate("/actions/caches", key="actions_caches")
+        out["actions_caches"] = len(caches)
+        pull = sorted({c.get("ref") for c in caches if isinstance(c, dict)
+                       and str(c.get("ref", "")).startswith("refs/pull/")})
+        if pull:
+            gaps.append(f"Actions cache entries exist under pull request refs {pull[:5]} (R-B-49)")
+        if len(caches) > 0:
+            gaps.append(f"{len(caches)} Actions cache entr{'y' if len(caches) == 1 else 'ies'} exist; no workflow "
+                        "may save one (RULES 12)")
+    except ci.APIError as exc:
+        out["actions_caches"] = {"error": str(exc)}
+        gaps.append(f"Actions caches unreadable: {exc}")
     return out, gaps
 
 

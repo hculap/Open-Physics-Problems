@@ -341,7 +341,8 @@ def test_an_error_run_is_retried_and_three_failures_open_an_issue(tmp_path):
     assert out["count"] == "0"           # exhausted: left for a maintainer
 
 
-@pytest.mark.req("R-A-110")
+@pytest.mark.W8
+@pytest.mark.req("R-A-110", "R-B-128")
 def test_a_contradicting_evaluation_opens_an_issue(tmp_path):
     pl = Pipeline(tmp_path)
     plan_out, _ = pl.plan()
