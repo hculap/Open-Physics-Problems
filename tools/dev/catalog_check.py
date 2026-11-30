@@ -22,8 +22,10 @@ Offline (always):
       `status_note`.
 
 --online
-    Also requests every distinct source once, without following redirects, and requires a 2xx or
-    3xx answer. Only https URLs whose host resolves to public addresses are requested. With
+    Also requests every distinct source, without following redirects, and requires a 2xx or 3xx
+    answer; a 429 or 5xx answer is retried twice. Only https URLs whose host resolves to public
+    addresses are requested (a dev check: the address is not pinned between the lookup and the
+    request, so it is no defence against DNS rebinding). With
     --markdown the results are printed as the Markdown table kept in catalog/README.md under
     "Sources fetched for the draft queue".
 
@@ -44,6 +46,7 @@ import re
 import socket
 import stat
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -64,6 +67,7 @@ HOSTNAME = re.compile(r"[A-Za-z0-9.-]+")                      # used with fullma
 USER_AGENT = "catalog-link-check/1"
 TIMEOUT_S = 30
 READ_BYTES = 65_536
+RETRY_DELAYS_S = (5.0, 20.0)
 
 
 class FetchError(RuntimeError):
@@ -297,13 +301,21 @@ class Probe:
         return f"{'ok   ' if self.ok else 'FAIL '} {code} {self.url}{tail}"
 
 
-def check_online(entries: dict[str, dict], status: Status = http_status) -> list[Probe]:
-    """Request every distinct source of the given entries once; 2xx and 3xx resolve."""
+def check_online(entries: dict[str, dict], status: Status = http_status,
+                 sleep: Callable[[float], None] = time.sleep) -> list[Probe]:
+    """Request every distinct source of the given entries; 2xx and 3xx resolve. A 429 or 5xx
+    answer is retried after RETRY_DELAYS_S (rate limits and transient outages), and the last
+    answer counts."""
     urls = sorted({s for doc in entries.values() for s in doc["sources"]})
     out = []
     for url in urls:
         try:
             code, location = status(url)
+            for delay in RETRY_DELAYS_S:
+                if code != 429 and code < 500:
+                    break
+                sleep(delay)
+                code, location = status(url)
         except FetchError as exc:
             out.append(Probe(url, None, str(exc)[:300], False))
             continue
