@@ -1,0 +1,22 @@
+# Baseline for thomson/n-0100, written by tools/dev/baselines.py --create from the fetched table
+# row and coordinate file. Check it with: uv run tools/dev/baselines.py --verify
+published:
+  value: "4448.3506343"
+  decimals: 7
+  uncertainty:
+    basis: assumed-truncation   # the table states no error bound; see notes
+    half_width: "1e-7"
+  source: "Cambridge Cluster Database, Thomson table"
+  url: https://www-wales.ch.cam.ac.uk/~wales/CCD/Thomson/table.html
+  retrieved: 2026-11-30         # UTC date of the fetch
+  quote: "Table 'Global Minima for the Thomson Problem' (David J. Wales and Sidika Ulker), header: $N$ | Energy | Point Group | Voronoi Image | xyz coordinates; row: 100 | 4448.3506343 | $T$ | 100.gif | 100.xyz"
+reference_config:                # never committed: the table states no reuse terms (human gate 5)
+  source: https://www-wales.ch.cam.ac.uk/~wales/CCD/Thomson/xyz/100.xyz
+  sha256: "sha256:63d56050ec2e8862e49be0954701cf8e05fecc0f0a5f1d9de3eaece84ba95bec"
+  format: ccd-thomson-xyz
+  redistributed: false
+  path: null
+recomputed: null                 # copied from a reference record on records (Phase 6), never typed
+discrepancy_note: null
+notes: "The table states no error bound. Its 7-decimal values are read as truncated toward zero (assumed-truncation, half_width 10^-7); the evidence is in problems/thomson/README.md, 'Uncertainty basis'. recomputed stays null until the record workflow's reference job writes a reference record for the current spec_id and a maintainer copies it here (RULES 5.3)."
+version: 1

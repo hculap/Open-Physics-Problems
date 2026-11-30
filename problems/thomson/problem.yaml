@@ -1,0 +1,72 @@
+id: thomson
+title: "Thomson problem: N charges on a sphere"
+kind: record
+track: numeric
+objective: minimize
+assurance: certified        # the only level admitted; reproducible is reserved
+fields: [electromagnetism, statistical-physics]
+source: ccd
+difficulty: 3
+state: draft                # a person publishes the family (human gate 4); agents write only draft
+version: 1
+verifier:                   # part of spec_id
+  entry: verifier.py
+  time_limit_s: 300
+  max_solution_bytes: 1000000
+  python: "3.12.15"
+comparison:                 # part of policy_id
+  min_improvement: "1e-6"   # absolute; an instance may override
+bound: null
+proposer: null
+verifier_author: null
+reviewers: []               # filled by the maintainer and the domain reviewer who approve the family
+references:
+  - "David J. Wales and Sidika Ulker, Structure and Dynamics of Spherical Crystals Characterised for the Thomson Problem, Phys. Rev. B, 74, 212101 (2006)."
+  - "The Cambridge Cluster Database, D. J. Wales, J. P. K. Doye, A. Dullweber, M. P. Hodges, F. Y. Naumkin F. Calvo, J. Hernández-Rojas and T. F. Middleton, URL http://www-wales.ch.cam.ac.uk/CCD.html"
+  - "Global Minima for the Thomson Problem (Cambridge Cluster Database table): https://www-wales.ch.cam.ac.uk/~wales/CCD/Thomson/table.html"
+prize: null
+license: CC-BY-4.0
+issue: null
+# Proposed launch sizes (human gate 4 confirms them). Every instance is a draft. The reason on
+# each line is the short version; README.md "Launch instances" gives the full assessment.
+instances:
+  - id: n-0010              # warm-up: 45 pairs; tests a setup in seconds; small N, record most likely optimal (PRD)
+    params: {n: 10}
+    kind: warmup
+    baseline: baselines/n-0010.yaml
+    state: draft
+  - id: n-0032              # warm-up: 496 pairs, icosahedral (I_h); a first optimisation task
+    params: {n: 32}
+    kind: warmup
+    baseline: baselines/n-0032.yaml
+    state: draft
+  - id: n-0100              # record: tetrahedral (T); the smallest record size, cheap for every participant
+    params: {n: 100}
+    kind: record
+    baseline: baselines/n-0100.yaml
+    state: draft
+  - id: n-0176              # record: no symmetry (C_1); fills the range between 100 and 200
+    params: {n: 176}
+    kind: record
+    baseline: baselines/n-0176.yaml
+    state: draft
+  - id: n-0200              # record: dihedral (D_2); mid-range size with low symmetry
+    params: {n: 200}
+    kind: record
+    baseline: baselines/n-0200.yaml
+    state: draft
+  - id: n-0282              # record: icosahedral (I); the PRD's worked example, shared with EinsteinArena
+    params: {n: 282}
+    kind: record
+    baseline: baselines/n-0282.yaml
+    state: draft
+  - id: n-0312              # record: C_2; a second low-symmetry size above 300
+    params: {n: 312}
+    kind: record
+    baseline: baselines/n-0312.yaml
+    state: draft
+  - id: n-0400              # record: tetrahedral (T); the largest size of the table's contiguous range 10-400
+    params: {n: 400}
+    kind: record
+    baseline: baselines/n-0400.yaml
+    state: draft
