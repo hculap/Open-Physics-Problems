@@ -910,20 +910,22 @@ def merge_approvals(api: GitHub, pr: int, merged_at: str) -> dict[str, str]:
     """SR6-01, RULES 3.2: the approvals of the review that merged `pr`. A record's `review` is "the review of
     the PR that merged the solution file", so only reviews submitted by `merged_at` count: anyone can post
     reviews on a public PR, and reviews cannot be deleted, so a flood after the merge must not make the
-    listing too long to read. GitHub lists reviews in chronological order; the read stops after the first
-    page that holds a review submitted after the merge (that page is read to its end, at no extra call,
-    so a review listed a little out of time order still counts). A review without a valid `submitted_at`
-    (a PENDING one has none) is skipped. Otherwise as `approvals`: the latest non-comment review of each
-    login counts, as an approval when it is APPROVED on a valid commit id. More than REVIEW_PAGES pages
-    before the merge, or a read past REVIEW_PAGES calls, raises ReadLimit. `merged_at` is v_utc-validated
-    and so is every `submitted_at` compared with it (fixed-width UTC strings compare as times)."""
+    listing too long to read. The read stops at the end of the listing or at the first page that holds a
+    review submitted after the merge and none submitted by it (SR7-02: GitHub lists reviews as they were
+    created, so a draft created early and submitted after the merge sits among the earlier reviews; a page
+    with any review submitted by the merge is read on). A review without a valid `submitted_at` (a
+    PENDING one has none) is skipped and decides nothing. Otherwise as `approvals`: the latest non-comment
+    review of each login counts, as an approval when it is APPROVED on a valid commit id. A listing still
+    going on after REVIEW_PAGES full pages, or a read past REVIEW_PAGES calls, raises ReadLimit (the gate
+    refuses a solution PR at GATE_REVIEW_PAGES full pages, SR7-01). `merged_at` is v_utc-validated and so
+    is every `submitted_at` compared with it (fixed-width UTC strings compare as times)."""
     latest: dict[str, dict] = {}
     with call_budget(api, REVIEW_PAGES):
         for page in range(1, REVIEW_PAGES + 1):
             items = api.get(f"/pulls/{pr}/reviews", {"per_page": 100, "page": page})
             if not isinstance(items, list):
                 raise APIError(f"GET /pulls/{pr}/reviews: expected a list")
-            after = False
+            by_merge = after = False
             for r in items:
                 if not isinstance(r, dict):
                     continue
@@ -933,14 +935,17 @@ def merge_approvals(api: GitHub, pr: int, merged_at: str) -> dict[str, str]:
                 if at > merged_at:
                     after = True
                     continue
+                by_merge = True             # any state: a page with a review of the merge is read on
                 user = (r.get("user") or {}).get("login") if isinstance(r.get("user"), dict) else None
                 if r.get("state") == "COMMENTED" or not isinstance(user, str) or not LOGIN.fullmatch(user):
                     continue
-                latest[user] = r            # in listing (chronological) order
-            if after or len(items) < 100:
+                latest[user] = r            # in listing order
+            if len(items) < 100 or (after and not by_merge):
                 break
         else:
-            raise ReadLimit(f"GET /pulls/{pr}/reviews: more than {REVIEW_PAGES} pages of reviews before the merge")
+            raise ReadLimit(f"GET /pulls/{pr}/reviews: {REVIEW_PAGES} or more full pages (at least "
+                            f"{REVIEW_PAGES * 100:,} reviews), and the reviews submitted by the merge had not "
+                            f"ended by page {REVIEW_PAGES}")
     out = {}
     for user, r in latest.items():
         cid = r.get("commit_id")

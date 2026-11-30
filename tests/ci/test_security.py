@@ -1675,7 +1675,8 @@ def test_a_review_flood_after_the_merge_never_blocks_the_records_of_that_pr(tmp_
     The writer read all of the merged PR's reviews (50 pages), so 5,001 COMMENTED reviews left every
     target of the PR stuck for good, and the alert advised deleting check-pr runs. A record's review is
     the review of the merge (RULES 3.2): the listing is read up to the merge, once a run, so the PR's three
-    targets are written with the approval given before the merge, in one call."""
+    targets are written with the approval given before the merge, in two calls (SR7-02: page 1 holds the
+    approval, so page 2, wholly after the merge, is read too and ends the read)."""
     from ci_helpers import review
     pl, (pa, a), (pb, b), (pc, c), contents = _flooded_and_clean(tmp_path)
     plan_out, _ = pl.plan()
@@ -1690,7 +1691,7 @@ def test_a_review_flood_after_the_merge_never_blocks_the_records_of_that_pr(tmp_
     assert set(recs) == {pa, pb, pc}
     assert all(r["review"] == {"approved_by": ["hculap"], "merged_by": "hculap", "merged_at": MERGED_AT}
                for r in recs.values()), recs
-    assert _review_calls(api) == 1
+    assert _review_calls(api) == 2
     assert api.posts("/issues") == []
 
 
@@ -1718,15 +1719,16 @@ def test_only_reviews_submitted_by_the_merge_count(reviews, approved):
 
 
 def test_the_review_listing_is_read_up_to_the_first_page_past_the_merge():
-    """SR6-01: 150 reviews before the merge (an approval among them on page 2), then 5,000 after it: two
-    pages are read, and nothing after the page where the merge is passed."""
+    """SR6-01: 150 reviews before the merge (an approval among them on page 2), then 5,000 after it. SR7-02:
+    page 2 also holds reviews of the merge, so page 3, the first with none, is read and ends the read;
+    nothing after it is read."""
     from ci_helpers import review
     before = [review(f"u{k}", "COMMENTED", "c" * 40) for k in range(150)]
     before[120] = review("hculap", "APPROVED", "c" * 40)
     after = [review(f"v{k}", "COMMENTED", "c" * 40, AFTER_MERGE) for k in range(5000)]
     api = FakeGitHub().on("GET", "/pulls/12/reviews", before + after)
     assert ci.merge_approvals(api, 12, MERGED_AT) == {"hculap": "c" * 40}
-    assert _review_calls(api) == 2
+    assert _review_calls(api) == 3
 
 
 def test_a_review_flood_before_the_merge_is_stuck_and_the_alert_names_the_review_listing(tmp_path):
@@ -1984,3 +1986,92 @@ def test_the_gate_refuses_reviews_well_before_the_writer_stops_reading_them():
     api = FakeGitHub().on("GET", "/pulls/12/reviews", before + after)
     assert ci.merge_approvals(api, 12, MERGED_AT) == {"hculap": "c" * 40}
     assert _review_calls(api) < ci.REVIEW_PAGES
+
+
+# ---------------------------------------------------------------------------
+# SR7-02: the writer reads on past a page that holds any review submitted by the merge
+# ---------------------------------------------------------------------------
+
+def _p_a1(between: int = 100) -> list[dict]:
+    """The reviewer's probe P-a1: GitHub lists reviews as they were created. A draft created first and
+    submitted after the merge, `between` COMMENTED reviews of the merge, then the maintainer's approval."""
+    from ci_helpers import review
+    items = [review("attacker", "COMMENTED", "c" * 40, AFTER_MERGE)]
+    items += [review(f"u{k}", "COMMENTED", "c" * 40, "2026-11-21T00:00:00Z") for k in range(between)]
+    return items + [review("hculap", "APPROVED", "c" * 40, "2026-11-23T00:00:00Z")]
+
+
+@pytest.mark.parametrize("between, calls", [(100, 2), (250, 3), (50, 1)])
+def test_a_draft_submitted_after_the_merge_never_hides_a_later_listed_approval(between, calls):
+    """SR7-02 (P-a1): the reader stopped after the first page holding any review submitted after the merge,
+    so an early-created draft submitted after it pushed the maintainer's approval onto an unread page and
+    `approved_by` silently lost it. A page that holds any review of the merge is read on."""
+    api = FakeGitHub().on("GET", "/pulls/12/reviews", _p_a1(between))
+    assert ci.merge_approvals(api, 12, MERGED_AT) == {"hculap": "c" * 40}
+    assert _review_calls(api) == calls
+
+
+def test_drafts_submitted_after_the_merge_at_the_head_of_several_pages_are_read_past():
+    """SR7-02: one such draft at the head of each of three pages, the approval on the fourth."""
+    from ci_helpers import review
+    items = []
+    for p in range(3):
+        items += [review(f"x{p}", "COMMENTED", "c" * 40, AFTER_MERGE)]
+        items += [review(f"u{p}-{k}", "COMMENTED", "c" * 40) for k in range(99)]
+    items += [review("hculap", "APPROVED", "c" * 40)]
+    api = FakeGitHub().on("GET", "/pulls/12/reviews", items)
+    assert ci.merge_approvals(api, 12, MERGED_AT) == {"hculap": "c" * 40}
+    assert _review_calls(api) == 4
+
+
+def test_a_page_with_no_review_of_the_merge_ends_the_read():
+    """SR7-02: the read ends at the first full page that holds reviews submitted after the merge and none
+    submitted by it, so a flood after the merge costs one page past the merge, never the whole listing."""
+    from ci_helpers import review
+    items = [review(f"u{k}", "COMMENTED", "c" * 40) for k in range(100)]
+    items += [review(f"v{k}", "COMMENTED", "c" * 40, AFTER_MERGE) for k in range(100)]
+    items += [review("late", "APPROVED", "c" * 40)] + [review(f"w{k}", "COMMENTED", "c" * 40, AFTER_MERGE)
+                                                         for k in range(5000)]
+    api = FakeGitHub().on("GET", "/pulls/12/reviews", items)
+    assert ci.merge_approvals(api, 12, MERGED_AT) == {}
+    assert _review_calls(api) == 2
+
+
+def test_a_full_page_with_no_dated_review_never_ends_the_read():
+    """SR7-02, a choice: a full page with no valid `submitted_at` at all (PENDING drafts, which only their
+    author sees) says nothing about the merge, so the read goes on rather than drop what comes after it."""
+    from ci_helpers import review
+    items = [review(f"d{k}", "PENDING", "c" * 40, None) for k in range(100)] + [review("hculap", "APPROVED", "c" * 40)]
+    api = FakeGitHub().on("GET", "/pulls/12/reviews", items)
+    assert ci.merge_approvals(api, 12, MERGED_AT) == {"hculap": "c" * 40}
+    assert _review_calls(api) == 2
+
+
+@pytest.mark.parametrize("before, after", [(999, 1), (1000, 0), (1000, 1)])
+def test_reviews_of_the_merge_on_all_ten_pages_are_a_read_limit_within_ten_calls(before, after):
+    """SR7-02: when every one of REVIEW_PAGES full pages holds a review of the merge, the read cannot tell
+    whether page 11 holds more, so it is a read limit (the gate refuses such a PR at GATE_REVIEW_PAGES
+    full pages, SR7-01). 999 before and 1 after the merge was read as complete before; it is a read limit
+    now, as page 10 still holds reviews of the merge."""
+    from ci_helpers import review
+    items = [review(f"u{k}", "COMMENTED", "c" * 40) for k in range(before)]
+    items += [review(f"v{k}", "COMMENTED", "c" * 40, AFTER_MERGE) for k in range(after)]
+    api = FakeGitHub().on("GET", "/pulls/12/reviews", items)
+    with pytest.raises(ci.ReadLimit, match=f"{ci.REVIEW_PAGES} or more full pages "
+                                           rf"\(at least {ci.REVIEW_PAGES * 100:,} reviews\)"):
+        ci.merge_approvals(api, 12, MERGED_AT)
+    assert _review_calls(api) == ci.REVIEW_PAGES
+
+
+def test_the_record_of_a_pr_with_a_late_submitted_draft_keeps_the_maintainers_approval(tmp_path):
+    """SR7-02 end to end: the writer records the merged file with the approval P-a1 used to drop."""
+    pl = Pipeline(tmp_path)
+    plan_out, _ = pl.plan()
+    rdir = pl.judge(plan_out)
+    api = pl.api()
+    api.on("GET", f"/pulls/{PR_N}/reviews", _p_a1())
+    rc, env, api = pl.write(plan_out, rdir, api=api)
+    assert rc == 0, summary_text(env)
+    (rec,) = _records_of(pl).values()
+    assert rec["review"] == {"approved_by": ["hculap"], "merged_by": "hculap", "merged_at": MERGED_AT}, rec
+    assert _review_calls(api) == 2
