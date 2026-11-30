@@ -1090,8 +1090,8 @@ def prefetch(repo: Path, *, require_clean: bool = False) -> int:
                                capture_output=True, text=True, check=False)
             sys.stdout.write(b.stdout[-20000:])
             sys.stderr.write(b.stderr[-20000:])
-            built = b.stdout.count("Built Physlib.")
-            mathlib = b.stdout.count("Built Mathlib.")
+            built = (b.stdout + b.stderr).count("Built Physlib.")
+            mathlib = (b.stdout + b.stderr).count("Built Mathlib.")
             print(f"prefetch: {fam}: `lake build Challenge` exit {b.returncode} in {time.monotonic() - t0:.0f} s, "
                   f"Physlib modules compiled {built}, Mathlib modules compiled {mathlib}")
             if b.returncode != 0 or mathlib:
