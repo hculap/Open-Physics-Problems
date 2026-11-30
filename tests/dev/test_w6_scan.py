@@ -154,3 +154,13 @@ def test_push_judge_job_may_not_use_cache():
     uv = GOOD_RECORD.replace("      - run: uv run tools/judge_numeric.py x y",
                              "      - uses: astral-sh/setup-uv@" + UV + "\n      - run: uv run tools/judge_numeric.py x y")
     assert "R11" in rules(uv)
+
+
+@pytest.mark.W6
+def test_executing_job_action_allowlist():
+    py = GOOD_RECORD.replace("      - run: uv run tools/judge_numeric.py x y",
+                             "      - uses: actions/setup-python@" + SHA + "\n        with:\n          cache: pip\n      - run: uv run tools/judge_numeric.py x y")
+    assert "R11" in rules(py)
+    lean = GOOD.replace("      - run: uv run tools/judge_numeric.py selftest/n-0002 sol.json",
+                        "      - uses: leanprover/lean-action@" + SHA + "\n      - run: lake comparator --paranoid")
+    assert "R11" in rules(lean)

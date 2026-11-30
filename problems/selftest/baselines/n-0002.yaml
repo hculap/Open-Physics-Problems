@@ -9,6 +9,7 @@ published:
   url: https://en.wikipedia.org/wiki/Thomson_problem
   retrieved: 2026-11-29         # UTC date of the fetch
   quote: "Table under 'Configurations of smallest known energy', header: N | UThom | Symmetry | |∑𝐫i| | v3 | v4 | v5 | v6 | v7 | v8 | e | f3 | f4 | θ1 | Equivalent polyhedron; row: 2 | 0.500000000 | D∞h | 0 | – | – | – | – | – | – | 1 | – | – | 180.000° | digon"
+reference_config: null
 recomputed: null
 discrepancy_note: null
 notes: "Pipeline self-test: no recomputed reference, so the first result seeds the frontier and a later better result sets a record."

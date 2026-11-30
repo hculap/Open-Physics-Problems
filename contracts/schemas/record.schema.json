@@ -7,11 +7,12 @@
   "required": [
     "contract",
     "problem",
-    "submission",
-    "spec",
-    "run",
+    "reference",
     "result",
-    "review"
+    "review",
+    "run",
+    "spec",
+    "submission"
   ],
   "properties": {
     "contract": {
@@ -22,58 +23,65 @@
       "pattern": "^[a-z0-9-]+/[a-z0-9-]+(?![\\s\\S])"
     },
     "submission": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "sha256",
-        "path",
-        "author",
-        "pr",
-        "head_sha",
-        "first_seen",
-        "first_seen_basis"
-      ],
-      "properties": {
-        "sha256": {
-          "$ref": "#/$defs/sha"
+      "oneOf": [
+        {
+          "type": "null"
         },
-        "path": {
-          "type": "string"
-        },
-        "author": {
-          "type": "string"
-        },
-        "pr": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "head_sha": {
-          "type": [
-            "string",
-            "null"
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sha256",
+            "path",
+            "author",
+            "pr",
+            "head_sha",
+            "first_seen",
+            "first_seen_basis"
           ],
-          "pattern": "^[0-9a-f]{40}(?![\\s\\S])"
-        },
-        "first_seen": {
-          "$ref": "#/$defs/time"
-        },
-        "first_seen_basis": {
-          "enum": [
-            "check-run",
-            "merged_at",
-            "record-run"
-          ]
-        },
-        "meta": {
-          "type": [
-            "object",
-            "null"
-          ],
-          "description": "the author's self-reported meta block (or Lean header), copied as data"
+          "properties": {
+            "sha256": {
+              "$ref": "#/$defs/sha"
+            },
+            "path": {
+              "type": "string"
+            },
+            "author": {
+              "type": "string"
+            },
+            "pr": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "head_sha": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{40}(?![\\s\\S])"
+            },
+            "first_seen": {
+              "$ref": "#/$defs/time"
+            },
+            "first_seen_basis": {
+              "enum": [
+                "check-run",
+                "merged_at",
+                "record-run"
+              ]
+            },
+            "meta": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "the author's self-reported meta block (or Lean header), copied as data"
+            }
+          }
         }
-      }
+      ]
     },
     "spec": {
       "type": "object",
@@ -107,14 +115,14 @@
       ],
       "properties": {
         "run_id": {
-          "type": "string",
-          "pattern": "^gh-[0-9]+-[0-9]+(?![\\s\\S])"
+          "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/run_id"
         },
         "kind": {
           "enum": [
             "record",
             "reverify",
-            "audit"
+            "audit",
+            "reference"
           ]
         },
         "url": {
@@ -210,6 +218,30 @@
           }
         }
       ]
+    },
+    "reference": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "config_sha256",
+            "config_source"
+          ],
+          "properties": {
+            "config_sha256": {
+              "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/sha"
+            },
+            "config_source": {
+              "type": "string",
+              "pattern": "^https://[^\\s]{1,500}(?![\\s\\S])"
+            }
+          }
+        }
+      ]
     }
   },
   "$defs": {
@@ -224,5 +256,69 @@
     "score": {
       "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/score"
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "run": {
+            "properties": {
+              "kind": {
+                "const": "reference"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "submission": {
+            "type": "null"
+          },
+          "reference": {
+            "type": "object"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "submission": {
+            "type": "object"
+          },
+          "reference": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "properties": {
+              "outcome": {
+                "const": "rejected"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

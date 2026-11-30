@@ -133,6 +133,7 @@ def test_literature_claim_states():
     assert o.literature_claim("minimize", s("100.005"), base2, F(0), True) == "below-literature"
 
 
+@pytest.mark.req("R-E-142")
 def test_reference_state_requires_current_spec():
     spec = "sha256:" + "c" * 64
     base = {"recomputed": {"lo": "1", "hi": "2", "spec_id": spec}}
@@ -141,28 +142,71 @@ def test_reference_state_requires_current_spec():
     assert o.reference_state({"recomputed": None}, spec) == (None, "none")
 
 
-def _ev(kind, outcome, run, lo=None, hi=None, spec="sha256:" + "c" * 64):
-    return {"kind": kind, "outcome": outcome, "spec_id": spec, "run": {"run_id": run},
-            "score": {"lo": lo, "hi": hi} if lo is not None else None}
+SPEC_C = "sha256:" + "c" * 64
 
 
-def test_reconcile_earliest_decisive_and_contradictions():
-    spec = "sha256:" + "c" * 64
-    first = _ev("record", "accepted", "gh-10-1", "1.0", "1.1")
-    dup = _ev("record", "accepted", "gh-12-1", "1.05", "1.08")
-    r = o.reconcile([dup, first], spec)
-    assert r["deciding"] is first and r["audit_flag"] is None
-    disjoint = _ev("audit", "accepted", "gh-20-1", "1.2", "1.3")
-    assert o.reconcile([first, disjoint], spec)["audit_flag"] == "contradicted"
-    rej = _ev("audit", "rejected", "gh-21-1")
-    assert o.reconcile([first, rej], spec)["audit_flag"] == "contradicted"
-    err = _ev("audit", "error", "gh-22-1")
-    assert o.reconcile([first, err], spec) == {"deciding": first, "audit_flag": "audit-error", "failed_attempts": 0}
-    failed = _ev("record", "inconclusive", "gh-5-1")
-    r = o.reconcile([failed], spec)
-    assert r["deciding"] is None and r["failed_attempts"] == 1
-    old = _ev("record", "accepted", "gh-1-1", "1", "1", spec="sha256:" + "e" * 64)
-    assert o.reconcile([old], spec)["deciding"] is None
+def _rec(kind, outcome, run, lo=None, hi=None, spec=SPEC_C):
+    """A record file as record.schema.json defines it (validated below)."""
+    return {"contract": "opp-record/1", "problem": "selftest/n-0002",
+            "submission": {"sha256": "sha256:" + "a" * 64, "path": "problems/selftest/solutions/n-0002/alice/2026-12-01-aaaaaaa.json",
+                           "author": "alice", "pr": 1, "head_sha": "1" * 40, "first_seen": "2026-12-01T00:00:00Z",
+                           "first_seen_basis": "check-run", "meta": None},
+            "reference": None,
+            "spec": {"spec_id": spec, "env_id": "sha256:" + "e" * 64, "main_sha": "2" * 40},
+            "run": {"run_id": run, "kind": kind, "url": "https://github.com/o/r/actions/runs/1", "seconds": 1.0, "budget_s": 60},
+            "result": {"outcome": outcome, "code": "x" if outcome != "accepted" else None,
+                       "reason": "r" if outcome != "accepted" else None,
+                       "score": {"lo": lo, "hi": hi} if lo is not None else None, "summary": None},
+            "review": None}
+
+
+@pytest.mark.req("R-E-38", "R-E-39", "R-E-41")
+def test_reconcile_on_real_record_files():
+    first = _rec("record", "accepted", "gh-10-1", "1.0", "1.1")
+    for r in (first,):
+        errs = o.validate(r, "record")
+        assert not errs, errs
+    dup = _rec("record", "accepted", "gh-12-1", "1.05", "1.08")
+    r = o.reconcile([dup, first], SPEC_C)
+    assert r["deciding"] is first and r["state"] == "in-effect" and r["audit_flag"] is None
+    assert o.reconcile([first, _rec("audit", "accepted", "gh-20-1", "1.2", "1.3")], SPEC_C)["audit_flag"] == "contradicted"
+    assert o.reconcile([first, _rec("audit", "rejected", "gh-21-1")], SPEC_C)["audit_flag"] == "contradicted"
+    err = _rec("audit", "error", "gh-22-1")
+    assert o.reconcile([first, err], SPEC_C)["audit_flag"] == "audit-error"
+    inc = _rec("audit", "inconclusive", "gh-23-1")
+    assert o.reconcile([first, inc], SPEC_C)["audit_flag"] == "audit-inconclusive"
+    r = o.reconcile([_rec("record", "inconclusive", "gh-5-1")], SPEC_C)
+    assert r["deciding"] is None and r["state"] == "record-failed" and r["failed_attempts"] == 1
+    # PRD: in effect once it has an accepted record/reverify, even after a rejected one (flagged)
+    rej, acc = _rec("record", "rejected", "gh-30-1"), _rec("reverify", "accepted", "gh-31-1", "1", "1")
+    r = o.reconcile([rej, acc], SPEC_C)
+    assert r["state"] == "in-effect" and r["deciding"] is acc and r["audit_flag"] == "contradicted"
+    assert o.reconcile([rej], SPEC_C)["state"] == "rejected"
+    old = _rec("record", "accepted", "gh-1-1", "1", "1", spec="sha256:" + "e" * 64)
+    assert o.reconcile([old], SPEC_C)["state"] == "none"
+
+
+def test_replay_sets_no_record_while_reference_is_stale():
+    a = o.Result("a", "sha256:" + "1" * 64, "2026-12-01T00:00:00Z", 1, E(F(99), F(99)))
+    b = o.Result("b", "sha256:" + "2" * 64, "2026-12-02T00:00:00Z", 2, E(F(98), F(98)))
+    for state in ("stale", "unverified"):
+        steps, holder = o.replay("minimize", [a, b], None, F(0), reference_state=state)
+        assert holder is None and not any(st.sets_record for st in steps)
+    pub = {"value": "100.000", "decimals": 3, "uncertainty": {"basis": "assumed-rounding", "half_width": "0.0005"}}
+    base = {"published": pub, "recomputed": {"lo": "100.010", "hi": "100.010"}, "discrepancy_note": "x"}
+    assert o.literature_claim("minimize", E(F(90), F(90)), base, F(0), True, reference_current=False) == "none"
+
+
+def test_reference_state_needs_a_backing_record():
+    base = {"recomputed": {"lo": "1", "hi": "2", "spec_id": SPEC_C, "run_id": "gh-9-1", "config_sha256": "sha256:" + "f" * 64}}
+    ref = _rec("reference", "accepted", "gh-9-1", "1", "2")
+    ref["submission"] = None
+    ref["reference"] = {"config_sha256": "sha256:" + "f" * 64, "config_source": "https://example.org/x"}
+    assert not o.validate(ref, "record")
+    assert o.reference_state(base, SPEC_C, [ref]) == (E(F(1), F(2)), "current")
+    assert o.reference_state(base, SPEC_C, []) == (None, "unverified")
+    forged = dict(ref, result=dict(ref["result"], score={"lo": "0", "hi": "2"}))
+    assert o.reference_state(base, SPEC_C, [forged]) == (None, "unverified")
 
 
 def test_first_wins_for_formal_track():
@@ -201,6 +245,13 @@ def test_untrusted_json_keeps_ordinary_text():
     assert o.load_untrusted_json('{"notes":"line\\nnext\\tok é"}'.encode(), 1000)["notes"] == "line\nnext\tok é"
 
 
+@pytest.mark.parametrize("text", ["a: 1\na: 2\n", "a: &x [1, 2]\nb: *x\n", "1: a\n'1': b\n", "? [1]\n: x\n",
+                                  "a: !!binary aGk=\n", "a: !!set {x}\n", 'a: "\\u202e"\n', 'a: "\\0"\n', "<<: {a: 1}\n"])
+def test_yaml_hostile_forms_are_contract_errors(text):
+    with pytest.raises(o.ContractError):
+        o.load_yaml_text(text)
+
+
 def test_yaml_rejects_duplicates_and_aliases():
     with pytest.raises(o.ContractError):
         o.load_yaml_text("a: 1\na: 2\n")
@@ -213,11 +264,13 @@ def test_record_path_validates_ids():
     sub = "sha256:" + "ab" * 32
     for bad in ("../x", "a/b/c", "A/b", "thomson"):
         with pytest.raises(o.ContractError):
-            o.record_path(bad, sub, sub, "gh-1-1")
+            o.record_path(bad, sub, sub, "gh-1-1", "x")
 
 
 def test_dotgithub_exemption_is_root_only():
     assert o._hygienic(".github/workflows/x.yml", POLICY)
+    assert o._hygienic(".gitignore", POLICY) and o._hygienic(".claude/agents/x.md", POLICY)
+    assert not o._hygienic(".env", POLICY) and not o._hygienic("a/\x1b[31m", POLICY) and not o._hygienic("a\nb", POLICY)
     assert not o._hygienic(".github/../tools/x", POLICY)
     assert not o._hygienic("problems/.github/x", POLICY)
     assert not o._hygienic(".github/.hidden/x", POLICY)
@@ -279,11 +332,17 @@ def test_mixed_message_says_split():
 def test_record_and_manifest_paths():
     sub = "sha256:" + "ab" * 32
     spec = "sha256:" + "cd" * 32
-    assert o.record_path("thomson/n-0282", sub, spec, "gh-123-1") == \
-        f"records/thomson/n-0282/{'ab' * 32}/{'cd' * 32}.gh-123-1.json"
+    sol = "problems/thomson/solutions/n-0282/alice/2026-12-14-a1b2c3d.json"
+    p12 = o.sha256_hex(sol.encode())[:12]
+    assert o.record_path("thomson/n-0282", sub, spec, "gh-123-1", sol) == \
+        f"records/thomson/n-0282/{'ab' * 32}/{'cd' * 32}.gh-123-1.{p12}.json"
+    assert o.record_path("thomson/n-0282", sub, spec, "gh-123-1", sol) != \
+        o.record_path("thomson/n-0282", sub, spec, "gh-123-1", sol.replace("alice", "bob"))
+    assert o.reference_record_path("thomson/n-0282", spec, "gh-9-1") == \
+        f"records/thomson/n-0282/reference/{'cd' * 32}.gh-9-1.json"
     assert o.manifest_path(spec) == f"specs/{'cd' * 32}.json"
     with pytest.raises(o.ContractError):
-        o.record_path("thomson/n-0282", sub, spec, "gh-1-1;rm")
+        o.record_path("thomson/n-0282", sub, spec, "gh-1-1;rm", "x")
 
 
 def test_solution_name_hash():
@@ -310,3 +369,13 @@ def test_lean_header():
 def test_pep723_pins_required():
     meta = o.parse_pep723('# /// script\n# requires-python = ">=3.12"\n# dependencies = ["mpmath==1.3.0"]\n# ///\n')
     assert meta["dependencies"] == ["mpmath==1.3.0"]
+    assert o._PIN.fullmatch("mpmath==1.3.0") and not o._PIN.fullmatch("mpmath==1.3.0\n")
+
+
+def test_negative_zero_truncation_and_header_comment_opener():
+    neg0 = {"value": "-0.000", "decimals": 3, "uncertainty": {"basis": "assumed-truncation", "half_width": "0.001"}}
+    assert o.published_interval(neg0) == E(F("-0.001"), F(0))
+    hdr = ("/- open-physics-problems\nproblem: qho@1\nagent: a /- b\nmodel: m\n"
+           "human_role: none\nderived_from: none\n-/\n")
+    with pytest.raises(o.ContractError):
+        o.parse_lean_header(hdr)

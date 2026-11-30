@@ -103,3 +103,15 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
 - **Decision:** the numeric-judge budget test (P2-15) wraps the real `uv` binary in a script that sleeps 4 s before running it. The test shows that a slow environment resolution never counts against the verifier's time budget. The judge and the verifier run for real, and only the delay is added. A wrapper that faked a sync result was removed.
 - **Reason:** the implementer rule "no mocks on the paths that matter" forbids faking outcomes. Adding latency to a real dependency is the only way to test the budget split deterministically.
 - **PRD section:** Verification model (budgets).
+
+## D-020 No cache in jobs that run submission code (stricter than the PRD)
+- **Decision:** no job that executes submission code saves or restores an Actions cache, whatever its trigger. These jobs may use only checkout, the artifact actions, and setup-uv with caching off. Dependencies arrive as pinned downloads (RULES 12).
+- **Reason:** the `record` judge and the audit rejudge run contributor code on `main` triggers. Push runs log "Cache mode: write", so a cache those jobs could write is a poisoning path into later runs. The Lean spike showed that a clean prefetch takes about 2 min 40 s, which is affordable. Requirement rows R-B-49 ("PR runs read them") and R-C-123 (read-only dependency caches during the Solution build, not built) are deviations, listed in the handover.
+- **PRD section:** Keeping the Lean judge from eating that capacity; Risks (privileged job).
+
+## D-021 In effect per the PRD, with contradictions flagged, and references backed by records
+- **Decision:**
+  - (a) A result is in effect once it has an accepted record or reverify evaluation under the current spec, as the PRD says. The earliest accepted one supplies the score. A decisive disagreement (accepted and rejected both present, or two accepted enclosures that do not overlap) flags `contradicted` and opens an issue. Only a decision revokes.
+  - (b) A recomputed reference counts only if a `reference` record on `records` backs it. A trusted job writes that record after downloading the configuration from `reference_config.source` and checking its hash. Without the record the reference is `unverified` and sets no record.
+- **Reason:** re-review P2R-08 (PRD wording) and P2R-02 (a spec id in a baseline file is a label nobody checks).
+- **PRD section:** Verification model (Authoritative and diagnostic runs); Baseline; Comparison policy for records.

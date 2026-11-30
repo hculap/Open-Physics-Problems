@@ -8,7 +8,8 @@
     "published",
     "recomputed",
     "discrepancy_note",
-    "version"
+    "version",
+    "reference_config"
   ],
   "properties": {
     "published": {
@@ -89,9 +90,9 @@
           "required": [
             "lo",
             "hi",
-            "config_sha256",
-            "redistributed",
-            "spec_id"
+            "spec_id",
+            "run_id",
+            "config_sha256"
           ],
           "properties": {
             "lo": {
@@ -100,32 +101,17 @@
             "hi": {
               "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/decimal"
             },
-            "config_sha256": {
-              "type": "string",
-              "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])"
-            },
-            "config_source": {
-              "type": "string"
-            },
-            "redistributed": {
-              "type": "boolean"
-            },
-            "config_path": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "description": "repository path when redistributed is true"
-            },
             "spec_id": {
-              "type": "string",
-              "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])"
+              "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/sha"
             },
-            "run": {
-              "type": "string",
-              "description": "how it was computed: command and environment"
+            "run_id": {
+              "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/run_id"
+            },
+            "config_sha256": {
+              "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/sha"
             }
-          }
+          },
+          "description": "copied from a `reference` record on the records branch; the index uses it only if that record exists and matches (RULES 5.3)"
         }
       ]
     },
@@ -144,6 +130,48 @@
     "version": {
       "type": "integer",
       "minimum": 1
+    },
+    "reference_config": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source",
+            "sha256",
+            "format",
+            "redistributed",
+            "path"
+          ],
+          "properties": {
+            "source": {
+              "type": "string",
+              "pattern": "^https://[^\\s]{1,500}(?![\\s\\S])",
+              "description": "where the trusted reference job downloads the configuration"
+            },
+            "sha256": {
+              "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/sha"
+            },
+            "format": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "redistributed": {
+              "type": "boolean"
+            },
+            "path": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "repository path, only when redistributed is true"
+            }
+          }
+        }
+      ]
     }
   }
 }

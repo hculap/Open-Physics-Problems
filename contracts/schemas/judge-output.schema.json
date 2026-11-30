@@ -54,7 +54,8 @@
         "pr-check",
         "record",
         "reverify",
-        "audit"
+        "audit",
+        "reference"
       ]
     },
     "outcome": {
@@ -143,6 +144,53 @@
         "properties": {
           "head_sha": {
             "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/git_sha"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "rejected"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "runner": {
+            "const": "opp-judge-numeric/1"
+          },
+          "outcome": {
+            "const": "accepted"
+          }
+        },
+        "required": [
+          "runner",
+          "outcome"
+        ]
+      },
+      "then": {
+        "required": [
+          "score"
+        ],
+        "properties": {
+          "score": {
+            "type": "object"
           }
         }
       }

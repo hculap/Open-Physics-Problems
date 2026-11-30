@@ -19,7 +19,7 @@
       "const": "opp-problems/1"
     },
     "generated": {
-      "type": "string"
+      "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/utc"
     },
     "main_sha": {
       "type": "string",
@@ -89,7 +89,8 @@
           "accepts_submissions": {
             "type": "boolean"
           }
-        }
+        },
+        "additionalProperties": false
       }
     },
     "problems": {
@@ -125,10 +126,23 @@
             "type": "string"
           },
           "group": {
-            "type": "string"
+            "enum": [
+              "open-record",
+              "open-object",
+              "open-theorem",
+              "known-formalize",
+              "open-unverifiable",
+              "warmup"
+            ]
           },
           "kind": {
-            "type": "string"
+            "enum": [
+              "record",
+              "object",
+              "theorem",
+              "formalize",
+              "warmup"
+            ]
           },
           "track": {
             "enum": [
@@ -174,7 +188,7 @@
             "type": "boolean"
           },
           "spec_id": {
-            "type": "string"
+            "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/sha"
           },
           "policy_id": {
             "type": [

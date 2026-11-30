@@ -70,7 +70,9 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "maxLength": 200,
+            "pattern": "^([a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}/[0-9a-f]{64}|literature:[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62})(?![\\s\\S])"
           },
           "shared_with": {
             "type": "array",
@@ -90,6 +92,14 @@
               "null"
             ],
             "description": "the credited login for bug-credit"
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200,
+            "description": "scope the entry to one solution path; null applies it to every path with these bytes (RULES 3.3)"
           }
         }
       }

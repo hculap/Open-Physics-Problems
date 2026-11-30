@@ -5,22 +5,22 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "contract",
-    "generated",
-    "main_sha",
-    "records_sha",
-    "people",
     "agents",
+    "contract",
+    "events",
+    "generated",
     "instances",
-    "events"
+    "main_sha",
+    "pending_snapshot",
+    "people",
+    "records_sha"
   ],
   "properties": {
     "contract": {
       "const": "opp-index/1"
     },
     "generated": {
-      "type": "string",
-      "description": "commit time of records_sha (UTC)"
+      "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/utc"
     },
     "main_sha": {
       "type": "string",
@@ -34,9 +34,13 @@
       "pattern": "^[0-9a-f]{40}(?![\\s\\S])"
     },
     "pending_snapshot": {
-      "type": [
-        "string",
-        "null"
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/sha"
+        }
       ],
       "description": "sha256 of the pending.json bytes used (published next to leaderboard.json), or null"
     },
@@ -537,7 +541,9 @@
         "path",
         "submission_sha256",
         "score",
-        "first_seen"
+        "first_seen",
+        "reason",
+        "decision"
       ],
       "properties": {
         "seq": {
@@ -547,7 +553,11 @@
         "kind": {
           "enum": [
             "literature",
-            "record"
+            "record",
+            "revoked",
+            "reinstated",
+            "credit-change",
+            "reference-stale"
           ]
         },
         "login": {
@@ -591,6 +601,20 @@
               "$ref": "https://contracts.opp.invalid/defs.schema.json#/$defs/utc"
             }
           ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "decision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "repository path of the decision file that caused this entry"
         }
       }
     },
@@ -686,6 +710,7 @@
           "enum": [
             "current",
             "stale",
+            "unverified",
             "none"
           ]
         },

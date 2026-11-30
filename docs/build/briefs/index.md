@@ -15,11 +15,12 @@ Build `tools/build_index.py`, which turns `main` and `records` into the publishe
 
 ## Must hold
 - Outputs validate against their schemas. `main_sha` and `records_sha` come from `git -C <dir> rev-parse HEAD`. `generated` is the committer time of `records_sha`. The output is byte-identical across rebuilds from the same commits and the same `pending.json` (I1). Use `oppcore.canonical_json` or sorted-key JSON with a fixed layout, and RSS/Atom XML with a fixed order.
-- **Claims and replay:**
-  - in-effect and the deciding evaluation via `oppcore.reconcile`;
-  - `reference_state`;
-  - `replay` for minimize/maximize, `first_wins` for formal/satisfy;
-  - `literature_claim`;
+- **Claims and replay** (frozen API after re-review, commit message "fix: close the Phase 2 re-review findings"):
+  - in effect, state and the deciding evaluation via `oppcore.reconcile(record_dicts, current_spec)`. It takes record files exactly as `record.schema.json` defines them, grouped per (path, sha256). It returns `{deciding, state, audit_flag, failed_attempts}`;
+  - `oppcore.reference_state(baseline, current_spec, reference_records)`, with the instance's `reference` records read from `records/<f>/<i>/reference/`. It returns `current`, `stale`, `unverified` or `none`;
+  - `replay(objective, results, reference, delta, reference_state=...)` for minimize/maximize, `first_wins` for formal/satisfy. `Result.path` carries the solution path;
+  - `literature_claim(..., reference_current=state == "current")`;
+  - history items use the typed kinds (`literature`, `record`, `revoked`, `reinstated`, `credit-change`, `reference-stale`), with `reason` and the `decision` path where one caused the entry;
   - every result identified per (path, sha) with `duplicate_of`;
   - revocations from `decisions/`;
   - provisional from pending.json under RULES 5.4.7;

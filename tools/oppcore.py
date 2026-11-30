@@ -241,13 +241,20 @@ def fraction_to_decimal(x: Fraction, digits: int = 30, rounding: str = "down") -
 
 def _normalize_yaml(obj: Any) -> Any:
     if isinstance(obj, dict):
-        return {str(k): _normalize_yaml(v) for k, v in obj.items()}
+        for k in obj:
+            if not isinstance(k, str):
+                raise ContractError(f"YAML mapping keys must be strings, got {type(k).__name__} {str(k)[:40]!r}")
+        return {k: _normalize_yaml(v) for k, v in obj.items()}
     if isinstance(obj, list):
         return [_normalize_yaml(v) for v in obj]
     if isinstance(obj, (_dt.date, _dt.datetime)):
         return obj.isoformat()
     if isinstance(obj, float):
         raise ContractError("YAML floats are not allowed; quote decimal numbers as strings")
+    if isinstance(obj, (bytes, bytearray, set, frozenset, tuple)):
+        raise ContractError(f"YAML value of type {type(obj).__name__} is not allowed")
+    if obj is not None and not isinstance(obj, (str, int, bool)):
+        raise ContractError(f"YAML value of type {type(obj).__name__} is not allowed")
     return obj
 
 
@@ -277,7 +284,14 @@ def load_yaml_text(text: str, name: str = "<yaml>") -> Any:
         raise ContractError(f"{name}: YAML file too large")
     if _BAD_CHARS.search(text):
         raise ContractError(f"{name}: control, bidirectional-override or surrogate character")
-    return _normalize_yaml(yaml.load(text, Loader=_StrictLoader))  # noqa: S506 (strict SafeLoader subclass)
+    try:
+        doc = _normalize_yaml(yaml.load(text, Loader=_StrictLoader))  # noqa: S506 (strict SafeLoader subclass)
+    except ContractError:
+        raise
+    except (yaml.YAMLError, TypeError, ValueError) as exc:
+        raise ContractError(f"{name}: not valid YAML ({type(exc).__name__})") from None
+    _check_strings(doc)
+    return doc
 
 
 def load_yaml(path: Path) -> Any:
@@ -338,6 +352,7 @@ class Instance:
     baseline: str | None
     min_improvement: str | None
     problem: dict = field(repr=False)
+    state: str = "published"        # instances[].state (D-017): only a published instance accepts solutions
 
     @property
     def problem_id(self) -> str:
@@ -378,11 +393,11 @@ def instances(repo: Path, family: str) -> list[Instance]:
     prob = load_problem(repo, family)
     if prob["track"] == "formal":
         v = prob["statement"]["version"]
-        return [Instance(family, f"v{v}", {}, prob["kind"], None, None, prob)]
+        return [Instance(family, f"v{v}", {}, prob["kind"], None, None, prob, "published")]
     out = []
     for inst in prob["instances"]:
         out.append(Instance(family, inst["id"], inst["params"], inst["kind"], inst.get("baseline"),
-                            inst.get("min_improvement"), prob))
+                            inst.get("min_improvement"), prob, inst.get("state", "published")))
     return out
 
 
@@ -411,7 +426,7 @@ def parse_pep723(text: str) -> dict:
     return tomllib.loads(body)
 
 
-_PIN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*==[0-9][A-Za-z0-9.+!-]*$")
+_PIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*==[0-9][A-Za-z0-9.+!-]*")   # used with fullmatch
 
 
 def numeric_env(repo: Path, family: str, prob: dict | None = None) -> dict:
@@ -420,7 +435,7 @@ def numeric_env(repo: Path, family: str, prob: dict | None = None) -> dict:
     meta = parse_pep723(text)
     deps = meta.get("dependencies", [])
     for dep in deps:
-        if not _PIN.match(dep.replace(" ", "")):
+        if not isinstance(dep, str) or not _PIN.fullmatch(dep.replace(" ", "")):
             raise ContractError(f"verifier dependency {dep!r} is not pinned with ==")
     exclude_newer = ((meta.get("tool") or {}).get("uv") or {}).get("exclude-newer")
     if not isinstance(exclude_newer, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z",
@@ -592,7 +607,8 @@ def published_interval(published: dict, objective: str | None = None) -> Enclosu
     if basis == "assumed-truncation":
         if hw != unit:
             raise ContractError(f"assumed-truncation needs half_width = 1e-{d}")
-        return Enclosure(v, v + unit) if v >= 0 else Enclosure(v - unit, v)
+        negative = published["value"].startswith("-")      # "-0.000" truncates a negative value
+        return Enclosure(v - unit, v) if negative else Enclosure(v, v + unit)
     raise ContractError(f"unknown uncertainty basis {basis!r}")
 
 
@@ -601,9 +617,12 @@ def overlaps(a: Enclosure, b: Enclosure) -> bool:
 
 
 def literature_claim(objective: str, score: Enclosure, baseline: dict | None, delta: Fraction,
-                     confirmed: bool) -> str:
+                     confirmed: bool, reference_current: bool = True) -> str:
     """RULES 5.5. `confirmed` is True when a literature-confirmed decision exists
-    for the submission. A discrepancy blocks the claim even with a decision."""
+    for the submission. A discrepancy blocks the claim even with a decision. While
+    the recomputed reference is not current (stale or unverified) no claim is made."""
+    if not reference_current:
+        return "none"
     if not baseline or not baseline.get("published") or not baseline.get("recomputed"):
         return "below-literature" if confirmed else "none"
     pub = published_interval(baseline["published"], objective)
@@ -617,14 +636,28 @@ def literature_claim(objective: str, score: Enclosure, baseline: dict | None, de
     return "eligible-pending-review"
 
 
-def reference_state(baseline: dict | None, current_spec: str) -> tuple[Enclosure | None, str]:
-    """RULES 5.4.2. The recomputed reference anchors the replay only if it was
-    produced under the instance's current spec_id."""
+def reference_state(baseline: dict | None, current_spec: str,
+                    reference_records: list[dict] | None = None) -> tuple[Enclosure | None, str]:
+    """RULES 5.3/5.4.2. The recomputed reference anchors the replay only if it was
+    produced under the instance's current spec_id AND a `reference` record on the
+    records branch backs it (same spec, run_id, configuration hash and enclosure).
+    `reference_records` are the instance's reference record dicts; None skips the
+    backing check (unit use only)."""
     if not baseline or not baseline.get("recomputed"):
         return None, "none"
     rec = baseline["recomputed"]
     if rec.get("spec_id") != current_spec:
         return None, "stale"
+    if reference_records is not None:
+        ok = any(r.get("run", {}).get("kind") == "reference"
+                 and r.get("spec", {}).get("spec_id") == current_spec
+                 and r.get("run", {}).get("run_id") == rec.get("run_id")
+                 and (r.get("reference") or {}).get("config_sha256") == rec.get("config_sha256")
+                 and r.get("result", {}).get("outcome") == "accepted"
+                 and r.get("result", {}).get("score") == {"lo": rec["lo"], "hi": rec["hi"]}
+                 for r in reference_records)
+        if not ok:
+            return None, "unverified"
     return Enclosure.of(rec), "current"
 
 
@@ -637,12 +670,12 @@ class Result:
     pr: int | None
     score: Enclosure | None
     meta: dict | None = None
+    path: str = ""
 
 
 def priority_key(r: Result) -> tuple:
     """RULES 5.4.1: first_seen, then PR number (no PR last), then sha256, then path."""
-    return (r.first_seen, r.pr if r.pr is not None else 10 ** 12, r.submission_sha256,
-            (r.meta or {}).get("path", ""))
+    return (r.first_seen, r.pr if r.pr is not None else 10 ** 12, r.submission_sha256, r.path)
 
 
 def first_wins(results: Iterable[Result]) -> tuple[list[Result], Result | None]:
@@ -659,33 +692,53 @@ def run_order(run_id: str) -> tuple[int, int]:
     return int(m.group(1)), int(m.group(2))
 
 
-def reconcile(evaluations: list[dict], current_spec: str) -> dict:
-    """RULES 4. From one submission's evaluations (record-file dicts), under the
-    current spec: the deciding evaluation is the earliest decisive (accepted or
-    rejected) `record`/`reverify` one by run order; later evaluations never replace
-    it. A later decisive evaluation of any kind that disagrees (other outcome, or an
-    accepted enclosure disjoint from the deciding one) flags `contradicted`."""
-    cur = [e for e in evaluations if e["spec_id"] == current_spec]
-    cur.sort(key=lambda e: run_order(e["run"]["run_id"]))
-    deciding = next((e for e in cur if e["kind"] in ("record", "reverify")
-                     and e["outcome"] in ("accepted", "rejected")), None)
+def _flat(e: dict) -> dict:
+    """A record file (record.schema.json) as the fields reconcile needs."""
+    return {"spec_id": e["spec"]["spec_id"], "kind": e["run"]["kind"], "run_id": e["run"]["run_id"],
+            "outcome": e["result"]["outcome"], "score": e["result"].get("score"), "record": e}
+
+
+def reconcile(records: list[dict], current_spec: str) -> dict:
+    """RULES 4, over one result's record files (record.schema.json dicts).
+
+    Under the current spec, by run order: the result is in effect once it has an
+    `accepted` evaluation of kind record or reverify (PRD); the deciding evaluation
+    is the earliest such one and supplies the score. Without one, the earliest
+    decisive `rejected` record/reverify makes it rejected; with only error or
+    inconclusive record/reverify runs it is record-failed; with none, `none`.
+    Any decisive disagreement among current-spec evaluations (accepted vs rejected,
+    or accepted enclosures that do not overlap) flags `contradicted`; otherwise a
+    later audit ending error or inconclusive flags audit-error / audit-inconclusive."""
+    cur = sorted((_flat(e) for e in records if e["spec"]["spec_id"] == current_spec),
+                 key=lambda f: run_order(f["run_id"]))
+    rv = [f for f in cur if f["kind"] in ("record", "reverify")]
+    accepted = [f for f in rv if f["outcome"] == "accepted"]
+    rejected = [f for f in rv if f["outcome"] == "rejected"]
+    if accepted:
+        deciding, state = accepted[0], "in-effect"
+    elif rejected:
+        deciding, state = rejected[0], "rejected"
+    elif rv:
+        deciding, state = None, "record-failed"
+    else:
+        deciding, state = None, "none"
+    decisive = [f for f in cur if f["outcome"] in ("accepted", "rejected")]
     flag = None
-    if deciding is not None:
-        d_score = Enclosure.of(deciding["score"]) if deciding.get("score") else None
-        for e in cur:
-            if e is deciding or e["outcome"] not in ("accepted", "rejected"):
-                continue
-            if e["outcome"] != deciding["outcome"]:
-                flag = "contradicted"
-            elif e["outcome"] == "accepted" and d_score and e.get("score") and \
-                    not overlaps(d_score, Enclosure.of(e["score"])):
-                flag = "contradicted"
+    if len({f["outcome"] for f in decisive}) > 1:
+        flag = "contradicted"
+    acc_scores = [Enclosure.of(f["score"]) for f in decisive if f["outcome"] == "accepted" and f["score"]]
+    if flag is None and acc_scores:
+        for x in acc_scores:
+            for y in acc_scores:
+                if not overlaps(x, y):
+                    flag = "contradicted"
     if flag is None:
-        later_audits = [e for e in cur if e["kind"] == "audit" and e["outcome"] in ("error", "inconclusive")]
-        if later_audits:
-            flag = "audit-error" if later_audits[-1]["outcome"] == "error" else "audit-inconclusive"
-    failed = [e for e in cur if e["kind"] in ("record", "reverify") and e["outcome"] in ("error", "inconclusive")]
-    return {"deciding": deciding, "audit_flag": flag, "failed_attempts": len(failed) if deciding is None else 0}
+        audits = [f for f in cur if f["kind"] == "audit" and f["outcome"] in ("error", "inconclusive")]
+        if audits and deciding is not None:
+            flag = "audit-error" if audits[-1]["outcome"] == "error" else "audit-inconclusive"
+    failed = [f for f in rv if f["outcome"] in ("error", "inconclusive")]
+    return {"deciding": deciding["record"] if deciding else None, "state": state, "audit_flag": flag,
+            "failed_attempts": len(failed) if state in ("record-failed", "none") else 0}
 
 
 @dataclass
@@ -696,7 +749,7 @@ class ReplayStep:
 
 
 def replay(objective: str, results: Iterable[Result], reference: Enclosure | None,
-           delta: Fraction) -> tuple[list[ReplayStep], Result | None]:
+           delta: Fraction, reference_state: str = "current") -> tuple[list[ReplayStep], Result | None]:
     """RULES 5.4. A result sets a record iff it beats, by the certified margin,
     the best bound among the reference and EVERY earlier valid result (whether or
     not that earlier result set a record). Returns (history, holder); holder is
@@ -704,6 +757,13 @@ def replay(objective: str, results: Iterable[Result], reference: Enclosure | Non
     if objective not in ("minimize", "maximize"):
         raise ContractError(f"objective {objective!r} has no ordering")
     ordered = sorted(results, key=priority_key)
+    if reference_state in ("stale", "unverified"):
+        # RULES 5.4.2: while the reference is pending re-verification no result sets a record
+        return [ReplayStep(r, False, None) for r in ordered], None
+    if reference_state not in ("current", "none"):
+        raise ContractError(f"unknown reference state {reference_state!r}")
+    if reference_state == "none" and reference is not None:
+        raise ContractError("reference given with state 'none'")
     steps: list[ReplayStep] = []
     bound: Fraction | None = None      # min lo (minimize) / max hi (maximize) seen so far
     best: Enclosure | None = None
@@ -745,8 +805,10 @@ def replay(objective: str, results: Iterable[Result], reference: Enclosure | Non
 
 
 RUNNER_FILES = {
-    RUNNER_NUMERIC: ("tools/judge_numeric.py", "tools/oppcore.py", "contracts/schemas/solution.schema.json"),
-    RUNNER_LEAN: ("tools/judge_lean.py", "tools/oppcore.py", "contracts/schemas/solution.schema.json"),
+    RUNNER_NUMERIC: ("tools/judge_numeric.py", "tools/oppcore.py", "contracts/schemas/solution.schema.json",
+                     "contracts/schemas/defs.schema.json", "contracts/schemas/judge-output.schema.json"),
+    RUNNER_LEAN: ("tools/judge_lean.py", "tools/oppcore.py", "contracts/schemas/solution.schema.json",
+                  "contracts/schemas/defs.schema.json", "contracts/schemas/judge-output.schema.json"),
 }
 
 
@@ -785,14 +847,19 @@ class Route:
     solution: dict | None = None    # parsed solution path fields
 
 
+ROOT_DOT_ENTRIES = (".github", ".claude", ".gitignore", ".gitattributes", ".python-version")
+
+
 def _hygienic(path: str, policy: dict) -> bool:
     if len(path.encode("utf-8")) > policy["limits"]["max_path_bytes"]:
         return False
     if not path.isascii() or "\\" in path or path.startswith("/"):
         return False
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in path):
+        return False
     parts = path.split("/")
-    if parts[0] == ".github" and len(parts) > 1:
-        parts = parts[1:]          # the one allowed dot-directory, at the root only
+    if parts[0] in ROOT_DOT_ENTRIES:
+        parts = parts[1:] or ["root-file"]   # the allowed dot entries, at the root only
     return all(p and p not in (".", "..") and not p.startswith(".") for p in parts)
 
 
@@ -877,14 +944,28 @@ def solution_name_ok(path: str, data: bytes) -> bool:
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 
 
-def record_path(problem_id: str, submission_sha: str, spec: str, run_id: str) -> str:
+def record_path(problem_id: str, submission_sha: str, spec: str, run_id: str, solution_path: str) -> str:
+    """RULES 3.2: records/<family>/<instance>/<submission hex>/<spec hex>.<run_id>.<p12>.json,
+    where p12 is the first 12 hex of sha256(solution path), so two paths with the same bytes
+    judged in one run never collide."""
     parts = problem_id.split("/")
     if len(parts) != 2 or not all(_ID.fullmatch(x) for x in parts):
         raise ContractError(f"bad problem id {problem_id[:80]!r}")
     family, inst = parts
     if not re.fullmatch(r"gh-[0-9]{1,20}-[0-9]{1,6}", run_id):
         raise ContractError(f"bad run_id {run_id!r}")
-    return f"records/{family}/{inst}/{bare_hex(submission_sha)}/{bare_hex(spec)}.{run_id}.json"
+    p12 = sha256_hex(solution_path.encode("utf-8"))[:12]
+    return f"records/{family}/{inst}/{bare_hex(submission_sha)}/{bare_hex(spec)}.{run_id}.{p12}.json"
+
+
+def reference_record_path(problem_id: str, spec: str, run_id: str) -> str:
+    """RULES 3.2: records/<family>/<instance>/reference/<spec hex>.<run_id>.json"""
+    parts = problem_id.split("/")
+    if len(parts) != 2 or not all(_ID.fullmatch(x) for x in parts):
+        raise ContractError(f"bad problem id {problem_id[:80]!r}")
+    if not re.fullmatch(r"gh-[0-9]{1,20}-[0-9]{1,6}", run_id):
+        raise ContractError(f"bad run_id {run_id!r}")
+    return f"records/{parts[0]}/{parts[1]}/reference/{bare_hex(spec)}.{run_id}.json"
 
 
 def manifest_path(spec: str) -> str:
@@ -902,8 +983,8 @@ def problem_group(prob: dict, instance_kind: str | None = None) -> str:
 LEAN_HEADER = re.compile(
     r"\A/- open-physics-problems\n"
     r"problem: (?P<family>[a-z0-9][a-z0-9-]{0,62})@(?P<version>[1-9][0-9]{0,3})\n"
-    r"agent: (?P<agent>(?:(?!-/)[\x20-\x7e]){1,100})\n"
-    r"model: (?P<model>(?:(?!-/)[\x20-\x7e]){1,100})\n"
+    r"agent: (?P<agent>(?:(?!-/|/-)[\x20-\x7e]){1,100})\n"
+    r"model: (?P<model>(?:(?!-/|/-)[\x20-\x7e]){1,100})\n"
     r"human_role: (?P<human_role>none|prompt-only|guided|co-author)\n"
     r"derived_from: (?P<derived_from>none|[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}/[0-9a-f]{64}"
     r"|literature:[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62})\n"

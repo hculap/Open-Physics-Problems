@@ -24,7 +24,9 @@ Rules (brief section 6 W6, plus the PRD and DECISIONS rules a static scan can se
   R10 a pull_request-triggered workflow saves no cache: `astral-sh/setup-uv` sets `enable-cache: false`,
       and `actions/cache` (save) is not used (only `actions/cache/restore`).
   R11 a job that executes submission code (R5) neither saves nor restores any cache, whatever its
-      trigger: no `actions/cache*`, and `astral-sh/setup-uv` sets `enable-cache: false` (RULES 12).
+      trigger: it uses only actions/checkout, actions/upload-artifact, actions/download-artifact and
+      astral-sh/setup-uv, the last with `enable-cache: false` (RULES 12). Any other action (for
+      example setup-python with `cache:`, or lean-action, which caches .lake by default) is a violation.
 """
 from __future__ import annotations
 
@@ -44,6 +46,7 @@ EXEC_RE = re.compile(r"judge_numeric|judge_lean|lake\s|lake$|lean\s|verifier\.py
 AUTO_MERGE_RE = re.compile(r"merge\s+[^\n]*--auto\b|enablePullRequestAutoMerge|auto-merge|automerge", re.I)
 COMPARATOR_RE = re.compile(r"lake\s+comparator\b([^\n]*)")
 ALLOWED_RUNNER = "ubuntu-24.04"
+EXEC_ALLOWED_ACTIONS = ("actions/checkout", "actions/upload-artifact", "actions/download-artifact", "astral-sh/setup-uv")
 
 
 @dataclass(frozen=True)
@@ -175,8 +178,9 @@ def scan_text(text: str, name: str) -> list[Violation]:
                 v.append(Violation(name, jid, "R5", "reusable call passes `secrets: inherit` from a submission-executing context"))
             for st in _steps(job):
                 u = str(st.get("uses", ""))
-                if u.startswith("actions/cache"):
-                    v.append(Violation(name, jid, "R11", "a job that executes submission code must not use a cache"))
+                base = u.split("@", 1)[0]
+                if u and not u.startswith("./") and base not in EXEC_ALLOWED_ACTIONS:
+                    v.append(Violation(name, jid, "R11", f"action {base} is not allowed in a job that executes submission code"))
                 if u.startswith("astral-sh/setup-uv@") and \
                         str((st.get("with") or {}).get("enable-cache", "")).lower() != "false":
                     v.append(Violation(name, jid, "R11", "setup-uv in a submission-executing job needs `enable-cache: false`"))

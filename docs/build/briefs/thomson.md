@@ -17,9 +17,9 @@ Build the Thomson family's problem files around the verifier the numeric-judge s
    - The published value comes from the source the PRD names, fetched now with WebFetch or the web-fetch agent: URL, retrieval date, decimals as printed, and the uncertainty basis RULES 5.3 dictates, with the matching half_width.
    - Add a quote of the table row.
    - Never type a value from memory. If a value cannot be fetched, leave that size out and say so.
-3. **Baselines: recomputed.**
-   - `tools/dev/baselines.py --recompute` downloads the source configuration into a git-ignored cache (`.opp/`). Never commit coordinate files: their reuse terms are open, per human gate 5.
-   - It runs the verifier and writes `recomputed` with the current spec_id, `config_sha256` and `redistributed: false`.
-   - If the verifier is not on main yet, write `recomputed: null` and report it.
+3. **Baselines: reference configuration and recomputed** (RULES 5.3, DECISIONS D-021).
+   - Set `reference_config` from the fetched source: the https URL of the configuration file, its sha256, its format, `redistributed: false` and `path: null`. Never commit coordinate files: their reuse terms are open (human gate 5).
+   - `tools/dev/baselines.py --recompute` downloads each configuration into a git-ignored cache (`.opp/`), checks the hash and runs the verifier locally. This is a diagnostic only: it prints the enclosure and the spec_id and writes nothing into baselines.
+   - `recomputed` stays `null`. It is filled only by copying a `reference` record that the `record` workflow's reference job writes on `records`, and the lead does that in Phase 6. Report the diagnostic enclosures in your summary.
 4. **Re-fetch.** `tools/dev/baselines.py --verify` re-fetches every published value and checks it matches. It exits non-zero on any mismatch or fetch failure. This is check N8: mark its test N8, and give it a cached-response mode only for unit tests.
 5. **Statement.** `statement.md` gives the PRD's statement of the problem, the scoring, the size limits and the claims a result can make. Every reference is a fetched source.
