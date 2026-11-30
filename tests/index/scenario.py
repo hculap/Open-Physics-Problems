@@ -359,8 +359,8 @@ class Out:
     def credit(self, login: str) -> dict:
         """The person's non-zero counts other than the D-031 origin split (`originals` and
         `improvements` count the in-effect results that set a record on a minimize or maximize
-        instance and every in-effect result on any other ranked instance, D-047): {} when nothing is
-        credited."""
+        instance, D-047, and the first-wins holder on any other ranked instance, on the formal track
+        only once the statement is reviewed, RULES 5.7): {} when nothing is credited."""
         p = self.person(login) or {}
         return {k: p[k] for k in CREDIT_KEYS if p.get(k)}
 

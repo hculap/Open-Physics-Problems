@@ -1,11 +1,13 @@
 """Original discovery and later improvement are counted separately (DECISIONS D-031 as amended by
-D-039 (a) and D-047, CONF-09).
+D-039 (a) and D-047, CONF-09, CONF3-01).
 
 Each person row carries `originals` and `improvements`. A result is an original only when its
 `derived_from` is none, after any `derivative` decision; every declared derivation is an
 improvement: a merged result, `literature:<family>/<instance>`, or a hash with no file on main.
 Only in-effect results on ranked instances count, and a byte copy (RULES 2.1) is neither (D-033).
-On a minimize or maximize instance only a result that set a record counts (D-047).
+On a minimize or maximize instance only a result that set a record counts (D-047). On a satisfy,
+theorem or formalize instance only the first correct result counts (RULES 5.7), and on the formal
+track only once the statement is reviewed (PRD L252).
 All numbers are synthetic pipeline values (tests/index/scenario.py).
 """
 from __future__ import annotations
@@ -102,14 +104,21 @@ def test_a_derivative_decision_turns_an_original_into_an_improvement(sc):
 
 @pytest.mark.req("R-C-148", "R-D-265")
 def test_formal_results_are_split_the_same_way(sc):
+    """On a reviewed formal instance the proof that holds the credit is split by derived_from like
+    any counted result; a later proof of the same statement is valid and counts in no ranking
+    (RULES 5.7, CONF3-01)."""
     sc.family("lean", track="formal", kind="formalize", objective="satisfy", review="reviewed")
+    sc.family("leanb", track="formal", kind="formalize", objective="satisfy", review="reviewed")
     first = sc.solution("lean/v1", "leo", "l")
     sc.record(first, None, run="gh-10-1", first_seen="2026-11-01T00:00:00Z", pr=1)
     later = sc.solution("lean/v1", "mia", "m", derived_from=_ref(first))
     sc.record(later, None, run="gh-11-1", first_seen="2026-11-02T00:00:00Z", pr=2)
+    built_on = sc.solution("leanb/v1", "max", "x", derived_from=_ref(first))   # first proof of leanb
+    sc.record(built_on, None, run="gh-12-1", first_seen="2026-11-03T00:00:00Z", pr=3)
     out = sc.build()
-    assert (_origin(out, "leo"), _origin(out, "mia")) == ((1, 0), (0, 1))
-    assert out.person("leo")["formalized"] == 1 and out.person("mia")["formalized"] == 0
+    assert (_origin(out, "leo"), _origin(out, "max")) == ((1, 0), (0, 1))
+    assert out.result(later)["in_effect"] and out.person("mia") is None
+    assert out.person("leo")["formalized"] == 1 and out.person("max")["formalized"] == 1
 
 
 @pytest.mark.req("R-C-148")
@@ -216,7 +225,8 @@ def test_on_a_record_instance_only_a_result_that_set_a_record_counts_as_original
     """D-047 (amends D-039 a): on a minimize or maximize instance a result counts as an original or
     an improvement only if it set a record in the priority-order replay. A baseline reproduction is
     valid, sets no record and counts in no ranking, whatever its `derived_from` says, but it stays on
-    the instance and in the recent results. On a satisfy instance every in-effect result counts."""
+    the instance and in the recent results. On a satisfy instance only the first correct result
+    counts (RULES 5.7, CONF3-01)."""
     sc.family("fam", min_improvement="0.01")
     sc.baseline(PID, published="100.000", recomputed=("99.9999", "100.0001"))
     reference = ("99.9999", "100.0001")
@@ -249,5 +259,125 @@ def test_on_a_record_instance_only_a_result_that_set_a_record_counts_as_original
     assert _origin(out, "ori") == (1, 0)          # a record-setting original
     assert _origin(out, "imp") == (0, 1)          # a record-setting improvement
     assert not out.result(later)["sets_record"] and out.result(later)["in_effect"]
-    assert _origin(out, "sat") == (1, 0) and _origin(out, "sue") == (0, 1)      # satisfy: every result counts
+    assert _origin(out, "sat") == (1, 0) and out.person("sue") is None      # satisfy: the first one only
     assert o.validate(out.lb, "leaderboard") == []
+
+
+# ---------------------------------------------------------------------------
+# RULES 5.7 and PRD L252 (CONF3-01): on a satisfy, theorem or formalize instance only the
+# first-wins holder can count, and on the formal track only once the statement is reviewed
+# ---------------------------------------------------------------------------
+
+@pytest.mark.req("R-C-149", "R-A-188")
+def test_on_a_satisfy_instance_only_the_first_correct_result_counts(sc):
+    """RULES 5.7: for a construction the first correct submission by the 5.4 key holds the credit;
+    a later valid result, independent of it, counts in no ranking. The holder is the first by
+    priority (first_seen), not the first recorded."""
+    sc.family("obj", kind="object", objective="satisfy")
+    pid = "obj/n-0001"
+    ben = _rec(sc, sc.solution(pid, "ben", "b"), "gh-10-1", None, "2026-11-02T00:00:00Z", 2)
+    ann = _rec(sc, sc.solution(pid, "ann", "a"), "gh-11-1", None, "2026-11-01T00:00:00Z", 1)
+    out = sc.build()
+    assert out.result(ann)["holds_record"] and not out.result(ben)["holds_record"]
+    assert out.result(ben)["in_effect"] and out.result(ben)["claims"]["valid"]
+    assert out.result(ann)["derived_from"] is None and out.result(ben)["derived_from"] is None
+    assert _origin(out, "ann") == (1, 0)
+    assert out.person("ben") is None                  # valid, and counted in no ranking (not even as 0/0)
+
+
+@pytest.mark.req("R-C-149", "R-A-188")
+@pytest.mark.parametrize("kind", ["formalize", "theorem"])
+def test_a_proof_counts_only_once_the_statement_is_reviewed_and_then_only_the_first(sc, kind):
+    """PRD L252: a proof of a provisional statement is recorded as valid, and credit starts when the
+    statement is `reviewed`. RULES 5.7: then the first correct proof holds it, and a later one is
+    valid and counted in no ranking."""
+    sc.family("lean", track="formal", kind=kind, objective="satisfy", review="provisional")
+    leo = sc.solution("lean/v1", "leo", "l")
+    sc.record(leo, None, run="gh-10-1", first_seen="2026-11-01T00:00:00Z", pr=1)
+    mia = sc.solution("lean/v1", "mia", "m")
+    sc.record(mia, None, run="gh-11-1", first_seen="2026-11-02T00:00:00Z", pr=2)
+    out = sc.build()
+    for sol in (leo, mia):
+        assert out.result(sol)["in_effect"], sol.login
+        assert out.result(sol)["claims"]["formalized"] == "valid-provisional-statement", sol.login
+    assert out.result(leo)["holds_record"]
+    assert out.person("leo") is None and out.person("mia") is None      # provisional: nobody counts
+    sc.set_family("lean", statement={"version": 1, "review": "reviewed"})
+    out = sc.build()
+    assert out.result(leo)["claims"]["formalized"] == "formalized" and out.result(leo)["holds_record"]
+    assert out.result(mia)["in_effect"] and not out.result(mia)["holds_record"]
+    assert _origin(out, "leo") == (1, 0)
+    assert out.person("mia") is None                                    # later and valid: no ranking
+
+
+@pytest.mark.req("R-C-149", "R-A-188")
+def test_a_later_result_declaring_a_derivation_counts_in_no_ranking_on_a_first_wins_instance(sc):
+    """On a satisfy or formal instance there is no record to improve on: a later valid result is
+    neither an original nor an improvement, whatever its derived_from declares (RULES 5.7)."""
+    sc.family("obj", kind="object", objective="satisfy")
+    pid = "obj/n-0001"
+    ann = _rec(sc, sc.solution(pid, "ann", "a"), "gh-10-1", None, "2026-11-01T00:00:00Z", 1)
+    ben = _rec(sc, sc.solution(pid, "ben", "b", derived_from=_ref(ann)), "gh-11-1", None,
+               "2026-11-02T00:00:00Z", 2)
+    sc.family("lean", track="formal", kind="formalize", objective="satisfy", review="reviewed")
+    leo = sc.solution("lean/v1", "leo", "l")
+    sc.record(leo, None, run="gh-12-1", first_seen="2026-11-01T00:00:00Z", pr=3)
+    mia = sc.solution("lean/v1", "mia", "m", derived_from=_ref(leo))
+    sc.record(mia, None, run="gh-13-1", first_seen="2026-11-02T00:00:00Z", pr=4)
+    out = sc.build()
+    assert out.result(ben)["derived_from"] == _ref(ann) and out.result(ben)["in_effect"]
+    assert out.result(mia)["derived_from"] == _ref(leo) and out.result(mia)["in_effect"]
+    assert _origin(out, "ann") == (1, 0) and out.person("ben") is None
+    assert _origin(out, "leo") == (1, 0) and out.person("mia") is None
+
+
+@pytest.mark.req("R-C-148", "R-C-149", "R-A-188")
+@pytest.mark.parametrize("switch", [False, True])
+def test_the_rule_on_leaderboard_json_gives_the_index_counts(sc, switch):
+    """CONF3-02: build_site labels each result with `build_index.origin` over leaderboard.json and
+    problem.yaml. Over every case that call yields exactly the people counts of the same build, so
+    a page cannot show an origin the leaderboard does not count."""
+    sc.family("fam", min_improvement="1", instances=("n-0001", "n-0002"))
+    sc.set_instance("fam/n-0002", kind="warmup")
+    for pid in ("fam/n-0001", "fam/n-0002"):
+        sc.baseline(pid, recomputed=("100", "100"))
+    ann = _rec(sc, sc.solution(PID, "ann", "a"), "gh-10-1", ("90", "90"))
+    _rec(sc, sc.solution(PID, "ben", "b", derived_from=_ref(ann)), "gh-11-1", ("80", "80"), "2026-11-02T00:00:00Z", 2)
+    _rec(sc, sc.solution(PID, "rep", "r"), "gh-12-1", ("100", "100"), "2026-11-03T00:00:00Z", 3)   # no record
+    _rec(sc, sc.copy(ann, "cal"), "gh-13-1", ("90", "90"), "2026-11-04T00:00:00Z", 4)
+    sc.record(sc.solution(PID, "rex", "x"), None, run="gh-14-1", outcome="rejected")
+    rob = _rec(sc, sc.solution(PID, "rob", "o"), "gh-15-1", ("70", "70"), "2026-11-05T00:00:00Z", 5)
+    sc.decision(PID, rob.sha, "revocation", reason="Invalid object (index test).")
+    _rec(sc, sc.solution("fam/n-0002", "wu", "w"), "gh-16-1")
+    sc.family("obj", kind="object", objective="satisfy")
+    sat = _rec(sc, sc.solution("obj/n-0001", "sat", "s"), "gh-17-1", None, "2026-11-01T00:00:00Z", 6)
+    _rec(sc, sc.solution("obj/n-0001", "sue", "u", derived_from=_ref(sat)), "gh-18-1", None, "2026-11-02T00:00:00Z", 7)
+    sc.family("lean", track="formal", kind="formalize", objective="satisfy", review="provisional")
+    sc.record(sc.solution("lean/v1", "leo", "l"), None, run="gh-19-1", pr=8)
+    sc.family("leanr", track="formal", kind="theorem", objective="satisfy", review="reviewed")
+    sc.record(sc.solution("leanr/v1", "lia", "i"), None, run="gh-20-1", first_seen="2026-11-01T00:00:00Z", pr=9)
+    sc.record(sc.solution("leanr/v1", "lio", "j"), None, run="gh-21-1", first_seen="2026-11-02T00:00:00Z", pr=10)
+    sc.family("selftest", selftest=True, state="draft", min_improvement="1")
+    sc.baseline("selftest/n-0001", recomputed=("100", "100"))
+    _rec(sc, sc.solution("selftest/n-0001", "sam", "t"), "gh-22-1")
+    out = sc.build(include_selftest=switch)
+    sums: dict[str, dict[str, int]] = {}
+    reasons = set()
+    for inst in out.lb["instances"]:
+        ranked = (switch or not inst.get("selftest")) and inst["kind"] != "warmup"
+        facts = build_index.origin_facts(sc.probs[inst["family"]], inst["kind"], ranked)
+        for r in inst["results"]:
+            kind = build_index.origin(in_effect=r["in_effect"], duplicate_of=r["duplicate_of"],
+                                      sets_record=r["sets_record"], holds_record=r["holds_record"],
+                                      derived_from=r["derived_from"], **facts)
+            if kind in build_index.COUNTED:
+                row = sums.setdefault(r["login"], {"originals": 0, "improvements": 0})
+                row[kind + "s"] += 1
+            else:
+                reasons.add(kind)
+    assert sums == {p["login"]: {"originals": p["originals"], "improvements": p["improvements"]}
+                    for p in out.lb["people"] if p["originals"] or p["improvements"]}
+    assert sums == {"ann": {"originals": 1, "improvements": 0}, "ben": {"originals": 0, "improvements": 1},
+                    "sat": {"originals": 1, "improvements": 0}, "lia": {"originals": 1, "improvements": 0},
+                    **({"sam": {"originals": 1, "improvements": 0}} if switch else {})}
+    assert reasons == set(build_index.UNCOUNTED) - ({"self-test"} if switch else set())
