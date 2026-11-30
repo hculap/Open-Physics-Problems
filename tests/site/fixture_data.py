@@ -144,7 +144,9 @@ FORMAL_ENV = {
     "formal/lean-toolchain": b"leanprover/lean4:v0.0.0-site-fixture\n",
     "formal/lake-manifest.json": b'{"packages": [], "version": "site-fixture"}\n',
     "formal/lakefile.toml": b'name = "site-fixture"\n',
-    "formal/comparator.json": b'{"fixture": true}\n',
+    # a theorem-holes-only template: the bundle builds each family's configuration from it (D-039(f))
+    "formal/comparator.json": b'{"challenge_module": "Challenge", "solution_module": "Solution", '
+                              b'"theorem_names": ["SiteFixture.template"], "permitted_axioms": []}\n',
 }
 
 
