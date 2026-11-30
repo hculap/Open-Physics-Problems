@@ -12,6 +12,7 @@ The test reads the real history, so it needs a full clone; a shallow clone fails
 """
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -86,6 +87,108 @@ def test_the_order_check_is_not_vacuous():
     for path in EVIDENCE.values():
         evidence = first_add(path)
         assert evidence != oldest and not is_ancestor(oldest, evidence), path
+
+
+# ---------------------------------------------------------------------------
+# The contract freeze (R-A-11, R-E-01, R-E-162)
+# ---------------------------------------------------------------------------
+
+# The Phase 2 exit: the last main commit before the first Phase 4 slice root. The index, Thomson,
+# cli and site slices all branch from it (their merges 22e04b6, 9cc19e4, bc5d0f6 and 4f05b43). The
+# Phase 3 hard-path merges (numeric judge 8fdd345, Step 0 fixtures b02bcb9) are its ancestors.
+FREEZE = "3a8773fa598c5b9b986e6a7c5a7fb7212d7b163e"
+FIRST_SLICE_MERGES = ("22e04b6", "9cc19e4", "bc5d0f6", "4f05b43")
+
+# Every commit after the freeze that changed contracts/, with the DECISIONS entries that amend the
+# contracts by it. A new contract change fails this test until it names its D entry here.
+# D-036 is the entry the lead writes for the contracts-followup amendments; it also has to cover
+# 7b225b7, which no entry names (RULES 3.3 `instance.yaml` path null and the RULES 7 index rules).
+AMENDED_BY = {
+    "fb1905f9b95bffe18a739e4c2fb79430d05c9c03": ("D-023", "D-024"),   # named in D-024
+    "7b225b77e2039e435ce8a2e64577a4b8d93978e4": ("D-036",),           # index contract questions
+    "1bdc2ebb628691a5a398d92a78e1e76c379f2189": ("D-024",),           # named in D-024
+    "18e854fe25cca5807372e0481f814c473d07c316": ("D-024",),           # "the P2R4 fix commit"
+    "e519fa0f442ad1b594eb53d8c18e40c850a6048d": ("D-024",),           # the Lean runner's first pin
+    "499c9b686976aebda8f572b4b0ad5335d646884e": ("D-024", "D-030"),   # wave-2 answers, RecursionError
+    "ed0140b4f586e86ebef1e898dabf46687f9c37ef": ("D-024", "D-030"),   # deep YAML (runners.json)
+    "1c9e0535452e1476de5b0a20ef8cf4f75a6acdd1": ("D-033",),
+    "61ca83c1ef1725358e1ce7dbb827f2cede66e5ba": ("D-030",),           # catalog/README.md as platform
+    "b68db5d65fd9045a92267492f49b409d26213535": ("D-030",),           # formal docs as platform, per D-030
+    "817230f59fb3a7697a30eda2a1a8d4ebbe199370": ("D-036",),           # contracts-followup: problem.yaml
+    "09a01a7a06dc06cc31f25ab9043b47968c1f693a": ("D-036",),           # contracts-followup: record
+    "61507c9a0b557478b648284e039ce84bb0c137e4": ("D-036",),           # contracts-followup: decisions
+}
+
+
+def _full_history() -> None:
+    if git("rev-parse", "--is-shallow-repository").strip() != "false":
+        pytest.fail("a shallow clone cannot show the commit order; fetch the full history")
+    if git("cat-file", "-t", FREEZE).strip() != "commit":
+        pytest.fail(f"the freeze commit {FREEZE[:12]} is not in this clone")
+
+
+def branch_roots() -> dict[str, list[str]]:
+    """merge -> the first commits of the branches it merged: the commits of `M^1..M^k` none of
+    whose parents are in that set. Only merges after the freeze."""
+    roots: dict[str, list[str]] = {}
+    for m in git("rev-list", "--merges", f"{FREEZE}..HEAD").split():
+        parents = git("rev-list", "--parents", "-n", "1", m).split()[1:]
+        for p in parents[1:]:
+            own = git("rev-list", f"{parents[0]}..{p}").split()
+            ownset = set(own)
+            for c in own:
+                if not any(q in ownset for q in git("rev-list", "--parents", "-n", "1", c).split()[1:]):
+                    roots.setdefault(m, []).append(c)
+    return roots
+
+
+@pytest.mark.req("R-A-11", "R-E-01", "R-E-162")
+def test_every_slice_branched_after_the_contract_freeze():
+    _full_history()
+    roots = branch_roots()
+    assert len(roots) >= 10, "the scan must see the Phase 4 slice merges"
+    early = [f"merge {m[:8]}: branch root {c[:8]} does not descend from the freeze {FREEZE[:8]}"
+             for m, cs in roots.items() for c in cs if not is_ancestor(FREEZE, c)]
+    assert not early, "\n".join(early)
+
+
+def test_the_freeze_is_the_fork_point_of_the_first_slices():
+    """Not vacuous: the first Phase 4 slices fork exactly at the freeze, so no later main commit
+    could be named instead, and the Phase 3 hard-path merges precede it."""
+    _full_history()
+    roots = branch_roots()
+    for m in FIRST_SLICE_MERGES:
+        merge = git("rev-parse", m).strip()
+        parents = {p for c in roots[merge] for p in git("rev-list", "--parents", "-n", "1", c).split()[1:]}
+        assert parents == {FREEZE}, (m, sorted(parents))
+    for m in ("8fdd345", "b02bcb9"):
+        assert is_ancestor(m, FREEZE), m
+    # the main commit after the freeze is not an ancestor of those roots: a later freeze would fail
+    child = git("rev-list", "--first-parent", "--reverse", f"{FREEZE}..{FIRST_SLICE_MERGES[0]}").split()[0]
+    assert not any(is_ancestor(child, c) for m in FIRST_SLICE_MERGES for c in roots[git("rev-parse", m).strip()])
+
+
+def contract_commits() -> list[str]:
+    """Every non-merge commit after the freeze that changed contracts/, and every merge that made a
+    contracts/ change of its own: a hunk in its combined diff, which differs from every parent
+    (a conflict resolution or an edit inside the merge)."""
+    plain = git("log", "--full-history", "--no-merges", "--format=%H", f"{FREEZE}..HEAD", "--", "contracts/").split()
+    own = [m for m in git("rev-list", "--merges", f"{FREEZE}..HEAD").split()
+           if git("diff-tree", "--cc", "--format=", m, "--", "contracts/").strip()]
+    return plain + own
+
+
+@pytest.mark.req("R-A-11", "R-E-01", "R-E-162")
+def test_every_contract_change_after_the_freeze_names_the_decision_that_amends_it():
+    _full_history()
+    changed = contract_commits()
+    assert len(changed) >= 10, "the scan must see the known amendments"
+    unnamed = [f"{c[:12]} {git('log', '-1', '--format=%s', c).strip()[:90]}" for c in changed if c not in AMENDED_BY]
+    assert not unnamed, "contract changes after the freeze with no DECISIONS entry in AMENDED_BY:\n" + "\n".join(unnamed)
+    decisions = (REPO / "docs" / "build" / "DECISIONS.md").read_text(encoding="utf-8")
+    headings = set(re.findall(r"^## (D-\d{3})\b", decisions, re.M))
+    missing = sorted({d for c in changed for d in AMENDED_BY[c]} - headings)
+    assert not missing, f"AMENDED_BY names decisions that DECISIONS.md does not have: {missing}"
 
 
 @pytest.mark.req("R-F-99")
