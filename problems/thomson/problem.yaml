@@ -38,7 +38,7 @@ references:
 prize: null
 license: CC-BY-4.0
 issue: null
-# Proposed launch sizes (human gate 4 confirms them). Every instance is a draft. The reason on
+# Launch sizes, published as proposed on Szymon's decision (D-040; human gate 4 waived, not passed). The reason on
 # each line is the short version; README.md "Launch instances" gives the full assessment.
 instances:
   - id: n-0010              # warm-up: 45 pairs; tests a setup in seconds; small N, record most likely optimal (PRD)

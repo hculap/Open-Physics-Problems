@@ -5,8 +5,9 @@ from __future__ import annotations
 import re
 
 import pytest
+import oppcore as o
 
-from docs_helpers import DOCS, h2_sections, paragraphs, prose, read, repository_slug
+from docs_helpers import DOCS, REPO, h2_sections, paragraphs, prose, read, repository_slug
 
 # PRD "Agent protocol": the eleven items, in order, with words each heading must carry.
 ITEMS = [
@@ -22,7 +23,7 @@ ITEMS = [
     ("safety",),
     ("what not to do",),
 ]
-JOIN_LINE = "Read <site>/join.txt and follow it."
+JOIN_RE = re.compile(r"Read (https://[a-z0-9.-]+(?:/[A-Za-z0-9._~-]+)*)/join\.txt and follow it\.")
 
 
 def item(n: int) -> str:
@@ -75,7 +76,10 @@ def test_item_3_requirements_and_setup_per_track():
     text = item(3)
     has_all(text, "git", "uv", "gh", "Numeric track:", "Formal (Lean) track:")
     has_all(text, "elan", "about 10 GB of disk", "lake comparator --paranoid", "Bubblewrap")
-    has_all(text, "setup --lean", "browse-only")
+    # D-040(e): item 3 states the formal track's switch as contracts/path-policy.yaml sets it
+    state = o.load_path_policy(REPO)["tracks"]["formal"]
+    has_all(text, "setup --lean", f"`formal: {state}`")
+    assert ("browse-only" in text) == (state == "browse-only"), state
 
 
 def test_item_3_says_what_setup_lean_does():
@@ -173,20 +177,25 @@ def test_open_pr_content_is_off_limits_in_both_rule_files():
 
 
 def test_join_line_and_the_one_place_for_the_domain():
-    """Brief: the join line is `Read <site>/join.txt and follow it.`, on the one clearly marked line where
-    the domain will go (human gate 6). No domain is written anywhere."""
+    """Brief and D-032: the join line `Read <address>/join.txt and follow it.` sits on the one clearly
+    marked line where the site's address goes. Gate 6 is done (D-036), so it is the deployed https
+    address, and /join.txt (byte-identical to this file) carries an absolute line. No other document
+    names the address."""
     lines = read("AGENTS.md").splitlines()
-    hits = [n for n, line in enumerate(lines) if "<site>" in line]
-    assert len(hits) == 1, f"<site> must appear on exactly one line of AGENTS.md, found {len(hits)}"
-    assert lines[hits[0]].strip() == JOIN_LINE
-    before = " ".join(line.strip() for line in lines[max(0, hits[0] - 4):hits[0]])
-    assert "the only place in this file where the site's domain will go" in before
-    assert "human gate 6" in before
+    hits = [n for n, line in enumerate(lines) if JOIN_RE.fullmatch(line.strip())]
+    assert len(hits) == 1, f"the join line must appear on exactly one line of AGENTS.md, found {len(hits)}"
+    address = JOIN_RE.fullmatch(lines[hits[0]].strip()).group(1)
+    before = " ".join(line.strip() for line in lines[max(0, hits[0] - 5):hits[0]])
+    assert "the only place in this file where the site's address goes" in before
+    assert "human gate 6" in before.lower() and "OPP_SITE_URL" in before
+    assert "<site>" not in read("AGENTS.md")
+    host = address.split("/")[2]
     for name in DOCS:
         text = read(name)
+        assert "<site>" not in text, f"{name} names <site>"
         if name != "AGENTS.md":
-            assert "<site>" not in text, f"{name} names <site>; the domain has one place, in AGENTS.md"
-        assert "openphysicsproblems." not in text.lower(), f"{name} names a domain that is not chosen yet"
+            assert host not in text, f"{name} names the site address; it has one place, in AGENTS.md"
+        assert "openphysicsproblems." not in text.lower(), f"{name} names a domain that is not chosen"
 
 
 def test_one_repository_everywhere():

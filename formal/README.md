@@ -37,9 +37,9 @@ Two checks keep the shortlist honest:
 - `uv run pytest tests/formal` runs offline. It checks the fields, that every revision equals `lake-manifest.json` and `lakefile.toml`, the link form and its agreement with file and line, the lean slice's leads, and the link between entries and families.
 - `uv run tests/formal/check_upstream.py` fetches the pinned files from GitHub, or reads a checkout given with `--physlib <dir>`. It checks that every quote is a verbatim run of lines holding the command at the recorded line, and that every `existing` link points at a line declaring that name.
 
-## Draft families from the shortlist
+## Families from the shortlist
 
-Four entries became draft families. Each is a faithful transcription: the statement exists in Physlib at the pin, or uses only declarations that exist there.
+Four entries became families, published on Szymon's decision (D-040) without a person's read. Each is a faithful transcription: the statement exists in Physlib at the pin, or uses only declarations that exist there.
 
 | Family | Shortlist source | Statement |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Four entries became draft families. Each is a faithful transcription: the statem
 
 Every family has the same state:
 
-- `state: draft`, `statement.review: provisional`, `kind: formalize` (Known result · formalize) and `source: physlib`;
+- `state: published` with `published_by` (D-040, `read_by_person: false`), `statement.review: provisional`, `kind: formalize` (Known result · formalize) and `source: physlib`;
 - `difficulty: 3` as a placeholder, which the curator sets at review.
 
 The self-test `selftest-lean` stays the warm-up, and no new warm-up was made.
@@ -89,11 +89,11 @@ With Lake's artifact cache filled, the same five builds took 10 to 21 s each and
 
 ## Review
 
-A family stays `draft` and its statement `provisional` until people review it (PRD "Admitting a problem"):
+The four families are published under D-040 with the "Not reviewed by a person" label. A statement stays `provisional`, and a family short of `reviewed`, until people review it (PRD "Admitting a problem"):
 
 - a Lean reviewer reads the statement: assumptions, domains and definitions, that it is not vacuously true, and how it compares with the cited result;
 - a `scientific` reviewer approves the family;
 - a `problem` PR on a formal family needs both approvals (D-027);
-- a maintainer publishes it.
+- a decision file records each review (`docs/build/HANDOVER.md` section 9).
 
 Each `statement.md` ends with the points a reviewer should read for that statement.

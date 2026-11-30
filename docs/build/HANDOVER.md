@@ -1,6 +1,6 @@
 # Handover
 
-**Status: draft, written 2026-11-30.** Phase 7 rewrites the status column against the final commit and the final fresh-clone acceptance run. Every status below names its evidence. Anything without evidence says so.
+**Status: written 2026-11-30, updated after the D-040 publication went live (b29fe25).** Phase 7 re-checks the status column against the final commit and the final fresh-clone acceptance run. Every status below names its evidence. Anything without evidence says so.
 
 Read this first if you are Szymon. Your decisions so far:
 - **Hosting:** connected with your OK (Netlify, D-036).
@@ -20,13 +20,13 @@ PRD "Launch gates": a track accepts submissions once gates 1, 3, 5 and 6 hold, p
 
 | # | Gate (PRD wording, shortened) | Status | Evidence |
 | --- | --- | --- | --- |
-| 1 | An outside account completes the loop | **Not shown: launched without it (D-041).** W9 is HUMAN (brief gate 1). The fork path has not run live; the first outside PRs are watched. | W9 prints the steps; see section 2, gate 1. |
-| 2 | Every live verifier passes its tests, hostile inputs, duplicates, near-threshold; every baseline has provenance, kind and uncertainty basis | **Holds for the verifier that exists (Thomson).** No verifier is *live*: nothing is published. | N1–N8 PASS (`docs/build/evidence/N*/`). N8 re-fetched 12/12 baseline values from their sources. |
-| 3 | Fork tests: code-owner approval, stale approval dismissed, skipped/cancelled/wrong-revision judge never satisfies `verdict`, a verifier change cannot ride an earlier green, catalog and decision PRs pass on their own route | **Partly shown; fork half is HUMAN (gate 1); settings half is Phase 7 (W10).** | W2 and W4 ran live from in-repo branches (`evidence/W2`, `W4`). W3 needs the platform-route fix (E2E-01). W10 needs lock-down. |
-| 4 | The Lean judge passes Step 1 on the runner | **Holds.** The formal track stays `browse-only` until a person opens it (D-010). | W7 hosted runs 46333436457 and 46345017126, and 46350864381 with the four draft formal families (14 min of a 30 min job). |
+| 1 | An outside account completes the loop | **Not shown. Waived by Szymon for launch (D-041(b)), not passed.** W9 is HUMAN (brief gate 1). The fork path has not run live; the first outside PRs are watched. | W9 prints the steps; see section 2, gate 1. |
+| 2 | Every live verifier passes its tests, hostile inputs, duplicates, near-threshold; every baseline has provenance, kind and uncertainty basis | **Holds for the live verifier, Thomson** (published under D-040). **Its review half is waived by Szymon (D-040(a)), not passed:** no person read the verifier. | N1–N8 PASS (`docs/build/evidence/N*/`). N8 re-fetched 12/12 baseline values from their sources. Reference runs 46377103435 to 46377175080 recomputed all eight baselines; each is `current` (CONF-07). |
+| 3 | Fork tests: code-owner approval, stale approval dismissed, skipped/cancelled/wrong-revision judge never satisfies `verdict`, a verifier change cannot ride an earlier green, catalog and decision PRs pass on their own route | **Partly shown.** The in-repo half ran live. **The fork half is not shown and is waived with gate 1 (D-041(b), which names PRD gates 1 and 3), not passed.** The settings half is W10, after the Phase 7 lock-down. | W2 and W4 live from in-repo branches (`evidence/W2`, `evidence/W4`). The route fixes for E2E-01 and E2E-03 are in code; W3 is re-recorded on the final main. W10 after the lock-down. |
+| 4 | The Lean judge passes Step 1 on the runner | **Holds.** On it, Szymon opened the formal track (D-040(e)): `contracts/path-policy.yaml` says `formal: open`. | W7 hosted runs 46333436457 and 46345017126; run 46350864381 built the four formal families' challenges (prefetch 413 s, fixtures 247 s, 30 min limit). |
 | 5 | No job that executes submission code holds write or publish permission | **Holds statically and live.** | W6: 5 workflows, 0 violations. W5 judge job log: `Contents: read`, `Metadata: read`. |
 | 6 | A person has read every live verifier and every live Lean statement | **Waived by Szymon (D-040), not passed.** No person read them. Fresh reviewer agents checked them against their sources instead, and every published page carries the "Not reviewed by a person" label. | `docs/build/evidence/content-check/`. |
-| 7 | Every published entry has a source link and a "report an error" link; drafts are visibly separate | **Holds for drafts:** 0 published entries, and every draft is labelled in `/drafts/`. | S4 PASS (`evidence/S4/`). |
+| 7 | Every published entry has a source link and a "report an error" link; drafts are visibly separate | **Holds.** All 40 published pages (12 instance, 5 family, 23 catalog) carry an external source link, "Report an error" and the label. The two draft entries have no page and are listed, labelled, in `/drafts/`. | S4 (`evidence/S4/`). Live check at b29fe25: `evidence/gate7/live-pages.txt` (script `live_pages.py`, exit 0). |
 
 ## 2. Human gates (brief section 8), with exact steps
 
@@ -63,29 +63,31 @@ PRD "Launch gates": a track accepts submissions once gates 1, 3, 5 and 6 hold, p
 - CODEOWNERS cannot name a team (R-E-196); it names `@hculap`.
 - Pushes to `records` cannot be limited to the automation (R-E-202). Branch protection still forbids force-push and deletion, and only the record job holds `contents: write`.
 
-**Later, to close them:** transfer the repository to an organization (Settings → General → Transfer), name the team and the second maintainer in `.github/CODEOWNERS`, add the record automation as the only allowed pusher to `records`, and re-run step 3 with `--profile strict` (or without `--profile`). Then nobody merges their own PR alone, and W10 checks `enforce_admins` true.
+**Later, to close them:** transfer the repository to an organization (Settings → General → Transfer), name the team and the second maintainer in `.github/CODEOWNERS`, add the record automation as the only allowed pusher to `records`, and re-run step 3 with `--profile strict` (or without `--profile`). In the same PR, change the slug in `REPOSITORY` (`tools/build_index.py`, line 63) and in the `REPOSITORY:` line of `AGENTS.md` (D-029); the site reads the name from `pending.json`. Then nobody merges their own PR alone, and W10 checks `enforce_admins` true.
 
 ### Gate 3: read every live verifier and every Lean statement; move a statement to `reviewed`
 **Status:** waived for publication by Szymon (D-040), not passed. Moving a statement to `reviewed` still needs a person; until then every Lean statement stays `provisional`. The steps below are for when a reviewer exists.
 - **What to read:**
   - `problems/thomson/verifier.py`, `schema.json` and `statement.md`;
-  - the four draft formal families' `Challenge.lean` and `statement.md`:
+  - the four formal families' `Challenge.lean` and `statement.md` (published under D-040, statements `provisional`):
     - `lorentz-restricted-connected`
     - `solid-sphere-inertia-tensor`
     - `qho-hamiltonian-essentially-self-adjoint`
     - `qho-number-operators-essentially-self-adjoint`
   - `formal/SHORTLIST.yaml`, which has 35 entries. Its absence claims rest on repo-wide greps at the pin.
-- **How to approve:** each read is recorded as a decision in the format the contracts-followup slice adds, with your login and roster role, through a PR on the `decision` route. Formal families need both a `lean` and a `scientific` approval (D-027).
+- **How to approve:** each read is a decision file next to the change, with the reviewer's login and roster role, in the same PR. Section 9 gives the steps and the file formats. Formal families need both a `lean` and a `scientific` approval (D-027).
 
 ### Gate 4: catalog entries and launch Thomson sizes
-**Status:** waived by Szymon (D-040). An entry that passed the agent source check is published with `published_by` and the label. An entry that failed it stays a draft and is listed in section 6. The Thomson sizes are published as proposed.
-- **Catalog:** 25 draft entries, each with a source fetched in-session. Three report a claimed resolution: MUBs in dimension 6, Euler's 36 entangled officers, and two-copy distillability of Werner states. Read each against its source before publishing.
-- **Thomson sizes:** the launch sizes proposed in `problems/thomson/problem.yaml` are 8 instances, 6 record and 2 warm-up. Confirm them or change them through a reviewed PR.
+**Status: waived by Szymon (D-040(a)), not passed.** The 23 catalog entries that passed the agent source check are published with `published_by` and the label. The two that failed stay draft (section 6). The Thomson sizes are published as proposed: 8 instances, 6 record and 2 warm-up.
+- **Catalog, later:** read an entry against its sources. Then either move it to `reviewed` with a decision file (section 9), or correct it through a PR on the catalog route. Three entries report a claimed resolution: MUBs in dimension 6, Euler's 36 entangled officers, and two-copy distillability of Werner states. They stay `claimed-resolution`, because `resolved` is person-only.
+- **Thomson sizes, later:** change them through a PR on the problem route. A new size needs its own baseline from a fetched source.
 
 ### Gate 5: data-source permissions
-**Status:** not asked of any source. Szymon publishes on his own decision (D-040). Each source is linked and attributed on its page.
-- The Thomson baselines read the CCD table as truncated (D-026, confirm).
-- Confirm that reusing the CCD table values and the catalog sources' quoted facts is permitted. The URLs and dates are recorded in `problems/thomson/baselines/*.yaml` and `catalog/*.yaml`.
+**Status: open. No source was asked, and no decision waives this gate.** D-040 covers publishing without a person's read, not permission from the sources. Every source is linked and attributed on its page. Deciding whether to ask before or after launch is yours. Steps:
+1. **Cambridge Cluster Database (the Thomson baselines).** The values come from https://www-wales.ch.cam.ac.uk/~wales/CCD/Thomson/table.html. Write to the maintainers through the contact named on the CCD pages. Say which values the repository stores: the energies for the eight instances in `problems/thomson/baselines/*.yaml`, each with its URL and fetch date, each attributed and linked. Ask whether that reuse is permitted, and whether reading the table as truncated is right (D-026).
+2. **Physlib (the formal families, R-E-199).** The repository is https://github.com/leanprover-community/physlib. Open an issue or a discussion there. Say that four of its to-do items and doc strings, at the pinned commit `7d98388`, are posted as challenges with links back, and ask whether the maintainers agree.
+3. **Catalog sources.** Each entry states facts with its source URL and date (`catalog/*.yaml`); no text is copied. If a source objects, correct or unpublish the entry through a PR on the catalog route.
+4. Record each answer as a DECISIONS entry.
 
 ### Gate 6: domain, DNS and hosting (Netlify replaces Pages, D-001)
 **Status: done (D-036).**
@@ -112,10 +114,10 @@ Option B below stays as the steps for a replacement site.
 **Status:** no second maintainer or reviewer is named. The decision to publish was taken by Szymon (D-040).
 - **During testing (D-038):** the agent reviews solution PRs (discoveries and proofs) as the maintainer, through Szymon's account. It never reviews or publishes project content. In production, people review solution PRs.
 - **Name the people:** a second maintainer, and at least one `scientific` and one `lean` reviewer. Add them to the roster file and to CODEOWNERS through a reviewed PR.
-- **Pending on a scientific reviewer:**
-  - Copying the recomputed Thomson reference values into `problems/thomson/baselines/*.yaml`. The lead dispatches the reference chain; the copy PR is on the problem route and needs a scientific approval.
-  - Every later problem-route merge.
-- **Publishing:** only you decide to publish a family or a catalog entry, recorded as a decision (section 2, gate 3).
+- **Done without a reviewer (D-040):** the eight recomputed Thomson reference values were copied into `problems/thomson/baselines/*.yaml` at e928b2d, directly on `main`, as project content under D-040, with no scientific approval. Each equals its reference record, and each is `current` (CONF-07).
+- **Needs a person once named:** every later merge on the problem, catalog and decision routes needs the matching roster role. Formal-env PRs wait for a `lean` reviewer (D-046(5)).
+- **Publishing:** only you decide to publish a family or a catalog entry. The decision is recorded in the item's own file as `published_by` (D-040(b)); publication is not a decision kind (D-045(3)).
+- **The contracts' sign-off (R-E-05).** The PRD says the first step, the frozen contracts, needs a person. No gate on the brief's closed list covers it. Fresh reviewer agents reviewed the contracts (REVIEW.md, the `phase2` rows: every blocker closed), which does not stand in for a person. To sign off: read `contracts/RULES.md` and `contracts/schemas/`, then record your OK, or the changes you want, as a DECISIONS entry.
 
 ## 3. Deviations from the PRD
 
@@ -124,7 +126,7 @@ Every deviation has a DECISIONS entry. The ones marked **confirm** wait for Szym
 | ID | Deviation | Why |
 | --- | --- | --- |
 | D-001 (confirm) | Netlify instead of GitHub Pages | Szymon's instruction: private repo first |
-| D-002 (confirm) | Private personal repository; the organization comes later | Szymon's instruction |
+| D-002 (superseded by D-041) | Private personal repository first; the organization comes later | Szymon's instruction; D-041 makes it public on `hculap` at launch |
 | D-008 (confirm) | `first_seen` fallbacks | When no check run exists |
 | D-014 (confirm) | The record holder is the last record-setter | PRD silent on ties over time |
 | D-020, D-023 | No caches in any workflow | Stricter than the PRD (cache poisoning) |
@@ -133,7 +135,7 @@ Every deviation has a DECISIONS entry. The ones marked **confirm** wait for Szym
 | D-026 (confirm) | Thomson baselines read the CCD table as truncated | n-0010, n-0032, n-0282 |
 | D-027 | Formal families need a Lean and a scientific reviewer | — |
 | D-028 (confirm) | CLI receipt fields; the bundle download (`opp get --site`) | — |
-| D-029 | KaTeX not vendored; EinsteinArena links not built; feed format | Scope; see D-034/CONF-12 for the feed |
+| D-029 | KaTeX not vendored; EinsteinArena links not built; feed format (the note to D-029: Atom 1.0 with `tag:` ids) | Scope; CONF-12 |
 | D-030 | Workflow, Lean and catalog contract answers, including `catalog/README.md` routing as platform | — |
 | D-031 | Originals and improvements counted separately (schema extension) | PRD L643/L865 |
 | D-032 | The agent line uses `OPP_SITE_URL`; the build refuses to deploy without it | — |
@@ -148,9 +150,19 @@ Every deviation has a DECISIONS entry. The ones marked **confirm** wait for Szym
 | D-041 | Public on `hculap`; launch without the outside-account test (W9 HUMAN); single-maintainer lock-down (`enforce_admins: false`) | Szymon's instruction |
 | D-042 | Landing section 00 (the idea and how it works), text from the PRD | Szymon's request |
 | D-041 note | User-owned repository: CODEOWNERS names `@hculap`, not a team; `records` pushes are not limited to the automation (R-E-196, R-E-202) | Follows from staying on `hculap` |
+| D-043 | `reviewed_by_person` is true exactly for `state: reviewed`; the label shows only on published items with `read_by_person: false` | Label wording |
 | D-044 | Answers to the sec-fixes contract questions (version decrease refused; split problem route; RULES 2.1 wording; unpinned Chromium download accepted) | Contract questions |
+| D-045 | The contracts-followup amendments to the frozen contracts (problem fields, record score and review, decision files, `derived_from`, index rules) | Contract follow-up |
+| D-046 | The formal-env route builds the PR head's environment; `lean_project.py` pinned; formal-env PRs not merged until a `lean` reviewer exists (amendment, SR2-04) | E2E-03 |
+| e928b2d (under D-040) | The recomputed Thomson reference values went to `main` directly, without the problem route's scientific approval | Project content, D-040 |
 
-**Other known gaps, to be closed or recorded by Phase 7:**
+**Open contacts (not gates).**
+- **EinsteinArena:** ask about the shared problem format (D-013(d)). This is not a data-source permission. Its paper is https://arxiv.org/html/2606.10402.
+- **Physlib:** gate 5, step 2 (R-E-199).
+
+**Known risks and gaps:**
+- **Data-source permissions (gate 5)** are not asked; see section 2.
+- **The routes do not check `published_by`.** The guard test on `main` checks every published item's record, but a PR's route does not yet check that a new `published_by` names a roster maintainer, an existing decision and an existing agent-check file. The code-owner review is the check until then (`docs/build/handover-publish.md`, "Not done yet").
 - **Lean:** a wrong proof's judge reason is only `error: Child exited with 1`, with no Lean message. The memory cap is enforced by polling. `opp setup --lean` asks for 12 GiB, against the brief's "about 10 GB"; one measured install took 11.7 GB.
 - **Formal-env PRs are not merged until a `lean` reviewer is on the roster (D-046(5) amendment, SR2-04).** Never bypass a red `verdict` on the formal-env route, even as the single maintainer: a merged environment runs with sudo in the authoritative Lean judge.
 - **Formal-env route (E2E-03, D-046):** the route now builds the PR head's environment and runs the judge fixtures in it, in about 14 minutes per run. Each review event re-runs it. PR-named code runs in that job without a token or secret, so a green result there is evidence for the `lean` approver, never an authorization by itself. Deferred: Lean error text in the judge reason (`reason` is capped at 200 characters) and a prefetch scoped to the targeted families.
@@ -160,13 +172,13 @@ Every deviation has a DECISIONS entry. The ones marked **confirm** wait for Szym
 
 ## 4. Landing variants (gate 7, chosen: tracks, D-037)
 
-The three variants are selectable with `?bg=orbits|tracks|lensing`. The design critic, a fresh read-only subagent, ranked them in `docs/build/evidence/landing/critic.yaml`:
+The three variants are selectable with `?bg=`. The design critic, a fresh read-only subagent, ranked them in `docs/build/evidence/landing/critic.yaml`. Frame times are the p95 frame work at 1440×900 from `docs/build/evidence/landing/summary.json` (dd53069, budget passed for all three).
 
-1. **tracks: chosen by Szymon (D-037), and the critic's first choice.** A slow, sparse bubble-chamber plate with the faintest grid. It is the cheapest to run: p95 11.1 ms at 1440×900, DPR 2. Weaknesses: gravity barely visible, pair marks frequent, the mobile strip sparse.
-2. **orbits.** The strongest gravity read, but the densest; whirlpools ring the text. p95 13.4 ms.
-3. **lensing.** The most literal lensing and the best on mobile, but the heaviest grid, which reads as graph paper. p95 12.2 ms.
+1. **tracks: chosen by Szymon (D-037), and the critic's first choice.** https://open-physics-problems.netlify.app/?bg=tracks. A slow, sparse bubble-chamber plate with the faintest grid. p95 13.5 ms, p50 7.3 ms. Weaknesses: gravity barely visible; on mobile the field lives only below the counters.
+2. **lensing.** https://open-physics-problems.netlify.app/?bg=lensing. The most literal lensing; the grid reads as graph paper, and a blank disc near each core reads as a hole. p95 13.2 ms, p50 9.3 ms.
+3. **orbits.** https://open-physics-problems.netlify.app/?bg=orbits. The strongest gravity read, but the densest; whirlpools ring the text. p95 14.0 ms, p50 9.3 ms.
 
-- **Evidence:** screenshots at 390×844, 1440×900 and 1920×1080 per variant, plus recordings, under `docs/build/evidence/landing/<variant>/`. The landing-polish slice adds DPR 2 stills and recordings of 10 s or more.
+- **Screenshots and recordings, per variant `<v>`:** `docs/build/evidence/landing/<v>/{390x844,1440x900,1920x1080}.png`, the DPR 1 and DPR 2 stills `<v>/<size>-dpr{1,2}-seed1-freeze900.png`, the frame sequences `<v>/<size>-rec-00..05.png`, and the 13 s recording `<v>/1440x900.webm`.
 - **Ripples (critic D10, left for gate 7):** in `tracks` and `orbits` the field schedules no ripple on a timer (`ripple: 0` in `site/assets/field.js`). A click or a tap sends one, and so does every capture of a particle by a mass: rare in `tracks`, frequent in `orbits`. `lensing` also schedules its own about every 6.5 s. To schedule them in a variant, raise its `ripple`. The critic's re-pass (`critic.yaml`, DC2-01) notes that ripples render as a dot lattice; that is listed for a later landing round.
 - **To change the variant later:** set `DEFAULT_VARIANT` in `site/assets/field.js`, and `default:` in `critic.yaml` (the test reads it). The other two stay selectable with `?bg=`.
 
@@ -183,3 +195,143 @@ The source check is in `docs/build/evidence/content-check/` (`families.yaml`, `c
 | `catalog/kochen-specker-3d-minimum.yaml` | fail, then gaps after the fix (`catalog-recheck.yaml`) | Its verifiable-slice sentence was wrong for 24 directions. The sentence is fixed and a second reviewer found it right, but a failed item stays draft under D-040(d). | Your word that the corrected entry may be published; the lead then publishes it with the re-check's gaps, including the arXiv 2611.35799v1 lower-bound claim. |
 | `catalog/physlib-restricted-lorentz-group-connected.yaml` | fail | Every source claim checks out, but the same problem is already the Lean family `problems/lorentz-restricted-connected`. The catalog holds problems without a verifier or Lean statement. | None needed: the Lean family is the published form. |
 
+## 7. Measured numbers
+
+| What | Number | Source |
+| --- | --- | --- |
+| Lean setup, hosted runner | Bubblewrap build 25 s, Lean toolchain 32 s, trusted prefetch 132 s (self-test only) or 413 s (with the four formal families) | Runs 46345017126 and 46350864381, step timings |
+| Lean setup, local | `opp setup --lean --yes` asks for 12 GiB free; one measured install took 11.7 GB | Known gaps above |
+| Lean check | 5 fixtures through `run_lean` in 235 s and 247 s, about 50 s per file, each in a fresh project | Same runs |
+| Site build, hosted | Index and site in 2 s at b29fe25 | Record run 46399164409, "Build the index and the site" |
+| Site build, scaled | The whole S1 check, including the 2,500-record build, 34.1 s (limit 300 s) | `docs/build/evidence/S1/run.log` |
+| Page weight | Landing: 128,838 bytes over all requests, three fonts included (fixture index). Live at b29fe25: HTML 18,044 B, `site.css` 17,893 B, `field.js` 36,568 B raw; 4,981, 4,703 and 12,218 B compressed. Instance page `p/thomson/n-0282/` 19,330 B raw | `docs/build/evidence/landing/summary.json`; `curl` on the live site |
+| Frame time | p95 frame work at 1440×900: tracks 13.5 ms, lensing 13.2 ms, orbits 14.0 ms | `summary.json` |
+
+## 8. What was cut, and why
+
+| Cut | Why | Where |
+| --- | --- | --- |
+| The outside-account loop and the fork tests (W9) | No second account; launch without it | D-041(b); gate 1 |
+| An organization, a CODEOWNERS team, a push restriction on `records` | A user-owned repository cannot have them | Note to D-041; gate 2 |
+| Data-source permissions | Not asked yet | Gate 5 |
+| A person's read of the content, and the reviewers | No team; published with the label instead | D-040; gates 3, 4, 8 |
+| KaTeX vendoring, EinsteinArena links | Scope | D-029 |
+| Lean error text in the judge reason; a prefetch scoped to the targeted families | Deferred | D-046(2), D-046(3) |
+| An upstream-reachability check for formal-env revisions | Formal-env PRs wait for a `lean` reviewer instead | D-046(5) amendment |
+| Review times on the site | Needs real reviews; `tools/dev/review_times.py` measures them | R-E-167, CONF-17 |
+| Routes for a machine without Linux (WSL2, a VM, `check-pr` in a fork) | Not confirmed; AGENTS.md says not to rely on them | AGENTS.md item 3 |
+| Landing polish DC2-01 to DC2-14, ripples on a timer in `tracks` | Minor or nit; a later landing round | REVIEW.md DC2 rows; DC-06(e) |
+
+## 9. Reviewing and resolving: a person's decision (copied from `docs/build/handover-publish.md`)
+
+These need a person. Each needs a decision file next to the change, in the same PR. Steps:
+1. Read what you approve:
+   - the sources and the status, for a family or a catalog entry;
+   - for a Lean statement, the assumptions, domains and definitions against the cited result, and that
+     it is not vacuous (PRD L851).
+2. Change the value in the data file:
+   - `state: reviewed` on a family, or under `instances[]` for one instance;
+   - `statement.review: reviewed`;
+   - or, in `catalog/<entry>.yaml`, `state: reviewed` or `status: resolved`.
+
+   An earlier `published_by` block may stay. On `reviewed` it means nothing: the item counts as read by a
+   person and carries no "Not reviewed by a person" label (D-043).
+3. Append one entry to the decision file. Create the file if it does not exist. Never edit or remove
+   an earlier entry: the entries on `main` must stay an exact prefix.
+4. Every person named as `reviewer` in a new entry approves the PR's head commit, and approves again
+   after any new push.
+
+#### Before the first use
+
+1. **The roster names the people** (human gate 8). An agent never adds a person to
+   `contracts/roster.yaml`.
+2. **`decision_roles` names the new kinds:**
+
+   ```yaml
+   reviewed: scientific
+   statement-reviewed: lean
+   ```
+
+   The existing `resolved: scientific` covers a catalog `resolved`. The gate rejects a kind that
+   `decision_roles` does not list.
+3. **The gate, the index and the site read the two new paths:**
+   - `decisions/<family>/family.yaml`
+   - `decisions/catalog/<entry>.yaml`
+
+   Today these still reject or skip anything but `decisions/<family>/<instance>/<hex>.yaml` and
+   `instance.yaml`:
+   - `tools/ci.py` `DECISION_PATH` and `decision_route_check`;
+   - `tools/build_index.py` `DECISION`;
+   - `tools/build_site.py` `DECISION_PATH`.
+
+   The route has to check:
+   - `problem` matches the path (`<family>`, or `catalog/<entry>`), and `submission_sha256` is null;
+   - the entries on `main` are a prefix of the new list;
+   - the target exists on `main`;
+   - each new reviewer holds the entry's `role` on the base commit's roster;
+   - each new reviewer approved the head commit.
+
+   Until then the gate fails closed on these paths.
+
+#### `decisions/<family>/family.yaml`
+
+```yaml
+problem: thomson                # the family id; never `catalog`
+submission_sha256: null
+entries:
+  - kind: reviewed              # sets the family's own `state: reviewed`
+    date: 2026-12-02
+    reviewer: <github login>    # a login, not a name
+    role: scientific            # fixed per kind
+    reason: I confirmed the scientific status from the cited literature.
+  - kind: reviewed              # sets one instance's `state: reviewed`
+    instance: n-0100
+    date: 2026-12-02
+    reviewer: <github login>
+    role: scientific
+    reason: The instance's baseline matches the cited source.
+  - kind: statement-reviewed    # sets `statement.review: reviewed`, for this statement version only
+    statement_version: 1
+    date: 2026-12-03
+    reviewer: <github login>
+    role: lean
+    reason: Assumptions, domains and definitions match the cited result and it is not vacuous (PRD L851).
+```
+
+A new statement version (RULES 3.5) is `provisional` again until an entry names it.
+
+#### `decisions/catalog/<entry>.yaml`
+
+```yaml
+problem: catalog/dark-matter    # catalog/<the entry's id>
+submission_sha256: null
+entries:
+  - kind: reviewed              # sets `state: reviewed`
+    date: 2026-12-04
+    reviewer: <github login>
+    role: scientific
+    reason: I confirmed the scientific status and the status-checked date.
+  - kind: resolved              # sets `status: resolved`
+    date: 2026-12-05
+    reviewer: <github login>
+    role: scientific
+    reason: The cited result settles the question; see the evidence.
+    evidence: [https://example.org/the-paper]
+```
+
+A family's `scientific_status: resolved` still uses a `resolved` entry under
+`decisions/<family>/<instance>/` (RULES 1.2).
+
+#### What does not count
+
+- An entry whose reviewer does not hold its role in `contracts/roster.yaml` `people`. Where
+  `decision_roles` names the kind, the role must also be that one.
+- An entry for another target: another family, another instance, another statement version or
+  another catalog entry.
+- A file at any other path, a file whose `problem` does not match its path, a file with a
+  `submission_sha256`, or a file that fails the schema. The schema rejects:
+  - a name in place of a login;
+  - a missing or wrong `role`;
+  - `instance` on a kind other than `reviewed`;
+  - the kind `published`, which D-040 replaced with `published_by`.
+- `published_by` in place of any of these. It records a publication and never a review.

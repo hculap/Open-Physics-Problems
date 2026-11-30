@@ -8,7 +8,7 @@ The family and its eight instances are `state: published`, without a person's re
 | --- | --- | --- |
 | `problem.yaml` | thomson slice | family definition, instances (all published, D-040) |
 | `statement.md` | thomson slice | the problem as participants read it |
-| `baselines/n-NNNN.yaml` | thomson slice | published value, reference configuration, `recomputed: null` |
+| `baselines/n-NNNN.yaml` | thomson slice | published value, reference configuration, `recomputed` (copied from the reference record) |
 | `starter/` | thomson slice | optimizer sketch, drawing script, an example submission |
 | `verifier.py`, `schema.json`, `tests/` | numeric-judge slice | the judge's family files |
 | `tools/dev/baselines.py` | thomson slice | creates, re-fetches and recomputes the baselines |
@@ -66,7 +66,7 @@ The `ccd-thomson-xyz` format, as `tools/reference_convert.py` reads it:
 
 `convert(family, fmt, data)` returns the solution document, and `document_bytes(doc)` gives its canonical JSON, the bytes that are judged and whose sha256 is a reference record's `payload_sha256`. The record workflow's reference job and `--recompute` both call it, so they judge the same payload. The module is a runner file of `opp-judge-numeric/1` (RULES 11).
 
-`recomputed` is `null` in every baseline. It is filled only by copying a `reference` record that the `record` workflow's reference job writes on `records` (RULES 5.3, DECISIONS D-021), and a maintainer does that in Phase 6. `uv run tools/dev/baselines.py --recompute` is the local diagnostic. It downloads each file into the git-ignored `.opp/baselines/`, checks the hash before reading the file, converts it, and runs the main-branch judge with kind `reference`. It prints the outcome, the enclosure and the spec_id, and it writes nothing into the baselines. Run on 2026-11-30, local aarch64:
+`recomputed` is filled only by copying a `reference` record that the `record` workflow's reference job writes on `records` (RULES 5.3, DECISIONS D-021). All eight were copied at e928b2d, on Szymon's decision (D-040), from reference runs 46377103435 to 46377175080; each baseline's comment names its record. `uv run tools/dev/baselines.py --recompute` is the local diagnostic. It downloads each file into the git-ignored `.opp/baselines/`, checks the hash before reading the file, converts it, and runs the main-branch judge with kind `reference`. It prints the outcome, the enclosure and the spec_id, and it writes nothing into the baselines. Run on 2026-11-30, local aarch64:
 
 | instance | enclosure lo | enclosure hi | inside the truncation interval |
 | --- | --- | --- | --- |

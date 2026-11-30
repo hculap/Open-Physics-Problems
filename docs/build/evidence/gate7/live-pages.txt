@@ -1,0 +1,48 @@
+# 2026-11-30T10:43:07Z python3 docs/build/evidence/gate7/live_pages.py https://open-physics-problems.netlify.app/
+problems.json main_sha b29fe2543014ed77e0ea6cdbd05bb7b223b50734 counts {'catalog_published': 23, 'drafts': 2, 'families': 5, 'instances': 12}
+ok  instance 200 external=4 report=True label=True https://open-physics-problems.netlify.app/p/lorentz-restricted-connected/v1/
+ok  instance 200 external=6 report=True label=True https://open-physics-problems.netlify.app/p/qho-hamiltonian-essentially-self-adjoint/v1/
+ok  instance 200 external=6 report=True label=True https://open-physics-problems.netlify.app/p/qho-number-operators-essentially-self-adjoint/v1/
+ok  instance 200 external=4 report=True label=True https://open-physics-problems.netlify.app/p/solid-sphere-inertia-tensor/v1/
+ok  instance 200 external=2 report=True label=True https://open-physics-problems.netlify.app/p/thomson/n-0010/
+ok  instance 200 external=2 report=True label=True https://open-physics-problems.netlify.app/p/thomson/n-0032/
+ok  instance 200 external=2 report=True label=True https://open-physics-problems.netlify.app/p/thomson/n-0100/
+ok  instance 200 external=2 report=True label=True https://open-physics-problems.netlify.app/p/thomson/n-0176/
+ok  instance 200 external=2 report=True label=True https://open-physics-problems.netlify.app/p/thomson/n-0200/
+ok  instance 200 external=2 report=True label=True https://open-physics-problems.netlify.app/p/thomson/n-0282/
+ok  instance 200 external=2 report=True label=True https://open-physics-problems.netlify.app/p/thomson/n-0312/
+ok  instance 200 external=2 report=True label=True https://open-physics-problems.netlify.app/p/thomson/n-0400/
+ok  family   200 external=4 report=True label=True https://open-physics-problems.netlify.app/p/lorentz-restricted-connected/
+ok  family   200 external=6 report=True label=True https://open-physics-problems.netlify.app/p/qho-hamiltonian-essentially-self-adjoint/
+ok  family   200 external=6 report=True label=True https://open-physics-problems.netlify.app/p/qho-number-operators-essentially-self-adjoint/
+ok  family   200 external=4 report=True label=True https://open-physics-problems.netlify.app/p/solid-sphere-inertia-tensor/
+ok  family   200 external=1 report=True label=True https://open-physics-problems.netlify.app/p/thomson/
+ok  catalog  200 external=2 report=True label=True https://open-physics-problems.netlify.app/catalog/baryon-asymmetry/
+ok  catalog  200 external=3 report=True label=True https://open-physics-problems.netlify.app/catalog/cosmic-censorship/
+ok  catalog  200 external=2 report=True label=True https://open-physics-problems.netlify.app/catalog/dark-energy/
+ok  catalog  200 external=2 report=True label=True https://open-physics-problems.netlify.app/catalog/dark-matter/
+ok  catalog  200 external=2 report=True label=True https://open-physics-problems.netlify.app/catalog/euler-36-entangled-officers/
+ok  catalog  200 external=1 report=True label=True https://open-physics-problems.netlify.app/catalog/glass-transition/
+ok  catalog  200 external=2 report=True label=True https://open-physics-problems.netlify.app/catalog/high-temperature-superconductivity/
+ok  catalog  200 external=1 report=True label=True https://open-physics-problems.netlify.app/catalog/hubble-tension/
+ok  catalog  200 external=1 report=True label=True https://open-physics-problems.netlify.app/catalog/lennard-jones-clusters/
+ok  catalog  200 external=3 report=True label=True https://open-physics-problems.netlify.app/catalog/mub-dimension-6/
+ok  catalog  200 external=3 report=True label=True https://open-physics-problems.netlify.app/catalog/navier-stokes-existence-smoothness/
+ok  catalog  200 external=2 report=True label=True https://open-physics-problems.netlify.app/catalog/neutrino-mass/
+ok  catalog  200 external=2 report=True label=True https://open-physics-problems.netlify.app/catalog/npt-bound-entanglement/
+ok  catalog  200 external=2 report=True label=True https://open-physics-problems.netlify.app/catalog/physlib-circular-coil-field/
+ok  catalog  200 external=2 report=True label=True https://open-physics-problems.netlify.app/catalog/physlib-hydrogen-essentially-self-adjoint/
+ok  catalog  200 external=2 report=True label=True https://open-physics-problems.netlify.app/catalog/physlib-simple-pendulum-period/
+ok  catalog  200 external=3 report=True label=True https://open-physics-problems.netlify.app/catalog/quantum-codes-better-parameters/
+ok  catalog  200 external=2 report=True label=True https://open-physics-problems.netlify.app/catalog/quantum-gravity/
+ok  catalog  200 external=1 report=True label=True https://open-physics-problems.netlify.app/catalog/regular-tetrahedra-packing/
+ok  catalog  200 external=3 report=True label=True https://open-physics-problems.netlify.app/catalog/sic-povm-existence/
+ok  catalog  200 external=1 report=True label=True https://open-physics-problems.netlify.app/catalog/strong-cp-problem/
+ok  catalog  200 external=3 report=True label=True https://open-physics-problems.netlify.app/catalog/werner-state-two-copy-distillability/
+ok  catalog  200 external=4 report=True label=True https://open-physics-problems.netlify.app/catalog/yang-mills-mass-gap/
+ok  draft    404 no public page catalog/kochen-specker-3d-minimum/
+ok  draft    404 no public page catalog/physlib-restricted-lorentz-group-connected/
+ok  drafts/  200 lists kochen-specker-3d-minimum
+ok  drafts/  200 lists physlib-restricted-lorentz-group-connected
+40 published pages checked; 0 problem(s)
+exit=0
