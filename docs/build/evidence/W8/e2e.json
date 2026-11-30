@@ -1,37 +1,59 @@
 {
-  "base_sha": "b23587bb0baec61378d26f1cffe673e8c6c89b72",
+  "base_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
   "claims": {
     "added": [
-      "records/selftest/n-0002/18d4430e07ea2d7bb872c2ea5139c45972558d5a1f3217ac05ea9ad26deefb5b/516387d92e059b858190f174e6c2da6280ca99605e05bf6d3e8894167137cf95.gh-46345138055-1.a628149d7266.json",
-      "records/selftest/n-0002/5162205ab3fde5ec1c7b8c8932f7e3098dc92407c929875c3e432833cc6ab78a/516387d92e059b858190f174e6c2da6280ca99605e05bf6d3e8894167137cf95.gh-46345138055-1.5b2569befee5.json",
-      "records/selftest/n-0002/c4dc79b8942d919d881d2db8513a84281bf9efc7a6eb4829a3b2f17a005fb114/516387d92e059b858190f174e6c2da6280ca99605e05bf6d3e8894167137cf95.gh-46345138055-1.a0dfef921f14.json"
+      "records/selftest/n-0002/18d4430e07ea2d7bb872c2ea5139c45972558d5a1f3217ac05ea9ad26deefb5b/601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5.gh-46535426487-1.a628149d7266.json",
+      "records/selftest/n-0002/2b15bf9bec7e628e0ae8137520499e14f47a2641ecc97c2fd3fce17f0cdb76b2/601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5.gh-46535426487-1.8f22cc53d4b6.json",
+      "records/selftest/n-0002/5162205ab3fde5ec1c7b8c8932f7e3098dc92407c929875c3e432833cc6ab78a/601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5.gh-46535426487-1.5b2569befee5.json",
+      "records/selftest/n-0002/9bebb9fb1dfcee01fb5245883f89ef1c8b0ecefb2d3c97931e3c079e6c58d5ae/601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5.gh-46535426487-1.d3658314f9fc.json",
+      "records/selftest/n-0002/c4dc79b8942d919d881d2db8513a84281bf9efc7a6eb4829a3b2f17a005fb114/601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5.gh-46535426487-1.a0dfef921f14.json"
     ],
     "audit_records": [
       {
         "kind": "audit",
         "outcome": "accepted",
-        "path": "records/selftest/n-0002/18d4430e07ea2d7bb872c2ea5139c45972558d5a1f3217ac05ea9ad26deefb5b/516387d92e059b858190f174e6c2da6280ca99605e05bf6d3e8894167137cf95.gh-46345138055-1.a628149d7266.json",
-        "run_id": "gh-46345138055-1",
+        "path": "records/selftest/n-0002/18d4430e07ea2d7bb872c2ea5139c45972558d5a1f3217ac05ea9ad26deefb5b/601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5.gh-46535426487-1.a628149d7266.json",
+        "run_id": "gh-46535426487-1",
         "submission": "problems/selftest/solutions/n-0002/hculap/2026-11-30-18d4430.json"
       },
       {
         "kind": "audit",
         "outcome": "accepted",
-        "path": "records/selftest/n-0002/5162205ab3fde5ec1c7b8c8932f7e3098dc92407c929875c3e432833cc6ab78a/516387d92e059b858190f174e6c2da6280ca99605e05bf6d3e8894167137cf95.gh-46345138055-1.5b2569befee5.json",
-        "run_id": "gh-46345138055-1",
+        "path": "records/selftest/n-0002/2b15bf9bec7e628e0ae8137520499e14f47a2641ecc97c2fd3fce17f0cdb76b2/601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5.gh-46535426487-1.8f22cc53d4b6.json",
+        "run_id": "gh-46535426487-1",
+        "submission": "problems/selftest/solutions/n-0002/hculap/2026-11-30-2b15bf9.json"
+      },
+      {
+        "kind": "audit",
+        "outcome": "accepted",
+        "path": "records/selftest/n-0002/5162205ab3fde5ec1c7b8c8932f7e3098dc92407c929875c3e432833cc6ab78a/601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5.gh-46535426487-1.5b2569befee5.json",
+        "run_id": "gh-46535426487-1",
         "submission": "problems/selftest/solutions/n-0002/hculap/2026-11-30-5162205.json"
       },
       {
         "kind": "audit",
         "outcome": "accepted",
-        "path": "records/selftest/n-0002/c4dc79b8942d919d881d2db8513a84281bf9efc7a6eb4829a3b2f17a005fb114/516387d92e059b858190f174e6c2da6280ca99605e05bf6d3e8894167137cf95.gh-46345138055-1.a0dfef921f14.json",
-        "run_id": "gh-46345138055-1",
+        "path": "records/selftest/n-0002/9bebb9fb1dfcee01fb5245883f89ef1c8b0ecefb2d3c97931e3c079e6c58d5ae/601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5.gh-46535426487-1.d3658314f9fc.json",
+        "run_id": "gh-46535426487-1",
+        "submission": "problems/selftest/solutions/n-0002/hculap/2026-11-30-9bebb9f.json"
+      },
+      {
+        "kind": "audit",
+        "outcome": "accepted",
+        "path": "records/selftest/n-0002/c4dc79b8942d919d881d2db8513a84281bf9efc7a6eb4829a3b2f17a005fb114/601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5.gh-46535426487-1.a0dfef921f14.json",
+        "run_id": "gh-46535426487-1",
         "submission": "problems/selftest/solutions/n-0002/hculap/2026-11-30-c4dc79b.json"
       }
     ],
     "cancelled_audit": {
-      "changes": [],
-      "how": "cancelled while the judge was in progress",
+      "changes": [
+        "A\trecords/selftest/n-0002/18d4430e07ea2d7bb872c2ea5139c45972558d5a1f3217ac05ea9ad26deefb5b/601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5.gh-46535560431-1.a628149d7266.json",
+        "A\trecords/selftest/n-0002/2b15bf9bec7e628e0ae8137520499e14f47a2641ecc97c2fd3fce17f0cdb76b2/601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5.gh-46535560431-1.8f22cc53d4b6.json",
+        "A\trecords/selftest/n-0002/5162205ab3fde5ec1c7b8c8932f7e3098dc92407c929875c3e432833cc6ab78a/601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5.gh-46535560431-1.5b2569befee5.json",
+        "A\trecords/selftest/n-0002/9bebb9fb1dfcee01fb5245883f89ef1c8b0ecefb2d3c97931e3c079e6c58d5ae/601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5.gh-46535560431-1.d3658314f9fc.json",
+        "A\trecords/selftest/n-0002/c4dc79b8942d919d881d2db8513a84281bf9efc7a6eb4829a3b2f17a005fb114/601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5.gh-46535560431-1.a0dfef921f14.json"
+      ],
+      "how": "cancelled while the judge was in progress (rejudge (0), rejudge (1) cancelled)",
       "jobs": {
         "lean-rejudge": "skipped",
         "plan": "success",
@@ -39,17 +61,17 @@
         "rejudge (1)": "cancelled",
         "report": "failure"
       },
-      "records_after": "89e946f17972cd8f7400032dea7b0661199db14e",
+      "records_after": "a7ef00219a4551efa972a91a2c4d3b0cad71a247",
       "report_lines": [
-        "- plan (ID: 15344026500, Size: 448, Expected Digest: sha256:bf7f6d9cf4b4121da8ba5120429757becc5bcda84ec137a9995e5206fdcb3637)",
-        "- main `6f3357e994a35f6d0bde09956af727b10eb5ada6`",
-        "- records `89e946f17972cd8f7400032dea7b0661199db14e`",
+        "- plan (ID: 15433751775, Size: 537, Expected Digest: sha256:c1c51bf059b5871de9471bc4687e6a4d6e99fbba12222a125a184972f5970b7f)",
+        "- main `c91775122c279bcf3bfd649d15e3835d3f26e679`",
+        "- records `a7ef00219a4551efa972a91a2c4d3b0cad71a247`",
         "- wrote 0 record(s) and 0 manifest(s) (new or confirmed)",
-        "- 3 planned target(s) without a valid report (retried on the next run)",
+        "- 5 planned target(s) without a valid report (retried on the next run)",
         "- 0 issue(s) opened or updated",
-        "- environment failure: 3 audit target(s) have no report (a partition did not finish); nothing is revoked"
+        "- environment failure: 5 audit target(s) have no report (a partition or the Lean rejudge did not finish); nothing is revoked"
       ],
-      "run": 46345255178
+      "run": 46535688748
     },
     "earlier_files_kept": true,
     "index_after_audit": [
@@ -57,7 +79,7 @@
         "audit_flag": null,
         "deciding": {
           "kind": "reverify",
-          "run_id": "gh-46344555487-1",
+          "run_id": "gh-46518873353-1",
           "score": {
             "hi": "0.500000000000000000000000000000",
             "lo": "0.500000000000000000000000000000"
@@ -78,6 +100,51 @@
             "audit",
             "accepted",
             "gh-46345138055-1"
+          ],
+          [
+            "audit",
+            "accepted",
+            "gh-46349007739-1"
+          ],
+          [
+            "reverify",
+            "accepted",
+            "gh-46417036484-1"
+          ],
+          [
+            "reverify",
+            "accepted",
+            "gh-46440285383-1"
+          ],
+          [
+            "reverify",
+            "accepted",
+            "gh-46459587924-1"
+          ],
+          [
+            "audit",
+            "accepted",
+            "gh-46478263366-1"
+          ],
+          [
+            "audit",
+            "accepted",
+            "gh-46478469752-1"
+          ],
+          [
+            "reverify",
+            "accepted",
+            "gh-46510223794-1"
+          ],
+          [
+            "reverify",
+            "accepted",
+            "gh-46518873353-1"
+          ],
+          [
+            "audit",
+            "accepted",
+            "gh-46535426487-1"
           ]
         ],
         "in_effect": true,
@@ -91,8 +158,58 @@
       {
         "audit_flag": null,
         "deciding": {
-          "kind": "record",
-          "run_id": "gh-46344946727-1",
+          "kind": "reverify",
+          "run_id": "gh-46518873353-1",
+          "score": {
+            "hi": "0.500000000000000000000000000000",
+            "lo": "0.500000000000000000000000000000"
+          }
+        },
+        "evaluations": [
+          [
+            "record",
+            "accepted",
+            "gh-46474841681-1"
+          ],
+          [
+            "audit",
+            "accepted",
+            "gh-46478263366-1"
+          ],
+          [
+            "audit",
+            "accepted",
+            "gh-46478469752-1"
+          ],
+          [
+            "reverify",
+            "accepted",
+            "gh-46510223794-1"
+          ],
+          [
+            "reverify",
+            "accepted",
+            "gh-46518873353-1"
+          ],
+          [
+            "audit",
+            "accepted",
+            "gh-46535426487-1"
+          ]
+        ],
+        "in_effect": true,
+        "path": "problems/selftest/solutions/n-0002/hculap/2026-11-30-2b15bf9.json",
+        "score": {
+          "hi": "0.500000000000000000000000000000",
+          "lo": "0.500000000000000000000000000000"
+        },
+        "status": "in-effect"
+      },
+      {
+        "audit_flag": null,
+        "deciding": {
+          "kind": "reverify",
+          "run_id": "gh-46518873353-1",
           "score": {
             "hi": "0.500000000000000000000000000000",
             "lo": "0.500000000000000000000000000000"
@@ -108,6 +225,51 @@
             "audit",
             "accepted",
             "gh-46345138055-1"
+          ],
+          [
+            "audit",
+            "accepted",
+            "gh-46349007739-1"
+          ],
+          [
+            "reverify",
+            "accepted",
+            "gh-46417036484-1"
+          ],
+          [
+            "reverify",
+            "accepted",
+            "gh-46440285383-1"
+          ],
+          [
+            "reverify",
+            "accepted",
+            "gh-46459587924-1"
+          ],
+          [
+            "audit",
+            "accepted",
+            "gh-46478263366-1"
+          ],
+          [
+            "audit",
+            "accepted",
+            "gh-46478469752-1"
+          ],
+          [
+            "reverify",
+            "accepted",
+            "gh-46510223794-1"
+          ],
+          [
+            "reverify",
+            "accepted",
+            "gh-46518873353-1"
+          ],
+          [
+            "audit",
+            "accepted",
+            "gh-46535426487-1"
           ]
         ],
         "in_effect": true,
@@ -121,8 +283,38 @@
       {
         "audit_flag": null,
         "deciding": {
+          "kind": "record",
+          "run_id": "gh-46531920561-1",
+          "score": {
+            "hi": "0.500000000000000000000000000000",
+            "lo": "0.500000000000000000000000000000"
+          }
+        },
+        "evaluations": [
+          [
+            "record",
+            "accepted",
+            "gh-46531920561-1"
+          ],
+          [
+            "audit",
+            "accepted",
+            "gh-46535426487-1"
+          ]
+        ],
+        "in_effect": true,
+        "path": "problems/selftest/solutions/n-0002/hculap/2026-11-30-9bebb9f.json",
+        "score": {
+          "hi": "0.500000000000000000000000000000",
+          "lo": "0.500000000000000000000000000000"
+        },
+        "status": "in-effect"
+      },
+      {
+        "audit_flag": null,
+        "deciding": {
           "kind": "reverify",
-          "run_id": "gh-46344555487-1",
+          "run_id": "gh-46518873353-1",
           "score": {
             "hi": "0.707106781186547524400844362105",
             "lo": "0.707106781186547524400844362104"
@@ -148,6 +340,51 @@
             "audit",
             "accepted",
             "gh-46345138055-1"
+          ],
+          [
+            "audit",
+            "accepted",
+            "gh-46349007739-1"
+          ],
+          [
+            "reverify",
+            "accepted",
+            "gh-46417036484-1"
+          ],
+          [
+            "reverify",
+            "accepted",
+            "gh-46440285383-1"
+          ],
+          [
+            "reverify",
+            "accepted",
+            "gh-46459587924-1"
+          ],
+          [
+            "audit",
+            "accepted",
+            "gh-46478263366-1"
+          ],
+          [
+            "audit",
+            "accepted",
+            "gh-46478469752-1"
+          ],
+          [
+            "reverify",
+            "accepted",
+            "gh-46510223794-1"
+          ],
+          [
+            "reverify",
+            "accepted",
+            "gh-46518873353-1"
+          ],
+          [
+            "audit",
+            "accepted",
+            "gh-46535426487-1"
           ]
         ],
         "in_effect": true,
@@ -167,7 +404,17 @@
       },
       {
         "audit_flag": null,
+        "path": "problems/selftest/solutions/n-0002/hculap/2026-11-30-2b15bf9.json",
+        "status": "in-effect"
+      },
+      {
+        "audit_flag": null,
         "path": "problems/selftest/solutions/n-0002/hculap/2026-11-30-5162205.json",
+        "status": "in-effect"
+      },
+      {
+        "audit_flag": null,
+        "path": "problems/selftest/solutions/n-0002/hculap/2026-11-30-9bebb9f.json",
         "status": "in-effect"
       },
       {
@@ -184,9 +431,9 @@
       "report": "success"
     },
     "non_additive_changes": [],
-    "records_after": "89e946f17972cd8f7400032dea7b0661199db14e",
-    "records_before": "9890437ee3bd1ac1276d3efd667ab7416e8183fb",
-    "run": 46345138055
+    "records_after": "c9f86817009f3d0748e3d7171b0e88b469509940",
+    "records_before": "4d71c76913767f498bc2075a24e86e06989525b3",
+    "run": 46535426487
   },
   "contract": "opp-e2e/1",
   "fingerprint_scope": [
@@ -195,102 +442,149 @@
     "contracts/**",
     "problems/selftest*/** except problems/selftest*/solutions/**"
   ],
-  "finished_utc": "2026-11-30T03:09:57Z",
+  "finished_utc": "2026-11-30T23:21:11Z",
   "jobs": [
     {
       "conclusion": "skipped",
-      "head_sha": "b23587bb0baec61378d26f1cffe673e8c6c89b72",
-      "id": 141605649089,
+      "head_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+      "id": 142260094834,
       "name": "lean-rejudge",
-      "run_id": 46345138055,
+      "run_id": 46535426487,
       "run_role": "audit",
-      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46345138055/job/141605649089"
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46535426487/job/142260094834"
     },
     {
       "conclusion": "success",
-      "head_sha": "b23587bb0baec61378d26f1cffe673e8c6c89b72",
-      "id": 141605567587,
+      "head_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+      "id": 142259980163,
       "name": "plan",
-      "run_id": 46345138055,
+      "run_id": 46535426487,
       "run_role": "audit",
-      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46345138055/job/141605567587"
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46535426487/job/142259980163"
     },
     {
       "conclusion": "success",
-      "head_sha": "b23587bb0baec61378d26f1cffe673e8c6c89b72",
-      "id": 141605647803,
+      "head_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+      "id": 142260092522,
       "name": "rejudge (0)",
-      "run_id": 46345138055,
+      "run_id": 46535426487,
       "run_role": "audit",
-      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46345138055/job/141605647803"
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46535426487/job/142260092522"
     },
     {
       "conclusion": "success",
-      "head_sha": "b23587bb0baec61378d26f1cffe673e8c6c89b72",
-      "id": 141605647778,
+      "head_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+      "id": 142260092560,
       "name": "rejudge (1)",
-      "run_id": 46345138055,
+      "run_id": 46535426487,
       "run_role": "audit",
-      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46345138055/job/141605647778"
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46535426487/job/142260092560"
     },
     {
       "conclusion": "success",
-      "head_sha": "b23587bb0baec61378d26f1cffe673e8c6c89b72",
-      "id": 141605738479,
+      "head_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+      "id": 142260233304,
       "name": "report",
-      "run_id": 46345138055,
+      "run_id": 46535426487,
       "run_role": "audit",
-      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46345138055/job/141605738479"
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46535426487/job/142260233304"
     },
     {
       "conclusion": "skipped",
-      "head_sha": "6f3357e994a35f6d0bde09956af727b10eb5ada6",
-      "id": 141606013982,
+      "head_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+      "id": 142260582466,
       "name": "lean-rejudge",
-      "run_id": 46345255178,
-      "run_role": "audit-cancelled",
-      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46345255178/job/141606013982"
+      "run_id": 46535560431,
+      "run_role": "audit-cancel-missed",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46535560431/job/142260582466"
     },
     {
       "conclusion": "success",
-      "head_sha": "6f3357e994a35f6d0bde09956af727b10eb5ada6",
-      "id": 141605942670,
+      "head_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+      "id": 142260454049,
       "name": "plan",
-      "run_id": 46345255178,
-      "run_role": "audit-cancelled",
-      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46345255178/job/141605942670"
+      "run_id": 46535560431,
+      "run_role": "audit-cancel-missed",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46535560431/job/142260454049"
     },
     {
-      "conclusion": "cancelled",
-      "head_sha": "6f3357e994a35f6d0bde09956af727b10eb5ada6",
-      "id": 141606012640,
+      "conclusion": "success",
+      "head_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+      "id": 142260578978,
       "name": "rejudge (0)",
-      "run_id": 46345255178,
+      "run_id": 46535560431,
+      "run_role": "audit-cancel-missed",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46535560431/job/142260578978"
+    },
+    {
+      "conclusion": "success",
+      "head_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+      "id": 142260579020,
+      "name": "rejudge (1)",
+      "run_id": 46535560431,
+      "run_role": "audit-cancel-missed",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46535560431/job/142260579020"
+    },
+    {
+      "conclusion": "success",
+      "head_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+      "id": 142260722065,
+      "name": "report",
+      "run_id": 46535560431,
+      "run_role": "audit-cancel-missed",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46535560431/job/142260722065"
+    },
+    {
+      "conclusion": "skipped",
+      "head_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+      "id": 142261035194,
+      "name": "lean-rejudge",
+      "run_id": 46535688748,
       "run_role": "audit-cancelled",
-      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46345255178/job/141606012640"
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46535688748/job/142261035194"
+    },
+    {
+      "conclusion": "success",
+      "head_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+      "id": 142260916004,
+      "name": "plan",
+      "run_id": 46535688748,
+      "run_role": "audit-cancelled",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46535688748/job/142260916004"
     },
     {
       "conclusion": "cancelled",
-      "head_sha": "6f3357e994a35f6d0bde09956af727b10eb5ada6",
-      "id": 141606012704,
-      "name": "rejudge (1)",
-      "run_id": 46345255178,
+      "head_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+      "id": 142261033109,
+      "name": "rejudge (0)",
+      "run_id": 46535688748,
       "run_role": "audit-cancelled",
-      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46345255178/job/141606012704"
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46535688748/job/142261033109"
+    },
+    {
+      "conclusion": "cancelled",
+      "head_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+      "id": 142261033319,
+      "name": "rejudge (1)",
+      "run_id": 46535688748,
+      "run_role": "audit-cancelled",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46535688748/job/142261033319"
     },
     {
       "conclusion": "failure",
-      "head_sha": "6f3357e994a35f6d0bde09956af727b10eb5ada6",
-      "id": 141606053354,
+      "head_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+      "id": 142261087627,
       "name": "report",
-      "run_id": 46345255178,
+      "run_id": 46535688748,
       "run_role": "audit-cancelled",
-      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46345255178/job/141606053354"
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46535688748/job/142261087627"
     }
   ],
   "login": "hculap",
-  "main_sha": "b23587bb0baec61378d26f1cffe673e8c6c89b72",
-  "notes": [],
+  "main_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+  "notes": [
+    "Audit run 46535560431: its re-judge jobs finished before the cancel landed ([('lean-rejudge', 'skipped'), ('plan', 'success'), ('rejudge (0)', 'success'), ('rejudge (1)', 'success'), ('report', 'success')]); dispatched again."
+  ],
   "prs": [],
   "repo": "hculap/Open-Physics-Problems",
   "result": "pass",
@@ -298,29 +592,41 @@
     {
       "attempt": 1,
       "conclusion": "success",
-      "created_at": "2026-11-30T03:08:13Z",
+      "created_at": "2026-11-30T23:18:30Z",
       "event": "workflow_dispatch",
-      "head_sha": "b23587bb0baec61378d26f1cffe673e8c6c89b72",
-      "id": 46345138055,
+      "head_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+      "id": 46535426487,
       "role": "audit",
       "status": "completed",
-      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46345138055",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46535426487",
+      "workflow": ".github/workflows/audit.yml"
+    },
+    {
+      "attempt": 1,
+      "conclusion": "success",
+      "created_at": "2026-11-30T23:19:24Z",
+      "event": "workflow_dispatch",
+      "head_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+      "id": 46535560431,
+      "role": "audit-cancel-missed",
+      "status": "completed",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46535560431",
       "workflow": ".github/workflows/audit.yml"
     },
     {
       "attempt": 1,
       "conclusion": "cancelled",
-      "created_at": "2026-11-30T03:09:20Z",
+      "created_at": "2026-11-30T23:20:17Z",
       "event": "workflow_dispatch",
-      "head_sha": "6f3357e994a35f6d0bde09956af727b10eb5ada6",
-      "id": 46345255178,
+      "head_sha": "c91775122c279bcf3bfd649d15e3835d3f26e679",
+      "id": 46535688748,
       "role": "audit-cancelled",
       "status": "completed",
-      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46345255178",
+      "url": "https://github.com/hculap/Open-Physics-Problems/actions/runs/46535688748",
       "workflow": ".github/workflows/audit.yml"
     }
   ],
   "scenario": "w8",
-  "started_utc": "2026-11-30T03:08:10Z",
-  "trusted_sha256": "sha256:9259dc9bbc224eaf0956fc879c23159b8b98739f746fa67e94a918d5ebf776da"
+  "started_utc": "2026-11-30T23:18:25Z",
+  "trusted_sha256": "sha256:8ee52f08530f5ac91d3caea45bedb6b22f154a9006d12223c0f937bf0727e30f"
 }
