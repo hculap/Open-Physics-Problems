@@ -783,10 +783,16 @@ def published(doc: dict, **pb) -> dict:
     return dict(doc, state="published", published_by=dict(PUBLISHED_BY, **pb))
 
 
+def as_draft(doc: dict) -> dict:
+    """The same file as a draft: a catalog seed entry may be published under D-040."""
+    return {k: v for k, v in dict(doc, state="draft").items() if k != "published_by"}
+
+
 @pytest.mark.req("R-A-83")
 @pytest.mark.parametrize("name, doc", [("problem", numeric_problem()), ("problem", formal_problem()),
-                                       ("catalog", o.load_yaml(REPO / "catalog" / "dark-matter.yaml"))])
+                                       ("catalog", as_draft(o.load_yaml(REPO / "catalog" / "dark-matter.yaml")))])
 def test_published_requires_published_by_and_a_draft_has_none(name, doc):
+    assert accepts(doc, name), "the draft itself is valid"
     assert doc["state"] == "draft" and "published_by" not in doc
     assert accepts(published(doc), name), o.validate(published(doc), name)
     assert accepts(published(doc, read_by_person=True), name)
