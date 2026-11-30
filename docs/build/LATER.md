@@ -19,3 +19,5 @@ Ideas and work outside the PRD's launch scope, and items deferred from this run.
 - **W6 text rules R9 and R11 are advisory** (SR3-06): R13, the hashed-script rule, is what holds. Document it, and require a second reviewer for any `HASHED_SCRIPTS` change.
 - **Snapshot fairness across accounts (SR3-02):** give every open solution PR a cheap pass (file listing, blob, head-only lookup) before walking path histories, so several accounts cannot leave another PR's earliest_run null in the hourly snapshot. Display only; a null is never earlier.
 - **Cheaper scan of other authors' copies (SR4-02):** a lower path-history cap for copies whose path names another author (over the cap stays unknown, never earlier), and the refusal names the copy PRs, so a few copy PRs cannot take a victim's gate to the call budget.
+
+<!-- route self-test 20261130T161709Z (W3); this PR is closed without merging -->
