@@ -426,3 +426,5 @@ Note to D-041 (2026-11-30, from the lock-down dry run on 9158490):
      A green `formal-env-checks` is evidence for that person, never an authorization by itself.
 - **Reason:** contract questions from the lean-env-route slice.
 - **PRD section:** Workflows; Lean judge; RULES 6 and 11.
+
+Note to D-043 (2026-11-30, from the site-followup slice): `reviewed_by_person` is true exactly for `state: reviewed`. A `published` item is false whatever its `published_by` says: `read_by_person: true`, or no `published_by` at all, still records no person's review decision, so it shows no "Scientifically reviewed" claim. The "Not reviewed by a person" label appears exactly on a `published` item whose `published_by.read_by_person` is false. The problems-index schema descriptions say the same (d454363).
