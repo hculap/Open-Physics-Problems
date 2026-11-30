@@ -140,7 +140,7 @@ def _record_score(records_dir: Path, problem_id: str, submission: str, spec: str
 
 
 # F4: one submission evaluated under two specification versions -> both kept and retrievable
-@pytest.mark.req("R-E-38")
+@pytest.mark.req("R-E-38", "R-E-186")
 @pytest.mark.I3
 def test_f4_two_spec_versions_both_kept(tmp_path):
     s = _step0()

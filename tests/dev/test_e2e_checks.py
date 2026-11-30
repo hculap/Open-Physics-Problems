@@ -1,0 +1,180 @@
+"""The e2e acceptance checks (tools/dev/checks/e2e_checks.py) on recorded API JSON, offline: a fake Ctx
+answers each `gh api` call with what the API returned for the live W1 run of 2026-11-30."""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "tools" / "dev"))
+sys.path.insert(0, str(REPO / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import accept  # noqa: E402
+import e2e  # noqa: E402
+from checks import e2e_checks as ec  # noqa: E402
+
+from test_e2e_parse import HEAD, W1_JOBS, W1_RUN  # noqa: E402  (recorded API JSON)
+
+RUN = 46340745135
+FP = "sha256:" + "ab" * 32
+# Recorded: GET /commits/<head>/check-runs?check_name=verdict&filter=all (W1), trimmed.
+W1_CHECK_RUNS = {"check_runs": [{"conclusion": "success", "head_sha": HEAD, "id": 141591762349, "name": "verdict",
+                                 "status": "completed"}], "total_count": 1}
+# Recorded: the gate.json of run 46340745135, trimmed.
+W1_GATE = {"route": "solution-numeric", "routes": ["solution-numeric"], "ok": True, "head_sha": HEAD, "message": None}
+
+
+def w1_doc(**over) -> dict:
+    doc = {"contract": e2e.CONTRACT, "scenario": "w1", "result": "pass", "main_sha": "29d6f7a90dd9193267b599a73eceac17d7fa1cb3",
+           "trusted_sha256": FP, "prs": [{"number": 2}],
+           "runs": [e2e.run_entry(W1_RUN, "opened")], "jobs": e2e.job_entries(W1_JOBS, "opened"),
+           "claims": {"pr": 2, "head_sha": HEAD, "gate": W1_GATE}}
+    doc.update(over)
+    return doc
+
+
+class FakeCtx:
+    """Answers `gh api -X GET <path>` from a table; anything else is an unknown command (exit 1)."""
+
+    def __init__(self, table: dict[str, object]):
+        self.table = table
+        self.commands: list[tuple[str, int]] = []
+        self.log: list[str] = []
+
+    def sh(self, cmd, timeout=900, env=None, cwd=None, input_bytes=None):
+        out, code = b"", 1
+        if cmd[:2] == ["gh", "api"]:
+            path = cmd[4].split("?")[0]
+            for k, v in self.table.items():
+                if path == f"repos/{e2e.GH_REPO}{k}":
+                    if isinstance(v, int):
+                        out, code = f"gh: Not Found (HTTP {v})".encode(), 1
+                    else:
+                        out, code = json.dumps(v).encode(), 0
+                    break
+            else:
+                out = b"gh: Not Found (HTTP 404)"
+        self.commands.append((" ".join(cmd), code))
+        return subprocess.CompletedProcess(cmd, code, stdout=out if code == 0 else b"", stderr=out if code else b"")
+
+
+def w1_table(**over) -> dict:
+    t = {f"/actions/runs/{RUN}/attempts/1": W1_RUN,
+         f"/actions/runs/{RUN}/attempts/1/jobs": {"jobs": W1_JOBS, "total_count": len(W1_JOBS)},
+         f"/actions/runs/{RUN}/artifacts": {"artifacts": []},
+         f"/commits/{HEAD}/check-runs": W1_CHECK_RUNS}
+    t.update(over)
+    return t
+
+
+@pytest.fixture
+def evidence(tmp_path, monkeypatch):
+    monkeypatch.setattr(e2e, "EVIDENCE", tmp_path)
+    monkeypatch.setattr(e2e, "fingerprint_worktree", lambda root=REPO: FP)
+
+    def put(scenario: str, doc: dict) -> None:
+        p = e2e.evidence_path(scenario)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(doc), encoding="utf-8")
+    return put
+
+
+def test_missing_evidence_fails_with_the_rerun_instruction(evidence):
+    out = ec.check_w1(FakeCtx({}))
+    assert out.status == accept.FAIL and "rerun tools/dev/e2e.py w1" in out.detail
+
+
+def test_stale_evidence_fails_with_the_rerun_instruction(evidence, monkeypatch):
+    evidence("w1", w1_doc())
+    monkeypatch.setattr(e2e, "fingerprint_worktree", lambda root=REPO: "sha256:" + "cd" * 32)
+    out = ec.check_w1(FakeCtx(w1_table()))
+    assert out.status == accept.FAIL and out.detail.startswith("stale: rerun tools/dev/e2e.py w1")
+
+
+def test_evidence_of_another_scenario_is_refused(evidence):
+    evidence("w1", w1_doc(scenario="w2"))
+    out = ec.check_w1(FakeCtx(w1_table()))
+    assert out.status == accept.FAIL and "rerun tools/dev/e2e.py w1" in out.detail
+
+
+def test_w1_passes_on_the_recorded_api_json(evidence):
+    evidence("w1", w1_doc())
+    ctx = FakeCtx(w1_table())
+    out = ec.check_w1(ctx)
+    assert out.status == accept.PASS, out.detail
+    assert out.runs == [W1_RUN["html_url"]]
+    assert any(c.startswith(f"gh api -X GET repos/{e2e.GH_REPO}/actions/runs/{RUN}/attempts/1") for c, _ in ctx.commands)
+
+
+def test_w1_fails_when_the_live_run_no_longer_matches(evidence):
+    evidence("w1", w1_doc())
+    out = ec.check_w1(FakeCtx(w1_table(**{f"/actions/runs/{RUN}/attempts/1": dict(W1_RUN, conclusion="failure")})))
+    assert out.status == accept.FAIL and "concluded failure (recorded success)" in out.detail
+
+
+def test_w1_fails_when_the_verdict_job_changed(evidence):
+    jobs = [dict(j, conclusion="failure") if j["name"] == "verdict" else j for j in W1_JOBS]
+    evidence("w1", w1_doc())
+    out = ec.check_w1(FakeCtx(w1_table(**{f"/actions/runs/{RUN}/attempts/1/jobs": {"jobs": jobs}})))
+    assert out.status == accept.FAIL and "verdict job 141591762349 concluded failure" in out.detail
+
+
+def test_w1_fails_without_the_verdict_check_run_on_the_head(evidence):
+    evidence("w1", w1_doc())
+    out = ec.check_w1(FakeCtx(w1_table(**{f"/commits/{HEAD}/check-runs": {"check_runs": []}})))
+    assert out.status == accept.FAIL and "on the head commit is absent" in out.detail
+
+
+def test_w1_fails_when_the_recorded_scenario_did_not_pass(evidence):
+    evidence("w1", w1_doc(result="fail", failure="verdict did not succeed on the head commit"))
+    out = ec.check_w1(FakeCtx(w1_table()))
+    assert out.status == accept.FAIL and "ended fail" in out.detail
+
+
+def test_an_expired_run_fails_with_the_api_status(evidence):
+    evidence("w1", w1_doc())
+    out = ec.check_w1(FakeCtx(w1_table(**{f"/actions/runs/{RUN}/attempts/1": 404})))
+    assert out.status == accept.FAIL and out.detail.startswith("API: HTTP 404")
+
+
+def test_w9_without_the_outside_token_is_human_with_the_steps(evidence, monkeypatch):
+    monkeypatch.delenv("OPP_E2E_OUTSIDE_TOKEN", raising=False)
+    out = ec.check_w9(FakeCtx({"": {"private": True, "owner": {"type": "User"}}}))
+    assert out.status == accept.HUMAN and "OPP_E2E_OUTSIDE_TOKEN" in out.detail and "e2e.py w9" in out.detail
+
+
+def test_w9_with_the_token_but_no_evidence_fails(evidence, monkeypatch):
+    monkeypatch.setenv("OPP_E2E_OUTSIDE_TOKEN", "not-a-real-token")
+    out = ec.check_w9(FakeCtx({}))
+    assert out.status == accept.FAIL and "run tools/dev/e2e.py w9" in out.detail
+
+
+LOCKED = {"allow_auto_merge": False, "allow_squash_merge": True, "allow_merge_commit": False, "allow_rebase_merge": False}
+PROTECTED = {"required_status_checks": {"strict": True, "checks": [{"context": "verdict", "app_id": 15368}]},
+             "required_pull_request_reviews": {"dismiss_stale_reviews": True, "require_code_owner_reviews": True}}
+
+
+def test_w10_passes_only_with_every_setting():
+    assert ec.w10_decide(LOCKED, PROTECTED, None)[0] == "PASS"
+    for repo, prot in ((dict(LOCKED, allow_auto_merge=True), PROTECTED),
+                       (dict(LOCKED, allow_rebase_merge=True), PROTECTED),
+                       (LOCKED, dict(PROTECTED, required_status_checks={"checks": [{"context": "gate"}]})),
+                       (LOCKED, dict(PROTECTED, required_pull_request_reviews={"dismiss_stale_reviews": True})),
+                       (LOCKED, dict(PROTECTED, required_pull_request_reviews={"require_code_owner_reviews": True}))):
+        assert ec.w10_decide(repo, prot, None)[0] == "FAIL"
+
+
+def test_w10_unprotected_main_is_a_fail_not_a_human_gate():
+    # recorded 2026-11-30: GET /branches/main/protection -> 404 {"message":"Branch not protected"}
+    status, _, problems = ec.w10_decide(LOCKED, None, (404, "HTTP 404: gh: Branch not protected (HTTP 404)"))
+    assert status == "FAIL" and "lockdown.py --apply" in problems[-1]
+
+
+@pytest.mark.parametrize("err", [(403, "HTTP 403: Upgrade to GitHub Pro or make this repository public to enable this feature."),
+                                 (404, "HTTP 404: Not Found")])
+def test_w10_unavailable_protection_is_human(err):
+    assert ec.w10_decide(LOCKED, None, err)[0] == "HUMAN"

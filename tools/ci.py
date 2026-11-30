@@ -42,6 +42,7 @@ import argparse
 import base64
 import datetime as _dt
 import hashlib
+import importlib.util
 import io
 import json
 import math
@@ -67,6 +68,7 @@ import oppcore as o  # noqa: E402
 REPO = Path(__file__).resolve().parent.parent
 CHECK_PR_PATH = ".github/workflows/check-pr.yml"
 LEAN_JUDGE_WORKFLOW = ".github/workflows/lean-judge.yml"
+CATALOG_CHECKER = REPO / "tools" / "dev" / "catalog_check.py"
 JUDGE_LABEL = "judge"
 MAX_ATTEMPTS = 3                     # RULES 4: record failed results are retried at most 3 times
 MAX_API_BYTES = 50 * 1024 * 1024
@@ -1695,56 +1697,74 @@ def cmd_formal_env_checks(a, env, api) -> int:
     return _report(env, "formal-env checks", oks, errors)
 
 
+def catalog_checker():
+    """tools/dev/catalog_check.py of this trusted checkout (never the PR head's copy), loaded once."""
+    mod = sys.modules.get("catalog_check")
+    if mod is None or Path(getattr(mod, "__file__", "") or "").resolve() != CATALOG_CHECKER.resolve():
+        spec = importlib.util.spec_from_file_location("catalog_check", CATALOG_CHECKER)
+        if spec is None or spec.loader is None:
+            raise CIError("cannot load tools/dev/catalog_check.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["catalog_check"] = mod
+        spec.loader.exec_module(mod)
+    return mod
+
+
+def export_catalog(head: Path, commit: str, dest: Path, max_entry_bytes: int, max_files: int) -> None:
+    """Write catalog/ of `commit` into `dest`, from git objects, in the shape the catalog checker
+    reads: one level of entries. A nested path becomes an empty folder, a symbolic link a dangling
+    link and a submodule an empty folder, so the checker itself refuses each one; no link target is
+    followed. A blob over the size cap becomes a sparse file of its size, which the checker refuses
+    by size without reading it."""
+    dest.mkdir(parents=True)
+    names = 0
+    for mode, typ, oid, path in list_tree(head, commit, "catalog"):
+        name, nested, _ = path[len("catalog/"):].partition("/")
+        if not name or name in (".", "..") or "\0" in name:
+            raise CIError("a catalog path has an empty, `.` or `..` segment")
+        target = dest / name
+        if target.exists() or target.is_symlink():
+            continue                      # a further path in the same nested folder
+        names += 1
+        if names > max_files + 1:
+            break                         # enough for the checker's own "more than N files" refusal
+        if nested or mode == "160000" or typ != "blob":
+            target.mkdir()
+        elif mode == "120000":
+            os.symlink("opp-catalog-link-not-followed", target)
+        else:
+            size = int(git(head, "cat-file", "-s", oid).strip())
+            with open(target, "xb") as fh:
+                if size > max_entry_bytes:
+                    fh.truncate(size)
+                else:
+                    fh.write(git(head, "cat-file", "blob", oid))
+
+
+def _one_line(text: str, limit: int = 300) -> str:
+    """A checker message (it can quote contributor text) as one capped line of printable ASCII."""
+    s = "".join(ch if " " <= ch <= "~" else "?" for ch in str(text))
+    return s if len(s) <= limit else s[: limit - 3] + "..."
+
+
 def catalog_route_check(head: Path, ev: Event, changes: list[o.Change], policy: dict) -> tuple[list[str], list[str]]:
-    oks, errors = [], []
-    changed = {c.path for c in changes if c.path.startswith("catalog/") and c.status != "D"}
-    docs: dict[str, Any] = {}
-    ids: dict[str, list[str]] = {}
-    for mode, typ, oid, path in list_tree(head, ev.head_sha, "catalog"):
-        if not re.fullmatch(r"catalog/[a-z0-9][a-z0-9-]{0,80}\.yaml", path):
-            if path in changed:
-                errors.append("a catalog file must be catalog/<id>.yaml")
-            continue
-        if mode in ("120000", "160000"):
-            if path in changed:
-                errors.append(policy["messages"]["symlink"])
-            continue
-        try:
-            doc = o.load_yaml_text(read_blob(head, oid, 1_000_000).decode("utf-8"), path)
-        except (o.ContractError, UnicodeDecodeError) as exc:
-            if path in changed:
-                errors.append(f"{path}: {str(exc)[:200]}")
-            continue
-        docs[path] = doc
-        if isinstance(doc, dict) and isinstance(doc.get("id"), str):
-            ids.setdefault(doc["id"], []).append(path)
-    for path in sorted(changed):
-        if path not in docs:
-            continue
-        doc = docs[path]
-        errs = o.validate(doc, "catalog")
-        if errs:
-            errors.append(f"{path}: catalog schema: " + ", ".join(sorted({e.split(':', 1)[0] for e in errs})[:5]))
-            continue
-        bad = False
-        if doc["id"] != path[len("catalog/"):-len(".yaml")]:
-            errors.append(f"{path}: id must equal the file name")
-            bad = True
-        if len(ids.get(doc["id"], [])) > 1:
-            errors.append(f"{path}: id `{doc['id']}` is not unique in catalog/")
-            bad = True
-        for src in doc["sources"]:
-            u = urllib.parse.urlsplit(src)
-            if u.scheme != "https" or not u.hostname or "@" in u.netloc or not src.isascii() \
-                    or not re.fullmatch(r"[A-Za-z0-9.-]+", u.hostname) or "." not in u.hostname:
-                errors.append(f"{path}: a source is not a well-formed https URL")
-                bad = True
-                break
-        if not bad:
-            oks.append(f"{path}: valid, unique id, https sources")
+    """Run tools/dev/catalog_check.py's offline checks over the whole catalog/ of the PR head, so the
+    route is never weaker than the checker. Any finding fails the route, also one in a file the PR
+    did not touch."""
+    checker = catalog_checker()
+    oks: list[str] = []
+    changed = sorted({c.path for c in changes if c.path.startswith("catalog/") and c.status != "D"})
+    with tempfile.TemporaryDirectory(prefix="opp-catalog-") as tmp:
+        folder = Path(tmp) / "catalog"
+        export_catalog(head, ev.head_sha, folder, checker.MAX_ENTRY_BYTES, checker.MAX_FILES)
+        rep = checker.check_catalog(folder, login_pattern=policy["login_pattern"])
+    errors = [_one_line(e) for e in rep.errors]
+    oks.append(f"catalog check (tools/dev/catalog_check.py): {len(rep.entries)} entries valid, "
+               f"{len(rep.errors)} findings")
+    oks += [_one_line(line) for line in rep.oks if any(line.startswith(p + ": ") for p in changed)]
     for c in changes:
         if c.path.startswith("catalog/") and c.status == "D":
-            oks.append(f"{c.path}: removed")
+            oks.append(f"{_one_line(c.path)}: removed")
     return oks, errors
 
 

@@ -8,9 +8,9 @@ We do not solve the problems. We research and group the list, ship the verifiers
 instructions, and review what comes in. One rule defines the project: a problem accepts
 submissions only once it has a deterministic, cheap verifier.
 
-## Status: public beta
+## Status: not yet published
 
-The project is in public beta, and every problem in it is a draft awaiting review.
+Nothing is published yet. The project is preparing its first public beta, and every problem in it is a draft awaiting review.
 
 - Every family and every instance under `problems/` is `state: draft`. No problem accepts
   submissions until a maintainer and a domain reviewer have approved it and a person publishes it.

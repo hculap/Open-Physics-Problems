@@ -77,7 +77,7 @@ def test_beats_maximize_mirror():
     assert not o.beats("maximize", E(F("10.4"), F(12)), E(F(9), F(10)), F("0.5"))
 
 
-@pytest.mark.req("R-B-159", "R-E-142")
+@pytest.mark.req("R-E-142")
 def test_published_interval_bases():
     pub = {"value": "37147.2944184", "decimals": 7, "uncertainty": {"basis": "assumed-rounding", "half_width": "5e-8"}}
     iv = o.published_interval(pub, "minimize")
@@ -133,7 +133,7 @@ def test_literature_claim_states():
     assert o.literature_claim("minimize", s("100.005"), base2, F(0), True, reference_current=True) == "below-literature"
 
 
-@pytest.mark.req("R-E-142")
+@pytest.mark.req("R-E-142", "R-A-156")
 def test_reference_state_requires_current_spec():
     spec = "sha256:" + "c" * 64
     cfg = {"source": "https://example.org/x", "sha256": "sha256:" + "f" * 64, "format": "xyz",
@@ -241,6 +241,7 @@ def test_replay_sets_no_record_while_reference_is_stale():
     assert o.literature_claim("minimize", E(F(90), F(90)), base, F(0), True, reference_current=False) == "none"
 
 
+@pytest.mark.req("R-A-156")
 def test_reference_state_needs_a_backing_record():
     base = {"reference_config": CFG_X,
             "recomputed": {"lo": "1", "hi": "2", "spec_id": SPEC_C, "run_id": "gh-9-1", "config_sha256": "sha256:" + "f" * 64}}

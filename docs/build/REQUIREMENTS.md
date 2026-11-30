@@ -41,9 +41,9 @@ Ambiguities found here are settled in DECISIONS (D-007 onward) and contracts/RUL
 | R-A-26 | Goals L59 | An attempt can be logged without a submission: the problem page links its discussion Issue (mechanism from L272, "one Issue per problem"). | behaviour | unit:problem-page-issue-link | site | no |
 | R-A-27 | Goals L60; List L141 | Adding a problem is one PR that adds one file from a template, and that PR passes on its own route. | behaviour | W3 | docs | no |
 | R-A-28 | Goals L66 | Nothing is hidden: the verifier, tests, schema and baselines of every live problem are public in the repository. | content | unit:no-hidden-data | numeric-judge | no |
-| R-A-29 | Goals L69 | The platform holds and pays out no prizes: `prize` only points to the poser's own announcement. | content | unit:prize-schema | contracts | no |
+| R-A-29 | Goals L69 | The platform holds and pays out no prizes: `prize` only points to the poser's own announcement. | content | DECISIONS D-030 (prize stays shapeless until a poser announces one; no entry has one) | contracts | no |
 | R-A-30 | Goals L75 | Launch-day metric: one outside account completes the full loop on each published track. The fallback is HUMAN-1 without an outside token. | behaviour | W9 | workflows | no |
-| R-A-31 | Goals L75 | Launch-day metric: every launch gate (1–7) that applies holds for whatever is published. | behaviour | W9 (HUMAN-1 without the outside token); N1; N2; N3; N4; N6; N8; W2; W3; W4; W6; W7; W10 (HUMAN-2 without admin); HUMAN-3; S4 | docs | yes |
+| R-A-31 | Goals L75 | Launch-day metric: every launch gate (1–7) that applies holds for whatever is published. | behaviour | W9 (HUMAN-1 without the outside token); N1; N2; N3; N4; N6; N8; W2; W3; W4; W6; W7; W10; HUMAN-3; S4 | docs | yes |
 | R-A-32 | Goals L76 | Week-1 metric "newcomers who finish onboarding without a maintainer's help". Proxy at build time: the solver loop works from an empty directory with no person involved. | behaviour | C1 | cli | no |
 | R-A-33 | Goals L76 | Week-1 metric "reviewer minutes per submission type". Proxy: every PR is classified into exactly one route (solution, catalog, decision, verifier, `formal/`, platform). | behaviour | W3 | workflows | no |
 | R-A-34 | Goals L76 | Week-1 target "median time from PR to review under 24 hours" is post-launch. Proxy: a second maintainer and reviewers are named. | behaviour | HUMAN-8 | docs | yes |
@@ -318,7 +318,7 @@ Ambiguities found here are settled in DECISIONS (D-007 onward) and contracts/RUL
 | R-B-85 | Layout L362 | The family, instance, submission hash, `spec_id` and `run_id` in a record's path equal the fields inside the file, and `<p12>` equals the first 12 hex of the sha256 of `submission.path`; a reference record's path is `reference/<spec hex>.<run_id>.json` (D-022). | contract | unit:record path-content | record-pipeline | no |
 | R-B-86 | Layout L362, L414 | For a formal problem, the `<instance>` path segment and the record's `problem` field are defined (a formal problem has "no instances"; strict reading: the statement version, `v1`, as in solution paths, recorded in DECISIONS). | contract | unit:schema-record formal | contracts | no |
 | R-B-87 | Layout L360, L376 | No file under `records/` or `specs/` on the `records` branch is ever modified or deleted. | contract | I4 | record-pipeline | no |
-| R-B-88 | Identifiers L374 | Branch protection blocks force-push and deletion on `main` and on `records` (the PRD says "main is never force-pushed"; strict reading: the same for `records`, because rewritten history would hide a modified record from I4). | security | unit:branch-protection API force-push | workflows | no |
+| R-B-88 | Identifiers L374 | Branch protection blocks force-push and deletion on `main` and on `records` (the PRD says "main is never force-pushed"; strict reading: the same for `records`, because rewritten history would hide a modified record from I4). | security | W10 | workflows | no |
 | R-B-89 | Identifiers L367 | `spec_id` is the SHA-256 of a canonical serialization of the manifest, so identical inputs always give the same `spec_id`. | contract | unit:spec-id deterministic | contracts | no |
 | R-B-90 | Identifiers L367 | The `spec_id` manifest includes the statement version. | contract | unit:spec-id manifest fields | contracts | no |
 | R-B-91 | Identifiers L367 | The `spec_id` manifest includes the instance parameters. | contract | unit:spec-id manifest fields | contracts | no |
@@ -587,11 +587,11 @@ Open decision with no spike, for a person to decide:
 | R-C-60 | Routes: problem (L591) | For any other change under `problems/`, `verdict` requires the specification to validate. | behaviour | W3 | workflows | no |
 | R-C-61 | Routes: problem (L591) | For a problem, verifier or statement PR, `verdict` requires the family's tests and fixtures to pass. | behaviour | W3 | workflows | no |
 | R-C-62 | Routes: problem (L591) | A problem, verifier or statement PR publishes the list of results the change will re-verify. Strict reading: every instance whose `spec_id` changes is on the list. | behaviour | unit:gate-reverify-list | workflows | no |
-| R-C-63 | Routes: problem review (L591) | A problem, verifier or statement PR needs a maintainer and a scientific reviewer, through CODEOWNERS for `problems/`. | security | HUMAN-2 | workflows | yes |
+| R-C-63 | Routes: problem review (L591) | A problem, verifier or statement PR needs a maintainer and a scientific reviewer, through CODEOWNERS for `problems/`. | security | unit:problem-route-approvals; W10 (code-owner review required) | workflows | yes |
 | R-C-64 | Routes: Lean environment (L592) | For a `formal/` change, `verdict` requires the Lean environment to build. | behaviour | W3 | lean | no |
 | R-C-65 | Routes: Lean environment (L592) | For a `formal/` change, the judge fixtures pass in the new environment: the valid proof is accepted and the known bad ones (changed statement, forbidden axiom, incomplete proof; Step 1, L938) are rejected. | behaviour | W3 | lean | no |
 | R-C-66 | Routes: Lean environment (L592) | A `formal/` PR publishes the list of results the change will re-verify. | behaviour | unit:gate-reverify-list | workflows | no |
-| R-C-67 | Routes: Lean environment review (L592) | A `formal/` PR needs a maintainer and a Lean reviewer. | security | HUMAN-2 | workflows | yes |
+| R-C-67 | Routes: Lean environment review (L592) | A `formal/` PR needs a maintainer and a Lean reviewer. | security | unit:formal-env-route-approvals; W10 (code-owner review required) | workflows | yes |
 | R-C-68 | Routes: catalog or decision (L593) | For a `catalog/` or `decisions/` change, `verdict` requires the data to validate. | behaviour | W3 | catalog | no |
 | R-C-69 | Routes: catalog or decision (L593) | For a catalog or decision PR, `verdict` requires every reference to resolve. The PRD says "references that resolve". Strict reading: every internal reference (problem id, submission hash, record path, decision target) exists in the repository. Whether external URLs are fetched → DECISIONS. | behaviour | unit:validate-references | catalog | no |
 | R-C-70 | Routes: catalog or decision review (L593) | A catalog or decision PR needs a maintainer's approval. | security | W10 | workflows | no |
@@ -771,7 +771,7 @@ Group 2: not marked by the PRD. These are consequences of D-001 and D-002, and t
 | R-D-47 | Pages L722 | The footer names or links the licenses. | content | unit:landing-footer | landing | no |
 | R-D-48 | Pages L722 | The footer states that the site is not affiliated with the problem sources. | content | unit:landing-footer | landing | no |
 | R-D-49 | Pages L726 | A problem page renders the statement from the family's `statement.md`. | content | unit:problem-page-content | site | no |
-| R-D-50 | Pages L726, L731 | Formulas in the statement are rendered by KaTeX in the browser. The strict reading, with brief §7, serves KaTeX from the site rather than a third-party host and never loads it on the landing. | design | unit:katex-render | site | no |
+| R-D-50 | Pages L726, L731 | Formulas in the statement are rendered by KaTeX in the browser. The strict reading, with brief §7, serves KaTeX from the site rather than a third-party host and never loads it on the landing. | design | DECISIONS D-029 (math is emitted as escaped TeX with no KaTeX bundle; a handover deviation) | site | no |
 | R-D-51 | Pages L726 | A problem page shows its group. | content | unit:problem-page-content | site | no |
 | R-D-52 | Pages L726 | A problem page shows its field. | content | unit:problem-page-content | site | no |
 | R-D-53 | Pages L726 | A problem page shows its track. | content | unit:problem-page-content | site | no |
@@ -918,11 +918,11 @@ Group 2: not marked by the PRD. These are consequences of D-001 and D-002, and t
 | R-D-194 | Launch set L797 | The formal track accepts submissions only "once the production judge is validated". Until W7 passes it is browse-only, and the runner reports FALLBACK. | behaviour | W7 | lean | no |
 | R-D-195 | Launch set L797 | The formal track has 3 to 5 challenges plus a warm-up. | content | unit:launch-inventory | lean | no |
 | R-D-196 | Launch set L797 | A person reads each of those 3 to 5 challenge statements and moves it to `reviewed`. | content | HUMAN-3 | lean | yes |
-| R-D-197 | Launch set L798 | The catalog has 20 to 30 entries in state `published`. | content | unit:launch-inventory | catalog | no |
+| R-D-197 | Launch set L798 | The catalog has 20 to 30 entries in state `published`. | content | HUMAN-4 (moving catalog entries from draft to published is a person's) | catalog | no |
 | R-D-198 | Launch set L798, L827 | A maintainer moves each of those entries from `draft` to `published` after checking its sources and scientific status. | content | HUMAN-4 | catalog | yes |
 | R-D-199 | Launch set L799 | The launch site has browse, problem pages, agent instructions, a submission guide and recent accepted results. The submission guide has no URL in the PRD, and it must exist and be linked. | content | unit:site-route-map | docs | no |
 | R-D-200 | Launch set L800 | Maintainers and reviewers are named at launch. | content | HUMAN-8 | docs | yes |
-| R-D-201 | Launch set L800 | Timings from the pilot reviews are recorded before launch. | content | unit:review-timings-recorded | docs | yes |
+| R-D-201 | Launch set L800 | Timings from the pilot reviews are recorded before launch. | content | HUMAN-8 (the named reviewers run the pilot reviews before the decision to publish) | docs | yes |
 | R-D-202 | Families L808 | The Thomson payload is N non-zero vectors, read as directions. | contract | N2 | numeric-judge | no |
 | R-D-203 | Families L808 | The Thomson verifier computes a certified pair sum with enclosures. | behaviour | N1 | numeric-judge | no |
 | R-D-204 | Families L808 | The Thomson verifier projects the vectors onto the sphere itself. | behaviour | N1 | numeric-judge | no |
@@ -939,7 +939,7 @@ Group 2: not marked by the PRD. These are consequences of D-001 and D-002, and t
 | R-D-215 | Families L815 | Mutually unbiased bases in dimension 6 is a catalog entry with status `claimed-resolution`. Its verifiable slice names two separate challenges: a certified residual for four approximate bases, and an exact construction. | content | unit:catalog-entries | catalog | no |
 | R-D-216 | Families L816 | "Quantum codes with better parameters" is a catalog entry in state `draft`. | content | unit:catalog-entries | catalog | no |
 | R-D-217 | Families L818 | Each launch instance has a written assessment of baseline quality, the compute a participant needs, verification cost, scientific interest and chance of progress. | content | unit:instance-assessment | numeric-judge | no |
-| R-D-218 | Families L823 | Where EinsteinArena holds a better result for the same instance under the same comparison policy, the problem page links it. They hold Thomson n=282, where their printed 37147.29442 is above the CCD value. | content | unit:einsteinarena-links | site | no |
+| R-D-218 | Families L823 | Where EinsteinArena holds a better result for the same instance under the same comparison policy, the problem page links it. They hold Thomson n=282, where their printed 37147.29442 is above the CCD value. | content | DECISIONS D-029 (not built: no contract field carries external results; a handover deviation) | site | no |
 | R-D-219 | Families L824 | No formal challenge is a Physlib refactor or a definition hole; challenges are theorems only. | content | unit:formal-challenge-kinds | lean | no |
 | R-D-220 | Families L827 | Every draft catalog entry from the research sweep links its source. The sweep covers Wikipedia's list, Baez's Open Questions, arXiv 1710.02105, the five quantum information problems, and the Physlib items that are not yet challenges. | content | unit:catalog-sources | catalog | no |
 | R-D-221 | Curation L831 | Every published live problem passes a human review. | content | HUMAN-3 | numeric-judge | yes |
@@ -949,7 +949,7 @@ Group 2: not marked by the PRD. These are consequences of D-001 and D-002, and t
 | R-D-225 | Admitting L837 | A draft catalog entry appears only in the draft queue. | behaviour | unit:draft-visibility | site | no |
 | R-D-226 | Admitting L838 | A published catalog entry has checked sources, a summary, a scientific status and a status-checked date. | contract | unit:catalog-schema | catalog | no |
 | R-D-227 | Admitting L838 | A published catalog entry has been approved by one maintainer. | content | HUMAN-4 | catalog | yes |
-| R-D-228 | Admitting L840 | A Lean statement compiles in the pinned environment. | behaviour | unit:challenge-compiles | lean | no |
+| R-D-228 | Admitting L840 | A Lean statement compiles in the pinned environment. | behaviour | W7 | lean | no |
 | R-D-229 | Admitting L840 | A Lean statement becomes `provisional` only after one reader has read it. | content | HUMAN-3 | lean | yes |
 | R-D-230 | Admitting L840, L851 | A Lean statement becomes `reviewed` only after a semantic review confirms that it matches the cited result. | content | HUMAN-3 | lean | yes |
 | R-D-231 | Admitting L844 | Condition 1: a live numeric problem is an open or record problem and links its source. | content | unit:problem-yaml | numeric-judge | no |
@@ -1104,8 +1104,8 @@ Group 2: not marked by the PRD. These are consequences of D-001 and D-002, and t
 | R-E-64 | Step 1 (GitHub plumbing) | "from a fork": the Actions API returns the creation time of the first `check-pr` run for a head commit. W5 as written uses a self-test PR, which need not come from a fork. | behaviour | W9 (HUMAN-1 without the outside token); W5 | record-pipeline | no |
 | R-E-65 | Step 1 (GitHub plumbing) | The API returns that creation time also for a first-time contributor whose run awaits approval. The strict reading: `first_seen` uses the run's creation time, not the approval time. | behaviour | W9 (HUMAN-1 without the outside token) | record-pipeline | no |
 | R-E-66 | Step 1 (GitHub plumbing) | `record` hands `build-deploy` both commit ids. "from a fork:" heads the whole cell, so the strict reading demonstrates this for a fork PR too. | behaviour | W5; W9 (HUMAN-1 without the outside token) | record-pipeline | no |
-| R-E-67 | Workstream A | The repository has CODEOWNERS covering every path, and code-owner review is enforced. | security | W10 (HUMAN-2 without admin); HUMAN-2 | workflows | yes |
-| R-E-68 | Workstream A | Branch protection is applied and can be read back through the API. | security | W10 (HUMAN-2 without admin) | workflows | no |
+| R-E-67 | Workstream A | The repository has CODEOWNERS covering every path, and code-owner review is enforced. | security | W10; HUMAN-2 | workflows | yes |
+| R-E-68 | Workstream A | Branch protection is applied and can be read back through the API. | security | W10 | workflows | no |
 | R-E-69 | Workstream A | The repository has its templates. | content | unit:templates-present | workflows | no |
 | R-E-70 | Workstream A | The `opp` CLI is delivered. | behaviour | C1 | cli | no |
 | R-E-71 | Workstream A | `check-pr` is delivered with its routes and `verdict`. | behaviour | W1; W3 | workflows | no |
@@ -1145,8 +1145,8 @@ Group 2: not marked by the PRD. These are consequences of D-001 and D-002, and t
 | R-E-105 | Gate 2 | Every baseline has a kind. This is not in N8 as written, which names date, decimals and uncertainty basis. | content | unit:baseline-kind | numeric-judge | no |
 | R-E-106 | Gate 2 | Every baseline has an uncertainty basis. | content | N8 | numeric-judge | no |
 | R-E-107 | Gate 3 | Every gate 3 case is "Tested from a fork". W2, W3 and W4 as written do not require a fork, so the strict reading runs them with fork PRs. | security | W9 (HUMAN-1 without the outside token); W2; W3; W4; W10 | workflows | no |
-| R-E-108 | Gate 3 | From a fork, nothing merges without a code-owner approval. | security | W10 (HUMAN-2 without admin); W9 (HUMAN-1 without the outside token) | workflows | no |
-| R-E-109 | Gate 3 | From a fork, a new commit dismisses the approval. | security | W10 (HUMAN-2 without admin); W9 (HUMAN-1 without the outside token) | workflows | no |
+| R-E-108 | Gate 3 | From a fork, nothing merges without a code-owner approval. | security | W10; W9 (HUMAN-1 without the outside token) | workflows | no |
+| R-E-109 | Gate 3 | From a fork, a new commit dismisses the approval. | security | W10; W9 (HUMAN-1 without the outside token) | workflows | no |
 | R-E-110 | Gate 3 | From a fork, a skipped judge run does not satisfy `verdict`. | security | W4 | workflows | no |
 | R-E-111 | Gate 3 | From a fork, a cancelled judge run does not satisfy `verdict`. | security | W4 | workflows | no |
 | R-E-112 | Gate 3 | From a fork, a wrong-revision judge run does not satisfy `verdict`. | security | W4 | workflows | no |
@@ -1176,20 +1176,20 @@ Group 2: not marked by the PRD. These are consequences of D-001 and D-002, and t
 | R-E-136 | Risks: verifier bug | Every live verifier meets the verifier standard. | security | unit:verifier-standard; N5 | numeric-judge | no |
 | R-E-137 | Risks: verifier bug | Scores come from certified enclosures. | security | N1; N7 | numeric-judge | no |
 | R-E-138 | Risks: verifier bug | Verifier tests include hostile data. | security | N4 | numeric-judge | no |
-| R-E-139 | Risks: verifier bug | Every PR gets human review before it merges. | security | W10 (HUMAN-2 without admin) | workflows | no |
+| R-E-139 | Risks: verifier bug | Every PR gets human review before it merges. | security | W10 | workflows | no |
 | R-E-140 | Risks: verifier bug | Audits run and add evaluations. | behaviour | W8 | workflows | no |
 | R-E-141 | Risks: verifier bug | Reported verifier bugs earn credit for the reporter. | behaviour | unit:reported-bugs-credit | index | no |
 | R-E-142 | Risks: rounded baseline | Published and recomputed baselines are kept apart as separate fields. | contract | unit:schema-baseline-split; N8 | numeric-judge | no |
 | R-E-143 | Risks: rounded baseline | Comparison is done on enclosures. | behaviour | N6 | index | no |
 | R-E-144 | Risks: rounded baseline | A near-threshold test exists and passes. | behaviour | N6 | numeric-judge | no |
-| R-E-145 | Risks: stale check | One required check is bound to the head commit. | security | W10 (HUMAN-2 without admin); W2 | workflows | no |
+| R-E-145 | Risks: stale check | One required check is bound to the head commit. | security | W10; W2 | workflows | no |
 | R-E-146 | Risks: stale check | The `judge` label has to be applied again for each revision. | security | W2 | workflows | no |
 | R-E-147 | Risks: stale check | The gate 3 fork tests are run. | security | W9 (HUMAN-1 without the outside token) | workflows | no |
 | R-E-148 | Risks: privileged job | Judge jobs hold no write or publish permission. | security | W6; W5 | workflows | no |
 | R-E-149 | Risks: privileged job | Writing jobs handle judge output as data: they validate it against the schema and execute nothing from it, and a hostile judge-output fixture is rejected. | security | unit:write-job-hostile-judge-output | record-pipeline | no |
 | R-E-150 | Risks: Lean sandbox escape | There is nothing to steal or publish from the Lean judge job: no secrets, a read-only token, and the credential fixture is unreadable. | security | W7; W6 | lean | no |
 | R-E-151 | Risks: Lean sandbox escape | Every CI Lean run uses `--paranoid`. Not in W6 as written. | security | W7; unit:lean-paranoid-flag-scan | workflows | no |
-| R-E-152 | Risks: Lean sandbox escape | Merges are manual: auto-merge is off. | security | W10 (HUMAN-2 without admin) | workflows | no |
+| R-E-152 | Risks: Lean sandbox escape | Merges are manual: auto-merge is off. | security | W10 | workflows | no |
 | R-E-153 | Risks: unsandboxed local Lean | The CLI judges Lean only inside the sandbox. | security | C2 | cli | no |
 | R-E-154 | Risks: unsandboxed local Lean | Running unsandboxed is an explicit flag, and the receipt is labeled unsandboxed. | security | C2 | cli | no |
 | R-E-155 | Risks: unsandboxed local Lean | The agent protocol forbids the unsandboxed flag for files the agent did not write. | content | unit:agent-protocol-unsandboxed-ban; S4 | docs | no |
@@ -1217,7 +1217,7 @@ Group 2: not marked by the PRD. These are consequences of D-001 and D-002, and t
 | R-E-177 | Risks: Lean exhausts Actions | A cheap gate runs before the heavy judge. | behaviour | unit:cheap-gate | workflows | no |
 | R-E-178 | Risks: Lean exhausts Actions | The hard limits from the architecture section are enforced. A timeout and a newer run cancelling an older one are not in W6 as written. | behaviour | unit:lean-limits-scan; unit:gate-pr-limit-per-author | workflows | no |
 | R-E-179 | Risks: Lean exhausts Actions | Audits stay off the publication path. | behaviour | S1; unit:build-deploy-no-audit-dependency | workflows | no |
-| R-E-180 | Risks: flood of PRs | First runs from new contributors need approval. Only W9 exercises this; W10 does not list the setting. | security | W9 (HUMAN-1 without the outside token); unit:repo-first-run-approval-setting (HUMAN-2 without admin) | workflows | no |
+| R-E-180 | Risks: flood of PRs | First runs from new contributors need approval. Only W9 exercises this; W10 does not list the setting. | security | W9 (HUMAN-1 without the outside token); unit:repo-first-run-approval-setting | workflows | no |
 | R-E-181 | Risks: flood of PRs | The gate rejects bad files in seconds. | behaviour | unit:gate-latency; N4 | workflows | no |
 | R-E-182 | Risks: sniping | Priority goes to the first qualifying revision. | behaviour | I2; W5 | index | no |
 | R-E-183 | Risks: sniping | `derived_from` is declared and shown. | contract | unit:derived-from-schema-and-display | index | no |
@@ -1239,11 +1239,11 @@ Group 2: not marked by the PRD. These are consequences of D-001 and D-002, and t
 | R-E-199 | Open decisions: contact with the sources | Physlib is asked about its to-do list as challenges (gate 5, a data-source permission). Asking EinsteinArena about the shared format is not on the closed list: the handover names it as an open contact. | content | HUMAN-5; unit:handover-open-contacts | docs | yes |
 | R-E-200 | Open decisions: Thomson instances for launch | Between 5 and 10 sizes are live, chosen by the launch criteria. | content | unit:live-thomson-count-5-to-10; HUMAN-4 | numeric-judge | yes |
 | R-E-201 | Open decisions: interval library | The interval library (Arb through python-flint, or mpmath's interval context kept to basic operations) is decided in Step 0 and recorded. | contract | unit:interval-library-decision-recorded; N7 | numeric-judge | no |
-| R-E-202 | Open decisions: where records live | Machine-written records live on the `records` branch, which only trusted automation writes. The alternative, a bot identity committing to `main`, is still open. | security | W5; I4; unit:records-branch-write-restriction (HUMAN-2 without admin) | record-pipeline | no |
+| R-E-202 | Open decisions: where records live | Machine-written records live on the `records` branch, which only trusted automation writes. The alternative, a bot identity committing to `main`, is still open. | security | W5; I4; W10 | record-pipeline | no |
 | R-E-203 | Open decisions: submissions without AI | Proposal: anything that passes the judge and the review is accepted, and the `human_role` field is shown. | behaviour | unit:human-role-none-accepted-and-shown | index | no |
 | R-E-204 | Open decisions: migration triggers | The migration-trigger numbers are recorded as proposals. | content | unit:docs-migration-triggers-marked-proposal | docs | no |
 | R-E-205 | Open decisions: assumptions to test | Until a recorded run shows Bubblewrap starting under WSL2, no page and no `join.txt` text promises the WSL2 route. No check covers WSL2; C2 covers native Linux and the refusal. | content | unit:no-unverified-wsl2-promise; C2 | docs | no |
-| R-E-206 | Sources (note) | Each general-knowledge or project-report claim (fork CODEOWNERS and labels, the fork first-run timestamp, Bubblewrap under WSL2, containers blocking Bubblewrap) has recorded Step 1 or gate 3 evidence before the build relies on it. | behaviour | W5; W7; W9 (HUMAN-1 without the outside token); W10 (HUMAN-2 without admin) | docs | no |
+| R-E-206 | Sources (note) | Each general-knowledge or project-report claim (fork CODEOWNERS and labels, the fork first-run timestamp, Bubblewrap under WSL2, containers blocking Bubblewrap) has recorded Step 1 or gate 3 evidence before the build relies on it. | behaviour | W5; W7; W9 (HUMAN-1 without the outside token); W10 | docs | no |
 
 ### Untested assumptions
 

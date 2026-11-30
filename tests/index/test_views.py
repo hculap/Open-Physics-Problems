@@ -183,7 +183,7 @@ def test_the_selftest_switch_is_off_by_default_and_includes_the_family_when_on(s
     assert on.person("tess")["records_held"] == 1 and [e["login"] for e in on.events("record")] == ["tess"]
 
 
-@pytest.mark.req("R-E-133")
+@pytest.mark.req("R-E-133", "R-D-186")
 def test_drafts_stay_out_of_every_list_and_counter(sc):
     sc.family("pub", instances=("n-0001", "n-0002"))
     sc.set_instance("pub/n-0002", state="draft")
@@ -199,7 +199,7 @@ def test_drafts_stay_out_of_every_list_and_counter(sc):
     assert out.problems["catalog"] == [] and out.lb["people"] == [] and out.events("new-problem")[0]["id"] == "pub"
 
 
-@pytest.mark.req("R-A-59", "R-A-62")
+@pytest.mark.req("R-A-59", "R-A-62", "R-A-60")
 def test_groups_follow_the_kind_and_a_catalog_entry_leaves_the_unverifiable_group_once_live(sc):
     sc.family("obj", kind="object", objective="satisfy")
     sc.family("rec")

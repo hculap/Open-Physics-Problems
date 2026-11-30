@@ -237,4 +237,14 @@ Each entry: decision, reason, PRD section. Entries marked **confirm** need a per
 - **Reason:** contract questions 1 to 6 in the landing slice report.
 - **PRD section:** Site, landing; BUILD_BRIEF section 7.
 
+## D-035 What the platform-checks job runs, and what the e2e checks accept
+- **Decision:**
+  - (a) The `platform-checks` job runs the PR's tests with `-m "not host_sandbox" -rA`. The two tests that need a host Bubblewrap carry that marker: the sandboxed C2 verify, and the N5 purity sandbox. The job prints the deselected node ids and lists them in its step summary. Accept still runs them in C2 and N5 on a host with Bubblewrap, where a skip is a FAIL. A PR-time job without a sandbox is not the place to prove the sandbox; the Lean judge job proves it on the hosted runner (W7).
+  - (b) `platform-checks` builds the site from an empty pending snapshot with the run's repository, because the job holds no token.
+  - (c) W3 checks that each PR takes its own route and that a mixed PR fails with the split message. Lines that fail because no person exists to give an approval (no `scientific` or `lean` reviewer; GitHub forbids self-approval) are expected and listed in `W3/e2e.json`. So is the self-test family's byte-copy test failing on the scenario's own verifier edit. Gate 8 supplies the reviewers.
+  - (d) The e2e fingerprint excludes `problems/selftest*/solutions/**`, so canary merges do not make every record stale. Everything else under the trusted paths counts.
+  - (e) Two self-test version bumps (PRs #4 and #22) were merged with `verdict` red on the missing scientific approval only. That happened before lock-down, and the PRs held self-test content only. After Phase 7 such a merge is impossible without a reviewer (gate 8).
+- **Reason:** e2e findings E2E-01 and E2E-05, and the W3 allowlist question.
+- **PRD section:** Workflows; Launch gates 3 and 8.
+
 Note to D-029 (CONF-12): the feed is Atom 1.0 as `tools/build_index.py` writes it, not RSS 2.0; `build_site` accepts Atom only, and its ids are `tag:` URIs that need no registered domain.

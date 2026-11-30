@@ -64,11 +64,11 @@
 | R-C-60 | Routes: problem (L591) | For any other change under `problems/`, `verdict` requires the specification to validate. | behaviour | W3 | workflows | no |
 | R-C-61 | Routes: problem (L591) | For a problem, verifier or statement PR, `verdict` requires the family's tests and fixtures to pass. | behaviour | W3 | workflows | no |
 | R-C-62 | Routes: problem (L591) | A problem, verifier or statement PR publishes the list of results the change will re-verify. Strict reading: every instance whose `spec_id` changes is on the list. | behaviour | unit:gate-reverify-list | workflows | no |
-| R-C-63 | Routes: problem review (L591) | A problem, verifier or statement PR needs a maintainer and a scientific reviewer, through CODEOWNERS for `problems/`. | security | HUMAN-2 | workflows | yes |
+| R-C-63 | Routes: problem review (L591) | A problem, verifier or statement PR needs a maintainer and a scientific reviewer, through CODEOWNERS for `problems/`. | security | unit:problem-route-approvals; W10 (code-owner review required) | workflows | yes |
 | R-C-64 | Routes: Lean environment (L592) | For a `formal/` change, `verdict` requires the Lean environment to build. | behaviour | W3 | lean | no |
 | R-C-65 | Routes: Lean environment (L592) | For a `formal/` change, the judge fixtures pass in the new environment: the valid proof is accepted and the known bad ones (changed statement, forbidden axiom, incomplete proof; Step 1, L938) are rejected. | behaviour | W3 | lean | no |
 | R-C-66 | Routes: Lean environment (L592) | A `formal/` PR publishes the list of results the change will re-verify. | behaviour | unit:gate-reverify-list | workflows | no |
-| R-C-67 | Routes: Lean environment review (L592) | A `formal/` PR needs a maintainer and a Lean reviewer. | security | HUMAN-2 | workflows | yes |
+| R-C-67 | Routes: Lean environment review (L592) | A `formal/` PR needs a maintainer and a Lean reviewer. | security | unit:formal-env-route-approvals; W10 (code-owner review required) | workflows | yes |
 | R-C-68 | Routes: catalog or decision (L593) | For a `catalog/` or `decisions/` change, `verdict` requires the data to validate. | behaviour | W3 | catalog | no |
 | R-C-69 | Routes: catalog or decision (L593) | For a catalog or decision PR, `verdict` requires every reference to resolve. The PRD says "references that resolve". Strict reading: every internal reference (problem id, submission hash, record path, decision target) exists in the repository. Whether external URLs are fetched → DECISIONS. | behaviour | unit:validate-references | catalog | no |
 | R-C-70 | Routes: catalog or decision review (L593) | A catalog or decision PR needs a maintainer's approval. | security | W10 | workflows | no |
