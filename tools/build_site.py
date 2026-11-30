@@ -312,6 +312,16 @@ def anchor_for(result: dict) -> str:
         result["path"].encode("utf-8")).hexdigest()[:8]
 
 
+def first_valid_proof(results: list[dict]) -> dict | None:
+    """Of leaderboard.json `results`, the one in effect and not a copy that comes first in the RULES
+    5.4 order (`oppcore.first_wins`, RULES 5.7), or None. On a formal instance whose statement is not
+    reviewed yet the index names no holder, and the page shows this proof as valid only (CONF4-02)."""
+    valid = {(r["submission_sha256"], r["path"]): r for r in results if r["in_effect"] and r["duplicate_of"] is None}
+    _, first = o.first_wins(o.Result(r["login"], r["submission_sha256"], r["first_seen"] or build_index.LAST, r["pr"],
+                                     None, path=r["path"]) for r in valid.values())
+    return valid[(first.submission_sha256, first.path)] if first else None
+
+
 def prefilled_issue(repo: str, title: str, body: str) -> str:
     q = urllib.parse.urlencode({"title": title, "body": body}, quote_via=urllib.parse.quote)
     return f"https://github.com/{repo}/issues/new?{q}"
@@ -1141,7 +1151,7 @@ class Site:
             "source_links": self.source_links(fam, pid),
             "track_open": self.main.tracks.get(fam.prob["track"]) == "open",
             "results": [], "history": [], "pending": [], "pending_reverification": [], "awaiting": [],
-            "record": None, "chart": None, "baseline": None,
+            "record": None, "valid_proof": None, "chart": None, "baseline": None,
         }
         if item and not view["report_url"]:
             raise BuildError(f"{pid}: report_url is not an https URL")
@@ -1161,7 +1171,16 @@ class Site:
                                   "anchor": next((anchor_for(r) for r in inst_lb["results"]
                                                   if r["submission_sha256"] == rec["submission_sha256"]
                                                   and r["path"] == rec["path"]), None)}
-            view["history"] = [{**h, "kind_text": HISTORY_KINDS[h["kind"]], "score_text": score_text(h["score"]),
+            elif facts["provisional_statement"]:
+                # PRD L252, R-A-188 (CONF4-02): before the statement is reviewed the index names no
+                # holder, and the page names the first valid proof as valid only, with no credit. Only
+                # a ranked instance says credit starts at review: a self-test or a warm-up earns none.
+                proof = first_valid_proof(inst_lb["results"])
+                if proof:
+                    view["valid_proof"] = {"login": proof["login"], "first_seen": proof["first_seen"],
+                                           "anchor": anchor_for(proof), "credit_at_review": facts["ranked"],
+                                           "claims": self.claims_view(pid, proof["claims"], proof, inst_lb)}
+            view["history"] = [{**h,"kind_text": HISTORY_KINDS[h["kind"]], "score_text": score_text(h["score"]),
                                 "decision_url": self.blob_url(h["decision"]) if h["decision"] and
                                 DECISION_PATH.fullmatch(h["decision"]) else None} for h in inst_lb["history"]]
             view["chart"] = self.chart(inst_lb, fam.prob["objective"])
@@ -1588,11 +1607,15 @@ def render_site(site: Site) -> dict[str, bytes]:
             v = site.instance_view(i.problem_id)
             if not fam.selftest and not v["source_links"]:
                 raise BuildError(f"{i.problem_id}: a published entry needs a source link (launch gate 7)")
-            rec = v["record"]
+            rec, proof = v["record"], v["valid_proof"]
             desc = (f"{fam.prob['title']}, instance {i.problem_id}: {v['group']}, {', '.join(v['meta']['fields'])}, "
                     f"{fam.prob['track']} track. " + (f"Current record {rec['score']} by {rec['login']}."
                                                       if rec and rec["score"] else
-                                                      f"Credit held by {rec['login']}." if rec else "No record yet."))
+                                                      f"Credit held by {rec['login']}." if rec else
+                                                      f"Valid proof by {proof['login']}" + (
+                                                          "; credit starts when the statement is reviewed."
+                                                          if proof["credit_at_review"] else ".")
+                                                      if proof else "No record yet."))
             page("instance.html", f"p/{i.problem_id}/index.html", f"{fam.prob['title']} · {i.problem_id}", desc,
                  noindex=fam.selftest, v=v, statement=site.statement(fam))
 

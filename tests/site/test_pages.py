@@ -160,7 +160,15 @@ def test_problem_page_content(built):
     assert '<a href="https://example.invalid/site-fixture/fixture-alpha/a-0001" rel="nofollow">' in baseline
     assert "12.345" in baseline
     formal = built.doc("p/fixture-beta/v1/index.html")
-    assert "Credit held by lena" in Doc(formal.section("record")).text
+    # a proof of a provisional statement is valid only (PRD L252, R-A-188, CONF4-02): lena's is first
+    # by priority, and neither proof holds the credit, in the record section, a badge or the description
+    valid_only = "Valid proof by lena; credit starts when the statement is reviewed"
+    assert valid_only in Doc(formal.section("record")).text and "Credit held by" not in formal.text
+    assert "holds the record now" not in formal.raw and "set a record" not in formal.text
+    assert formal.all("meta", name="description")[0]["content"].endswith(valid_only + ".")
+    delta = built.doc("p/fixture-delta/d-0001/index.html")        # a satisfy instance: the first holds it
+    assert "Credit held by nina" in Doc(delta.section("record")).text
+    assert delta.all("meta", name="description")[0]["content"].endswith("Credit held by nina.")
     assert re.search(r'data-fact="track">formal<', formal.raw)
     assert "browse-only for now" in formal.text
     assert 'data-fact="baseline-kind">none<' in built.text("p/fixture-alpha/a-0006/index.html")
@@ -377,7 +385,7 @@ NOT_COUNTED = {("fixture-alpha/a-0001", "bob"): "no-record",           # in effe
                ("fixture-alpha/a-0001", "hank"): "copy",
                ("fixture-alpha/a-0002", "ivan"): "no-record",          # stale reference: no record
                ("fixture-alpha/a-0003", "judy"): "warm-up",            # holds the warm-up's record
-               ("fixture-beta/v1", "lena"): "provisional-statement",   # holds the credit, statement provisional
+               ("fixture-beta/v1", "lena"): "provisional-statement",   # first proof, statement provisional
                ("fixture-beta/v1", "mike"): "provisional-statement"}
 NEUTRAL = "Not counted in any ranking."
 

@@ -920,62 +920,8 @@
       "pending": [],
       "pending_reverification": [],
       "policy_id": null,
-      "record": {
-        "claims": {
-          "formalized": "valid-provisional-statement",
-          "literature": "none",
-          "platform_record": true,
-          "resolved": false,
-          "valid": true
-        },
-        "first_seen": "2026-11-14T10:00:00Z",
-        "login": "lena",
-        "path": "problems/fixture-beta/solutions/v1/lena.lean",
-        "provisional": false,
-        "score": null,
-        "submission_sha256": "sha256:65b12a1089ab0e8ce00c96ed17feea3c8785e13dd72cc731c42e1b22f6a4eec2"
-      },
+      "record": null,
       "results": [
-        {
-          "audit_flag": null,
-          "claims": {
-            "formalized": "valid-provisional-statement",
-            "literature": "none",
-            "platform_record": true,
-            "resolved": false,
-            "valid": true
-          },
-          "derived_from": null,
-          "duplicate_of": null,
-          "evaluations": [
-            {
-              "code": null,
-              "current_spec": true,
-              "kind": "record",
-              "outcome": "accepted",
-              "run_id": "gh-5012-1",
-              "score": null,
-              "spec_id": "sha256:6ccf4a940352e367bc35fb36f74d50146d84be557b3abaecfe82756673235100",
-              "url": "https://github.com/opp-fixture/site/actions/runs/5012/attempts/1"
-            }
-          ],
-          "first_seen": "2026-11-14T10:00:00Z",
-          "first_seen_basis": "check-run",
-          "holds_record": true,
-          "in_effect": true,
-          "login": "lena",
-          "meta": {
-            "agent": "fixture-agent",
-            "human_role": "none",
-            "model": "fixture-model"
-          },
-          "path": "problems/fixture-beta/solutions/v1/lena.lean",
-          "pr": 33,
-          "score": null,
-          "sets_record": true,
-          "status": "in-effect",
-          "submission_sha256": "sha256:65b12a1089ab0e8ce00c96ed17feea3c8785e13dd72cc731c42e1b22f6a4eec2"
-        },
         {
           "audit_flag": null,
           "claims": {
@@ -1015,6 +961,46 @@
           "sets_record": false,
           "status": "in-effect",
           "submission_sha256": "sha256:6350322010c6545db205186e1cf875bdec963ff4f61770c1e8c9df282890641d"
+        },
+        {
+          "audit_flag": null,
+          "claims": {
+            "formalized": "valid-provisional-statement",
+            "literature": "none",
+            "platform_record": false,
+            "resolved": false,
+            "valid": true
+          },
+          "derived_from": null,
+          "duplicate_of": null,
+          "evaluations": [
+            {
+              "code": null,
+              "current_spec": true,
+              "kind": "record",
+              "outcome": "accepted",
+              "run_id": "gh-5012-1",
+              "score": null,
+              "spec_id": "sha256:6ccf4a940352e367bc35fb36f74d50146d84be557b3abaecfe82756673235100",
+              "url": "https://github.com/opp-fixture/site/actions/runs/5012/attempts/1"
+            }
+          ],
+          "first_seen": "2026-11-14T10:00:00Z",
+          "first_seen_basis": "check-run",
+          "holds_record": false,
+          "in_effect": true,
+          "login": "lena",
+          "meta": {
+            "agent": "fixture-agent",
+            "human_role": "none",
+            "model": "fixture-model"
+          },
+          "path": "problems/fixture-beta/solutions/v1/lena.lean",
+          "pr": 33,
+          "score": null,
+          "sets_record": false,
+          "status": "in-effect",
+          "submission_sha256": "sha256:65b12a1089ab0e8ce00c96ed17feea3c8785e13dd72cc731c42e1b22f6a4eec2"
         }
       ],
       "spec_id": "sha256:6ccf4a940352e367bc35fb36f74d50146d84be557b3abaecfe82756673235100"

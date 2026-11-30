@@ -107,19 +107,63 @@ def test_formal_first_proof_wins_and_credit_starts_only_once_the_statement_is_re
     sc.record(late, None, run="gh-10-1", first_seen="2026-11-05T00:00:00Z", pr=3)   # recorded first
     sc.record(early, None, run="gh-11-1", first_seen="2026-11-04T00:00:00Z", pr=4)
     out = sc.build()
-    assert out.holder(pid) == "early"
+    assert out.holder(pid) is None                          # valid only: nobody holds credit yet (CONF4-02)
     for sol in (late, early):
         claims = out.result(sol)["claims"]
         assert claims["valid"] is True and claims["formalized"] == "valid-provisional-statement"
         assert claims["resolved"] is False and claims["platform_record"] is False
+        assert not out.result(sol)["holds_record"] and not out.result(sol)["sets_record"]
     assert out.credited() == [] and out.events("formalized") == []          # no credit while provisional
     sc.set_family("lean", statement={"version": 1, "review": "reviewed"})
     out = sc.build()
+    assert out.holder(pid) == "early"                       # first by priority, though recorded second
     assert out.result(early)["claims"]["formalized"] == "formalized" and out.result(early)["holds_record"]
     assert not out.result(late)["holds_record"]
     assert out.person("early")["formalized"] == 1 and out.credit("late") == {}
     assert [e["login"] for e in out.events("formalized")] == ["early"]
     assert [(a["agent"], a["formalized"]) for a in out.lb["agents"]] == [("index-agent", 1)]
+
+
+def _problems_record(out, pid: str):
+    return next(p for p in out.problems["problems"] if p["id"] == pid)["record"]
+
+
+@pytest.mark.req("R-A-188", "R-C-85")
+def test_a_proof_of_a_provisional_statement_is_valid_only_in_both_index_files(sc):
+    """CONF4-02 (PRD L252, RULES 1.2, R-A-188): before its statement is reviewed, a proof is recorded
+    and shown as valid only. leaderboard.json gives the instance no `record`, the proof no
+    `holds_record` or `sets_record`, and the history no `record` or `credit-change` entry;
+    problems.json, which `opp list` and `opp show` read, gives no `record`. An earlier proof recorded
+    later moves no credit either. Once the statement is reviewed, the first proof by priority holds
+    the credit (RULES 5.7), with its history."""
+    sc.family("lean", track="formal", kind="formalize", objective="satisfy", review="provisional")
+    pid = "lean/v1"
+    lena = sc.solution(pid, "lena", "l")
+    sc.record(lena, None, run="gh-10-1", first_seen="2026-11-02T00:00:00Z", pr=2)
+
+    def valid_only(out, *sols):
+        inst = out.inst(pid)
+        assert inst["record"] is None and _problems_record(out, pid) is None
+        assert [h["kind"] for h in inst["history"] if h["kind"] in ("record", "credit-change")] == []
+        for sol in sols:
+            r = out.result(sol)
+            assert r["in_effect"] and r["claims"]["valid"] is True, sol.login
+            assert r["claims"]["formalized"] == "valid-provisional-statement", sol.login
+            assert r["holds_record"] is False and r["sets_record"] is False, sol.login
+        assert out.events("record") == [] and out.events("formalized") == []
+
+    valid_only(sc.build(), lena)
+    ann = sc.solution(pid, "ann", "a")                    # earlier by priority, recorded later
+    sc.record(ann, None, run="gh-11-1", first_seen="2026-11-01T00:00:00Z", pr=1)
+    valid_only(sc.build(), lena, ann)
+    sc.set_family("lean", statement={"version": 1, "review": "reviewed"})
+    out = sc.build()
+    inst = out.inst(pid)
+    assert inst["record"]["login"] == "ann" and inst["record"]["claims"]["formalized"] == "formalized"
+    assert _problems_record(out, pid)["login"] == "ann"
+    assert out.result(ann)["holds_record"] and out.result(ann)["sets_record"]
+    assert not out.result(lena)["holds_record"] and not out.result(lena)["sets_record"]
+    assert [(h["kind"], h["login"]) for h in inst["history"]] == [("record", "ann"), ("credit-change", "lena")]
 
 
 @pytest.mark.req("R-B-246")
