@@ -169,7 +169,8 @@ def needs_of(results: dict) -> dict:
     return {k: {"result": v, "outputs": {}} for k, v in results.items()}
 
 
-NUMERIC_NEEDS = {"gate": "success", "numeric-judge": "success", "lean-judge": "skipped", "problem-checks": "skipped",
+NUMERIC_NEEDS = {"gate": "success", "numeric-judge": "success", "lean-judge": "skipped",
+                 "problem-approvals": "skipped", "problem-tests": "skipped",
                  "formal-env-checks": "skipped", "catalog": "skipped", "decision": "skipped",
                  "platform-checks": "skipped"}
 

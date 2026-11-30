@@ -1926,8 +1926,10 @@ def cmd_decision_checks(a, env, api) -> int:
 
 REPO_NAME = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}")
 # D-035: the tests that need Bubblewrap on the host. platform-checks deselects exactly these (the hosted
-# runner has none); accept C2 and N5 run them on a host that has it. A PR cannot widen this set: it is
-# read from main's ci.py, and any other test marked `host_sandbox` fails the job.
+# runner has none); accept C2 and N5 run them on a host that has it. This list is read from main's
+# ci.py and any other test marked `host_sandbox` fails the job, so the mark cannot drift onto further
+# tests unnoticed. It is a drift guard, not a boundary: the PR controls its own tests, conftest and
+# addopts, and the code owner's review is what covers those.
 HOST_SANDBOX_MARK = "host_sandbox"
 HOST_SANDBOX_TESTS = frozenset({
     "tests/cli/test_c2_lean_sandbox.py::test_sandboxed_lean_verify_passes_the_probe_and_hands_over_to_the_lean_judge",

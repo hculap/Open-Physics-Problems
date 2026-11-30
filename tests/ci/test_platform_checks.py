@@ -62,7 +62,8 @@ def test_platform_tests_deselect_only_the_listed_host_sandbox_tests(mini, monkey
 
 
 def test_a_test_marked_host_sandbox_that_main_does_not_list_fails_the_job(mini):
-    """A PR cannot widen the deselected set: the list is main's (ci.py), not the PR's."""
+    """The deselected set does not drift: the list is main's (ci.py), not the PR's, and any other test
+    marked `host_sandbox` fails the job (a drift guard; the PR still controls its own tests)."""
     oks, errors = ci.platform_tests(mini)
     assert any("tests marked `host_sandbox` that main does not list" in e and "tests/test_a.py::test_needs_bwrap" in e
                for e in errors), errors
