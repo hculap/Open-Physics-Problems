@@ -217,10 +217,11 @@ def _head(n: int) -> str:
     return "a" + f"{n:039x}"
 
 
-def _sol_files(n: int, count: int) -> list[tuple[str, str]]:
-    """`count` distinct valid self-test solution paths of PR `n`, each with its own blob id."""
-    return [(f"problems/selftest/solutions/n-0002/u{n}/2026-11-20-{i:07x}.json", "b" + f"{n:019x}{i:020x}")
-            for i in range(count)]
+def _sol_files(n: int, count: int, login: str | None = None) -> list[tuple[str, str]]:
+    """`count` distinct valid self-test solution paths of PR `n` naming `login` (u<n> by default), each
+    with its own blob id."""
+    return [(f"problems/selftest/solutions/n-0002/{login or f'u{n}'}/2026-11-20-{i:07x}.json",
+             "b" + f"{n:019x}{i:020x}") for i in range(count)]
 
 
 def _world(prs: list[tuple[int, str, list[tuple[str, str]]]], history: int = 0, runs: int = 1) -> FakeGitHub:
@@ -305,8 +306,8 @@ def test_single_file_outside_prs_at_the_worst_case_never_exceed_the_budgets():
     """SR2-02: N authors each open one single-file PR whose path has PATH_COMMIT_CAP earlier commits (the
     most a lookup reads). Each PR stays within PR_SNAPSHOT_CALLS, the snapshot within SNAPSHOT_CALLS, the
     lowest-numbered legitimate PR keeps its earliest_run, and no file is ever given an earlier one."""
-    legit = (1, "alice", _sol_files(1, 1))
-    hostile = [(n, f"m{n}", _sol_files(n, 1)) for n in range(2, 22)]
+    legit = (1, "alice", _sol_files(1, 1, "alice"))
+    hostile = [(n, f"m{n}", _sol_files(n, 1, f"m{n}")) for n in range(2, 22)]
     api = _world([legit] + hostile, history=ci.PATH_COMMIT_CAP)
     doc, errors = _snapshot(api)
     assert api.calls <= ci.SNAPSHOT_CALLS, api.calls
@@ -325,9 +326,9 @@ def test_a_lookup_over_its_pr_budget_is_unknown_and_spares_the_next_pr():
     """SR2-02: a path with PATH_COMMIT_CAP earlier commits, each with 250 check runs (3 pages), needs more
     than PR_SNAPSHOT_CALLS calls: its earliest_run is unknown (null, never earlier), and the next PR is
     still read in full."""
-    heavy = (2, "mallory", _sol_files(2, 1))
+    heavy = (2, "mallory", _sol_files(2, 1, "mallory"))
     api = _world([heavy], history=ci.PATH_COMMIT_CAP, runs=250)
-    plain = (3, "alice", _sol_files(3, 1))
+    plain = (3, "alice", _sol_files(3, 1, "alice"))
     for path, blob in plain[2]:
         api.on("GET", f"/git/blobs/{blob}", {"content": base64.b64encode(b"ok").decode(), "size": 2})
         api.on("GET", f"/contents/{path}", {"type": "file", "sha": blob})
@@ -906,3 +907,35 @@ def test_a_long_run_listing_on_the_original_never_lets_a_later_copy_pass(tmp_pat
     res = _run_gate(tmp_path, pr, api)
     assert not res.ok and res.judge == "none", res.message
     assert "read limit" in res.message, res.message
+
+
+# ---------------------------------------------------------------------------
+# SR3-02: lookups only for PRs the gate could accept, spent one PR per author at a time
+# ---------------------------------------------------------------------------
+
+def test_a_pr_whose_path_names_someone_else_gets_no_lookups():
+    """SR3-02: the gate refuses a solution path whose login is not the PR's author on every revision, so
+    the snapshot lists it from its file listing alone and spends no lookup on it."""
+    api = _world([(5, "mallory", _sol_files(5, 1, "alice"))], history=ci.PATH_COMMIT_CAP)
+    doc, errors = _snapshot(api)
+    assert [path for _, path, _, _ in api.log] == ["/pulls", "/pulls/5/files"]
+    (f,) = doc["prs"][0]["files"]
+    assert f["earliest_run"] is None and f["sha256"] is None and errors == []
+
+
+def test_a_few_authors_with_many_prs_cannot_starve_another_authors_lookup():
+    """SR3-02, the reviewer's starvation case: Mallory's ten low-numbered worst-case PRs took the whole
+    snapshot budget in number order (PR_SNAPSHOT_CALLS each) and Ada's PR #50 was left out. The budget is
+    now spent one PR per author per round, so Ada's lookup comes second and keeps its earliest_run; the
+    output stays in number order."""
+    hostile = [(n, "mallory", _sol_files(n, 1, "mallory")) for n in range(1, 11)]
+    ada = (50, "ada", _sol_files(50, 1, "ada"))
+    api = _world(hostile + [ada], history=ci.PATH_COMMIT_CAP)
+    doc, errors = _snapshot(api)
+    assert api.calls <= ci.SNAPSHOT_CALLS, api.calls
+    by_n = {p["number"]: p for p in doc["prs"]}
+    assert 50 in by_n and by_n[50]["files"][0]["earliest_run"] == EARLY, (sorted(by_n), errors[:3])
+    assert [p["number"] for p in doc["prs"]] == sorted(by_n)
+    order = [int(p.split("/")[2]) for _, p, _, _ in api.log if p.endswith("/files")]
+    assert order[:3] == [1, 50, 2], order
+    assert all(f["earliest_run"] in (None, EARLY) for p in doc["prs"] for f in p["files"])
