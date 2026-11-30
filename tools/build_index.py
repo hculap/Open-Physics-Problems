@@ -22,7 +22,9 @@ and records are listed with `git ls-tree` and read as blobs of HEAD, so untracke
 files never count and a symlink is never followed.
 
 Reproducibility (check I1): `main_sha` and `records_sha` are `git rev-parse HEAD`;
-`generated` is the committer time of `records_sha` (of `main_sha` without records); the date
+`generated` is the later of the committer times of `main_sha` and `records_sha` (of `main_sha`
+without records), so an index of a main that moved on after the last record is not dated
+earlier than its content (CONF2-09; RULES 7 still names only the records time); the date
 of a "new problem" event is the committer time of the first commit in which the family's
 problem.yaml was published, so `main` must be a full clone. JSON is oppcore.canonical_json;
 the Atom 1.0 feed is written in a fixed element order, with links relative to the site root
@@ -983,7 +985,8 @@ def build(main_dir: Path, records_dir: Path | None, pending: bytes | None = None
                           "(the date a problem was published)")
     records = Checkout.open(Path(records_dir), "records") if records_dir is not None else None
     snapshot = _load_pending(pending)
-    generated = records.time if records else main.time
+    # both times are "%Y-%m-%dT%H:%M:%SZ" in UTC, so the later string is the later time
+    generated = max(main.time, records.time) if records else main.time
     # the solution path rules and track switches of the main being indexed; the frozen copy next
     # to oppcore when that checkout carries no contracts/ (the Step 0 fixture repositories)
     policy = o.load_path_policy(main.root if "contracts/path-policy.yaml" in main.files else None)
