@@ -1,0 +1,35 @@
+check: S4 Published data is consistent (links resolve, join.txt == AGENTS.md, JSON and feed validate, drafts outside counters)
+status: FAIL
+detail: real build: build_site failed (exit 1)
+commit: 40c44d2fa9b422b65924a65c650a952edd090f72
+subject: sha256:fbc091dfb8d59eb64afc37eb629549ad0b71ee93986af355d7e1414d2884901c
+started_utc: 2026-11-30T01:20:22Z
+seconds: 7.0
+
+$ uv run pytest -m S4 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmpi_ckkb4a/junit.xml -q tests/site
+exit: 0 (5.5s)
+--- stdout
+..................                                                       [100%]
+--- generated xml file: /home/szymon/.orchestrator/tmp/tmpi_ckkb4a/junit.xml ---
+
+$ git worktree add -q --detach /home/szymon/.orchestrator/tmp/tmp22sj3ghp/main HEAD
+exit: 0 (0.0s)
+
+$ git fetch -q origin +refs/heads/records:refs/remotes/origin/records
+exit: 128 (0.8s)
+--- stderr
+fatal: couldn't find remote ref refs/heads/records
+
+$ uv run tools/build_index.py --main /home/szymon/.orchestrator/tmp/tmp22sj3ghp/main --out /home/szymon/.orchestrator/tmp/tmp22sj3ghp/index
+exit: 0 (0.4s)
+--- stdout
+wrote feed.xml, leaderboard.json, problems.json to /home/szymon/.orchestrator/tmp/tmp22sj3ghp/index
+
+$ uv run tools/build_site.py --main /home/szymon/.orchestrator/tmp/tmp22sj3ghp/main --index /home/szymon/.orchestrator/tmp/tmp22sj3ghp/index --out /home/szymon/.orchestrator/tmp/tmp22sj3ghp/site
+exit: 1 (0.3s)
+--- stderr
+build_site: AGENTS.md is missing on main: /join.txt must be byte-identical to it (check S4)
+
+$ git worktree prune
+exit: 0 (0.0s)
+
