@@ -184,6 +184,45 @@ def test_a_later_run_only_adds_files(tmp_path):
     assert len({(r["submission"]["sha256"], r["spec"]["spec_id"], r["run"]["run_id"]) for r in recs}) == 2
 
 
+@pytest.mark.I4
+@pytest.mark.req("R-B-120")
+def test_a_run_in_a_migrated_environment_adds_a_record_beside_the_earlier_one(tmp_path):
+    pl = Pipeline(tmp_path)
+    plan_out, _ = pl.plan()
+    assert pl.write(plan_out, pl.judge(plan_out))[0] == 0
+    first, before = git(pl.remote, "rev-parse", "records"), pl.records()
+    env_before = o.env_id(o.numeric_env(pl.main.root, "selftest"))
+    # migrate the environment and nothing else a person writes: the verifier's PEP 723
+    # `[tool.uv] exclude-newer`, which RULES 2.2 hashes into env_id (and so into spec_id)
+    ver = pl.main.root / "problems" / "selftest" / "verifier.py"
+    text = ver.read_text()
+    old = re.search(r'(?m)^# exclude-newer = "([^"]+)"$', text).group(1)
+    assert old < "2026-11-02T00:00:00Z", old
+    ver.write_text(text.replace(f'# exclude-newer = "{old}"', '# exclude-newer = "2026-11-02T00:00:00Z"', 1))
+    pl.main.commit("migrate the verifier environment")
+    env_after = o.env_id(o.numeric_env(pl.main.root, "selftest"))
+    assert env_after != env_before
+    plan2, out2 = pl.plan("plan2")
+    assert out2["count"] == "1"
+    assert json.loads((plan2 / "plan" / "targets.json").read_text())["targets"][0]["kind"] == "reverify"
+    rdir2 = pl.judge(plan2, "reports2")
+    pl.run = 7001
+    rc, env, _ = pl.write(plan2, rdir2)
+    assert rc == 0, summary_text(env)
+    changed = git(pl.remote, "diff", "--name-status", first, git(pl.remote, "rev-parse", "records")).splitlines()
+    assert changed and all(line.startswith("A\t") for line in changed), changed
+    after = pl.records()
+    assert {k: after.get(k) for k in before} == before, "an earlier record file changed"
+    (old_name,) = [k for k in before if k.startswith("records/")]
+    (new_name,) = [k for k in after if k.startswith("records/") and k not in before]
+    old_rec, new_rec = json.loads(before[old_name]), json.loads(after[new_name])
+    assert old_rec["spec"]["env_id"] == env_before and new_rec["spec"]["env_id"] == env_after
+    assert new_rec["submission"] == old_rec["submission"] and new_rec["run"]["kind"] == "reverify"
+    assert new_rec["spec"]["spec_id"] != old_rec["spec"]["spec_id"]
+    manifest = json.loads(after[o.manifest_path(new_rec["spec"]["spec_id"])])
+    assert manifest["env_id"] == env_after and o.env_id(manifest["env"]) == env_after
+
+
 # ---------------------------------------------------------------------------
 # The writer's guards (R-A-104)
 # ---------------------------------------------------------------------------
