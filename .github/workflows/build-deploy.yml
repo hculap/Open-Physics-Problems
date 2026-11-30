@@ -11,7 +11,7 @@
 # When record.yml calls this workflow (`called: true`), only snapshot and build run here: a called
 # workflow's job gets no environment secrets unless the caller passes them, and no call passes any
 # (W6 R14). record.yml's own `deploy` job then deploys, with the same steps and the `site_digest`
-# output below (E2E-06). On schedule and dispatch, `inputs.called` is unset and deploy runs here.
+# output below (E2E-10). On schedule and dispatch, `inputs.called` is unset and deploy runs here.
 name: build-deploy
 
 on:

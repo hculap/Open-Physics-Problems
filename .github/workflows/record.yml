@@ -167,7 +167,7 @@ jobs:
       pull-requests: read
       actions: read
 
-  # E2E-06: a called workflow's job gets no environment secrets when the caller passes none, and no
+  # E2E-10: a called workflow's job gets no environment secrets when the caller passes none, and no
   # call passes any (W6 R14). So the deploy is a job of this workflow: the steps of build-deploy.yml's
   # deploy job, byte for byte, with the digest that build-deploy's build job returned through `publish`.
   deploy:
