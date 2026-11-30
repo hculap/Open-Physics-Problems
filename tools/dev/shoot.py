@@ -27,11 +27,18 @@ its stand-in AGENTS.md. Nothing there is a real problem or value. The site is se
 `evidence` writes, per variant (orbits, tracks, lensing) and viewport (390x844, 1440x900,
 1920x1080), under <out>/<variant>/:
     <w>x<h>.png               full page after the field has run for a while
-    <w>x<h>-rec-NN.png        a short recording of the hero (a frame sequence)
+    <w>x<h>-rec-NN.png        six frames of the live hero, 450 ms apart (DPR 1)
+    <w>x<h>-dpr<D>-seed1-freeze900.png
+                              the hero of one seeded, frozen frame at device pixel ratio 2 and 1
     <w>x<h>.json              console errors, third-party requests, page weight, contrast
                               results, layout shift, field stats, and at 1440x900 the
                               frame-time samples
-and <out>/summary.json with the numbers per variant and viewport.
+    1440x900.webm             a 12 s recording of the live page (Playwright record_video, DPR 1,
+                              re-encoded at VP9 crf 32 with Playwright's own ffmpeg)
+and <out>/summary.json with the numbers per variant and viewport. Frame time is measured only
+while the 1-minute load average is at most 4 (it waits, up to --max-wait seconds, and measures
+again when the load rose above 4 meanwhile); the loads are recorded. It exits non-zero when the
+folder reaches 15 MB or a recording is shorter than 10 s.
 
 `check` runs every browser measurement the S2 and S3 checks and tests/landing assert on, and
 writes them to one JSON file. It exits 0 when it could measure, whatever the numbers are; the
@@ -1233,18 +1240,121 @@ def source_state() -> dict:
             "uncommitted_changes_in": [line[3:] for line in git("status", "--porcelain", "--", *paths).splitlines()]}
 
 
-def evidence(site: Path, out: Path, frames: int = 6, gap_ms: int = 450) -> dict:
+# Evidence stills: one fixed seed and simulated frame per variant and viewport, at each device
+# pixel ratio; recordings: one webm per variant at 1440x900; the folder's size limit (DC-07).
+STILL_SEED = 1
+STILL_FREEZE = 900          # steps: 15 s of simulated time
+STILL_DPRS = (2, 1)
+VIDEO_SIZE = (1440, 900)
+VIDEO_SECONDS = 12
+EVIDENCE_LIMIT_BYTES = 15_000_000
+LOAD_LIMIT = 4.0            # 1-minute load average at or below which frame time is measured
+
+JS_VIDEO = r"""async (src) => {
+  const v = document.createElement('video');
+  v.muted = true; v.preload = 'auto';
+  const wait = (ev) => new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('timeout waiting for ' + ev)), 20000);
+    v.addEventListener(ev, () => { clearTimeout(t); res(); }, { once: true });
+    v.addEventListener('error', () => { clearTimeout(t); rej(new Error('video error ' + (v.error && v.error.code))); }, { once: true });
+  });
+  const meta = wait('loadedmetadata'); v.src = src; await meta;
+  if (!isFinite(v.duration)) { const seek = wait('durationchange'); v.currentTime = 1e7; await seek; }
+  return { duration: v.duration, width: v.videoWidth, height: v.videoHeight };
+}"""
+
+
+# Playwright records VP9 at crf 8 and up to about 3.6 Mbit/s at 1440x900, which is several MB for
+# 12 s. The recording is re-encoded once, with the ffmpeg Playwright installs next to Chromium, at
+# a constant quality that keeps the faint grid and trails; same frames, frame size and rate.
+VIDEO_CRF = 32
+
+
+def playwright_ffmpeg() -> Path:
+    root = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or Path.home() / ".cache" / "ms-playwright")
+    found = [f for f in root.glob("ffmpeg-*/ffmpeg-*") if f.is_file() and os.access(f, os.X_OK)]
+    if not found:
+        raise SystemExit(f"shoot: Playwright's ffmpeg not found under {root}. Install it with: {INSTALL_CMD}")
+
+    def build(f: Path) -> int:
+        tail = f.parent.name.rsplit("-", 1)[1]
+        return int(tail) if tail.isdigit() else -1
+    return max(found, key=build)
+
+
+def reencode(src: Path, dst: Path) -> dict:
+    ffmpeg = playwright_ffmpeg()
+    args = ["-an", "-c:v", "libvpx-vp9", "-crf", str(VIDEO_CRF), "-b:v", "0", "-deadline", "good",
+            "-cpu-used", "4", "-row-mt", "1"]
+    r = subprocess.run([str(ffmpeg), "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), *args, str(dst)],
+                       capture_output=True, text=True, timeout=600)
+    if r.returncode != 0:
+        raise SystemExit(f"shoot: re-encoding the recording failed: {r.stderr[-500:]}")
+    return {"ffmpeg": f"{ffmpeg.parent.name}/{ffmpeg.name}", "args": args}
+
+
+def video_info(sess: Session, path: Path) -> dict:
+    """Duration and frame size of a recorded webm, read back from the file by Chromium itself."""
+    ctx = sess.browser.new_context()
+    ctx.route("**/__opp_video.webm", lambda route: route.fulfill(path=str(path), content_type="video/webm"))
+    page = ctx.new_page()
+    page.goto(sess.base, wait_until="load")
+    info = page.evaluate(JS_VIDEO, sess.base + "__opp_video.webm")
+    ctx.close()
+    return info
+
+
+def wait_quiet(limit: float, max_wait_s: float) -> list[float]:
+    """Wait until the 1-minute load average is at or below `limit`; the load averages then."""
+    t0 = time.monotonic()
+    while os.getloadavg()[0] > limit:
+        if time.monotonic() - t0 > max_wait_s:
+            raise SystemExit(f"shoot: the 1-minute load stayed above {limit} for {max_wait_s:.0f} s "
+                             f"(now {os.getloadavg()[0]:.2f}); frame time not measured")
+        time.sleep(15)
+    return [round(x, 2) for x in os.getloadavg()]
+
+
+def quiet_frame_time(sess: Session, variant: str, max_wait_s: float, attempts: int = 3) -> dict:
+    """Frame time measured only while the machine is quiet: the 1-minute load is at most
+    LOAD_LIMIT before and after the measurement, or it is taken again."""
+    tries = []
+    for _ in range(attempts):
+        before = wait_quiet(LOAD_LIMIT, max_wait_s)
+        ft = frame_time(sess, variant)
+        after = [round(x, 2) for x in os.getloadavg()]
+        tries.append({"load_before": before, "load_after": after, "work_p95_ms": round(ft["work_ms"]["p95"], 2)})
+        if after[0] <= LOAD_LIMIT:
+            ft["load_gate"] = {"limit_1min": LOAD_LIMIT, "load_before": before, "load_after": after, "attempts": tries}
+            return ft
+    raise SystemExit(f"shoot: the 1-minute load rose above {LOAD_LIMIT} during every frame-time run of {variant}: {tries}")
+
+
+def rel(path: Path) -> str:
+    """A path as recorded in the evidence: relative to the repository when inside it."""
+    path = path.resolve()
+    return path.relative_to(REPO).as_posix() if path.is_relative_to(REPO) else str(path)
+
+
+def folder_bytes(root: Path) -> int:
+    return sum(f.stat().st_size for f in root.rglob("*") if f.is_file())
+
+
+def evidence(site: Path, out: Path, frames: int = 6, gap_ms: int = 450, max_wait_s: float = 3600,
+             variants: list[str] | None = None) -> dict:
     from playwright.sync_api import sync_playwright  # noqa: PLC0415
     summary: dict = {"command": "uv run tools/dev/shoot.py evidence", "source": source_state(),
                      "generated_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                      "playwright": PLAYWRIGHT_PIN, "machine": platform.machine(), "install": INSTALL_CMD,
-                     "fixture": "tests/site fixture index (synthetic data, not real problems)", "variants": {}}
+                     "fixture": "tests/site fixture index (synthetic data, not real problems)",
+                     "stills": {"seed": STILL_SEED, "freeze": STILL_FREEZE, "dprs": list(STILL_DPRS)},
+                     "variants": {}, "videos": {}}
     field_js = (site / "assets" / "field.js").read_bytes()
     summary["script_gzip6_bytes"] = len(gzip.compress(field_js, compresslevel=6, mtime=0))
-    with sync_playwright() as pw, serve(site) as base:
+    with sync_playwright() as pw, serve(site) as base, tempfile.TemporaryDirectory(prefix="opp-video-") as vtmp:
         sess = Session(pw, base)
         summary["browser"] = sess.version
-        for v in VARIANTS:
+        for v in variants or VARIANTS:
             vdir = out / v
             if vdir.exists():
                 shutil.rmtree(vdir)
@@ -1261,7 +1371,7 @@ def evidence(site: Path, out: Path, frames: int = 6, gap_ms: int = 450) -> dict:
                 for i in range(frames):
                     path = vdir / f"{name}-rec-{i:02d}.png"
                     page.screenshot(path=str(path), clip=clip)
-                    recs.append(path.relative_to(REPO).as_posix())
+                    recs.append(rel(path))
                     page.wait_for_timeout(gap_ms)
                 shot = vdir / f"{name}.png"
                 page.screenshot(path=str(shot), full_page=True)
@@ -1273,15 +1383,31 @@ def evidence(site: Path, out: Path, frames: int = 6, gap_ms: int = 450) -> dict:
                     "contrast": {"texts": len(rep["contrast"]), "failures": fails,
                                  "min_ratio": min((c["ratio"] for c in rep["contrast"]), default=None)},
                     "cls": rep["cls"]["cls"], "field": page.evaluate(JS_STATS),
-                    "screenshot": shot.relative_to(REPO).as_posix(), "recording": recs, "recording_gap_ms": gap_ms,
+                    "screenshot": rel(shot), "recording": recs, "recording_gap_ms": gap_ms,
                 }
                 ctx.close()
+                # Stills: the hero of one seeded, frozen frame at each device pixel ratio.
+                stills = []
+                for dpr in STILL_DPRS:
+                    ctx = sess.context(w, h, dpr)
+                    page, slog = sess.open(ctx, f"?bg={v}&seed={STILL_SEED}&freeze={STILL_FREEZE}", settle_ms=300)
+                    hero = page.evaluate(JS_LAYOUT)["hero"]
+                    path = vdir / f"{name}-dpr{dpr}-seed{STILL_SEED}-freeze{STILL_FREEZE}.png"
+                    page.screenshot(path=str(path), clip={"x": 0, "y": max(0, hero[1]), "width": w,
+                                                          "height": min(h, hero[3]) - max(0, hero[1])})
+                    st = page.evaluate(JS_STATS)
+                    stills.append({"path": rel(path), "dpr": dpr,
+                                   "url": f"/?bg={v}&seed={STILL_SEED}&freeze={STILL_FREEZE}",
+                                   "mode": st["mode"], "variant": st["variant"],
+                                   "errors": slog["console_errors"] + slog["page_errors"]})
+                    ctx.close()
+                metrics["stills"] = stills
                 if (w, h) == (1440, 900):
-                    ft = frame_time(sess, v)
-                    metrics["frame_time"] = ft
+                    metrics["frame_time"] = quiet_frame_time(sess, v, max_wait_s)
                 (vdir / f"{name}.json").write_text(json.dumps(metrics, indent=1) + "\n", encoding="utf-8")
                 summary["variants"][v][name] = {
                     "screenshot": metrics["screenshot"], "recording": recs[0].rsplit("-rec-", 1)[0] + "-rec-NN.png",
+                    "stills": [x["path"] for x in stills],
                     "page_weight_bytes": metrics["page_weight_bytes"], "console_errors": len(metrics["console_errors"]),
                     "third_party_requests": len(metrics["third_party_requests"]),
                     "contrast_failures": len(fails), "min_contrast": metrics["contrast"]["min_ratio"], "cls": metrics["cls"],
@@ -1291,10 +1417,38 @@ def evidence(site: Path, out: Path, frames: int = 6, gap_ms: int = 450) -> dict:
                         "late_frame_share": round(metrics["frame_time"]["interval_ms"]["late_share"], 4),
                         "frame_time_pass": metrics["frame_time"]["pass"],
                         "load_avg_during_frame_time": [round(x, 2) for x in metrics["frame_time"]["load_avg"]],
+                        "load_gate": metrics["frame_time"]["load_gate"],
                         "cpus": metrics["frame_time"]["cpus"]} if "frame_time" in metrics else {}),
                 }
+            # A real recording: the live page (seeded) at 1440x900 for VIDEO_SECONDS, as webm.
+            vw, vh = VIDEO_SIZE
+            ctx = sess.context(vw, vh, record_video_dir=vtmp, record_video_size={"width": vw, "height": vh})
+            page, vlog = sess.open(ctx, f"?bg={v}&seed={STILL_SEED}", settle_ms=VIDEO_SECONDS * 1000)
+            vstats = page.evaluate(JS_STATS)
+            video = page.video
+            ctx.close()
+            raw = Path(vtmp) / f"{v}-recorded.webm"
+            video.save_as(str(raw))
+            vpath = vdir / f"{vw}x{vh}.webm"
+            encode = reencode(raw, vpath)
+            info = video_info(sess, vpath)
+            summary["videos"][v] = {"path": rel(vpath), "url": f"/?bg={v}&seed={STILL_SEED}",
+                                    "viewport": [vw, vh], "dpr": 1, "page_seconds": VIDEO_SECONDS,
+                                    "duration_s": round(info["duration"], 3), "frame": [info["width"], info["height"]],
+                                    "bytes": vpath.stat().st_size, "recorded_bytes": raw.stat().st_size, "reencode": encode,
+                                    "frames_drawn": vstats["frames"], "mode": vstats["mode"],
+                                    "errors": vlog["console_errors"] + vlog["page_errors"]}
         sess.close()
-    (out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
+    summary["evidence_limit_bytes"] = EVIDENCE_LIMIT_BYTES
+    summary_path = out / "summary.json"
+    # The folder's size including this summary: written until the recorded number is stable.
+    summary["evidence_bytes"] = 0
+    for _ in range(4):
+        summary_path.write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
+        size = folder_bytes(out)
+        if size == summary["evidence_bytes"]:
+            break
+        summary["evidence_bytes"] = size
     return summary
 
 
@@ -1304,6 +1458,10 @@ def main(argv: list[str] | None = None) -> int:
     e = sub.add_parser("evidence", help="screenshots, recordings and numbers per variant and viewport")
     e.add_argument("--out", type=Path, default=REPO / "docs" / "build" / "evidence" / "landing")
     e.add_argument("--site", type=Path, help="a built site (default: build the fixture site)")
+    e.add_argument("--max-wait", type=float, default=3600,
+                   help=f"seconds to wait for a 1-minute load at or below {LOAD_LIMIT} before each frame-time run")
+    e.add_argument("--variant", action="append", choices=VARIANTS,
+                   help="only this variant (repeatable; a trial run, since summary.json then lists only these)")
     c = sub.add_parser("check", help="every browser measurement for S2, S3 and tests/landing, as JSON")
     c.add_argument("--json", type=Path, required=True)
     c.add_argument("--site", action="append", default=[], help="NAME=DIR, NAME in rich, empty")
@@ -1311,13 +1469,24 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory(prefix="opp-shoot-") as tmp:
         if a.cmd == "evidence":
             site = a.site or build_rich_site(Path(tmp))
-            summary = evidence(site, a.out)
+            summary = evidence(site, a.out, max_wait_s=a.max_wait, variants=a.variant or None)
             for v, per in summary["variants"].items():
                 for vp, m in per.items():
                     print(f"{v:8s} {vp:9s} weight={m['page_weight_bytes']}B errors={m['console_errors']} "
                           f"third-party={m['third_party_requests']} contrast-fail={m['contrast_failures']} cls={m['cls']:.4f}"
-                          + (f" work-p95={m['frame_work_p95_ms']}ms late={m['late_frame_share']}" if "frame_work_p95_ms" in m else ""))
-            print(f"shoot: wrote {a.out}")
+                          + (f" work-p95={m['frame_work_p95_ms']}ms late={m['late_frame_share']}"
+                             f" load={m['load_gate']['load_before'][0]}->{m['load_gate']['load_after'][0]}"
+                             if "frame_work_p95_ms" in m else ""))
+                vid = summary["videos"][v]
+                print(f"{v:8s} video {vid['path']} {vid['duration_s']} s {vid['frame'][0]}x{vid['frame'][1]} {vid['bytes']}B")
+            print(f"shoot: wrote {a.out} ({summary['evidence_bytes']} bytes, limit {EVIDENCE_LIMIT_BYTES})")
+            if summary["evidence_bytes"] >= EVIDENCE_LIMIT_BYTES:
+                print("shoot: the evidence folder is over its size limit", file=sys.stderr)
+                return 1
+            short = [v for v, vid in summary["videos"].items() if not vid["duration_s"] >= 10]
+            if short:
+                print(f"shoot: recordings shorter than 10 s: {short}", file=sys.stderr)
+                return 1
             return 0
         sites = {}
         for item in a.site:
