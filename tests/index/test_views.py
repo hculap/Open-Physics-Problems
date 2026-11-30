@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
+import build_index
 import oppcore as o
 
 PID = "fam/n-0001"
@@ -138,19 +139,19 @@ def test_recent_results_and_the_feed(sc):
     dates = [e["date"] for e in out.lb["events"]]
     assert dates == sorted(dates, reverse=True)
     root = ET.fromstring(out.raw["feed.xml"])
-    ns = {"a": "http://www.w3.org/2005/Atom", "opp": "https://openphysicsproblems.com/ns/index/1"}
+    ns = {"a": "http://www.w3.org/2005/Atom", "opp": build_index.FEED_NS}
     assert root.find("opp:main_sha", ns).text == out.lb["main_sha"]
     assert root.find("opp:records_sha", ns).text == out.lb["records_sha"]
     assert root.find("a:updated", ns).text == out.lb["generated"]
     terms = [c.get("term") for c in root.iterfind("a:entry/a:category", ns)]
     assert set(terms) == {"record", "formalized", "resolved", "new-problem", "revoked"}
     hrefs = {e.find("a:link", ns).get("href") for e in root.iterfind("a:entry", ns)}
-    assert hrefs == {"/problems/fam/n-0001/", "/problems/lean/v1/", "/problems/fam/", "/problems/lean/"}
+    assert hrefs == {"p/fam/n-0001/", "p/lean/v1/", "p/fam/", "p/lean/"}       # build_site's page paths
     record_ids = [e.find("a:id", ns).text for e in root.iterfind("a:entry", ns)
                   if e.find("a:category", ns).get("term") == "record"]
     (record,) = out.events("record")
     assert record["login"] == "ann" and o.bare_hex(a.sha) in record["id"]
-    assert record_ids == ["tag:openphysicsproblems.com,2026:recent-results:record:" + record["id"]]
+    assert record_ids == ["tag:hculap.github.io,2026-11-30:open-physics-problems:recent-results:record:" + record["id"]]
 
 
 @pytest.mark.req("R-A-66", "R-C-149")
