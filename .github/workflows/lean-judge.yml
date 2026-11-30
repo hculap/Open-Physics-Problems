@@ -165,6 +165,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # The formal-env route's fixture test (check-pr.yml formal-env-checks runs it in the PR head's
+      # environment); here in this commit's own. It runs before W7, whose summary line is the last.
+      - name: The formal-env route's judge fixtures (fixture mode)
+        if: ${{ !inputs.kind }}
+        run: |
+          uv run pytest tests/lean_judge/hosted_formal_env.py -vv -p no:cacheprovider
+
       - name: Credential fixture (fixture mode)
         if: ${{ !inputs.kind }}
         run: |
