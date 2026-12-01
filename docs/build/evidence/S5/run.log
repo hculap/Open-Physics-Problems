@@ -1,44 +1,49 @@
 check: S5 It is live (deployed /, /problems/, a problem page, /join.txt, data files; self-test page shows W5 record)
 status: PASS
-detail: deployed site at https://open-physics-problems.netlify.app/ answers and shows the W5 record
-commit: 3b02dc8c46860eec36830f7fa8d12d73095ab604
-subject: sha256:e5c2438e26641088d8fa5e60a2eeaf5a941ffccab13dfe35eb204f0dd4d6ec2f
-started_utc: 2026-11-30T07:08:09Z
-seconds: 3.1
+detail: deployed site at https://open-physics-problems.netlify.app/ is built from this commit, answers, and shows the W5 record in effect
+commit: a5ea46171acfedffd32bc529e59f7e35ad477559
+subject: sha256:38b707de3b6866938e26d9a861eaa2d6c3a7d2360b48fdcf008b4be0918c6d37
+started_utc: 2026-12-01T00:00:03Z
+seconds: 4.4
 
-$ gh variable get OPP_SITE_URL
+$ curl --fail --silent --show-error --location --proto =https --tlsv1.2 --max-time 60 --max-filesize 52428800 --output /home/szymon/.orchestrator/tmp/tmp0uqp7e9f/index https://open-physics-problems.netlify.app/
+exit: 0 (0.6s)
+
+$ curl --fail --silent --show-error --location --proto =https --tlsv1.2 --max-time 60 --max-filesize 52428800 --output /home/szymon/.orchestrator/tmp/tmp0uqp7e9f/problems_ https://open-physics-problems.netlify.app/problems/
+exit: 0 (0.5s)
+
+$ curl --fail --silent --show-error --location --proto =https --tlsv1.2 --max-time 60 --max-filesize 52428800 --output /home/szymon/.orchestrator/tmp/tmp0uqp7e9f/p_selftest_n-0002_ https://open-physics-problems.netlify.app/p/selftest/n-0002/
+exit: 0 (0.5s)
+
+$ curl --fail --silent --show-error --location --proto =https --tlsv1.2 --max-time 60 --max-filesize 52428800 --output /home/szymon/.orchestrator/tmp/tmp0uqp7e9f/join.txt https://open-physics-problems.netlify.app/join.txt
 exit: 0 (0.4s)
---- stdout
-https://open-physics-problems.netlify.app/
 
-$ curl --fail --silent --show-error --location --proto =https --tlsv1.2 --max-time 60 --max-filesize 52428800 --output /home/szymon/.orchestrator/tmp/tmpe4bsd2x0/index https://open-physics-problems.netlify.app/
-exit: 0 (0.3s)
+$ curl --fail --silent --show-error --location --proto =https --tlsv1.2 --max-time 60 --max-filesize 52428800 --output /home/szymon/.orchestrator/tmp/tmp0uqp7e9f/problems.json https://open-physics-problems.netlify.app/problems.json
+exit: 0 (0.4s)
 
-$ curl --fail --silent --show-error --location --proto =https --tlsv1.2 --max-time 60 --max-filesize 52428800 --output /home/szymon/.orchestrator/tmp/tmpe4bsd2x0/problems_ https://open-physics-problems.netlify.app/problems/
+$ curl --fail --silent --show-error --location --proto =https --tlsv1.2 --max-time 60 --max-filesize 52428800 --output /home/szymon/.orchestrator/tmp/tmp0uqp7e9f/leaderboard.json https://open-physics-problems.netlify.app/leaderboard.json
 exit: 0 (0.2s)
 
-$ curl --fail --silent --show-error --location --proto =https --tlsv1.2 --max-time 60 --max-filesize 52428800 --output /home/szymon/.orchestrator/tmp/tmpe4bsd2x0/p_selftest_n-0002_ https://open-physics-problems.netlify.app/p/selftest/n-0002/
-exit: 0 (0.3s)
+$ curl --fail --silent --show-error --location --proto =https --tlsv1.2 --max-time 60 --max-filesize 52428800 --output /home/szymon/.orchestrator/tmp/tmp0uqp7e9f/feed.xml https://open-physics-problems.netlify.app/feed.xml
+exit: 0 (0.4s)
 
-$ curl --fail --silent --show-error --location --proto =https --tlsv1.2 --max-time 60 --max-filesize 52428800 --output /home/szymon/.orchestrator/tmp/tmpe4bsd2x0/join.txt https://open-physics-problems.netlify.app/join.txt
-exit: 0 (0.3s)
+$ uv run python -c 'import json,sys; sys.path.insert(0,'"'"'tools'"'"'); import oppcore as o; e=o.validate(json.load(open(sys.argv[1])), sys.argv[2]); print(e[:3]); sys.exit(1 if e else 0)' /home/szymon/.orchestrator/tmp/tmp0uqp7e9f/problems.json problems-index
+exit: 0 (0.2s)
+--- stdout
+[]
 
-$ curl --fail --silent --show-error --location --proto =https --tlsv1.2 --max-time 60 --max-filesize 52428800 --output /home/szymon/.orchestrator/tmp/tmpe4bsd2x0/problems.json https://open-physics-problems.netlify.app/problems.json
-exit: 0 (0.3s)
-
-$ curl --fail --silent --show-error --location --proto =https --tlsv1.2 --max-time 60 --max-filesize 52428800 --output /home/szymon/.orchestrator/tmp/tmpe4bsd2x0/leaderboard.json https://open-physics-problems.netlify.app/leaderboard.json
-exit: 0 (0.3s)
-
-$ curl --fail --silent --show-error --location --proto =https --tlsv1.2 --max-time 60 --max-filesize 52428800 --output /home/szymon/.orchestrator/tmp/tmpe4bsd2x0/feed.xml https://open-physics-problems.netlify.app/feed.xml
-exit: 0 (0.3s)
-
-$ uv run python -c 'import json,sys; sys.path.insert(0,'"'"'tools'"'"'); import oppcore as o; e=o.validate(json.load(open(sys.argv[1])), sys.argv[2]); print(e[:3]); sys.exit(1 if e else 0)' /home/szymon/.orchestrator/tmp/tmpe4bsd2x0/problems.json problems-index
+$ uv run python -c 'import json,sys; sys.path.insert(0,'"'"'tools'"'"'); import oppcore as o; e=o.validate(json.load(open(sys.argv[1])), sys.argv[2]); print(e[:3]); sys.exit(1 if e else 0)' /home/szymon/.orchestrator/tmp/tmp0uqp7e9f/leaderboard.json leaderboard
 exit: 0 (0.3s)
 --- stdout
 []
 
-$ uv run python -c 'import json,sys; sys.path.insert(0,'"'"'tools'"'"'); import oppcore as o; e=o.validate(json.load(open(sys.argv[1])), sys.argv[2]); print(e[:3]); sys.exit(1 if e else 0)' /home/szymon/.orchestrator/tmp/tmpe4bsd2x0/leaderboard.json leaderboard
-exit: 0 (0.2s)
+$ curl --fail --silent --show-error --location --proto =https --tlsv1.2 --max-time 60 --max-filesize 52428800 --output /home/szymon/.orchestrator/tmp/tmp0uqp7e9f/problem_page https://open-physics-problems.netlify.app/p/lorentz-restricted-connected/v1/
+exit: 0 (0.4s)
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/compare/4d71c76913767f498bc2075a24e86e06989525b3...a7ef00219a4551efa972a91a2c4d3b0cad71a247 -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.6s)
 --- stdout
-[]
+{"url":"https://api.github.com/repos/hculap/Open-Physics-Problems/compare/4d71c76913767f498bc2075a24e86e06989525b3...a7ef00219a4551efa972a91a2c4d3b0cad71a247","html_url":"https://github.com/hculap/Open-Physics-Problems/compare/4d71c76913767f498bc2075a24e86e06989525b3...a7ef00219a4551efa972a91a2c4d3b0cad71a247","permalink_url":"https://github.com/hculap/Open-Physics-Problems/compare/hculap:4d71c76...hculap:a7ef002","diff_url":"https://github.com/hculap/Open-Physics-Problems/compare/4d71c76913767f498bc2075a24e86e06989525b3...a7ef00219a4551efa972a91a2c4d3b0cad71a247.diff","patch_url":"https://github.com/hculap/Open-Physics-Problems/compare/4d71c76913767f498bc2075a24e86e06989525b3...a7ef00219a4551efa972a91a2c4d3b0cad71a247.patch","base_commit":{"sha":"4d71c76913767f498bc2075a24e86e06989525b3","node_id":"C_kwDOWArSQNoAKDRkNzFjNzY5MTM3NjdmNDk4YmMyMDc1YTI0ZTg2ZTA2OTg5NTI1YjM","commit":{"author":{"name":"github-actions[bot]","email":"41898282+github-actions[bot]@users.noreply.github.com","date":"2026-11-30T22:56:53Z"},"committer":{"name":"github-actions[bot]","email":"41898282+github-actions[bot]@users.noreply.github.com","date":"2026-11-30T22:56:53Z"},"message":"records: add 1 evaluation(s) from gh-46531920561-1","tree":{"sha":"0f493f13bc80cce381c51c22e9e8bdbc2a6257e2","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/trees/0f493f13bc80cce381c51c22e9e8bdbc2a6257e2"},"url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/commits/4d71c76913767f498bc2075a24e86e06989525b3","comment_count":0,"verification":{"verified":false,"reason":"unsigned","signature":null,"payload":null,"verified_at":null}},"url":"https://api.github.com/repos/hculap/Open-Physics-Problems/commits/4d71c76913767f498bc2075a24e86e06989525b3","html_url":"https://github.com/hculap/Open-Physics-Problems/commit/4d71c76913767f498bc2075a24e86e06989525b3","comments_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/commits/4d71c76913767f498bc2075a24e86e06989525b3/comments","author":{"login":"github-actions[bot]","id":41898282,"node_id":"MDM6Qm90NDE4OTgyODI=","avatar_url":"https://avatars.githubusercontent.com/in/15368?v=4","gravatar_id":"","url":"https://api.github.com/users/github-actions%5Bbot%5D","html_url":"https://github.com/apps/github-actions","followers_url":"https://api.github.com/users/github-actions%5Bbot%5D/followers","following_url":"https://api.github.com/users/github-actions%5Bbot%5D/following{/other_user}","gists_url":"https://api.github.com/users/github-actions%5Bbot%5D/gists{/gist_id}","starred_url":"https://api.github.com/users/github-actions%5Bbot%5D/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/github-actions%5Bbot%5D/subscriptions","organizations_url":"https://api.github.com/users/github-actions%5Bbot%5D/orgs","repos_url":"https://api.github.com/users/github-actions%5Bbot%5D/repos","events_url":"https://api.github.com/users/github-actions%5Bbot%5D/events{/privacy}","received_events_url":"https://api.gith
+[... trimmed ...]
+en-Physics-Problems/blob/a7ef00219a4551efa972a91a2c4d3b0cad71a247/records%2Fselftest%2Fn-0002%2Fc4dc79b8942d919d881d2db8513a84281bf9efc7a6eb4829a3b2f17a005fb114%2F601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5.gh-46535560431-1.a0dfef921f14.json","raw_url":"https://github.com/hculap/Open-Physics-Problems/raw/a7ef00219a4551efa972a91a2c4d3b0cad71a247/records%2Fselftest%2Fn-0002%2Fc4dc79b8942d919d881d2db8513a84281bf9efc7a6eb4829a3b2f17a005fb114%2F601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5.gh-46535560431-1.a0dfef921f14.json","contents_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/contents/records%2Fselftest%2Fn-0002%2Fc4dc79b8942d919d881d2db8513a84281bf9efc7a6eb4829a3b2f17a005fb114%2F601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5.gh-46535560431-1.a0dfef921f14.json?ref=a7ef00219a4551efa972a91a2c4d3b0cad71a247","patch":"@@ -0,0 +1,63 @@\n+{\n+  \"contract\": \"opp-record/1\",\n+  \"problem\": \"selftest/n-0002\",\n+  \"reference\": null,\n+  \"result\": {\n+    \"code\": null,\n+    \"outcome\": \"accepted\",\n+    \"reason\": null,\n+    \"score\": {\n+      \"hi\": \"0.707106781186547524400844362105\",\n+      \"lo\": \"0.707106781186547524400844362104\"\n+    },\n+    \"summary\": {\n+      \"ladder_bits\": [\n+        128,\n+        192,\n+        256\n+      ],\n+      \"max_abs_exponent\": 0,\n+      \"min_distance\": {\n+        \"hi\": \"1.414213562373095048801688724210\",\n+        \"lo\": \"1.414213562373095048801688724209\"\n+      },\n+      \"n\": 2,\n+      \"precision_bits\": 128,\n+      \"precision_steps\": 1\n+    }\n+  },\n+  \"review\": {\n+    \"approved_by\": [],\n+    \"merged_at\": \"2026-11-30T02:31:12Z\",\n+    \"merged_by\": \"hculap\"\n+  },\n+  \"run\": {\n+    \"budget_s\": 60,\n+    \"kind\": \"audit\",\n+    \"run_id\": \"gh-46535560431-1\",\n+    \"seconds\": 0.135,\n+    \"url\": \"https://github.com/hculap/Open-Physics-Problems/actions/runs/46535560431/attempts/1\"\n+  },\n+  \"spec\": {\n+    \"env_id\": \"sha256:424f639d42342d2d63ced9be2162ef4f7fef6f7cccd4fcbe65e25158c675f9af\",\n+    \"main_sha\": \"c91775122c279bcf3bfd649d15e3835d3f26e679\",\n+    \"spec_id\": \"sha256:601f1a2cd989b749d8f2665b2424abfdb17b4019c5fba3a4f63f45c82e9b0cf5\"\n+  },\n+  \"submission\": {\n+    \"author\": \"hculap\",\n+    \"first_seen\": \"2026-11-30T02:30:09Z\",\n+    \"first_seen_basis\": \"check-run\",\n+    \"head_sha\": \"aa328b6710de7b21ea170e02d1b144adeef18ba8\",\n+    \"meta\": {\n+      \"agent\": \"opp-e2e-driver\",\n+      \"derived_from\": null,\n+      \"human_role\": \"none\",\n+      \"method\": \"Pipeline self-test file written by tools/dev/e2e.py w5.\",\n+      \"model\": \"none\",\n+      \"notes\": \"e2e w5 20261130T023001Z w5\"\n+    },\n+    \"path\": \"problems/selftest/solutions/n-0002/hculap/2026-11-30-c4dc79b.json\",\n+    \"pr\": 3,\n+    \"sha256\": \"sha256:c4dc79b8942d919d881d2db8513a84281bf9efc7a6eb4829a3b2f17a005fb114\"\n+  }\n+}"}]}
 

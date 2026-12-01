@@ -1,0 +1,14 @@
+check: S3 It is fast (page weight, script size, frame time, paused when hidden)
+status: PASS
+detail: 9 tests marked S3 passed; 4 required present
+commit: a5ea46171acfedffd32bc529e59f7e35ad477559
+subject: sha256:38b707de3b6866938e26d9a861eaa2d6c3a7d2360b48fdcf008b4be0918c6d37
+started_utc: 2026-11-30T23:57:26Z
+seconds: 147.7
+
+$ uv run pytest -m S3 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmpx11t4e28/junit.xml -q tests/landing
+exit: 0 (147.7s)
+--- stdout
+.........                                                                [100%]
+--- generated xml file: /home/szymon/.orchestrator/tmp/tmpx11t4e28/junit.xml ---
+

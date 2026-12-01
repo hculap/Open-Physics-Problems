@@ -1,14 +1,14 @@
 check: N1 Scoring is right (exact configurations N=2,3,4,6; enclosures contain 1/2, sqrt3, 3sqrt6/2, 6sqrt2+3/2)
 status: PASS
 detail: 14 tests marked N1 passed; 6 required present
-commit: 08f263eba0c49ee59d0ae7e5ee23fe30c0497155
-subject: sha256:57e24f1fa16d23f63dcafd94469c6ddf16256d387e5cf25af8ffcd5b1485bf5b
-started_utc: 2026-11-30T00:07:38Z
-seconds: 1.6
+commit: a5ea46171acfedffd32bc529e59f7e35ad477559
+subject: sha256:38b707de3b6866938e26d9a861eaa2d6c3a7d2360b48fdcf008b4be0918c6d37
+started_utc: 2026-11-30T23:50:23Z
+seconds: 1.9
 
-$ uv run pytest -m N1 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmpr4ybkan6/junit.xml -q tests/judge problems/thomson/tests problems/selftest/tests
-exit: 0 (1.6s)
+$ uv run pytest -m N1 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmprrth4vnj/junit.xml -q tests/judge problems/thomson/tests problems/selftest/tests tests/contracts/test_step0_fixtures.py
+exit: 0 (1.9s)
 --- stdout
 ..............                                                           [100%]
---- generated xml file: /home/szymon/.orchestrator/tmp/tmpr4ybkan6/junit.xml ---
+--- generated xml file: /home/szymon/.orchestrator/tmp/tmprrth4vnj/junit.xml ---
 

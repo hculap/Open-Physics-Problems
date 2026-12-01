@@ -1,9 +1,9 @@
 # N6: The comparison policy (just inside/outside margin; platform record without literature claim)
 
 - status: **PASS**
-- detail: 2 tests marked N6 passed; 2 required present
+- detail: 3 tests marked N6 passed; 3 required present
 - where: local
-- subject: `sha256:858632ee39903185d8e247c58a6345a404f72050e00e725335403fe2302f0925`
+- subject: `sha256:38b707de3b6866938e26d9a861eaa2d6c3a7d2360b48fdcf008b4be0918c6d37`
 - raw log with commit and timestamp: [run.log](run.log)
 
 ## Commands
@@ -16,5 +16,6 @@
 
 ## Evidence
 
+    PASS tests.contracts.test_step0_fixtures::test_f3_platform_record_without_literature_claim
     PASS tests.index.test_replay::test_beats_the_recomputed_reference_not_the_published_value_platform_record_without_literature_claim
     PASS tests.index.test_replay::test_results_just_inside_and_just_outside_the_margin

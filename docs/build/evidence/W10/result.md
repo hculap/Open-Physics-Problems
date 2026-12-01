@@ -3,7 +3,7 @@
 - status: **PASS**
 - detail: auto-merge off, squash only, verdict required, code-owner review required, stale approvals dismissed
 - where: remote
-- subject: `sha256:7218c7f148d7fcf2d0b48bab9f9c7da792c4407ad8c1130db03bc8ad7dede0b6`
+- subject: `sha256:38b707de3b6866938e26d9a861eaa2d6c3a7d2360b48fdcf008b4be0918c6d37`
 - raw log with commit and timestamp: [run.log](run.log)
 
 ## Commands

@@ -1,14 +1,14 @@
 # N2: Invalid objects are rejected, with the reason
 
 - status: **PASS**
-- detail: 60 tests marked N2 passed; 5 required present
+- detail: 61 tests marked N2 passed; 6 required present
 - where: local
-- subject: `sha256:57e24f1fa16d23f63dcafd94469c6ddf16256d387e5cf25af8ffcd5b1485bf5b`
+- subject: `sha256:38b707de3b6866938e26d9a861eaa2d6c3a7d2360b48fdcf008b4be0918c6d37`
 - raw log with commit and timestamp: [run.log](run.log)
 
 ## Commands
 
-- `uv run pytest -m N2 -p no:cacheprovider --junitxml=<tmp> -q tests/judge problems/thomson/tests problems/selftest/tests` → exit 0
+- `uv run pytest -m N2 -p no:cacheprovider --junitxml=<tmp> -q tests/judge problems/thomson/tests problems/selftest/tests tests/contracts/test_step0_fixtures.py` → exit 0
 
 ## GitHub runs
 
@@ -72,6 +72,7 @@
     PASS problems.thomson.tests.test_verifier::test_zero_vector_rejected[zero-exponents]
     PASS problems.thomson.tests.test_verifier::test_zero_vector_rejected[zero-spellings]
     PASS problems.thomson.tests.test_verifier::test_zero_vector_rejected[zeros]
+    PASS tests.contracts.test_step0_fixtures::test_f1_duplicate_direction_positive_multiple_rejected
     PASS tests.judge.test_judge_numeric::test_invalid_objects_rejected_through_the_runner[exact-duplicate]
     PASS tests.judge.test_judge_numeric::test_invalid_objects_rejected_through_the_runner[positive-multiple]
     PASS tests.judge.test_judge_numeric::test_invalid_objects_rejected_through_the_runner[wrong-count]

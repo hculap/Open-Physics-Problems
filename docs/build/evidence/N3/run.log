@@ -1,14 +1,14 @@
 check: N3 Closeness is not equality (antipodal, close-but-distinct, one real inconclusive)
 status: PASS
-detail: 15 tests marked N3 passed; 5 required present
-commit: 08f263eba0c49ee59d0ae7e5ee23fe30c0497155
-subject: sha256:57e24f1fa16d23f63dcafd94469c6ddf16256d387e5cf25af8ffcd5b1485bf5b
-started_utc: 2026-11-30T00:07:42Z
-seconds: 1.5
+detail: 17 tests marked N3 passed; 7 required present
+commit: a5ea46171acfedffd32bc529e59f7e35ad477559
+subject: sha256:38b707de3b6866938e26d9a861eaa2d6c3a7d2360b48fdcf008b4be0918c6d37
+started_utc: 2026-11-30T23:50:27Z
+seconds: 2.1
 
-$ uv run pytest -m N3 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmpdy3mgrjg/junit.xml -q tests/judge problems/thomson/tests problems/selftest/tests
-exit: 0 (1.5s)
+$ uv run pytest -m N3 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmp5ch4v4tk/junit.xml -q tests/judge problems/thomson/tests problems/selftest/tests tests/contracts/test_step0_fixtures.py
+exit: 0 (2.1s)
 --- stdout
-...............                                                          [100%]
---- generated xml file: /home/szymon/.orchestrator/tmp/tmpdy3mgrjg/junit.xml ---
+.................                                                        [100%]
+--- generated xml file: /home/szymon/.orchestrator/tmp/tmp5ch4v4tk/junit.xml ---
 

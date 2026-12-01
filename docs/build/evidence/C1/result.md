@@ -3,7 +3,7 @@
 - status: **PASS**
 - detail: 2 tests marked C1 passed; 2 required present
 - where: local
-- subject: `sha256:7b577ceacea8984b5421a7430b3a0feee550f54885e3b62a2bf0318a8d55943b`
+- subject: `sha256:38b707de3b6866938e26d9a861eaa2d6c3a7d2360b48fdcf008b4be0918c6d37`
 - raw log with commit and timestamp: [run.log](run.log)
 
 ## Commands

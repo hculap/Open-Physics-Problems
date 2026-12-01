@@ -3,7 +3,7 @@
 - status: **PASS**
 - detail: every baseline re-fetched from its source and matched; date, decimals and basis checked
 - where: local
-- subject: `sha256:5773b61aefc0d4b2b3b132c37f426a30735fca483157f5b0035de1694c00f372`
+- subject: `sha256:38b707de3b6866938e26d9a861eaa2d6c3a7d2360b48fdcf008b4be0918c6d37`
 - raw log with commit and timestamp: [run.log](run.log)
 
 ## Commands

@@ -1,49 +1,52 @@
 check: S4 Published data is consistent (links resolve, join.txt == AGENTS.md, JSON and feed validate, drafts outside counters)
 status: PASS
 detail: links, join.txt, JSON, feed and draft exclusion hold on fixtures and on the real build
-commit: 666a8ee105a533f4c91e0e320f9f845e843ca60f
-subject: sha256:dce9ec0a2de91ba0610c58a4307f115581e16d67800de8bb1ffb23418ba3e401
-started_utc: 2026-11-30T02:02:13Z
-seconds: 6.1
+commit: a5ea46171acfedffd32bc529e59f7e35ad477559
+subject: sha256:38b707de3b6866938e26d9a861eaa2d6c3a7d2360b48fdcf008b4be0918c6d37
+started_utc: 2026-11-30T23:59:53Z
+seconds: 10.0
 
-$ uv run pytest -m S4 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmp9gqqa45t/junit.xml -q tests/site
-exit: 0 (2.9s)
+$ uv run pytest -m S4 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmp7kt3eq8c/junit.xml -q tests/site
+exit: 0 (5.4s)
 --- stdout
-..................                                                       [100%]
---- generated xml file: /home/szymon/.orchestrator/tmp/tmp9gqqa45t/junit.xml ---
+.......................                                                  [100%]
+--- generated xml file: /home/szymon/.orchestrator/tmp/tmp7kt3eq8c/junit.xml ---
 
-$ git worktree add -q --detach /home/szymon/.orchestrator/tmp/tmpb1ua9biu/main HEAD
-exit: 0 (0.1s)
+$ git worktree add -q --detach /home/szymon/.orchestrator/tmp/tmpm6q1__0d/main HEAD
+exit: 0 (0.2s)
 
 $ git fetch -q origin +refs/heads/records:refs/remotes/origin/records
-exit: 128 (0.7s)
---- stderr
-fatal: couldn't find remote ref refs/heads/records
+exit: 0 (0.5s)
+
+$ git worktree add -q --detach /home/szymon/.orchestrator/tmp/tmpm6q1__0d/records origin/records
+exit: 0 (0.0s)
 
 $ git remote get-url origin
 exit: 0 (0.0s)
 --- stdout
 https://github.com/hculap/Open-Physics-Problems.git
 
-$ uv run tools/ci.py pending-snapshot --base /home/szymon/.orchestrator/tmp/tmpb1ua9biu/main --out /home/szymon/.orchestrator/tmp/tmpb1ua9biu/pending.json
-exit: 0 (1.2s)
+$ uv run tools/ci.py pending-snapshot --base /home/szymon/.orchestrator/tmp/tmpm6q1__0d/main --out /home/szymon/.orchestrator/tmp/tmpm6q1__0d/pending.json
+exit: 0 (1.1s)
 --- stdout
 ## pending snapshot
 
 - 0 open solution PR(s)
-- sha256:7808db62a4fa66ddcd64f59a9f8f3c611934cfe07896abfe66db38af748248f9
+- sha256:9dcf04e04851a50bfeecb64b0ddceb315a246838134f0085eb6d8767a8016c66
+- 1 of at most 150 API call(s)
+- 0 PR(s) left out or lookup(s) left unknown (never shown as earlier)
 
-$ uv run tools/build_index.py --main /home/szymon/.orchestrator/tmp/tmpb1ua9biu/main --out /home/szymon/.orchestrator/tmp/tmpb1ua9biu/index --pending /home/szymon/.orchestrator/tmp/tmpb1ua9biu/pending.json
-exit: 0 (0.5s)
+$ uv run tools/build_index.py --main /home/szymon/.orchestrator/tmp/tmpm6q1__0d/main --out /home/szymon/.orchestrator/tmp/tmpm6q1__0d/index --records /home/szymon/.orchestrator/tmp/tmpm6q1__0d/records --pending /home/szymon/.orchestrator/tmp/tmpm6q1__0d/pending.json
+exit: 0 (1.5s)
 --- stdout
-wrote feed.xml, leaderboard.json, problems.json to /home/szymon/.orchestrator/tmp/tmpb1ua9biu/index
+wrote feed.xml, leaderboard.json, problems.json to /home/szymon/.orchestrator/tmp/tmpm6q1__0d/index
 --- stderr
 build_index: ignoring catalog/README.md: not a catalog entry path
 
-$ uv run tools/build_site.py --main /home/szymon/.orchestrator/tmp/tmpb1ua9biu/main --index /home/szymon/.orchestrator/tmp/tmpb1ua9biu/index --out /home/szymon/.orchestrator/tmp/tmpb1ua9biu/site
-exit: 0 (0.7s)
+$ uv run tools/build_site.py --main /home/szymon/.orchestrator/tmp/tmpm6q1__0d/main --index /home/szymon/.orchestrator/tmp/tmpm6q1__0d/index --out /home/szymon/.orchestrator/tmp/tmpm6q1__0d/site
+exit: 0 (1.3s)
 --- stdout
-build_site: wrote 29 files (14 pages) to /home/szymon/.orchestrator/tmp/tmpb1ua9biu/site in 0.4 s
+build_site: wrote 76 files (55 pages) to /home/szymon/.orchestrator/tmp/tmpm6q1__0d/site in 1.0 s
 
 $ git worktree prune
 exit: 0 (0.0s)

@@ -1,0 +1,895 @@
+check: W3 The routes (catalog, decision, verifier, formal/, platform; mixed fails with split message)
+status: PASS
+detail: each PR took its own route and failed only on the listed expected red lines (missing approvals, the self-test copy test); the mixed PR failed with the split message
+commit: a5ea46171acfedffd32bc529e59f7e35ad477559
+subject: sha256:38b707de3b6866938e26d9a861eaa2d6c3a7d2360b48fdcf008b4be0918c6d37
+started_utc: 2026-11-30T23:51:09Z
+seconds: 47.1
+
+run: https://github.com/hculap/Open-Physics-Problems/actions/runs/46522172908
+run: https://github.com/hculap/Open-Physics-Problems/actions/runs/46522188207
+run: https://github.com/hculap/Open-Physics-Problems/actions/runs/46522200195
+run: https://github.com/hculap/Open-Physics-Problems/actions/runs/46522214974
+run: https://github.com/hculap/Open-Physics-Problems/actions/runs/46522226921
+run: https://github.com/hculap/Open-Physics-Problems/actions/runs/46522241764
+$ uv run pytest -m W3 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmp77z3htpx/junit.xml -q tests/contracts/test_step0_fixtures.py tests/ci
+exit: 0 (19.3s)
+--- stdout
+........................................................................ [ 94%]
+....                                                                     [100%]
+--- generated xml file: /home/szymon/.orchestrator/tmp/tmp77z3htpx/junit.xml ---
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/runs/46522172908/attempts/1 -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.5s)
+--- stdout
+{"id":46522172908,"name":"check-pr","node_id":"WFR_kwLOWArSQM8AAAAK1PAF7A","head_branch":"selftest/e2e-w3-20261130t215741z-catalog","head_sha":"fd6ddd254efb1a6c19f03d45b61f6409d797b093","path":".github/workflows/check-pr.yml","display_title":"selftest: w3 20261130T215741Z","run_number":132,"event":"pull_request","status":"completed","conclusion":"success","workflow_id":435124726,"check_suite_id":125831873251,"check_suite_node_id":"CS_kwDOWArSQM8AAAAdTCoC4w","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522172908","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522172908","pull_requests":[],"created_at":"2026-11-30T21:57:50Z","updated_at":"2026-11-30T21:58:32Z","actor":{"login":"hculap","id":2321124,"node_id":"MDQ6VXNlcjIzMjExMjQ=","avatar_url":"https://avatars.githubusercontent.com/u/2321124?v=4","gravatar_id":"","url":"https://api.github.com/users/hculap","html_url":"https://github.com/hculap","followers_url":"https://api.github.com/users/hculap/followers","following_url":"https://api.github.com/users/hculap/following{/other_user}","gists_url":"https://api.github.com/users/hculap/gists{/gist_id}","starred_url":"https://api.github.com/users/hculap/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/hculap/subscriptions","organizations_url":"https://api.github.com/users/hculap/orgs","repos_url":"https://api.github.com/users/hculap/repos","events_url":"https://api.github.com/users/hculap/events{/privacy}","received_events_url":"https://api.github.com/users/hculap/received_events","type":"User","user_view_type":"public","site_admin":false},"run_attempt":1,"referenced_workflows":[{"path":"hculap/Open-Physics-Problems/.github/workflows/lean-judge.yml@d5185bfc930192cb9a816e13439dbe087e397f8b","sha":"d5185bfc930192cb9a816e13439dbe087e397f8b","ref":"refs/pull/96/merge"}],"run_started_at":"2026-11-30T21:57:50Z","triggering_actor":{"login":"hculap","id":2321124,"node_id":"MDQ6VXNlcjIzMjExMjQ=","avatar_url":"https://avatars.githubusercontent.com/u/2321124?v=4","gravatar_id":"","url":"https://api.github.com/users/hculap","html_url":"https://github.com/hculap","followers_url":"https://api.github.com/users/hculap/followers","following_url":"https://api.github.com/users/hculap/following{/other_user}","gists_url":"https://api.github.com/users/hculap/gists{/gist_id}","starred_url":"https://api.github.com/users/hculap/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/hculap/subscriptions","organizations_url":"https://api.github.com/users/hculap/orgs","repos_url":"https://api.github.com/users/hculap/repos","events_url":"https://api.github.com/users/hculap/events{/privacy}","received_events_url":"https://api.github.com/users/hculap/received_events","type":"User","user_view_type":"public","site_admin":false},"jobs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522172908/attempts/1/jobs","logs_url":"https://api.github.com/repos/hcu
+[... trimmed ...]
+aborator}","teams_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/teams","hooks_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/hooks","issue_events_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues/events{/number}","events_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/events","assignees_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/assignees{/user}","branches_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/branches{/branch}","tags_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/tags","blobs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/blobs{/sha}","git_tags_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/tags{/sha}","git_refs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/refs{/sha}","trees_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/trees{/sha}","statuses_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/statuses/{sha}","languages_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/languages","stargazers_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/stargazers","contributors_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/contributors","subscribers_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/subscribers","subscription_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/subscription","commits_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/commits{/sha}","git_commits_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/commits{/sha}","comments_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/comments{/number}","issue_comment_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues/comments{/number}","contents_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/contents/{+path}","compare_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/compare/{base}...{head}","merges_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/merges","archive_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/{archive_format}{/ref}","downloads_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/downloads","issues_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues{/number}","pulls_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/pulls{/number}","milestones_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/milestones{/number}","notifications_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/notifications{?since,all,participating}","labels_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/labels{/name}","releases_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/releases{/id}","deployments_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/deployments"}}
+
+$ gh api -X GET 'repos/hculap/Open-Physics-Problems/actions/runs/46522172908/attempts/1/jobs?per_page=100&page=1' -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.7s)
+--- stdout
+{"total_count":11,"jobs":[{"id":142213569678,"run_id":46522172908,"workflow_name":"check-pr","head_branch":"selftest/e2e-w3-20261130t215741z-catalog","run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522172908","run_attempt":1,"node_id":"CR_kwDOWArSQM8AAAAhHJbcjg","head_sha":"fd6ddd254efb1a6c19f03d45b61f6409d797b093","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/jobs/142213569678","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522172908/job/142213569678","status":"completed","conclusion":"success","created_at":"2026-11-30T21:57:51Z","started_at":"2026-11-30T21:57:52Z","completed_at":"2026-11-30T21:58:04Z","name":"gate","steps":[{"name":"Set up job","status":"completed","conclusion":"success","number":1,"started_at":"2026-11-30T21:57:53Z","completed_at":"2026-11-30T21:57:54Z"},{"name":"Check out the base commit (trusted tools and policy)","status":"completed","conclusion":"success","number":2,"started_at":"2026-11-30T21:57:54Z","completed_at":"2026-11-30T21:57:56Z"},{"name":"Check out the PR head (data, never executed)","status":"completed","conclusion":"success","number":3,"started_at":"2026-11-30T21:57:56Z","completed_at":"2026-11-30T21:57:58Z"},{"name":"Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"success","number":4,"started_at":"2026-11-30T21:57:58Z","completed_at":"2026-11-30T21:57:59Z"},{"name":"Gate","status":"completed","conclusion":"success","number":5,"started_at":"2026-11-30T21:57:59Z","completed_at":"2026-11-30T21:58:00Z"},{"name":"Upload the gate result","status":"completed","conclusion":"success","number":6,"started_at":"2026-11-30T21:58:00Z","completed_at":"2026-11-30T21:58:01Z"},{"name":"Upload the judge targets","status":"completed","conclusion":"skipped","number":7,"started_at":"2026-11-30T21:58:01Z","completed_at":"2026-11-30T21:58:01Z"},{"name":"Post Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"success","number":12,"started_at":"2026-11-30T21:58:01Z","completed_at":"2026-11-30T21:58:02Z"},{"name":"Post Check out the PR head (data, never executed)","status":"completed","conclusion":"success","number":13,"started_at":"2026-11-30T21:58:02Z","completed_at":"2026-11-30T21:58:02Z"},{"name":"Post Check out the base commit (trusted tools and policy)","status":"completed","conclusion":"success","number":14,"started_at":"2026-11-30T21:58:02Z","completed_at":"2026-11-30T21:58:02Z"},{"name":"Complete job","status":"completed","conclusion":"success","number":15,"started_at":"2026-11-30T21:58:02Z","completed_at":"2026-11-30T21:58:02Z"}],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142213569678","labels":["ubuntu-24.04"],"runner_id":1000005085,"runner_name":"GitHub Actions 1000005085","runner_group_id":0,"runner_group_name":"GitHub Actions"},{"id":142213703464,"run_id":46522172908,"workflow_name":"check-pr
+[... trimmed ...]
+ed_at":"2026-11-30T21:58:04Z","name":"lean-judge","steps":[],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142213706611","labels":[],"runner_id":null,"runner_name":null,"runner_group_id":null,"runner_group_name":null},{"id":142213844338,"run_id":46522172908,"workflow_name":"check-pr","head_branch":"selftest/e2e-w3-20261130t215741z-catalog","run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522172908","run_attempt":1,"node_id":"CR_kwDOWArSQM8AAAAhHJsNcg","head_sha":"fd6ddd254efb1a6c19f03d45b61f6409d797b093","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/jobs/142213844338","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522172908/job/142213844338","status":"completed","conclusion":"success","created_at":"2026-11-30T21:58:19Z","started_at":"2026-11-30T21:58:21Z","completed_at":"2026-11-30T21:58:31Z","name":"verdict","steps":[{"name":"Set up job","status":"completed","conclusion":"success","number":1,"started_at":"2026-11-30T21:58:22Z","completed_at":"2026-11-30T21:58:24Z"},{"name":"Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1","status":"completed","conclusion":"success","number":2,"started_at":"2026-11-30T21:58:24Z","completed_at":"2026-11-30T21:58:25Z"},{"name":"Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"success","number":3,"started_at":"2026-11-30T21:58:25Z","completed_at":"2026-11-30T21:58:27Z"},{"name":"Download the gate result","status":"completed","conclusion":"success","number":4,"started_at":"2026-11-30T21:58:27Z","completed_at":"2026-11-30T21:58:28Z"},{"name":"Download the numeric judge reports","status":"completed","conclusion":"skipped","number":5,"started_at":"2026-11-30T21:58:28Z","completed_at":"2026-11-30T21:58:28Z"},{"name":"Download the Lean judge reports","status":"completed","conclusion":"skipped","number":6,"started_at":"2026-11-30T21:58:28Z","completed_at":"2026-11-30T21:58:28Z"},{"name":"Verdict","status":"completed","conclusion":"success","number":7,"started_at":"2026-11-30T21:58:28Z","completed_at":"2026-11-30T21:58:28Z"},{"name":"Post Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"success","number":13,"started_at":"2026-11-30T21:58:28Z","completed_at":"2026-11-30T21:58:28Z"},{"name":"Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1","status":"completed","conclusion":"success","number":14,"started_at":"2026-11-30T21:58:28Z","completed_at":"2026-11-30T21:58:29Z"},{"name":"Complete job","status":"completed","conclusion":"success","number":15,"started_at":"2026-11-30T21:58:29Z","completed_at":"2026-11-30T21:58:29Z"}],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142213844338","labels":["ubuntu-24.04"],"runner_id":1000005095,"runner_name":"GitHub Actions 1000005095","runner_group_id":0,"runner_group_name":"GitHub Actions"}]}
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/runs/46522188207/attempts/1 -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.4s)
+--- stdout
+{"id":46522188207,"name":"check-pr","node_id":"WFR_kwLOWArSQM8AAAAK1PBBrw","head_branch":"selftest/e2e-w3-20261130t215741z-decision","head_sha":"07ce17c72ba14bbf09f6f73fe744162e96313007","path":".github/workflows/check-pr.yml","display_title":"selftest: w3 20261130T215741Z","run_number":133,"event":"pull_request","status":"completed","conclusion":"failure","workflow_id":435124726,"check_suite_id":125831914269,"check_suite_node_id":"CS_kwDOWArSQM8AAAAdTCqjHQ","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522188207","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522188207","pull_requests":[],"created_at":"2026-11-30T21:57:56Z","updated_at":"2026-11-30T21:58:40Z","actor":{"login":"hculap","id":2321124,"node_id":"MDQ6VXNlcjIzMjExMjQ=","avatar_url":"https://avatars.githubusercontent.com/u/2321124?v=4","gravatar_id":"","url":"https://api.github.com/users/hculap","html_url":"https://github.com/hculap","followers_url":"https://api.github.com/users/hculap/followers","following_url":"https://api.github.com/users/hculap/following{/other_user}","gists_url":"https://api.github.com/users/hculap/gists{/gist_id}","starred_url":"https://api.github.com/users/hculap/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/hculap/subscriptions","organizations_url":"https://api.github.com/users/hculap/orgs","repos_url":"https://api.github.com/users/hculap/repos","events_url":"https://api.github.com/users/hculap/events{/privacy}","received_events_url":"https://api.github.com/users/hculap/received_events","type":"User","user_view_type":"public","site_admin":false},"run_attempt":1,"referenced_workflows":[{"path":"hculap/Open-Physics-Problems/.github/workflows/lean-judge.yml@e8a2fe26d449976f5863319f18f21fd5db9dbb58","sha":"e8a2fe26d449976f5863319f18f21fd5db9dbb58","ref":"refs/pull/97/merge"}],"run_started_at":"2026-11-30T21:57:55Z","triggering_actor":{"login":"hculap","id":2321124,"node_id":"MDQ6VXNlcjIzMjExMjQ=","avatar_url":"https://avatars.githubusercontent.com/u/2321124?v=4","gravatar_id":"","url":"https://api.github.com/users/hculap","html_url":"https://github.com/hculap","followers_url":"https://api.github.com/users/hculap/followers","following_url":"https://api.github.com/users/hculap/following{/other_user}","gists_url":"https://api.github.com/users/hculap/gists{/gist_id}","starred_url":"https://api.github.com/users/hculap/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/hculap/subscriptions","organizations_url":"https://api.github.com/users/hculap/orgs","repos_url":"https://api.github.com/users/hculap/repos","events_url":"https://api.github.com/users/hculap/events{/privacy}","received_events_url":"https://api.github.com/users/hculap/received_events","type":"User","user_view_type":"public","site_admin":false},"jobs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522188207/attempts/1/jobs","logs_url":"https://api.github.com/repos/hc
+[... trimmed ...]
+aborator}","teams_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/teams","hooks_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/hooks","issue_events_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues/events{/number}","events_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/events","assignees_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/assignees{/user}","branches_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/branches{/branch}","tags_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/tags","blobs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/blobs{/sha}","git_tags_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/tags{/sha}","git_refs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/refs{/sha}","trees_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/trees{/sha}","statuses_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/statuses/{sha}","languages_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/languages","stargazers_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/stargazers","contributors_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/contributors","subscribers_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/subscribers","subscription_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/subscription","commits_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/commits{/sha}","git_commits_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/commits{/sha}","comments_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/comments{/number}","issue_comment_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues/comments{/number}","contents_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/contents/{+path}","compare_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/compare/{base}...{head}","merges_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/merges","archive_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/{archive_format}{/ref}","downloads_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/downloads","issues_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues{/number}","pulls_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/pulls{/number}","milestones_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/milestones{/number}","notifications_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/notifications{?since,all,participating}","labels_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/labels{/name}","releases_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/releases{/id}","deployments_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/deployments"}}
+
+$ gh api -X GET 'repos/hculap/Open-Physics-Problems/actions/runs/46522188207/attempts/1/jobs?per_page=100&page=1' -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.8s)
+--- stdout
+{"total_count":11,"jobs":[{"id":142213624957,"run_id":46522188207,"workflow_name":"check-pr","head_branch":"selftest/e2e-w3-20261130t215741z-decision","run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522188207","run_attempt":1,"node_id":"CR_kwDOWArSQM8AAAAhHJe0fQ","head_sha":"07ce17c72ba14bbf09f6f73fe744162e96313007","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/jobs/142213624957","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522188207/job/142213624957","status":"completed","conclusion":"success","created_at":"2026-11-30T21:57:56Z","started_at":"2026-11-30T21:57:58Z","completed_at":"2026-11-30T21:58:14Z","name":"gate","steps":[{"name":"Set up job","status":"completed","conclusion":"success","number":1,"started_at":"2026-11-30T21:58:00Z","completed_at":"2026-11-30T21:58:01Z"},{"name":"Check out the base commit (trusted tools and policy)","status":"completed","conclusion":"success","number":2,"started_at":"2026-11-30T21:58:01Z","completed_at":"2026-11-30T21:58:03Z"},{"name":"Check out the PR head (data, never executed)","status":"completed","conclusion":"success","number":3,"started_at":"2026-11-30T21:58:03Z","completed_at":"2026-11-30T21:58:06Z"},{"name":"Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"success","number":4,"started_at":"2026-11-30T21:58:06Z","completed_at":"2026-11-30T21:58:08Z"},{"name":"Gate","status":"completed","conclusion":"success","number":5,"started_at":"2026-11-30T21:58:08Z","completed_at":"2026-11-30T21:58:08Z"},{"name":"Upload the gate result","status":"completed","conclusion":"success","number":6,"started_at":"2026-11-30T21:58:08Z","completed_at":"2026-11-30T21:58:10Z"},{"name":"Upload the judge targets","status":"completed","conclusion":"skipped","number":7,"started_at":"2026-11-30T21:58:10Z","completed_at":"2026-11-30T21:58:10Z"},{"name":"Post Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"success","number":12,"started_at":"2026-11-30T21:58:10Z","completed_at":"2026-11-30T21:58:10Z"},{"name":"Post Check out the PR head (data, never executed)","status":"completed","conclusion":"success","number":13,"started_at":"2026-11-30T21:58:10Z","completed_at":"2026-11-30T21:58:10Z"},{"name":"Post Check out the base commit (trusted tools and policy)","status":"completed","conclusion":"success","number":14,"started_at":"2026-11-30T21:58:10Z","completed_at":"2026-11-30T21:58:11Z"},{"name":"Complete job","status":"completed","conclusion":"success","number":15,"started_at":"2026-11-30T21:58:11Z","completed_at":"2026-11-30T21:58:11Z"}],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142213624957","labels":["ubuntu-24.04"],"runner_id":1000005086,"runner_name":"GitHub Actions 1000005086","runner_group_id":0,"runner_group_name":"GitHub Actions"},{"id":142213800771,"run_id":46522188207,"workflow_name":"check-p
+[... trimmed ...]
+d_at":"2026-11-30T21:58:14Z","name":"lean-judge","steps":[],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142213804443","labels":[],"runner_id":null,"runner_name":null,"runner_group_id":null,"runner_group_name":null},{"id":142213938699,"run_id":46522188207,"workflow_name":"check-pr","head_branch":"selftest/e2e-w3-20261130t215741z-decision","run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522188207","run_attempt":1,"node_id":"CR_kwDOWArSQM8AAAAhHJx-Cw","head_sha":"07ce17c72ba14bbf09f6f73fe744162e96313007","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/jobs/142213938699","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522188207/job/142213938699","status":"completed","conclusion":"failure","created_at":"2026-11-30T21:58:28Z","started_at":"2026-11-30T21:58:30Z","completed_at":"2026-11-30T21:58:39Z","name":"verdict","steps":[{"name":"Set up job","status":"completed","conclusion":"success","number":1,"started_at":"2026-11-30T21:58:31Z","completed_at":"2026-11-30T21:58:32Z"},{"name":"Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1","status":"completed","conclusion":"success","number":2,"started_at":"2026-11-30T21:58:32Z","completed_at":"2026-11-30T21:58:34Z"},{"name":"Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"success","number":3,"started_at":"2026-11-30T21:58:34Z","completed_at":"2026-11-30T21:58:35Z"},{"name":"Download the gate result","status":"completed","conclusion":"success","number":4,"started_at":"2026-11-30T21:58:35Z","completed_at":"2026-11-30T21:58:36Z"},{"name":"Download the numeric judge reports","status":"completed","conclusion":"skipped","number":5,"started_at":"2026-11-30T21:58:36Z","completed_at":"2026-11-30T21:58:36Z"},{"name":"Download the Lean judge reports","status":"completed","conclusion":"skipped","number":6,"started_at":"2026-11-30T21:58:36Z","completed_at":"2026-11-30T21:58:36Z"},{"name":"Verdict","status":"completed","conclusion":"failure","number":7,"started_at":"2026-11-30T21:58:36Z","completed_at":"2026-11-30T21:58:36Z"},{"name":"Post Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"skipped","number":13,"started_at":"2026-11-30T21:58:36Z","completed_at":"2026-11-30T21:58:36Z"},{"name":"Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1","status":"completed","conclusion":"success","number":14,"started_at":"2026-11-30T21:58:36Z","completed_at":"2026-11-30T21:58:37Z"},{"name":"Complete job","status":"completed","conclusion":"success","number":15,"started_at":"2026-11-30T21:58:37Z","completed_at":"2026-11-30T21:58:37Z"}],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142213938699","labels":["ubuntu-24.04"],"runner_id":1000005100,"runner_name":"GitHub Actions 1000005100","runner_group_id":0,"runner_group_name":"GitHub Actions"}]}
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/runs/46522200195/attempts/1 -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.5s)
+--- stdout
+{"id":46522200195,"name":"check-pr","node_id":"WFR_kwLOWArSQM8AAAAK1PBwgw","head_branch":"selftest/e2e-w3-20261130t215741z-problem","head_sha":"64e12e6a1edf5a2fc236c2e88ff467467648fa1a","path":".github/workflows/check-pr.yml","display_title":"selftest: w3 20261130T215741Z","run_number":134,"event":"pull_request","status":"completed","conclusion":"failure","workflow_id":435124726,"check_suite_id":125831946182,"check_suite_node_id":"CS_kwDOWArSQM8AAAAdTCsfxg","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522200195","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522200195","pull_requests":[],"created_at":"2026-11-30T21:58:00Z","updated_at":"2026-11-30T21:58:40Z","actor":{"login":"hculap","id":2321124,"node_id":"MDQ6VXNlcjIzMjExMjQ=","avatar_url":"https://avatars.githubusercontent.com/u/2321124?v=4","gravatar_id":"","url":"https://api.github.com/users/hculap","html_url":"https://github.com/hculap","followers_url":"https://api.github.com/users/hculap/followers","following_url":"https://api.github.com/users/hculap/following{/other_user}","gists_url":"https://api.github.com/users/hculap/gists{/gist_id}","starred_url":"https://api.github.com/users/hculap/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/hculap/subscriptions","organizations_url":"https://api.github.com/users/hculap/orgs","repos_url":"https://api.github.com/users/hculap/repos","events_url":"https://api.github.com/users/hculap/events{/privacy}","received_events_url":"https://api.github.com/users/hculap/received_events","type":"User","user_view_type":"public","site_admin":false},"run_attempt":1,"referenced_workflows":[{"path":"hculap/Open-Physics-Problems/.github/workflows/lean-judge.yml@1b4b936eff63ab1784b6fdaf6ce3d29aae73db8e","sha":"1b4b936eff63ab1784b6fdaf6ce3d29aae73db8e","ref":"refs/pull/98/merge"}],"run_started_at":"2026-11-30T21:58:00Z","triggering_actor":{"login":"hculap","id":2321124,"node_id":"MDQ6VXNlcjIzMjExMjQ=","avatar_url":"https://avatars.githubusercontent.com/u/2321124?v=4","gravatar_id":"","url":"https://api.github.com/users/hculap","html_url":"https://github.com/hculap","followers_url":"https://api.github.com/users/hculap/followers","following_url":"https://api.github.com/users/hculap/following{/other_user}","gists_url":"https://api.github.com/users/hculap/gists{/gist_id}","starred_url":"https://api.github.com/users/hculap/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/hculap/subscriptions","organizations_url":"https://api.github.com/users/hculap/orgs","repos_url":"https://api.github.com/users/hculap/repos","events_url":"https://api.github.com/users/hculap/events{/privacy}","received_events_url":"https://api.github.com/users/hculap/received_events","type":"User","user_view_type":"public","site_admin":false},"jobs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522200195/attempts/1/jobs","logs_url":"https://api.github.com/repos/hcu
+[... trimmed ...]
+aborator}","teams_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/teams","hooks_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/hooks","issue_events_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues/events{/number}","events_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/events","assignees_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/assignees{/user}","branches_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/branches{/branch}","tags_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/tags","blobs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/blobs{/sha}","git_tags_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/tags{/sha}","git_refs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/refs{/sha}","trees_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/trees{/sha}","statuses_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/statuses/{sha}","languages_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/languages","stargazers_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/stargazers","contributors_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/contributors","subscribers_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/subscribers","subscription_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/subscription","commits_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/commits{/sha}","git_commits_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/commits{/sha}","comments_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/comments{/number}","issue_comment_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues/comments{/number}","contents_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/contents/{+path}","compare_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/compare/{base}...{head}","merges_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/merges","archive_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/{archive_format}{/ref}","downloads_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/downloads","issues_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues{/number}","pulls_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/pulls{/number}","milestones_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/milestones{/number}","notifications_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/notifications{?since,all,participating}","labels_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/labels{/name}","releases_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/releases{/id}","deployments_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/deployments"}}
+
+$ gh api -X GET 'repos/hculap/Open-Physics-Problems/actions/runs/46522200195/attempts/1/jobs?per_page=100&page=1' -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.6s)
+--- stdout
+{"total_count":11,"jobs":[{"id":142213667530,"run_id":46522200195,"workflow_name":"check-pr","head_branch":"selftest/e2e-w3-20261130t215741z-problem","run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522200195","run_attempt":1,"node_id":"CR_kwDOWArSQM8AAAAhHJhayg","head_sha":"64e12e6a1edf5a2fc236c2e88ff467467648fa1a","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/jobs/142213667530","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522200195/job/142213667530","status":"completed","conclusion":"success","created_at":"2026-11-30T21:58:00Z","started_at":"2026-11-30T21:58:02Z","completed_at":"2026-11-30T21:58:13Z","name":"gate","steps":[{"name":"Set up job","status":"completed","conclusion":"success","number":1,"started_at":"2026-11-30T21:58:03Z","completed_at":"2026-11-30T21:58:04Z"},{"name":"Check out the base commit (trusted tools and policy)","status":"completed","conclusion":"success","number":2,"started_at":"2026-11-30T21:58:04Z","completed_at":"2026-11-30T21:58:06Z"},{"name":"Check out the PR head (data, never executed)","status":"completed","conclusion":"success","number":3,"started_at":"2026-11-30T21:58:06Z","completed_at":"2026-11-30T21:58:07Z"},{"name":"Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"success","number":4,"started_at":"2026-11-30T21:58:07Z","completed_at":"2026-11-30T21:58:09Z"},{"name":"Gate","status":"completed","conclusion":"success","number":5,"started_at":"2026-11-30T21:58:09Z","completed_at":"2026-11-30T21:58:09Z"},{"name":"Upload the gate result","status":"completed","conclusion":"success","number":6,"started_at":"2026-11-30T21:58:09Z","completed_at":"2026-11-30T21:58:10Z"},{"name":"Upload the judge targets","status":"completed","conclusion":"skipped","number":7,"started_at":"2026-11-30T21:58:10Z","completed_at":"2026-11-30T21:58:10Z"},{"name":"Post Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"success","number":12,"started_at":"2026-11-30T21:58:10Z","completed_at":"2026-11-30T21:58:10Z"},{"name":"Post Check out the PR head (data, never executed)","status":"completed","conclusion":"success","number":13,"started_at":"2026-11-30T21:58:10Z","completed_at":"2026-11-30T21:58:11Z"},{"name":"Post Check out the base commit (trusted tools and policy)","status":"completed","conclusion":"success","number":14,"started_at":"2026-11-30T21:58:11Z","completed_at":"2026-11-30T21:58:11Z"},{"name":"Complete job","status":"completed","conclusion":"success","number":15,"started_at":"2026-11-30T21:58:11Z","completed_at":"2026-11-30T21:58:11Z"}],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142213667530","labels":["ubuntu-24.04"],"runner_id":1000005087,"runner_name":"GitHub Actions 1000005087","runner_group_id":0,"runner_group_name":"GitHub Actions"},{"id":142213790023,"run_id":46522200195,"workflow_name":"check-pr
+[... trimmed ...]
+:58:13Z","name":"formal-env-checks","steps":[],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142213793721","labels":["ubuntu-24.04"],"runner_id":null,"runner_name":null,"runner_group_id":null,"runner_group_name":null},{"id":142213938077,"run_id":46522200195,"workflow_name":"check-pr","head_branch":"selftest/e2e-w3-20261130t215741z-problem","run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522200195","run_attempt":1,"node_id":"CR_kwDOWArSQM8AAAAhHJx7nQ","head_sha":"64e12e6a1edf5a2fc236c2e88ff467467648fa1a","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/jobs/142213938077","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522200195/job/142213938077","status":"completed","conclusion":"failure","created_at":"2026-11-30T21:58:28Z","started_at":"2026-11-30T21:58:29Z","completed_at":"2026-11-30T21:58:39Z","name":"verdict","steps":[{"name":"Set up job","status":"completed","conclusion":"success","number":1,"started_at":"2026-11-30T21:58:31Z","completed_at":"2026-11-30T21:58:32Z"},{"name":"Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1","status":"completed","conclusion":"success","number":2,"started_at":"2026-11-30T21:58:32Z","completed_at":"2026-11-30T21:58:34Z"},{"name":"Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"success","number":3,"started_at":"2026-11-30T21:58:34Z","completed_at":"2026-11-30T21:58:35Z"},{"name":"Download the gate result","status":"completed","conclusion":"success","number":4,"started_at":"2026-11-30T21:58:35Z","completed_at":"2026-11-30T21:58:36Z"},{"name":"Download the numeric judge reports","status":"completed","conclusion":"skipped","number":5,"started_at":"2026-11-30T21:58:36Z","completed_at":"2026-11-30T21:58:36Z"},{"name":"Download the Lean judge reports","status":"completed","conclusion":"skipped","number":6,"started_at":"2026-11-30T21:58:36Z","completed_at":"2026-11-30T21:58:36Z"},{"name":"Verdict","status":"completed","conclusion":"failure","number":7,"started_at":"2026-11-30T21:58:36Z","completed_at":"2026-11-30T21:58:37Z"},{"name":"Post Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"skipped","number":13,"started_at":"2026-11-30T21:58:37Z","completed_at":"2026-11-30T21:58:37Z"},{"name":"Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1","status":"completed","conclusion":"success","number":14,"started_at":"2026-11-30T21:58:37Z","completed_at":"2026-11-30T21:58:37Z"},{"name":"Complete job","status":"completed","conclusion":"success","number":15,"started_at":"2026-11-30T21:58:37Z","completed_at":"2026-11-30T21:58:37Z"}],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142213938077","labels":["ubuntu-24.04"],"runner_id":1000005099,"runner_name":"GitHub Actions 1000005099","runner_group_id":0,"runner_group_name":"GitHub Actions"}]}
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/runs/46522214974/attempts/1 -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.5s)
+--- stdout
+{"id":46522214974,"name":"check-pr","node_id":"WFR_kwLOWArSQM8AAAAK1PCqPg","head_branch":"selftest/e2e-w3-20261130t215741z-formal-env","head_sha":"1138d92e08a07a3eee1f208425adac8403285c64","path":".github/workflows/check-pr.yml","display_title":"selftest: w3 20261130T215741Z","run_number":135,"event":"pull_request","status":"completed","conclusion":"failure","workflow_id":435124726,"check_suite_id":125831987104,"check_suite_node_id":"CS_kwDOWArSQM8AAAAdTCu_oA","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522214974","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522214974","pull_requests":[],"created_at":"2026-11-30T21:58:06Z","updated_at":"2026-11-30T22:12:21Z","actor":{"login":"hculap","id":2321124,"node_id":"MDQ6VXNlcjIzMjExMjQ=","avatar_url":"https://avatars.githubusercontent.com/u/2321124?v=4","gravatar_id":"","url":"https://api.github.com/users/hculap","html_url":"https://github.com/hculap","followers_url":"https://api.github.com/users/hculap/followers","following_url":"https://api.github.com/users/hculap/following{/other_user}","gists_url":"https://api.github.com/users/hculap/gists{/gist_id}","starred_url":"https://api.github.com/users/hculap/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/hculap/subscriptions","organizations_url":"https://api.github.com/users/hculap/orgs","repos_url":"https://api.github.com/users/hculap/repos","events_url":"https://api.github.com/users/hculap/events{/privacy}","received_events_url":"https://api.github.com/users/hculap/received_events","type":"User","user_view_type":"public","site_admin":false},"run_attempt":1,"referenced_workflows":[{"path":"hculap/Open-Physics-Problems/.github/workflows/lean-judge.yml@308675b8c4ffdb49a38501edf53e1093363433a2","sha":"308675b8c4ffdb49a38501edf53e1093363433a2","ref":"refs/pull/99/merge"}],"run_started_at":"2026-11-30T21:58:06Z","triggering_actor":{"login":"hculap","id":2321124,"node_id":"MDQ6VXNlcjIzMjExMjQ=","avatar_url":"https://avatars.githubusercontent.com/u/2321124?v=4","gravatar_id":"","url":"https://api.github.com/users/hculap","html_url":"https://github.com/hculap","followers_url":"https://api.github.com/users/hculap/followers","following_url":"https://api.github.com/users/hculap/following{/other_user}","gists_url":"https://api.github.com/users/hculap/gists{/gist_id}","starred_url":"https://api.github.com/users/hculap/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/hculap/subscriptions","organizations_url":"https://api.github.com/users/hculap/orgs","repos_url":"https://api.github.com/users/hculap/repos","events_url":"https://api.github.com/users/hculap/events{/privacy}","received_events_url":"https://api.github.com/users/hculap/received_events","type":"User","user_view_type":"public","site_admin":false},"jobs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522214974/attempts/1/jobs","logs_url":"https://api.github.com/repos/
+[... trimmed ...]
+aborator}","teams_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/teams","hooks_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/hooks","issue_events_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues/events{/number}","events_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/events","assignees_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/assignees{/user}","branches_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/branches{/branch}","tags_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/tags","blobs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/blobs{/sha}","git_tags_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/tags{/sha}","git_refs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/refs{/sha}","trees_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/trees{/sha}","statuses_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/statuses/{sha}","languages_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/languages","stargazers_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/stargazers","contributors_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/contributors","subscribers_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/subscribers","subscription_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/subscription","commits_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/commits{/sha}","git_commits_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/commits{/sha}","comments_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/comments{/number}","issue_comment_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues/comments{/number}","contents_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/contents/{+path}","compare_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/compare/{base}...{head}","merges_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/merges","archive_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/{archive_format}{/ref}","downloads_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/downloads","issues_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues{/number}","pulls_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/pulls{/number}","milestones_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/milestones{/number}","notifications_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/notifications{?since,all,participating}","labels_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/labels{/name}","releases_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/releases{/id}","deployments_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/deployments"}}
+
+$ gh api -X GET 'repos/hculap/Open-Physics-Problems/actions/runs/46522214974/attempts/1/jobs?per_page=100&page=1' -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (3.0s)
+--- stdout
+{"total_count":11,"jobs":[{"id":142213721857,"run_id":46522214974,"workflow_name":"check-pr","head_branch":"selftest/e2e-w3-20261130t215741z-formal-env","run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522214974","run_attempt":1,"node_id":"CR_kwDOWArSQM8AAAAhHJkvAQ","head_sha":"1138d92e08a07a3eee1f208425adac8403285c64","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/jobs/142213721857","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522214974/job/142213721857","status":"completed","conclusion":"success","created_at":"2026-11-30T21:58:06Z","started_at":"2026-11-30T21:58:08Z","completed_at":"2026-11-30T21:58:22Z","name":"gate","steps":[{"name":"Set up job","status":"completed","conclusion":"success","number":1,"started_at":"2026-11-30T21:58:10Z","completed_at":"2026-11-30T21:58:11Z"},{"name":"Check out the base commit (trusted tools and policy)","status":"completed","conclusion":"success","number":2,"started_at":"2026-11-30T21:58:11Z","completed_at":"2026-11-30T21:58:13Z"},{"name":"Check out the PR head (data, never executed)","status":"completed","conclusion":"success","number":3,"started_at":"2026-11-30T21:58:13Z","completed_at":"2026-11-30T21:58:15Z"},{"name":"Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"success","number":4,"started_at":"2026-11-30T21:58:15Z","completed_at":"2026-11-30T21:58:16Z"},{"name":"Gate","status":"completed","conclusion":"success","number":5,"started_at":"2026-11-30T21:58:16Z","completed_at":"2026-11-30T21:58:17Z"},{"name":"Upload the gate result","status":"completed","conclusion":"success","number":6,"started_at":"2026-11-30T21:58:17Z","completed_at":"2026-11-30T21:58:18Z"},{"name":"Upload the judge targets","status":"completed","conclusion":"skipped","number":7,"started_at":"2026-11-30T21:58:18Z","completed_at":"2026-11-30T21:58:18Z"},{"name":"Post Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"success","number":12,"started_at":"2026-11-30T21:58:18Z","completed_at":"2026-11-30T21:58:19Z"},{"name":"Post Check out the PR head (data, never executed)","status":"completed","conclusion":"success","number":13,"started_at":"2026-11-30T21:58:19Z","completed_at":"2026-11-30T21:58:19Z"},{"name":"Post Check out the base commit (trusted tools and policy)","status":"completed","conclusion":"success","number":14,"started_at":"2026-11-30T21:58:19Z","completed_at":"2026-11-30T21:58:19Z"},{"name":"Complete job","status":"completed","conclusion":"success","number":15,"started_at":"2026-11-30T21:58:19Z","completed_at":"2026-11-30T21:58:19Z"}],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142213721857","labels":["ubuntu-24.04"],"runner_id":1000005089,"runner_name":"GitHub Actions 1000005089","runner_group_id":0,"runner_group_name":"GitHub Actions"},{"id":142213878741,"run_id":46522214974,"workflow_name":"check
+[... trimmed ...]
+1:58:22Z","name":"numeric-judge","steps":[],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142213882475","labels":["ubuntu-24.04"],"runner_id":null,"runner_name":null,"runner_group_id":null,"runner_group_name":null},{"id":142222281211,"run_id":46522214974,"workflow_name":"check-pr","head_branch":"selftest/e2e-w3-20261130t215741z-formal-env","run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522214974","run_attempt":1,"node_id":"CR_kwDOWArSQM8AAAAhHRvJ-w","head_sha":"1138d92e08a07a3eee1f208425adac8403285c64","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/jobs/142222281211","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522214974/job/142222281211","status":"completed","conclusion":"failure","created_at":"2026-11-30T22:12:05Z","started_at":"2026-11-30T22:12:07Z","completed_at":"2026-11-30T22:12:20Z","name":"verdict","steps":[{"name":"Set up job","status":"completed","conclusion":"success","number":1,"started_at":"2026-11-30T22:12:08Z","completed_at":"2026-11-30T22:12:10Z"},{"name":"Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1","status":"completed","conclusion":"success","number":2,"started_at":"2026-11-30T22:12:10Z","completed_at":"2026-11-30T22:12:14Z"},{"name":"Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"success","number":3,"started_at":"2026-11-30T22:12:14Z","completed_at":"2026-11-30T22:12:16Z"},{"name":"Download the gate result","status":"completed","conclusion":"success","number":4,"started_at":"2026-11-30T22:12:16Z","completed_at":"2026-11-30T22:12:17Z"},{"name":"Download the numeric judge reports","status":"completed","conclusion":"skipped","number":5,"started_at":"2026-11-30T22:12:17Z","completed_at":"2026-11-30T22:12:17Z"},{"name":"Download the Lean judge reports","status":"completed","conclusion":"skipped","number":6,"started_at":"2026-11-30T22:12:17Z","completed_at":"2026-11-30T22:12:17Z"},{"name":"Verdict","status":"completed","conclusion":"failure","number":7,"started_at":"2026-11-30T22:12:17Z","completed_at":"2026-11-30T22:12:17Z"},{"name":"Post Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"skipped","number":13,"started_at":"2026-11-30T22:12:17Z","completed_at":"2026-11-30T22:12:17Z"},{"name":"Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1","status":"completed","conclusion":"success","number":14,"started_at":"2026-11-30T22:12:17Z","completed_at":"2026-11-30T22:12:17Z"},{"name":"Complete job","status":"completed","conclusion":"success","number":15,"started_at":"2026-11-30T22:12:17Z","completed_at":"2026-11-30T22:12:17Z"}],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142222281211","labels":["ubuntu-24.04"],"runner_id":1000005103,"runner_name":"GitHub Actions 1000005103","runner_group_id":0,"runner_group_name":"GitHub Actions"}]}
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/runs/46522226921/attempts/1 -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.5s)
+--- stdout
+{"id":46522226921,"name":"check-pr","node_id":"WFR_kwLOWArSQM8AAAAK1PDY6Q","head_branch":"selftest/e2e-w3-20261130t215741z-platform","head_sha":"f2d3d3ea589d2134d3aeeab20b0e4c23c2dcf8c0","path":".github/workflows/check-pr.yml","display_title":"selftest: w3 20261130T215741Z","run_number":136,"event":"pull_request","status":"completed","conclusion":"success","workflow_id":435124726,"check_suite_id":125832019128,"check_suite_node_id":"CS_kwDOWArSQM8AAAAdTCw8uA","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522226921","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522226921","pull_requests":[],"created_at":"2026-11-30T21:58:10Z","updated_at":"2026-11-30T22:09:05Z","actor":{"login":"hculap","id":2321124,"node_id":"MDQ6VXNlcjIzMjExMjQ=","avatar_url":"https://avatars.githubusercontent.com/u/2321124?v=4","gravatar_id":"","url":"https://api.github.com/users/hculap","html_url":"https://github.com/hculap","followers_url":"https://api.github.com/users/hculap/followers","following_url":"https://api.github.com/users/hculap/following{/other_user}","gists_url":"https://api.github.com/users/hculap/gists{/gist_id}","starred_url":"https://api.github.com/users/hculap/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/hculap/subscriptions","organizations_url":"https://api.github.com/users/hculap/orgs","repos_url":"https://api.github.com/users/hculap/repos","events_url":"https://api.github.com/users/hculap/events{/privacy}","received_events_url":"https://api.github.com/users/hculap/received_events","type":"User","user_view_type":"public","site_admin":false},"run_attempt":1,"referenced_workflows":[{"path":"hculap/Open-Physics-Problems/.github/workflows/lean-judge.yml@47c67daf38485e9df7ded2355e99aee2bf6e88f5","sha":"47c67daf38485e9df7ded2355e99aee2bf6e88f5","ref":"refs/pull/100/merge"}],"run_started_at":"2026-11-30T21:58:10Z","triggering_actor":{"login":"hculap","id":2321124,"node_id":"MDQ6VXNlcjIzMjExMjQ=","avatar_url":"https://avatars.githubusercontent.com/u/2321124?v=4","gravatar_id":"","url":"https://api.github.com/users/hculap","html_url":"https://github.com/hculap","followers_url":"https://api.github.com/users/hculap/followers","following_url":"https://api.github.com/users/hculap/following{/other_user}","gists_url":"https://api.github.com/users/hculap/gists{/gist_id}","starred_url":"https://api.github.com/users/hculap/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/hculap/subscriptions","organizations_url":"https://api.github.com/users/hculap/orgs","repos_url":"https://api.github.com/users/hculap/repos","events_url":"https://api.github.com/users/hculap/events{/privacy}","received_events_url":"https://api.github.com/users/hculap/received_events","type":"User","user_view_type":"public","site_admin":false},"jobs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522226921/attempts/1/jobs","logs_url":"https://api.github.com/repos/h
+[... trimmed ...]
+aborator}","teams_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/teams","hooks_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/hooks","issue_events_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues/events{/number}","events_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/events","assignees_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/assignees{/user}","branches_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/branches{/branch}","tags_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/tags","blobs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/blobs{/sha}","git_tags_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/tags{/sha}","git_refs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/refs{/sha}","trees_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/trees{/sha}","statuses_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/statuses/{sha}","languages_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/languages","stargazers_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/stargazers","contributors_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/contributors","subscribers_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/subscribers","subscription_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/subscription","commits_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/commits{/sha}","git_commits_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/commits{/sha}","comments_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/comments{/number}","issue_comment_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues/comments{/number}","contents_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/contents/{+path}","compare_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/compare/{base}...{head}","merges_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/merges","archive_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/{archive_format}{/ref}","downloads_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/downloads","issues_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues{/number}","pulls_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/pulls{/number}","milestones_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/milestones{/number}","notifications_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/notifications{?since,all,participating}","labels_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/labels{/name}","releases_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/releases{/id}","deployments_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/deployments"}}
+
+$ gh api -X GET 'repos/hculap/Open-Physics-Problems/actions/runs/46522226921/attempts/1/jobs?per_page=100&page=1' -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.6s)
+--- stdout
+{"total_count":11,"jobs":[{"id":142213764771,"run_id":46522226921,"workflow_name":"check-pr","head_branch":"selftest/e2e-w3-20261130t215741z-platform","run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522226921","run_attempt":1,"node_id":"CR_kwDOWArSQM8AAAAhHJnWow","head_sha":"f2d3d3ea589d2134d3aeeab20b0e4c23c2dcf8c0","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/jobs/142213764771","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522226921/job/142213764771","status":"completed","conclusion":"success","created_at":"2026-11-30T21:58:10Z","started_at":"2026-11-30T21:58:13Z","completed_at":"2026-11-30T21:58:25Z","name":"gate","steps":[{"name":"Set up job","status":"completed","conclusion":"success","number":1,"started_at":"2026-11-30T21:58:14Z","completed_at":"2026-11-30T21:58:15Z"},{"name":"Check out the base commit (trusted tools and policy)","status":"completed","conclusion":"success","number":2,"started_at":"2026-11-30T21:58:15Z","completed_at":"2026-11-30T21:58:17Z"},{"name":"Check out the PR head (data, never executed)","status":"completed","conclusion":"success","number":3,"started_at":"2026-11-30T21:58:17Z","completed_at":"2026-11-30T21:58:19Z"},{"name":"Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"success","number":4,"started_at":"2026-11-30T21:58:19Z","completed_at":"2026-11-30T21:58:20Z"},{"name":"Gate","status":"completed","conclusion":"success","number":5,"started_at":"2026-11-30T21:58:20Z","completed_at":"2026-11-30T21:58:21Z"},{"name":"Upload the gate result","status":"completed","conclusion":"success","number":6,"started_at":"2026-11-30T21:58:21Z","completed_at":"2026-11-30T21:58:22Z"},{"name":"Upload the judge targets","status":"completed","conclusion":"skipped","number":7,"started_at":"2026-11-30T21:58:22Z","completed_at":"2026-11-30T21:58:22Z"},{"name":"Post Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"success","number":12,"started_at":"2026-11-30T21:58:22Z","completed_at":"2026-11-30T21:58:22Z"},{"name":"Post Check out the PR head (data, never executed)","status":"completed","conclusion":"success","number":13,"started_at":"2026-11-30T21:58:22Z","completed_at":"2026-11-30T21:58:23Z"},{"name":"Post Check out the base commit (trusted tools and policy)","status":"completed","conclusion":"success","number":14,"started_at":"2026-11-30T21:58:23Z","completed_at":"2026-11-30T21:58:23Z"},{"name":"Complete job","status":"completed","conclusion":"success","number":15,"started_at":"2026-11-30T21:58:23Z","completed_at":"2026-11-30T21:58:23Z"}],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142213764771","labels":["ubuntu-24.04"],"runner_id":1000005090,"runner_name":"GitHub Actions 1000005090","runner_group_id":0,"runner_group_name":"GitHub Actions"},{"id":142213917500,"run_id":46522226921,"workflow_name":"check-p
+[... trimmed ...]
+T21:58:26Z","name":"problem-tests","steps":[],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142213921775","labels":["ubuntu-24.04"],"runner_id":null,"runner_name":null,"runner_group_id":null,"runner_group_name":null},{"id":142220298620,"run_id":46522226921,"workflow_name":"check-pr","head_branch":"selftest/e2e-w3-20261130t215741z-platform","run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522226921","run_attempt":1,"node_id":"CR_kwDOWArSQM8AAAAhHP2JfA","head_sha":"f2d3d3ea589d2134d3aeeab20b0e4c23c2dcf8c0","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/jobs/142220298620","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522226921/job/142220298620","status":"completed","conclusion":"success","created_at":"2026-11-30T22:08:51Z","started_at":"2026-11-30T22:08:53Z","completed_at":"2026-11-30T22:09:05Z","name":"verdict","steps":[{"name":"Set up job","status":"completed","conclusion":"success","number":1,"started_at":"2026-11-30T22:08:55Z","completed_at":"2026-11-30T22:08:57Z"},{"name":"Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1","status":"completed","conclusion":"success","number":2,"started_at":"2026-11-30T22:08:57Z","completed_at":"2026-11-30T22:08:59Z"},{"name":"Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"success","number":3,"started_at":"2026-11-30T22:08:59Z","completed_at":"2026-11-30T22:09:00Z"},{"name":"Download the gate result","status":"completed","conclusion":"success","number":4,"started_at":"2026-11-30T22:09:00Z","completed_at":"2026-11-30T22:09:01Z"},{"name":"Download the numeric judge reports","status":"completed","conclusion":"skipped","number":5,"started_at":"2026-11-30T22:09:01Z","completed_at":"2026-11-30T22:09:01Z"},{"name":"Download the Lean judge reports","status":"completed","conclusion":"skipped","number":6,"started_at":"2026-11-30T22:09:01Z","completed_at":"2026-11-30T22:09:01Z"},{"name":"Verdict","status":"completed","conclusion":"success","number":7,"started_at":"2026-11-30T22:09:01Z","completed_at":"2026-11-30T22:09:01Z"},{"name":"Post Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"success","number":13,"started_at":"2026-11-30T22:09:01Z","completed_at":"2026-11-30T22:09:02Z"},{"name":"Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1","status":"completed","conclusion":"success","number":14,"started_at":"2026-11-30T22:09:02Z","completed_at":"2026-11-30T22:09:02Z"},{"name":"Complete job","status":"completed","conclusion":"success","number":15,"started_at":"2026-11-30T22:09:02Z","completed_at":"2026-11-30T22:09:02Z"}],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142220298620","labels":["ubuntu-24.04"],"runner_id":1000005102,"runner_name":"GitHub Actions 1000005102","runner_group_id":0,"runner_group_name":"GitHub Actions"}]}
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/runs/46522241764/attempts/1 -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.5s)
+--- stdout
+{"id":46522241764,"name":"check-pr","node_id":"WFR_kwLOWArSQM8AAAAK1PES5A","head_branch":"selftest/e2e-w3-20261130t215741z-mixed-solution","head_sha":"0a58c981b96fef2fabf789f8cc8abf9c82145a9e","path":".github/workflows/check-pr.yml","display_title":"selftest: w3 20261130T215741Z","run_number":137,"event":"pull_request","status":"completed","conclusion":"failure","workflow_id":435124726,"check_suite_id":125832057836,"check_suite_node_id":"CS_kwDOWArSQM8AAAAdTCzT7A","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522241764","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522241764","pull_requests":[],"created_at":"2026-11-30T21:58:15Z","updated_at":"2026-11-30T21:58:45Z","actor":{"login":"hculap","id":2321124,"node_id":"MDQ6VXNlcjIzMjExMjQ=","avatar_url":"https://avatars.githubusercontent.com/u/2321124?v=4","gravatar_id":"","url":"https://api.github.com/users/hculap","html_url":"https://github.com/hculap","followers_url":"https://api.github.com/users/hculap/followers","following_url":"https://api.github.com/users/hculap/following{/other_user}","gists_url":"https://api.github.com/users/hculap/gists{/gist_id}","starred_url":"https://api.github.com/users/hculap/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/hculap/subscriptions","organizations_url":"https://api.github.com/users/hculap/orgs","repos_url":"https://api.github.com/users/hculap/repos","events_url":"https://api.github.com/users/hculap/events{/privacy}","received_events_url":"https://api.github.com/users/hculap/received_events","type":"User","user_view_type":"public","site_admin":false},"run_attempt":1,"referenced_workflows":[{"path":"hculap/Open-Physics-Problems/.github/workflows/lean-judge.yml@9a00a9d299b65685dec56c384e6f7ba4326b6994","sha":"9a00a9d299b65685dec56c384e6f7ba4326b6994","ref":"refs/pull/101/merge"}],"run_started_at":"2026-11-30T21:58:15Z","triggering_actor":{"login":"hculap","id":2321124,"node_id":"MDQ6VXNlcjIzMjExMjQ=","avatar_url":"https://avatars.githubusercontent.com/u/2321124?v=4","gravatar_id":"","url":"https://api.github.com/users/hculap","html_url":"https://github.com/hculap","followers_url":"https://api.github.com/users/hculap/followers","following_url":"https://api.github.com/users/hculap/following{/other_user}","gists_url":"https://api.github.com/users/hculap/gists{/gist_id}","starred_url":"https://api.github.com/users/hculap/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/hculap/subscriptions","organizations_url":"https://api.github.com/users/hculap/orgs","repos_url":"https://api.github.com/users/hculap/repos","events_url":"https://api.github.com/users/hculap/events{/privacy}","received_events_url":"https://api.github.com/users/hculap/received_events","type":"User","user_view_type":"public","site_admin":false},"jobs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522241764/attempts/1/jobs","logs_url":"https://api.github.com/r
+[... trimmed ...]
+aborator}","teams_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/teams","hooks_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/hooks","issue_events_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues/events{/number}","events_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/events","assignees_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/assignees{/user}","branches_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/branches{/branch}","tags_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/tags","blobs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/blobs{/sha}","git_tags_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/tags{/sha}","git_refs_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/refs{/sha}","trees_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/trees{/sha}","statuses_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/statuses/{sha}","languages_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/languages","stargazers_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/stargazers","contributors_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/contributors","subscribers_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/subscribers","subscription_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/subscription","commits_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/commits{/sha}","git_commits_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/git/commits{/sha}","comments_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/comments{/number}","issue_comment_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues/comments{/number}","contents_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/contents/{+path}","compare_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/compare/{base}...{head}","merges_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/merges","archive_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/{archive_format}{/ref}","downloads_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/downloads","issues_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/issues{/number}","pulls_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/pulls{/number}","milestones_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/milestones{/number}","notifications_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/notifications{?since,all,participating}","labels_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/labels{/name}","releases_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/releases{/id}","deployments_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/deployments"}}
+
+$ gh api -X GET 'repos/hculap/Open-Physics-Problems/actions/runs/46522241764/attempts/1/jobs?per_page=100&page=1' -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.6s)
+--- stdout
+{"total_count":11,"jobs":[{"id":142213816556,"run_id":46522241764,"workflow_name":"check-pr","head_branch":"selftest/e2e-w3-20261130t215741z-mixed-solution","run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522241764","run_attempt":1,"node_id":"CR_kwDOWArSQM8AAAAhHJqg7A","head_sha":"0a58c981b96fef2fabf789f8cc8abf9c82145a9e","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/jobs/142213816556","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522241764/job/142213816556","status":"completed","conclusion":"failure","created_at":"2026-11-30T21:58:16Z","started_at":"2026-11-30T21:58:18Z","completed_at":"2026-11-30T21:58:31Z","name":"gate","steps":[{"name":"Set up job","status":"completed","conclusion":"success","number":1,"started_at":"2026-11-30T21:58:19Z","completed_at":"2026-11-30T21:58:21Z"},{"name":"Check out the base commit (trusted tools and policy)","status":"completed","conclusion":"success","number":2,"started_at":"2026-11-30T21:58:21Z","completed_at":"2026-11-30T21:58:22Z"},{"name":"Check out the PR head (data, never executed)","status":"completed","conclusion":"success","number":3,"started_at":"2026-11-30T21:58:22Z","completed_at":"2026-11-30T21:58:24Z"},{"name":"Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"success","number":4,"started_at":"2026-11-30T21:58:24Z","completed_at":"2026-11-30T21:58:26Z"},{"name":"Gate","status":"completed","conclusion":"failure","number":5,"started_at":"2026-11-30T21:58:26Z","completed_at":"2026-11-30T21:58:27Z"},{"name":"Upload the gate result","status":"completed","conclusion":"success","number":6,"started_at":"2026-11-30T21:58:27Z","completed_at":"2026-11-30T21:58:28Z"},{"name":"Upload the judge targets","status":"completed","conclusion":"skipped","number":7,"started_at":"2026-11-30T21:58:28Z","completed_at":"2026-11-30T21:58:28Z"},{"name":"Post Run astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d","status":"completed","conclusion":"skipped","number":12,"started_at":"2026-11-30T21:58:28Z","completed_at":"2026-11-30T21:58:28Z"},{"name":"Post Check out the PR head (data, never executed)","status":"completed","conclusion":"success","number":13,"started_at":"2026-11-30T21:58:28Z","completed_at":"2026-11-30T21:58:28Z"},{"name":"Post Check out the base commit (trusted tools and policy)","status":"completed","conclusion":"success","number":14,"started_at":"2026-11-30T21:58:28Z","completed_at":"2026-11-30T21:58:29Z"},{"name":"Complete job","status":"completed","conclusion":"success","number":15,"started_at":"2026-11-30T21:58:29Z","completed_at":"2026-11-30T21:58:29Z"}],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142213816556","labels":["ubuntu-24.04"],"runner_id":1000005094,"runner_name":"GitHub Actions 1000005094","runner_group_id":0,"runner_group_name":"GitHub Actions"},{"id":142213979729,"run_id":46522241764,"workflow_name":"c
+[... trimmed ...]
+eps":[],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142213982290","labels":["ubuntu-24.04"],"runner_id":null,"runner_name":null,"runner_group_id":null,"runner_group_name":null},{"id":142213982371,"run_id":46522241764,"workflow_name":"check-pr","head_branch":"selftest/e2e-w3-20261130t215741z-mixed-solution","run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522241764","run_attempt":1,"node_id":"CR_kwDOWArSQM8AAAAhHJ0oow","head_sha":"0a58c981b96fef2fabf789f8cc8abf9c82145a9e","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/jobs/142213982371","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522241764/job/142213982371","status":"completed","conclusion":"skipped","created_at":"2026-11-30T21:58:32Z","started_at":"2026-11-30T21:58:32Z","completed_at":"2026-11-30T21:58:32Z","name":"platform-checks","steps":[],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142213982371","labels":["ubuntu-24.04"],"runner_id":null,"runner_name":null,"runner_group_id":null,"runner_group_name":null},{"id":142213982381,"run_id":46522241764,"workflow_name":"check-pr","head_branch":"selftest/e2e-w3-20261130t215741z-mixed-solution","run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522241764","run_attempt":1,"node_id":"CR_kwDOWArSQM8AAAAhHJ0orQ","head_sha":"0a58c981b96fef2fabf789f8cc8abf9c82145a9e","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/jobs/142213982381","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522241764/job/142213982381","status":"completed","conclusion":"skipped","created_at":"2026-11-30T21:58:32Z","started_at":"2026-11-30T21:58:32Z","completed_at":"2026-11-30T21:58:32Z","name":"catalog","steps":[],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142213982381","labels":["ubuntu-24.04"],"runner_id":null,"runner_name":null,"runner_group_id":null,"runner_group_name":null},{"id":142213982506,"run_id":46522241764,"workflow_name":"check-pr","head_branch":"selftest/e2e-w3-20261130t215741z-mixed-solution","run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/runs/46522241764","run_attempt":1,"node_id":"CR_kwDOWArSQM8AAAAhHJ0pKg","head_sha":"0a58c981b96fef2fabf789f8cc8abf9c82145a9e","url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/jobs/142213982506","html_url":"https://github.com/hculap/Open-Physics-Problems/actions/runs/46522241764/job/142213982506","status":"completed","conclusion":"skipped","created_at":"2026-11-30T21:58:32Z","started_at":"2026-11-30T21:58:32Z","completed_at":"2026-11-30T21:58:32Z","name":"problem-tests","steps":[],"check_run_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/check-runs/142213982506","labels":["ubuntu-24.04"],"runner_id":null,"runner_name":null,"runner_group_id":null,"runner_group_name":null}]}
+
+$ gh api -X GET 'repos/hculap/Open-Physics-Problems/actions/runs/46522172908/artifacts?per_page=100&page=1' -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.4s)
+--- stdout
+{"total_count":1,"artifacts":[{"id":15428315694,"node_id":"MDg6QXJ0aWZhY3QxNTQyODMxNTY5NA==","name":"gate","size_in_bytes":405,"url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/artifacts/15428315694","archive_download_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/artifacts/15428315694/zip","expired":false,"digest":"sha256:d15383d3ef49177f108a2c55b4a8d4d83137e1e3d30ab857378e2208b7321828","created_at":"2026-11-30T21:58:01Z","updated_at":"2026-11-30T21:58:01Z","expires_at":"2026-12-30T21:58:00Z","workflow_run":{"id":46522172908,"repository_id":1477104192,"head_repository_id":1477104192,"head_branch":"selftest/e2e-w3-20261130t215741z-catalog","head_sha":"fd6ddd254efb1a6c19f03d45b61f6409d797b093"}}]}
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/artifacts/15428315694/zip -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (1.1s)
+--- stdout
+PK   @�~]            	   gate.jsonM�Mj�0��9��jZj;����Rٖ�t�8�J�^�̔�Oz���� ��H�萵�.e�Q�F�����ZJ�ae^���=�J�H�"k�# `�é#3&w��W~I��T ���~�Sl��|�>�� 9��c� '��qNg�|����괞�����D/b?���k*c�,�J`�Ecyn�RU�VoL�Ԋ7���ZLG�l��h�q��2�7�B
+m�j�؝k���o���9Nl)�[�A��ߣ�o9:�eu�hM�v�o�PK-W��  �  PK-   @�~]-W��  �  	           ��    gate.jsonPK      7   H    
+
+$ gh api -X GET 'repos/hculap/Open-Physics-Problems/actions/runs/46522188207/artifacts?per_page=100&page=1' -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.4s)
+--- stdout
+{"total_count":1,"artifacts":[{"id":15427582922,"node_id":"MDg6QXJ0aWZhY3QxNTQyNzU4MjkyMg==","name":"gate","size_in_bytes":406,"url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/artifacts/15427582922","archive_download_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/artifacts/15427582922/zip","expired":false,"digest":"sha256:a7c64e501b41671b917518902389819da9b8d1f844e92058b12f41fa648ae0b3","created_at":"2026-11-30T21:58:10Z","updated_at":"2026-11-30T21:58:10Z","expires_at":"2026-12-30T21:58:09Z","workflow_run":{"id":46522188207,"repository_id":1477104192,"head_repository_id":1477104192,"head_branch":"selftest/e2e-w3-20261130t215741z-decision","head_sha":"07ce17c72ba14bbf09f6f73fe744162e96313007"}}]}
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/artifacts/15427582922/zip -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (1.0s)
+--- stdout
+PK   D�~]            	   gate.jsonU��N�0E��V�6	D�v�Z~����R�&U�JH�Gm*o�o�{�
+ �1�%9d-��IqԼ��!T�RIn��xV�U'���f��82��Zx+  � ��_��	�;��3�0g��L���W {y����Z�9��O<dGC��@�4N��
+��m[�9��˝a����Il�8���W��2Jj�֖7������JԒ��%�jS~�ݕ��64RJ�B?Ê���Lk���w��Zh���@���k˖Ilx�_��tr(O���%����PK���  �  PK-   D�~]���  �  	           ��    gate.jsonPK      7   I    
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/jobs/142213938699/logs -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (1.0s)
+--- stdout
+﻿2026-11-30T21:58:31.0241756Z Current runner version: '2.338.2'
+2026-11-30T21:58:31.0323093Z ##[group]Runner Image Provisioner
+2026-11-30T21:58:31.0325342Z Hosted Compute Agent
+2026-11-30T21:58:31.0326567Z Version: 20261111.635
+2026-11-30T21:58:31.0327781Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-11-30T21:58:31.0349986Z Build Date: 2026-11-11T01:49:01Z
+2026-11-30T21:58:31.0351332Z Worker ID: {471c270a-5c76-47cc-b05b-fc59b539a0b7}
+2026-11-30T21:58:31.0352819Z Region: northcentralus
+2026-11-30T21:58:31.0353940Z Cloud: Azure
+2026-11-30T21:58:31.0354877Z ##[endgroup]
+2026-11-30T21:58:31.0357506Z ##[group]Operating System
+2026-11-30T21:58:31.0379172Z Ubuntu
+2026-11-30T21:58:31.0380252Z 24.04.5
+2026-11-30T21:58:31.0381196Z LTS
+2026-11-30T21:58:31.0382087Z ##[endgroup]
+2026-11-30T21:58:31.0383156Z ##[group]Runner Image
+2026-11-30T21:58:31.0384214Z Image: ubuntu-24.04
+2026-11-30T21:58:31.0385235Z Version: 20261122.23.1
+2026-11-30T21:58:31.0387709Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261122.23/images/ubuntu/Ubuntu2404-Readme.md
+2026-11-30T21:58:31.0390980Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261122.23
+2026-11-30T21:58:31.0392802Z ##[endgroup]
+2026-11-30T21:58:31.0395171Z ##[group]GITHUB_TOKEN Permissions
+2026-11-30T21:58:31.0419452Z Actions: read
+2026-11-30T21:58:31.0420551Z Contents: read
+2026-11-30T21:58:31.0421817Z Metadata: read
+2026-11-30T21:58:31.0422846Z ##[endgroup]
+2026-11-30T21:58:31.0427090Z Secret source: Actions
+2026-11-30T21:58:31.0430121Z Cache mode: write
+2026-11-30T21:58:31.0431972Z Prepare workflow directory
+2026-11-30T21:58:31.1400313Z Prepare all required actions
+2026-11-30T21:58:31.1530833Z Getting action download info
+2026-11-30T21:58:31.5110937Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-11-30T21:58:31.6534525Z Download action repository 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d' (SHA:1db35dd8eee11c5894872e0b383ae6c406cf738d)
+2026-11-30T21:58:32.0241086Z Download action repository 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333' (SHA:9000827ccba6bdab643e8b6fd33ac0654aef8333)
+2026-11-30T21:58:32.5126487Z Complete job name: verdict
+2026-11-30T21:58:32.6222749Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-11-30T21:58:32.6224374Z with:
+2026-11-30T21:58:32.6225167Z   ref: 8570ab0924cea783720c22fa81f234d2bb01f51b
+2026-11-30T21:58:32.6226064Z   path: base
+2026-11-30T21:58:32.6226738Z   persist-credentials: false
+2026-11-30T21:58:32.6227638Z   repository: hculap/Open-Physics-Problems
+2026-11-30T21:58:32.6236753Z   token: ***
+2026-11-30T21:58:32.6237447Z   ssh-strict: true
+2026-11-30T21:58:32.6238068Z   ssh-user: git
+2026-11-30T21:58:32.6238822Z   clean: true
+2026-11-30T21:58:32.6239518Z   sparse-checkout-cone-mode: true
+2026-11-30T21:58:32.6240315Z   fetch-depth: 1
+2026-11-30T21:5
+[... trimmed ...]
+
+  "problem-tests": {
+    "result": "skipped",
+    "outputs": {}
+  },
+  "formal-env-approvals": {
+    "result": "skipped",
+    "outputs": {}
+  },
+  "formal-env-checks": {
+    "result": "skipped",
+    "outputs": {}
+  },
+  "catalog": {
+    "result": "skipped",
+    "outputs": {}
+  },
+  "decision": {
+    "result": "failure",
+    "outputs": {}
+  },
+  "platform-checks": {
+    "result": "skipped",
+    "outputs": {}
+  }
+}
+2026-11-30T21:58:36.5213805Z   GH_TOKEN: ***
+2026-11-30T21:58:36.5214047Z ##[endgroup]
+2026-11-30T21:58:36.7620115Z Installed 6 packages in 4ms
+2026-11-30T21:58:36.9531243Z ## verdict
+2026-11-30T21:58:36.9531927Z 
+2026-11-30T21:58:36.9532454Z - head: `07ce17c72ba14bbf09f6f73fe744162e96313007`
+2026-11-30T21:58:36.9533174Z - route: `decision`
+2026-11-30T21:58:36.9533614Z 
+2026-11-30T21:58:36.9533949Z | required check | result |
+2026-11-30T21:58:36.9534507Z | --- | --- |
+2026-11-30T21:58:36.9534981Z | gate | success |
+2026-11-30T21:58:36.9535481Z | decision | failure |
+2026-11-30T21:58:36.9535882Z 
+2026-11-30T21:58:36.9536271Z **FAIL**: required job \`decision\` is failure
+2026-11-30T21:58:36.9812643Z ##[error]Process completed with exit code 1.
+2026-11-30T21:58:36.9943862Z Post job cleanup.
+2026-11-30T21:58:37.0941007Z [command]/usr/bin/git version
+2026-11-30T21:58:37.0992042Z git version 2.56.1
+2026-11-30T21:58:37.1035938Z Temporarily overriding HOME='/home/runner/work/_temp/7f8c6ae9-7af6-47ba-88a1-5e93ff2e084f' before making global git config changes
+2026-11-30T21:58:37.1040020Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-30T21:58:37.1043922Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/base
+2026-11-30T21:58:37.1085354Z Removing SSH command configuration
+2026-11-30T21:58:37.1093559Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T21:58:37.1141195Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T21:58:37.1413640Z Removing HTTP extra header
+2026-11-30T21:58:37.1421454Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T21:58:37.1467394Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T21:58:37.1752055Z Removing includeIf entries pointing to credentials config files
+2026-11-30T21:58:37.1760485Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T21:58:37.1803571Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T21:58:37.2234527Z Cleaning up orphan processes
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/jobs/142213800771/logs -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (1.2s)
+--- stdout
+﻿2026-11-30T21:58:17.3201298Z Current runner version: '2.338.2'
+2026-11-30T21:58:17.3231133Z ##[group]Runner Image Provisioner
+2026-11-30T21:58:17.3232149Z Hosted Compute Agent
+2026-11-30T21:58:17.3232889Z Version: 20261111.635
+2026-11-30T21:58:17.3233714Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-11-30T21:58:17.3234657Z Build Date: 2026-11-11T01:49:01Z
+2026-11-30T21:58:17.3235556Z Worker ID: {618a97c0-a321-41b5-b7d3-006ddaa37997}
+2026-11-30T21:58:17.3236629Z Region: westus3
+2026-11-30T21:58:17.3237361Z Cloud: Azure
+2026-11-30T21:58:17.3238105Z ##[endgroup]
+2026-11-30T21:58:17.3240146Z ##[group]Operating System
+2026-11-30T21:58:17.3240916Z Ubuntu
+2026-11-30T21:58:17.3241680Z 24.04.5
+2026-11-30T21:58:17.3242357Z LTS
+2026-11-30T21:58:17.3243047Z ##[endgroup]
+2026-11-30T21:58:17.3243805Z ##[group]Runner Image
+2026-11-30T21:58:17.3244510Z Image: ubuntu-24.04
+2026-11-30T21:58:17.3245317Z Version: 20261122.23.1
+2026-11-30T21:58:17.3247021Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261122.23/images/ubuntu/Ubuntu2404-Readme.md
+2026-11-30T21:58:17.3249057Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261122.23
+2026-11-30T21:58:17.3250230Z ##[endgroup]
+2026-11-30T21:58:17.3251841Z ##[group]GITHUB_TOKEN Permissions
+2026-11-30T21:58:17.3253919Z Contents: read
+2026-11-30T21:58:17.3254766Z Metadata: read
+2026-11-30T21:58:17.3255442Z PullRequests: read
+2026-11-30T21:58:17.3256327Z ##[endgroup]
+2026-11-30T21:58:17.3258807Z Secret source: Actions
+2026-11-30T21:58:17.3260096Z Cache mode: write
+2026-11-30T21:58:17.3260971Z Prepare workflow directory
+2026-11-30T21:58:17.3781462Z Prepare all required actions
+2026-11-30T21:58:17.3836958Z Getting action download info
+2026-11-30T21:58:17.7837808Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-11-30T21:58:17.9467220Z Download action repository 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d' (SHA:1db35dd8eee11c5894872e0b383ae6c406cf738d)
+2026-11-30T21:58:18.8296549Z Complete job name: decision
+2026-11-30T21:58:18.8977740Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-11-30T21:58:18.8978640Z with:
+2026-11-30T21:58:18.8979061Z   ref: 8570ab0924cea783720c22fa81f234d2bb01f51b
+2026-11-30T21:58:18.8979568Z   path: base
+2026-11-30T21:58:18.8979966Z   persist-credentials: false
+2026-11-30T21:58:18.8980437Z   repository: hculap/Open-Physics-Problems
+2026-11-30T21:58:18.8984060Z   token: ***
+2026-11-30T21:58:18.8984441Z   ssh-strict: true
+2026-11-30T21:58:18.8984818Z   ssh-user: git
+2026-11-30T21:58:18.8985179Z   clean: true
+2026-11-30T21:58:18.8985565Z   sparse-checkout-cone-mode: true
+2026-11-30T21:58:18.8986154Z   fetch-depth: 1
+2026-11-30T21:58:18.8986543Z   fetch-tags: false
+2026-11-30T21:58:18.8986940Z   show-progress: true
+2026-11-30T21:58:18.8987356Z   lfs: false
+2026-11-30T21:58:18.8987716Z   submodules: fal
+[... trimmed ...]
+.4179895Z Removing SSH command configuration
+2026-11-30T21:58:25.4185963Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T21:58:25.4220407Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T21:58:25.4429048Z Removing HTTP extra header
+2026-11-30T21:58:25.4433992Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T21:58:25.4475873Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T21:58:25.4667610Z Removing includeIf entries pointing to credentials config files
+2026-11-30T21:58:25.4672700Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T21:58:25.4704389Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T21:58:25.5038024Z Post job cleanup.
+2026-11-30T21:58:25.5974531Z [command]/usr/bin/git version
+2026-11-30T21:58:25.6012393Z git version 2.56.1
+2026-11-30T21:58:25.6041803Z Temporarily overriding HOME='/home/runner/work/_temp/c9640c97-c635-46f8-904d-8bb420de5918' before making global git config changes
+2026-11-30T21:58:25.6043037Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-30T21:58:25.6046184Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/base
+2026-11-30T21:58:25.6079188Z Removing SSH command configuration
+2026-11-30T21:58:25.6086031Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T21:58:25.6118462Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T21:58:25.6320725Z Removing HTTP extra header
+2026-11-30T21:58:25.6325288Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T21:58:25.6359716Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T21:58:25.6560183Z Removing includeIf entries pointing to credentials config files
+2026-11-30T21:58:25.6567239Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T21:58:25.6601998Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T21:58:25.6920785Z Cleaning up orphan processes
+
+$ gh api -X GET 'repos/hculap/Open-Physics-Problems/actions/runs/46522214974/artifacts?per_page=100&page=1' -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.4s)
+--- stdout
+{"total_count":1,"artifacts":[{"id":15428117305,"node_id":"MDg6QXJ0aWZhY3QxNTQyODExNzMwNQ==","name":"gate","size_in_bytes":407,"url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/artifacts/15428117305","archive_download_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/artifacts/15428117305/zip","expired":false,"digest":"sha256:2d6ee647cffeff1150e145b499922cb508afd8a39f37c8ee4cb1d068de129e5a","created_at":"2026-11-30T21:58:18Z","updated_at":"2026-11-30T21:58:18Z","expires_at":"2026-12-30T21:58:17Z","workflow_run":{"id":46522214974,"repository_id":1477104192,"head_repository_id":1477104192,"head_branch":"selftest/e2e-w3-20261130t215741z-formal-env","head_sha":"1138d92e08a07a3eee1f208425adac8403285c64"}}]}
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/artifacts/15428117305/zip -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (1.3s)
+--- stdout
+PK   H�~]            	   gate.json]P�n�0|�+�<�Ҫ%J`?1�u�*�����iҴ��nB{��|��2 �b�K��`��8����&�T^I���P�N慑m�EW��=,JmI�"k�5 `�Ew%&{��'~N�#'r��=��Џ}�����G��%>&
+p�O�td��vϻP��S?M�+&z�/����"W����
+s"�䪐%Ԫ�T�>��}6WZd�;ڠ�b�t�0����R�i�{v
+����׾h��f?��\���F�B��ƣEY���nw ��~ PKE"�  �  PK-   H�~]E"�  �  	           ��    gate.jsonPK      7   J    
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/jobs/142222281211/logs -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (1.0s)
+--- stdout
+﻿2026-11-30T22:12:08.5049177Z Current runner version: '2.338.2'
+2026-11-30T22:12:08.5079871Z ##[group]Runner Image Provisioner
+2026-11-30T22:12:08.5081035Z Hosted Compute Agent
+2026-11-30T22:12:08.5081737Z Version: 20261111.635
+2026-11-30T22:12:08.5082603Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-11-30T22:12:08.5083491Z Build Date: 2026-11-11T01:49:01Z
+2026-11-30T22:12:08.5084376Z Worker ID: {2199e7eb-439f-4cbb-9516-3bdd4c45a79f}
+2026-11-30T22:12:08.5085305Z Region: westus2
+2026-11-30T22:12:08.5085967Z Cloud: Azure
+2026-11-30T22:12:08.5086677Z ##[endgroup]
+2026-11-30T22:12:08.5088602Z ##[group]Operating System
+2026-11-30T22:12:08.5089363Z Ubuntu
+2026-11-30T22:12:08.5090222Z 24.04.5
+2026-11-30T22:12:08.5090876Z LTS
+2026-11-30T22:12:08.5091570Z ##[endgroup]
+2026-11-30T22:12:08.5092249Z ##[group]Runner Image
+2026-11-30T22:12:08.5092966Z Image: ubuntu-24.04
+2026-11-30T22:12:08.5093765Z Version: 20261122.23.1
+2026-11-30T22:12:08.5095314Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261122.23/images/ubuntu/Ubuntu2404-Readme.md
+2026-11-30T22:12:08.5097369Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261122.23
+2026-11-30T22:12:08.5098876Z ##[endgroup]
+2026-11-30T22:12:08.5100548Z ##[group]GITHUB_TOKEN Permissions
+2026-11-30T22:12:08.5102743Z Actions: read
+2026-11-30T22:12:08.5103566Z Contents: read
+2026-11-30T22:12:08.5104245Z Metadata: read
+2026-11-30T22:12:08.5104966Z ##[endgroup]
+2026-11-30T22:12:08.5107552Z Secret source: Actions
+2026-11-30T22:12:08.5108929Z Cache mode: write
+2026-11-30T22:12:08.5109826Z Prepare workflow directory
+2026-11-30T22:12:08.5772372Z Prepare all required actions
+2026-11-30T22:12:08.5830006Z Getting action download info
+2026-11-30T22:12:09.0317584Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-11-30T22:12:09.7416337Z Download action repository 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d' (SHA:1db35dd8eee11c5894872e0b383ae6c406cf738d)
+2026-11-30T22:12:10.1351106Z Download action repository 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333' (SHA:9000827ccba6bdab643e8b6fd33ac0654aef8333)
+2026-11-30T22:12:10.5336783Z Complete job name: verdict
+2026-11-30T22:12:10.6200165Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-11-30T22:12:10.6201857Z with:
+2026-11-30T22:12:10.6202754Z   ref: 8570ab0924cea783720c22fa81f234d2bb01f51b
+2026-11-30T22:12:10.6203854Z   path: base
+2026-11-30T22:12:10.6204763Z   persist-credentials: false
+2026-11-30T22:12:10.6205814Z   repository: hculap/Open-Physics-Problems
+2026-11-30T22:12:10.6213932Z   token: ***
+2026-11-30T22:12:10.6214792Z   ssh-strict: true
+2026-11-30T22:12:10.6215640Z   ssh-user: git
+2026-11-30T22:12:10.6216487Z   clean: true
+2026-11-30T22:12:10.6217390Z   sparse-checkout-cone-mode: true
+2026-11-30T22:12:10.6218553Z   fetch-depth: 1
+2026-11-30T22:12:10.62
+[... trimmed ...]
+rovals": {
+    "result": "failure",
+    "outputs": {}
+  },
+  "formal-env-checks": {
+    "result": "success",
+    "outputs": {}
+  },
+  "catalog": {
+    "result": "skipped",
+    "outputs": {}
+  },
+  "decision": {
+    "result": "skipped",
+    "outputs": {}
+  },
+  "platform-checks": {
+    "result": "skipped",
+    "outputs": {}
+  }
+}
+2026-11-30T22:12:17.3155050Z   GH_TOKEN: ***
+2026-11-30T22:12:17.3155247Z ##[endgroup]
+2026-11-30T22:12:17.5644426Z Installed 6 packages in 4ms
+2026-11-30T22:12:17.7307863Z ## verdict
+2026-11-30T22:12:17.7308036Z 
+2026-11-30T22:12:17.7308359Z - head: `1138d92e08a07a3eee1f208425adac8403285c64`
+2026-11-30T22:12:17.7308741Z - route: `formal-env`
+2026-11-30T22:12:17.7308904Z 
+2026-11-30T22:12:17.7309024Z | required check | result |
+2026-11-30T22:12:17.7309325Z | --- | --- |
+2026-11-30T22:12:17.7309553Z | gate | success |
+2026-11-30T22:12:17.7309825Z | formal-env-approvals | failure |
+2026-11-30T22:12:17.7310139Z | formal-env-checks | success |
+2026-11-30T22:12:17.7310334Z 
+2026-11-30T22:12:17.7310525Z **FAIL**: required job \`formal-env-approvals\` is failure
+2026-11-30T22:12:17.7466018Z ##[error]Process completed with exit code 1.
+2026-11-30T22:12:17.7571386Z Post job cleanup.
+2026-11-30T22:12:17.8378658Z [command]/usr/bin/git version
+2026-11-30T22:12:17.8431920Z git version 2.56.1
+2026-11-30T22:12:17.8449045Z Temporarily overriding HOME='/home/runner/work/_temp/1be13d19-00ff-436b-9af0-448882b660b7' before making global git config changes
+2026-11-30T22:12:17.8451117Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-30T22:12:17.8455696Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/base
+2026-11-30T22:12:17.8491418Z Removing SSH command configuration
+2026-11-30T22:12:17.8497558Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T22:12:17.8538836Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T22:12:17.8759782Z Removing HTTP extra header
+2026-11-30T22:12:17.8765495Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T22:12:17.8801200Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T22:12:17.9009671Z Removing includeIf entries pointing to credentials config files
+2026-11-30T22:12:17.9024557Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T22:12:17.9050183Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T22:12:17.9403925Z Cleaning up orphan processes
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/jobs/142213878778/logs -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (1.1s)
+--- stdout
+﻿2026-11-30T21:58:25.5598516Z Current runner version: '2.338.2'
+2026-11-30T21:58:25.5614377Z ##[group]Runner Image Provisioner
+2026-11-30T21:58:25.5614922Z Hosted Compute Agent
+2026-11-30T21:58:25.5615315Z Version: 20261111.635
+2026-11-30T21:58:25.5615703Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-11-30T21:58:25.5616129Z Build Date: 2026-11-11T01:49:01Z
+2026-11-30T21:58:25.5616568Z Worker ID: {61de410d-c337-497c-b292-2f14ddd315c1}
+2026-11-30T21:58:25.5617011Z Region: centralus
+2026-11-30T21:58:25.5617397Z Cloud: Azure
+2026-11-30T21:58:25.5617742Z ##[endgroup]
+2026-11-30T21:58:25.5618655Z ##[group]Operating System
+2026-11-30T21:58:25.5619056Z Ubuntu
+2026-11-30T21:58:25.5619401Z 24.04.5
+2026-11-30T21:58:25.5619701Z LTS
+2026-11-30T21:58:25.5620053Z ##[endgroup]
+2026-11-30T21:58:25.5620389Z ##[group]Runner Image
+2026-11-30T21:58:25.5620985Z Image: ubuntu-24.04
+2026-11-30T21:58:25.5621367Z Version: 20261122.23.1
+2026-11-30T21:58:25.5622120Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261122.23/images/ubuntu/Ubuntu2404-Readme.md
+2026-11-30T21:58:25.5622982Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261122.23
+2026-11-30T21:58:25.5623539Z ##[endgroup]
+2026-11-30T21:58:25.5624306Z ##[group]GITHUB_TOKEN Permissions
+2026-11-30T21:58:25.5625544Z Contents: read
+2026-11-30T21:58:25.5625886Z Metadata: read
+2026-11-30T21:58:25.5626214Z PullRequests: read
+2026-11-30T21:58:25.5626629Z ##[endgroup]
+2026-11-30T21:58:25.5627826Z Secret source: Actions
+2026-11-30T21:58:25.5628425Z Cache mode: write
+2026-11-30T21:58:25.5628829Z Prepare workflow directory
+2026-11-30T21:58:25.5827076Z Prepare all required actions
+2026-11-30T21:58:25.5866456Z Getting action download info
+2026-11-30T21:58:25.8398480Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-11-30T21:58:25.9592138Z Download action repository 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d' (SHA:1db35dd8eee11c5894872e0b383ae6c406cf738d)
+2026-11-30T21:58:26.5915155Z Complete job name: formal-env-approvals
+2026-11-30T21:58:26.6432731Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-11-30T21:58:26.6433299Z with:
+2026-11-30T21:58:26.6433613Z   ref: 8570ab0924cea783720c22fa81f234d2bb01f51b
+2026-11-30T21:58:26.6433982Z   path: base
+2026-11-30T21:58:26.6434276Z   persist-credentials: false
+2026-11-30T21:58:26.6434631Z   repository: hculap/Open-Physics-Problems
+2026-11-30T21:58:26.6436901Z   token: ***
+2026-11-30T21:58:26.6437183Z   ssh-strict: true
+2026-11-30T21:58:26.6437467Z   ssh-user: git
+2026-11-30T21:58:26.6437747Z   clean: true
+2026-11-30T21:58:26.6438038Z   sparse-checkout-cone-mode: true
+2026-11-30T21:58:26.6438371Z   fetch-depth: 1
+2026-11-30T21:58:26.6438652Z   fetch-tags: false
+2026-11-30T21:58:26.6438949Z   show-progress: true
+2026-11-30T21:58:26.6439240Z   lfs: false
+2026-11-30T21:58:26.6439512Z   s
+[... trimmed ...]
+.2471725Z Removing SSH command configuration
+2026-11-30T21:58:32.2475840Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T21:58:32.2506991Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T21:58:32.2703772Z Removing HTTP extra header
+2026-11-30T21:58:32.2706969Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T21:58:32.2735928Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T21:58:32.2918411Z Removing includeIf entries pointing to credentials config files
+2026-11-30T21:58:32.2922409Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T21:58:32.2949169Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T21:58:32.3235226Z Post job cleanup.
+2026-11-30T21:58:32.3806284Z [command]/usr/bin/git version
+2026-11-30T21:58:32.3838404Z git version 2.56.1
+2026-11-30T21:58:32.3861472Z Temporarily overriding HOME='/home/runner/work/_temp/9972d8e3-47f6-4d7a-a105-abda18b1deaf' before making global git config changes
+2026-11-30T21:58:32.3862283Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-30T21:58:32.3864718Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/base
+2026-11-30T21:58:32.3893807Z Removing SSH command configuration
+2026-11-30T21:58:32.3898431Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T21:58:32.3929284Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T21:58:32.4106018Z Removing HTTP extra header
+2026-11-30T21:58:32.4109272Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T21:58:32.4137271Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T21:58:32.4323832Z Removing includeIf entries pointing to credentials config files
+2026-11-30T21:58:32.4328937Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T21:58:32.4381226Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T21:58:32.4822094Z Cleaning up orphan processes
+
+$ gh api -X GET 'repos/hculap/Open-Physics-Problems/actions/runs/46522241764/artifacts?per_page=100&page=1' -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.4s)
+--- stdout
+{"total_count":1,"artifacts":[{"id":15428610575,"node_id":"MDg6QXJ0aWZhY3QxNTQyODYxMDU3NQ==","name":"gate","size_in_bytes":441,"url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/artifacts/15428610575","archive_download_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/artifacts/15428610575/zip","expired":false,"digest":"sha256:758ad384c79425b97cec7937e113070be8c08ac6e4a34b172d7393f65619e229","created_at":"2026-11-30T21:58:28Z","updated_at":"2026-11-30T21:58:28Z","expires_at":"2026-12-30T21:58:27Z","workflow_run":{"id":46522241764,"repository_id":1477104192,"head_repository_id":1477104192,"head_branch":"selftest/e2e-w3-20261130t215741z-mixed-solution","head_sha":"0a58c981b96fef2fabf789f8cc8abf9c82145a9e"}}]}
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/artifacts/15428610575/zip -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (1.0s)
+--- stdout
+PK   M�~]            	   gate.json]��N�0E��V�@�F��kZ~oMN�4aYR50!��ݴ�G_�8�7? �i��(�e^�"�ĺ��\�(4_oZ.e^貐l1�ʐ�G��[ �8(���zL�.�?����`��]�����2��yA�i@�ƧC�/;L�P��a{��c)T-
+Yo5i�Q�J�Z(%P�Z	^lJ�i&?�mG#�?K�g���Oϓ�W�e����3�
+^zg��@�4R:�])mA�F�>}�pJ���EZ�5��E��1!ր?:7�k�ȋs���ζ�#S��	��6�����y���Ǥ�g!��� PK���5  �  PK-   M�~]���5  �  	           ��    gate.jsonPK      7   l    
+
+$ gh api -X GET 'repos/hculap/Open-Physics-Problems/actions/runs/46522226921/artifacts?per_page=100&page=1' -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.4s)
+--- stdout
+{"total_count":1,"artifacts":[{"id":15428107302,"node_id":"MDg6QXJ0aWZhY3QxNTQyODEwNzMwMg==","name":"gate","size_in_bytes":405,"url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/artifacts/15428107302","archive_download_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/artifacts/15428107302/zip","expired":false,"digest":"sha256:3acd9add9697555257d7ee06cee902c8adb64608c1e296124f958a76a99ca165","created_at":"2026-11-30T21:58:22Z","updated_at":"2026-11-30T21:58:22Z","expires_at":"2026-12-30T21:58:21Z","workflow_run":{"id":46522226921,"repository_id":1477104192,"head_repository_id":1477104192,"head_branch":"selftest/e2e-w3-20261130t215741z-platform","head_sha":"f2d3d3ea589d2134d3aeeab20b0e4c23c2dcf8c0"}}]}
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/artifacts/15428107302/zip -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (1.0s)
+--- stdout
+PK   J�~]            	   gate.jsonU��j�0E��
+���ԏ�ɤ?Q�-e�m%N�p�(��{I2ҥ�t%���0����!��UE�Q��aY�Rr#e��h�ʭԚ���=�J������ 0��Ԓ��;���$�y���0n2 ��C7v)րKr>@�O�A�1Q�}�8�3� >�k~JMZ�����b�'��퟇FZeaQ]�*�
+�PK�9�F*#�i*�w��b[Ze��hG#ň��aؐ�Y),�U��cw�����z�����Ȗ�z�_;>$x��]G��x>�ZC�o ��~PK�:b  �  PK-   J�~]�:b  �  	           ��    gate.jsonPK      7   H    
+
+$ gh api -X GET 'repos/hculap/Open-Physics-Problems/actions/runs/46522200195/artifacts?per_page=100&page=1' -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.4s)
+--- stdout
+{"total_count":2,"artifacts":[{"id":15428525559,"node_id":"MDg6QXJ0aWZhY3QxNTQyODUyNTU1OQ==","name":"gate","size_in_bytes":403,"url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/artifacts/15428525559","archive_download_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/artifacts/15428525559/zip","expired":false,"digest":"sha256:56bfc82a8ad39c6704e1560caf37de4caf41a4370464544d4e86259c64582333","created_at":"2026-11-30T21:58:10Z","updated_at":"2026-11-30T21:58:10Z","expires_at":"2026-12-30T21:58:10Z","workflow_run":{"id":46522200195,"repository_id":1477104192,"head_repository_id":1477104192,"head_branch":"selftest/e2e-w3-20261130t215741z-problem","head_sha":"64e12e6a1edf5a2fc236c2e88ff467467648fa1a"}},{"id":15427487958,"node_id":"MDg6QXJ0aWZhY3QxNTQyNzQ4Nzk1OA==","name":"reverify","size_in_bytes":521,"url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/artifacts/15427487958","archive_download_url":"https://api.github.com/repos/hculap/Open-Physics-Problems/actions/artifacts/15427487958/zip","expired":false,"digest":"sha256:deb13d18ef81621d2e8344f803df4c61d3af35b6eba57f9e22885a42792bdd4c","created_at":"2026-11-30T21:58:24Z","updated_at":"2026-11-30T21:58:24Z","expires_at":"2026-12-30T21:58:23Z","workflow_run":{"id":46522200195,"repository_id":1477104192,"head_repository_id":1477104192,"head_branch":"selftest/e2e-w3-20261130t215741z-problem","head_sha":"64e12e6a1edf5a2fc236c2e88ff467467648fa1a"}}]}
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/artifacts/15428525559/zip -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (1.1s)
+--- stdout
+PK   D�~]            	   gate.jsonM��j�0��}�!W��R�՘�/Qz[�2Ɖ��D���w/���]�9�9�'`�����*�&��BV�R�\aPq#.E+�&��{ڔڒ��# `�Ź���ί��	��`o�0�SC�F�<���x"y8�7MK<��s_���Q��L�,�Fz��!��}X�qA9��Da��H-H)c
+Y���2�qW~�mG�lv3�h�0�yǄ��j�~�Tm��ų���NNo}{�H)l[�A��ߣ�o9X�<~�%0�A���PK���  �  PK-   D�~]���  �  	           ��    gate.jsonPK      7   F    
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/jobs/142213938077/logs -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (0.9s)
+--- stdout
+﻿2026-11-30T21:58:31.0796203Z Current runner version: '2.338.2'
+2026-11-30T21:58:31.0875965Z ##[group]Runner Image Provisioner
+2026-11-30T21:58:31.0877416Z Hosted Compute Agent
+2026-11-30T21:58:31.0898943Z Version: 20261111.635
+2026-11-30T21:58:31.0899961Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-11-30T21:58:31.0901091Z Build Date: 2026-11-11T01:49:01Z
+2026-11-30T21:58:31.0902063Z Worker ID: {cc138c59-4715-4519-9ec1-9751aaba86b3}
+2026-11-30T21:58:31.0903040Z Region: eastus2
+2026-11-30T21:58:31.0903852Z Cloud: Azure
+2026-11-30T21:58:31.0904609Z ##[endgroup]
+2026-11-30T21:58:31.0906752Z ##[group]Operating System
+2026-11-30T21:58:31.0907928Z Ubuntu
+2026-11-30T21:58:31.0908688Z 24.04.5
+2026-11-30T21:58:31.0909484Z LTS
+2026-11-30T21:58:31.0910225Z ##[endgroup]
+2026-11-30T21:58:31.0911095Z ##[group]Runner Image
+2026-11-30T21:58:31.0912029Z Image: ubuntu-24.04
+2026-11-30T21:58:31.0912895Z Version: 20261122.23.1
+2026-11-30T21:58:31.0914781Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261122.23/images/ubuntu/Ubuntu2404-Readme.md
+2026-11-30T21:58:31.0916987Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261122.23
+2026-11-30T21:58:31.0938261Z ##[endgroup]
+2026-11-30T21:58:31.0940104Z ##[group]GITHUB_TOKEN Permissions
+2026-11-30T21:58:31.0943435Z Actions: read
+2026-11-30T21:58:31.0944301Z Contents: read
+2026-11-30T21:58:31.0945186Z Metadata: read
+2026-11-30T21:58:31.0945984Z ##[endgroup]
+2026-11-30T21:58:31.0949311Z Secret source: Actions
+2026-11-30T21:58:31.0950788Z Cache mode: write
+2026-11-30T21:58:31.0952163Z Prepare workflow directory
+2026-11-30T21:58:31.1382520Z Prepare all required actions
+2026-11-30T21:58:31.1454106Z Getting action download info
+2026-11-30T21:58:31.4052050Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-11-30T21:58:31.5875874Z Download action repository 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d' (SHA:1db35dd8eee11c5894872e0b383ae6c406cf738d)
+2026-11-30T21:58:31.9483450Z Download action repository 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333' (SHA:9000827ccba6bdab643e8b6fd33ac0654aef8333)
+2026-11-30T21:58:32.5132125Z Complete job name: verdict
+2026-11-30T21:58:32.5947109Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-11-30T21:58:32.5948523Z with:
+2026-11-30T21:58:32.5949218Z   ref: 8570ab0924cea783720c22fa81f234d2bb01f51b
+2026-11-30T21:58:32.5949955Z   path: base
+2026-11-30T21:58:32.5950541Z   persist-credentials: false
+2026-11-30T21:58:32.5951242Z   repository: hculap/Open-Physics-Problems
+2026-11-30T21:58:32.5955148Z   token: ***
+2026-11-30T21:58:32.5955725Z   ssh-strict: true
+2026-11-30T21:58:32.5956315Z   ssh-user: git
+2026-11-30T21:58:32.5956877Z   clean: true
+2026-11-30T21:58:32.5957474Z   sparse-checkout-cone-mode: true
+2026-11-30T21:58:32.5958265Z   fetch-depth: 1
+2026-11-30T21:58:32.59
+[... trimmed ...]
+ped",
+    "outputs": {}
+  },
+  "formal-env-checks": {
+    "result": "skipped",
+    "outputs": {}
+  },
+  "catalog": {
+    "result": "skipped",
+    "outputs": {}
+  },
+  "decision": {
+    "result": "skipped",
+    "outputs": {}
+  },
+  "platform-checks": {
+    "result": "skipped",
+    "outputs": {}
+  }
+}
+2026-11-30T21:58:36.5007429Z   GH_TOKEN: ***
+2026-11-30T21:58:36.5007908Z ##[endgroup]
+2026-11-30T21:58:36.8696684Z Installed 6 packages in 3ms
+2026-11-30T21:58:37.0726843Z ## verdict
+2026-11-30T21:58:37.0727944Z 
+2026-11-30T21:58:37.0737747Z - head: `64e12e6a1edf5a2fc236c2e88ff467467648fa1a`
+2026-11-30T21:58:37.0739979Z - route: `problem`
+2026-11-30T21:58:37.0740456Z 
+2026-11-30T21:58:37.0740652Z | required check | result |
+2026-11-30T21:58:37.0741226Z | --- | --- |
+2026-11-30T21:58:37.0741697Z | gate | success |
+2026-11-30T21:58:37.0742204Z | problem-approvals | failure |
+2026-11-30T21:58:37.0742731Z | problem-tests | failure |
+2026-11-30T21:58:37.0743123Z 
+2026-11-30T21:58:37.0743687Z **FAIL**: required job \`problem-approvals\` is failure; required job \`problem-tests\` is failure
+2026-11-30T21:58:37.0869411Z ##[error]Process completed with exit code 1.
+2026-11-30T21:58:37.1016638Z Post job cleanup.
+2026-11-30T21:58:37.1932684Z [command]/usr/bin/git version
+2026-11-30T21:58:37.1971470Z git version 2.56.1
+2026-11-30T21:58:37.2005887Z Temporarily overriding HOME='/home/runner/work/_temp/b3e0069d-25fe-4e99-a65a-b789a6a9c020' before making global git config changes
+2026-11-30T21:58:37.2007488Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-30T21:58:37.2011009Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/base
+2026-11-30T21:58:37.2058699Z Removing SSH command configuration
+2026-11-30T21:58:37.2059555Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T21:58:37.2095033Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T21:58:37.2296130Z Removing HTTP extra header
+2026-11-30T21:58:37.2301891Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T21:58:37.2334396Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T21:58:37.2521558Z Removing includeIf entries pointing to credentials config files
+2026-11-30T21:58:37.2528432Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T21:58:37.2577653Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T21:58:37.9421365Z Cleaning up orphan processes
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/jobs/142213790023/logs -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (1.1s)
+--- stdout
+﻿2026-11-30T21:58:15.6475033Z Current runner version: '2.338.2'
+2026-11-30T21:58:15.6548103Z ##[group]Runner Image Provisioner
+2026-11-30T21:58:15.6549134Z Hosted Compute Agent
+2026-11-30T21:58:15.6549835Z Version: 20261111.635
+2026-11-30T21:58:15.6550728Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-11-30T21:58:15.6551647Z Build Date: 2026-11-11T01:49:01Z
+2026-11-30T21:58:15.6552575Z Worker ID: {883ba0d8-9d81-470d-a5a8-87347233b824}
+2026-11-30T21:58:15.6553689Z Region: eastus2
+2026-11-30T21:58:15.6554367Z Cloud: Azure
+2026-11-30T21:58:15.6555079Z ##[endgroup]
+2026-11-30T21:58:15.6556937Z ##[group]Operating System
+2026-11-30T21:58:15.6557790Z Ubuntu
+2026-11-30T21:58:15.6558473Z 24.04.5
+2026-11-30T21:58:15.6559126Z LTS
+2026-11-30T21:58:15.6559850Z ##[endgroup]
+2026-11-30T21:58:15.6560559Z ##[group]Runner Image
+2026-11-30T21:58:15.6561332Z Image: ubuntu-24.04
+2026-11-30T21:58:15.6562236Z Version: 20261122.23.1
+2026-11-30T21:58:15.6584315Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261122.23/images/ubuntu/Ubuntu2404-Readme.md
+2026-11-30T21:58:15.6586331Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261122.23
+2026-11-30T21:58:15.6587674Z ##[endgroup]
+2026-11-30T21:58:15.6589241Z ##[group]GITHUB_TOKEN Permissions
+2026-11-30T21:58:15.6591608Z Contents: read
+2026-11-30T21:58:15.6592346Z Metadata: read
+2026-11-30T21:58:15.6593336Z PullRequests: read
+2026-11-30T21:58:15.6594063Z ##[endgroup]
+2026-11-30T21:58:15.6596896Z Secret source: Actions
+2026-11-30T21:58:15.6598163Z Cache mode: write
+2026-11-30T21:58:15.6599067Z Prepare workflow directory
+2026-11-30T21:58:15.7366330Z Prepare all required actions
+2026-11-30T21:58:15.7484554Z Getting action download info
+2026-11-30T21:58:16.0182564Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-11-30T21:58:16.2508019Z Download action repository 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d' (SHA:1db35dd8eee11c5894872e0b383ae6c406cf738d)
+2026-11-30T21:58:16.5634556Z Download action repository 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' (SHA:cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+2026-11-30T21:58:16.8148702Z Complete job name: problem-approvals
+2026-11-30T21:58:16.8967955Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-11-30T21:58:16.8969197Z with:
+2026-11-30T21:58:16.8969888Z   ref: 8570ab0924cea783720c22fa81f234d2bb01f51b
+2026-11-30T21:58:16.8970677Z   path: base
+2026-11-30T21:58:16.8971247Z   persist-credentials: false
+2026-11-30T21:58:16.8971961Z   repository: hculap/Open-Physics-Problems
+2026-11-30T21:58:16.8978381Z   token: ***
+2026-11-30T21:58:16.8978959Z   ssh-strict: true
+2026-11-30T21:58:16.8979581Z   ssh-user: git
+2026-11-30T21:58:16.8980116Z   clean: true
+2026-11-30T21:58:16.8980691Z   sparse-checkout-cone-mode: true
+2026-11-30T21:58:16.8981375Z   fetch-depth: 1
+2026-11-3
+[... trimmed ...]
+.4124100Z Removing SSH command configuration
+2026-11-30T21:58:24.4133332Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T21:58:24.4165434Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T21:58:24.4371389Z Removing HTTP extra header
+2026-11-30T21:58:24.4376439Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T21:58:24.4416629Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T21:58:24.4610705Z Removing includeIf entries pointing to credentials config files
+2026-11-30T21:58:24.4616827Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T21:58:24.4653754Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T21:58:24.4986699Z Post job cleanup.
+2026-11-30T21:58:24.6111672Z [command]/usr/bin/git version
+2026-11-30T21:58:24.6112309Z git version 2.56.1
+2026-11-30T21:58:24.6122312Z Temporarily overriding HOME='/home/runner/work/_temp/3c4a1b30-a26c-4e2c-9acb-ea0c34d270a0' before making global git config changes
+2026-11-30T21:58:24.6123646Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-30T21:58:24.6129036Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/base
+2026-11-30T21:58:24.6164063Z Removing SSH command configuration
+2026-11-30T21:58:24.6168614Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T21:58:24.6203940Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T21:58:24.6434281Z Removing HTTP extra header
+2026-11-30T21:58:24.6439183Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T21:58:24.6478534Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T21:58:24.6686758Z Removing includeIf entries pointing to credentials config files
+2026-11-30T21:58:24.6695278Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T21:58:24.6725010Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T21:58:24.7048857Z Cleaning up orphan processes
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/jobs/142213790273/logs -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (1.2s)
+--- stdout
+﻿2026-11-30T21:58:16.7086949Z Current runner version: '2.338.2'
+2026-11-30T21:58:16.7118195Z ##[group]Runner Image Provisioner
+2026-11-30T21:58:16.7119391Z Hosted Compute Agent
+2026-11-30T21:58:16.7120107Z Version: 20261111.635
+2026-11-30T21:58:16.7120933Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-11-30T21:58:16.7121854Z Build Date: 2026-11-11T01:49:01Z
+2026-11-30T21:58:16.7122749Z Worker ID: {86fcc881-ccfe-4fbe-9357-bef598b00644}
+2026-11-30T21:58:16.7123708Z Region: westus2
+2026-11-30T21:58:16.7124389Z Cloud: Azure
+2026-11-30T21:58:16.7125156Z ##[endgroup]
+2026-11-30T21:58:16.7127695Z ##[group]Operating System
+2026-11-30T21:58:16.7128468Z Ubuntu
+2026-11-30T21:58:16.7129212Z 24.04.5
+2026-11-30T21:58:16.7129847Z LTS
+2026-11-30T21:58:16.7130453Z ##[endgroup]
+2026-11-30T21:58:16.7131239Z ##[group]Runner Image
+2026-11-30T21:58:16.7132017Z Image: ubuntu-24.04
+2026-11-30T21:58:16.7132791Z Version: 20261122.23.1
+2026-11-30T21:58:16.7134483Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261122.23/images/ubuntu/Ubuntu2404-Readme.md
+2026-11-30T21:58:16.7136824Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261122.23
+2026-11-30T21:58:16.7138036Z ##[endgroup]
+2026-11-30T21:58:16.7139527Z ##[group]GITHUB_TOKEN Permissions
+2026-11-30T21:58:16.7141761Z Contents: read
+2026-11-30T21:58:16.7142622Z Metadata: read
+2026-11-30T21:58:16.7143352Z ##[endgroup]
+2026-11-30T21:58:16.7146255Z Secret source: Actions
+2026-11-30T21:58:16.7147532Z Cache mode: write
+2026-11-30T21:58:16.7148411Z Prepare workflow directory
+2026-11-30T21:58:16.7664182Z Prepare all required actions
+2026-11-30T21:58:16.7723915Z Getting action download info
+2026-11-30T21:58:17.1734827Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-11-30T21:58:17.3174426Z Download action repository 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d' (SHA:1db35dd8eee11c5894872e0b383ae6c406cf738d)
+2026-11-30T21:58:17.8176262Z Complete job name: problem-tests
+2026-11-30T21:58:17.8885343Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-11-30T21:58:17.8886329Z with:
+2026-11-30T21:58:17.8886717Z   ref: 8570ab0924cea783720c22fa81f234d2bb01f51b
+2026-11-30T21:58:17.8887183Z   path: base
+2026-11-30T21:58:17.8887548Z   persist-credentials: false
+2026-11-30T21:58:17.8887990Z   repository: hculap/Open-Physics-Problems
+2026-11-30T21:58:17.8891152Z   token: ***
+2026-11-30T21:58:17.8891501Z   ssh-strict: true
+2026-11-30T21:58:17.8891853Z   ssh-user: git
+2026-11-30T21:58:17.8892197Z   clean: true
+2026-11-30T21:58:17.8892559Z   sparse-checkout-cone-mode: true
+2026-11-30T21:58:17.8892982Z   fetch-depth: 1
+2026-11-30T21:58:17.8893330Z   fetch-tags: false
+2026-11-30T21:58:17.8893687Z   show-progress: true
+2026-11-30T21:58:17.8894047Z   lfs: false
+2026-11-30T21:58:17.8894388Z   submodules: false
+2026-11-30T21:58:17.8894751Z   set-safe-
+[... trimmed ...]
+.5284365Z Removing SSH command configuration
+2026-11-30T21:58:24.5291333Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T21:58:24.5333693Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T21:58:24.5562043Z Removing HTTP extra header
+2026-11-30T21:58:24.5568544Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T21:58:24.5607572Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T21:58:24.5837870Z Removing includeIf entries pointing to credentials config files
+2026-11-30T21:58:24.5845969Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T21:58:24.5881952Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T21:58:24.6312109Z Post job cleanup.
+2026-11-30T21:58:24.7164115Z [command]/usr/bin/git version
+2026-11-30T21:58:24.7207646Z git version 2.56.1
+2026-11-30T21:58:24.7275419Z Temporarily overriding HOME='/home/runner/work/_temp/dbaa5ef9-647c-4904-ab58-0ee079776800' before making global git config changes
+2026-11-30T21:58:24.7276877Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-30T21:58:24.7281605Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/base
+2026-11-30T21:58:24.7324275Z Removing SSH command configuration
+2026-11-30T21:58:24.7332263Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T21:58:24.7423641Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T21:58:24.7777269Z Removing HTTP extra header
+2026-11-30T21:58:24.7780612Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T21:58:24.7856297Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T21:58:24.8173040Z Removing includeIf entries pointing to credentials config files
+2026-11-30T21:58:24.8181435Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T21:58:24.8256936Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T21:58:24.8624069Z Cleaning up orphan processes
+
+$ gh api -X GET repos/hculap/Open-Physics-Problems/actions/jobs/142213917500/logs -H 'X-GitHub-Api-Version: 2022-11-28'
+exit: 0 (2.0s)
+--- stdout
+﻿2026-11-30T21:58:29.4961135Z Current runner version: '2.338.2'
+2026-11-30T21:58:29.4991050Z ##[group]Runner Image Provisioner
+2026-11-30T21:58:29.4992119Z Hosted Compute Agent
+2026-11-30T21:58:29.4992858Z Version: 20261111.635
+2026-11-30T21:58:29.4993795Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-11-30T21:58:29.4994729Z Build Date: 2026-11-11T01:49:01Z
+2026-11-30T21:58:29.4995696Z Worker ID: {7d5b0c0f-1781-4215-ab15-682de2ae4339}
+2026-11-30T21:58:29.4996827Z Region: westus2
+2026-11-30T21:58:29.4997611Z Cloud: Azure
+2026-11-30T21:58:29.4998490Z ##[endgroup]
+2026-11-30T21:58:29.5000726Z ##[group]Operating System
+2026-11-30T21:58:29.5001668Z Ubuntu
+2026-11-30T21:58:29.5002377Z 24.04.5
+2026-11-30T21:58:29.5003064Z LTS
+2026-11-30T21:58:29.5003836Z ##[endgroup]
+2026-11-30T21:58:29.5004582Z ##[group]Runner Image
+2026-11-30T21:58:29.5005368Z Image: ubuntu-24.04
+2026-11-30T21:58:29.5006199Z Version: 20261122.23.1
+2026-11-30T21:58:29.5008064Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261122.23/images/ubuntu/Ubuntu2404-Readme.md
+2026-11-30T21:58:29.5010150Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261122.23
+2026-11-30T21:58:29.5011439Z ##[endgroup]
+2026-11-30T21:58:29.5013016Z ##[group]GITHUB_TOKEN Permissions
+2026-11-30T21:58:29.5015051Z Contents: read
+2026-11-30T21:58:29.5015972Z Metadata: read
+2026-11-30T21:58:29.5016898Z ##[endgroup]
+2026-11-30T21:58:29.5019524Z Secret source: Actions
+2026-11-30T21:58:29.5020684Z Cache mode: write
+2026-11-30T21:58:29.5021640Z Prepare workflow directory
+2026-11-30T21:58:29.5511942Z Prepare all required actions
+2026-11-30T21:58:29.5608158Z Getting action download info
+2026-11-30T21:58:29.9423837Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-11-30T21:58:30.1568065Z Download action repository 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d' (SHA:1db35dd8eee11c5894872e0b383ae6c406cf738d)
+2026-11-30T21:58:30.6402904Z Complete job name: platform-checks
+2026-11-30T21:58:30.7091738Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-11-30T21:58:30.7092561Z with:
+2026-11-30T21:58:30.7092939Z   ref: 8570ab0924cea783720c22fa81f234d2bb01f51b
+2026-11-30T21:58:30.7093397Z   path: base
+2026-11-30T21:58:30.7093747Z   persist-credentials: false
+2026-11-30T21:58:30.7094174Z   repository: hculap/Open-Physics-Problems
+2026-11-30T21:58:30.7097395Z   token: ***
+2026-11-30T21:58:30.7097756Z   ssh-strict: true
+2026-11-30T21:58:30.7098102Z   ssh-user: git
+2026-11-30T21:58:30.7098429Z   clean: true
+2026-11-30T21:58:30.7098786Z   sparse-checkout-cone-mode: true
+2026-11-30T21:58:30.7099195Z   fetch-depth: 1
+2026-11-30T21:58:30.7099537Z   fetch-tags: false
+2026-11-30T21:58:30.7099888Z   show-progress: true
+2026-11-30T21:58:30.7100243Z   lfs: false
+2026-11-30T21:58:30.7100564Z   submodules: false
+2026-11-30T21:58:30.7101149Z   set-saf
+[... trimmed ...]
+.8197861Z Removing SSH command configuration
+2026-11-30T22:08:45.8204636Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T22:08:45.8244319Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T22:08:45.8461766Z Removing HTTP extra header
+2026-11-30T22:08:45.8468739Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T22:08:45.8507490Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T22:08:45.8717673Z Removing includeIf entries pointing to credentials config files
+2026-11-30T22:08:45.8723913Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T22:08:45.8759384Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T22:08:45.9206505Z Post job cleanup.
+2026-11-30T22:08:46.0168768Z [command]/usr/bin/git version
+2026-11-30T22:08:46.0208877Z git version 2.56.1
+2026-11-30T22:08:46.0239359Z Temporarily overriding HOME='/home/runner/work/_temp/352d7e5f-899b-4f6a-8581-91c34d2461e8' before making global git config changes
+2026-11-30T22:08:46.0240509Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-30T22:08:46.0243965Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Open-Physics-Problems/Open-Physics-Problems/base
+2026-11-30T22:08:46.0282556Z Removing SSH command configuration
+2026-11-30T22:08:46.0288590Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T22:08:46.0338457Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T22:08:46.0586811Z Removing HTTP extra header
+2026-11-30T22:08:46.0587717Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T22:08:46.0621495Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T22:08:46.0831888Z Removing includeIf entries pointing to credentials config files
+2026-11-30T22:08:46.0838877Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T22:08:46.0874213Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T22:08:46.1243863Z Cleaning up orphan processes
+

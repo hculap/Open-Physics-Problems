@@ -1,51 +1,52 @@
 check: S1 The site reads records and runs no judge (full build < 5 min, judges unavailable)
 status: PASS
 detail: fixture and scaled builds pass with judges blocked; the real build from main runs no judge and finishes in under 5 minutes
-commit: 666a8ee105a533f4c91e0e320f9f845e843ca60f
-subject: sha256:dce9ec0a2de91ba0610c58a4307f115581e16d67800de8bb1ffb23418ba3e401
-started_utc: 2026-11-30T02:01:39Z
-seconds: 34.1
+commit: a5ea46171acfedffd32bc529e59f7e35ad477559
+subject: sha256:38b707de3b6866938e26d9a861eaa2d6c3a7d2360b48fdcf008b4be0918c6d37
+started_utc: 2026-11-30T23:53:23Z
+seconds: 94.2
 
-$ uv run pytest -m S1 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmpr2h5z946/junit.xml -q tests/site
-exit: 0 (30.8s)
+$ uv run pytest -m S1 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmp04a9mk2p/junit.xml -q tests/site
+exit: 0 (90.1s)
 --- stdout
-...                                                                      [100%]
---- generated xml file: /home/szymon/.orchestrator/tmp/tmpr2h5z946/junit.xml ---
+....                                                                     [100%]
+--- generated xml file: /home/szymon/.orchestrator/tmp/tmp04a9mk2p/junit.xml ---
 
-$ git worktree add -q --detach /home/szymon/.orchestrator/tmp/tmp3snbzkqh/main HEAD
-exit: 0 (0.1s)
+$ git worktree add -q --detach /home/szymon/.orchestrator/tmp/tmp5a5dto9z/main HEAD
+exit: 0 (0.2s)
 
 $ git fetch -q origin +refs/heads/records:refs/remotes/origin/records
-exit: 128 (0.7s)
---- stderr
-fatal: couldn't find remote ref refs/heads/records
+exit: 0 (0.4s)
+
+$ git worktree add -q --detach /home/szymon/.orchestrator/tmp/tmp5a5dto9z/records origin/records
+exit: 0 (0.0s)
 
 $ git remote get-url origin
 exit: 0 (0.0s)
 --- stdout
 https://github.com/hculap/Open-Physics-Problems.git
 
-$ uv run tools/ci.py pending-snapshot --base /home/szymon/.orchestrator/tmp/tmp3snbzkqh/main --out /home/szymon/.orchestrator/tmp/tmp3snbzkqh/pending.json
-exit: 0 (1.3s)
+$ uv run tools/ci.py pending-snapshot --base /home/szymon/.orchestrator/tmp/tmp5a5dto9z/main --out /home/szymon/.orchestrator/tmp/tmp5a5dto9z/pending.json
+exit: 0 (0.7s)
 --- stdout
 ## pending snapshot
 
 - 0 open solution PR(s)
-- sha256:5e4dad193a811e59df28b740cfdd83ade688e70e0ae173196d69749e2e76909a
---- stderr
-Installed 6 packages in 4ms
+- sha256:898f8b570b0a80c735df3acc8ab5230d99e8e260a465fa21c973078c669e7782
+- 1 of at most 150 API call(s)
+- 0 PR(s) left out or lookup(s) left unknown (never shown as earlier)
 
-$ uv run tools/build_index.py --main /home/szymon/.orchestrator/tmp/tmp3snbzkqh/main --out /home/szymon/.orchestrator/tmp/tmp3snbzkqh/index --pending /home/szymon/.orchestrator/tmp/tmp3snbzkqh/pending.json
-exit: 0 (0.5s)
+$ uv run tools/build_index.py --main /home/szymon/.orchestrator/tmp/tmp5a5dto9z/main --out /home/szymon/.orchestrator/tmp/tmp5a5dto9z/index --records /home/szymon/.orchestrator/tmp/tmp5a5dto9z/records --pending /home/szymon/.orchestrator/tmp/tmp5a5dto9z/pending.json
+exit: 0 (1.3s)
 --- stdout
-wrote feed.xml, leaderboard.json, problems.json to /home/szymon/.orchestrator/tmp/tmp3snbzkqh/index
+wrote feed.xml, leaderboard.json, problems.json to /home/szymon/.orchestrator/tmp/tmp5a5dto9z/index
 --- stderr
 build_index: ignoring catalog/README.md: not a catalog entry path
 
-$ uv run tools/build_site.py --main /home/szymon/.orchestrator/tmp/tmp3snbzkqh/main --index /home/szymon/.orchestrator/tmp/tmp3snbzkqh/index --out /home/szymon/.orchestrator/tmp/tmp3snbzkqh/site
-exit: 0 (0.7s)
+$ uv run tools/build_site.py --main /home/szymon/.orchestrator/tmp/tmp5a5dto9z/main --index /home/szymon/.orchestrator/tmp/tmp5a5dto9z/index --out /home/szymon/.orchestrator/tmp/tmp5a5dto9z/site
+exit: 0 (1.2s)
 --- stdout
-build_site: wrote 29 files (14 pages) to /home/szymon/.orchestrator/tmp/tmp3snbzkqh/site in 0.4 s
+build_site: wrote 76 files (55 pages) to /home/szymon/.orchestrator/tmp/tmp5a5dto9z/site in 1.0 s
 
 $ git worktree prune
 exit: 0 (0.0s)

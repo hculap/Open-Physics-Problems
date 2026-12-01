@@ -1,14 +1,14 @@
 check: N6 The comparison policy (just inside/outside margin; platform record without literature claim)
 status: PASS
-detail: 2 tests marked N6 passed; 2 required present
-commit: 22e04b65ecbcf85ec233350e40cd97ac74d2ba19
-subject: sha256:858632ee39903185d8e247c58a6345a404f72050e00e725335403fe2302f0925
-started_utc: 2026-11-30T00:50:56Z
-seconds: 1.9
+detail: 3 tests marked N6 passed; 3 required present
+commit: a5ea46171acfedffd32bc529e59f7e35ad477559
+subject: sha256:38b707de3b6866938e26d9a861eaa2d6c3a7d2360b48fdcf008b4be0918c6d37
+started_utc: 2026-11-30T23:50:33Z
+seconds: 1.1
 
-$ uv run pytest -m N6 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmpovcm6jtk/junit.xml -q tests/index tests/contracts/test_step0_fixtures.py tests/fixtures/step0
-exit: 0 (1.9s)
+$ uv run pytest -m N6 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmpwbq8y165/junit.xml -q tests/index tests/contracts/test_step0_fixtures.py tests/fixtures/step0
+exit: 0 (1.1s)
 --- stdout
-..                                                                       [100%]
---- generated xml file: /home/szymon/.orchestrator/tmp/tmpovcm6jtk/junit.xml ---
+...                                                                      [100%]
+--- generated xml file: /home/szymon/.orchestrator/tmp/tmpwbq8y165/junit.xml ---
 

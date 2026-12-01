@@ -1,16 +1,16 @@
 check: N8 Baselines are real (re-fetched from source; date, decimals, uncertainty basis present)
 status: PASS
 detail: every baseline re-fetched from its source and matched; date, decimals and basis checked
-commit: 9f2d05e9fced0e5461e86f85a0a56698e9699515
-subject: sha256:5773b61aefc0d4b2b3b132c37f426a30735fca483157f5b0035de1694c00f372
-started_utc: 2026-11-30T01:01:15Z
-seconds: 4.6
+commit: a5ea46171acfedffd32bc529e59f7e35ad477559
+subject: sha256:38b707de3b6866938e26d9a861eaa2d6c3a7d2360b48fdcf008b4be0918c6d37
+started_utc: 2026-11-30T23:50:35Z
+seconds: 5.3
 
-$ uv run pytest -m N8 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmplqe9ys5x/junit.xml -q tests/thomson problems
-exit: 0 (3.4s)
+$ uv run pytest -m N8 -p no:cacheprovider --junitxml=/home/szymon/.orchestrator/tmp/tmpy3fh44sl/junit.xml -q tests/thomson problems
+exit: 0 (4.1s)
 --- stdout
 .........................                                                [100%]
---- generated xml file: /home/szymon/.orchestrator/tmp/tmplqe9ys5x/junit.xml ---
+--- generated xml file: /home/szymon/.orchestrator/tmp/tmpy3fh44sl/junit.xml ---
 
 $ uv run tools/dev/baselines.py --verify
 exit: 0 (1.2s)
@@ -28,6 +28,4 @@ OK   thomson/n-0282: 37147.2944184 (7 decimals, assumed-truncation ±1e-7, retri
 OK   thomson/n-0312: 45629.3138040 (7 decimals, assumed-truncation ±1e-7, retrieved 2026-11-30) matches https://www-wales.ch.cam.ac.uk/~wales/CCD/Thomson/table.html
 OK   thomson/n-0400: 75582.4485122 (7 decimals, assumed-truncation ±1e-7, retrieved 2026-11-30) matches https://www-wales.ch.cam.ac.uk/~wales/CCD/Thomson/table.html
 VERIFY: 12 matched, 0 failed
---- stderr
-Installed 6 packages in 6ms
 
