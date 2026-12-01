@@ -167,6 +167,18 @@ Every deviation has a DECISIONS entry. The ones marked **confirm** wait for Szym
 | D-051 | Before its statement is reviewed, a formal instance has no credit holder; a proof shows as valid only | PRD L252, R-A-188 (CONF4-02) |
 | D-052 | Availability-only security findings (an outsider can stop or slow the platform; it fails closed) are accepted risks, documented with their recovery (SR6-03, SR6-04, E2E-12); integrity findings are still fixed | Szymon's instruction, 2026-11-30 |
 | e928b2d (under D-040) | The recomputed Thomson reference values went to `main` directly, without the problem route's scientific approval | Project content, D-040 |
+| D-004 | Spike workflows ran only on spike-branch pushes, with concurrency limits and hard timeouts; measured times name their runner class (moot for minutes since the repository is public) | Metered minutes on the private repository |
+| D-005 | Every workflow job runs on `ubuntu-24.04` (x86_64); local aarch64 runs are diagnostics only | Fixes `env_id`; the PRD leaves the runner open |
+| D-006 | Interval enclosures use Arb (python-flint); mpmath `iv` is the independent cross-check | PRD open decision (interval library) |
+| D-007 | `docs/`, `contracts/`, `tests/` and root files, which the PRD's route table does not name, take the platform route | PRD route table silent on them |
+| D-009 | A result sets a record only by beating, by the certified margin, the best of the recomputed reference and every earlier valid result, record-setting or not | "Beats the best earlier one" read strictly |
+| D-010 | A family accepts solution PRs only when its `state` is published or reviewed (plus self-test families); a person publishes | The PRD gives no mechanism for "a track accepts submissions" |
+| D-011 | Curation counts come from `proposer`, `verifier_author`, catalog `added_by` and `bug-credit` entries; `leaderboard.json` extends the PRD's example | The PRD lists the counts, not their source files |
+| D-015 | With no recomputed reference (the self-test family), the first in-effect result seeds the frontier without setting a record | The PRD assumes a literature row exists |
+| D-017 | The filename date is a label bounded by the first check run plus one day; `instances[].state` hides an instance until published; `tracks.formal` was browse-only until W7 passed | Unstated choices (review P2-20) |
+| D-021 | (a) In effect per the PRD, with decisive disagreements flagged `contradicted`; (b) stricter than the PRD: a recomputed reference counts only when a `reference` record on `records` backs it, otherwise it is `unverified` and sets no record | Re-reviews P2R-08, P2R-02 |
+
+Not deviations, listed for completeness: D-003, D-019 and D-025 are build process; D-012 (actions pinned by commit) and D-018 (the Phase 2 contract answers) follow the brief and the review. The Lean spike leftovers once listed in STATE are built and shown on the hosted runner by W7: the clean start (R-A-178, `prefetch --require-clean`), the judged code runs without privileges (R-A-179: `NoNewPrivs: 1`, sudo refused, `tests/lean_judge/hosted_w7.py`), and the dependency tree is read-only (R-C-123).
 
 **Open contacts (not gates).**
 - **EinsteinArena:** ask about the shared problem format (D-013(d)). This is not a data-source permission. Its paper is https://arxiv.org/html/2606.10402.

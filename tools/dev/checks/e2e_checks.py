@@ -750,8 +750,8 @@ def check_i3(ctx, rep: Report):
 # W9 and W10 (HUMAN only under gates 1 and 2)
 # ---------------------------------------------------------------------------
 
-W9_STEPS = ("W9 needs an account outside the repository (human gate 1). Steps: (1) after the move to a public "
-            "organization repository (D-002), create a fine-grained or classic token for a second GitHub account that "
+W9_STEPS = ("W9 needs an account outside the repository (human gate 1). Steps: (1) the repository is public "
+            "(D-041), so no invitation is needed; create a fine-grained or classic token for a second GitHub account that "
             "is not a collaborator (public_repo scope; delete_repo if the driver should delete its fork); (2) export it "
             "as OPP_E2E_OUTSIDE_TOKEN in the shell, never in a file; (3) run `uv run tools/dev/e2e.py w9`: it forks, "
             "pushes a self-test solution to the fork, opens the PR, approves the first run as the maintainer, waits "
